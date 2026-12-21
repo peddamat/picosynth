@@ -23,6 +23,7 @@ struct ScriptedMk3 final : Mk3Backend {
         if (i == 999) e = {T::Button, uint8_t(int(Button::Track1) + 2), 1.0f};  // finish on track 3
         else if (i % 97 == 0) e = {T::Button, uint8_t(int(Button::Track1) + i / 97 % 8), 1.0f};
         else if (i % 89 == 0) e = {T::Button, uint8_t(Button::Mute), 1.0f};
+        else if (i % 73 == 0) e = {T::Button, uint8_t(Button::Engine), 1.0f};
         else if (i % 8 == 0) e = {T::NoteOn, uint8_t(40 + i / 8 % 24), 0.9f};
         else if (i % 8 == 6) e = {T::NoteOff, uint8_t(40 + i / 8 % 24), 0.0f};
         else if (i % 8 == 3) e = {T::EncoderTouch, uint8_t(i / 8 % 8), 1.0f};

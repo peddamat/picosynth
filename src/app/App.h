@@ -33,6 +33,7 @@ private:
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
         std::atomic<uint8_t> muted{0};
+        std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<float> params[kNumTracks][kNumParams];
     };
 
@@ -40,12 +41,15 @@ private:
     void UiLoop();
     void Handle(const InputEvent& event);
     void SendToAudio(const AudioEvent& event);
+    void ServiceEngineSwaps();
+    void RequestEngineSwap(int track, EngineId engine);
 
     Mk3Backend& mk3_;
     AudioCore core_;
     Ui ui_;
     Model model_;
     uint8_t noteTrack_[128] = {};  // input thread: the track each held note was started on
+    int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer
     std::atomic<bool> running_{false};
     std::atomic<float> load_{0.0f};
     bool audioThreadReady_ = false;

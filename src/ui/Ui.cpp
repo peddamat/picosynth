@@ -30,7 +30,10 @@ private:
 
 int Voice(const UiState& s) { return s.audio ? s.audio->activeVoices >> s.track & 1 : 0; }
 
-uint64_t HeaderLeftKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(Voice(s)); }
+uint64_t HeaderLeftKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.engine).Add(s.muted).Add(Voice(s));
+}
+uint64_t EngineStripKey(const UiState& s, int) { return Key().Add(s.track).Add(s.engine); }
 uint64_t TrackKey(const UiState& s, int) { return Key().Add(s.track); }
 uint64_t ScopeKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
@@ -40,7 +43,11 @@ uint64_t FilterKey(const UiState& s, int) {
 }
 uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.params[kDecay]); }
 uint64_t EncoderKey(const UiState& s, int slot) {
-    return Key().Add(s.track).Add(s.params[slot]).Add(s.touchedEncoder == slot);
+    return Key()
+        .Add(s.track)
+        .Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0))
+        .Add(s.params[slot])
+        .Add(s.touchedEncoder == slot);
 }
 
 void DrawPlaceholder(Framebuffer& fb, const UiState& s, int screen) {
@@ -66,7 +73,7 @@ const Ui::Page& Ui::PageFor(View view, int screen) {
     using namespace sound;
     static const Page soundPages[2] = {
         {{{kHeader, DrawHeaderLeft, HeaderLeftKey, 0},
-          {kEngineStrip, DrawEngineStrip, TrackKey, 0},
+          {kEngineStrip, DrawEngineStrip, EngineStripKey, 0},
           {kScope, DrawScope, ScopeKey, 0},
           {EncoderRect(0), DrawEncoder, EncoderKey, 0},
           {EncoderRect(1), DrawEncoder, EncoderKey, 1},

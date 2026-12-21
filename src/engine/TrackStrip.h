@@ -10,6 +10,7 @@ namespace monad {
 class TrackStrip {
 public:
     void Init(float sampleRate);
+    void Reset();  // silences envelope and clears filter state (used after an engine swap fade-out)
     void NoteOn(float velocity);
     void NoteOff();
     void SetParam(int slot, float value01);  // slots kCutoff..kFxSend

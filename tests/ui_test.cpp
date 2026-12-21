@@ -63,14 +63,15 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(12)) {
+            switch (random(13)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(6) == 0) s.view = View(random(4)); break;
                 case 3: s.touchedEncoder = random(9) - 1; break;
                 case 4: g_audio.activeVoices = uint8_t(random(256)); ++g_audio.sequence; break;
-                case 5:
+                case 5: s.engine = EngineId(random(kNumEngines)); break;
                 case 6:
+                case 7:
                     ++g_audio.sequence;
                     for (int p = 0; p < kScopePoints; ++p)
                         g_audio.scope[p] = std::sin(float(p) * float(random(9)) * 0.02f) * float(random(100)) * 0.01f;
@@ -118,6 +119,8 @@ static void TestCost() {
     }
     s.track = 1;
     BytesFor(ui, panel, s, "select another track");
+    s.engine = EngineId::Plaits;
+    BytesFor(ui, panel, s, "switch engine");
 }
 
 static void WritePictures(const std::string& folder) {

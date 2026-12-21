@@ -11,14 +11,14 @@ struct InputEvent {
     float value;    // turn: change in 0..1 units. touch: 1 or 0. note: velocity 0..1
 };
 
-enum class Button : uint8_t { ViewSound, ViewSeq, ViewSampler, ViewMix, Mute, Track1 /* ..Track8 = Track1 + 7 */ };
+enum class Button : uint8_t { ViewSound, ViewSeq, ViewSampler, ViewMix, Mute, Engine, Track1 /* ..Track8 = Track1 + 7 */ };
 
 // Input thread -> audio thread.
 struct AudioEvent {
-    enum class Type : uint8_t { NoteOn, NoteOff, Param, Mute, ScopeTrack };
+    enum class Type : uint8_t { NoteOn, NoteOff, Param, Mute, ScopeTrack, SwapEngine };
     Type type;
     uint8_t track;
-    uint8_t index;  // note or parameter slot
+    uint8_t index;  // note, parameter slot, or engine slot bank (0 or 1)
     float value;
 };
 

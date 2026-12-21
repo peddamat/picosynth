@@ -33,7 +33,7 @@ void Header(Framebuffer& fb, const char* left, const char* right, Color accent) 
 
 void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     char title[32];
-    std::snprintf(title, sizeof title, "TRK %d " MONAD_BULLET " DAISY VA", s.track + 1);
+    std::snprintf(title, sizeof title, "TRK %d " MONAD_BULLET " %s", s.track + 1, EngineName(s.engine));
     Header(fb, title, s.muted ? "MUTED" : TrackSounding(s) ? "VOICE ACTIVE" : "READY", Accent(s));
 }
 
@@ -42,15 +42,16 @@ void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
 }
 
 void DrawEngineStrip(Framebuffer& fb, const UiState& s, int) {
-    // Only the first engine exists in Milestone 1. The others are shown dimmed.
-    static const char* const names[5] = {"DAISY VA", "PLAITS", "DAISY DRUM", "MSFA DX7", "TSF/WAV"};
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < kNumEngines; ++i) {
+        const EngineId id = EngineId(i);
         const Rect cell{12 + i * 92, 35, 88, 20};
-        const bool active = i == 0;
+        const bool active = id == s.engine;
+        const bool available = EngineAvailable(id);
         fb.Fill(cell, 0x12151F);
         if (active) fb.Fill(cell, Accent(s), 38);
         fb.Outline(cell, active ? Accent(s) : 0x232838);
-        fb.TextCentered(kFontSmall, cell.x + cell.w / 2, 48, names[i], active ? 0xFFFFFF : 0x475569);
+        const Color labelColor = active ? 0xFFFFFF : available ? 0x94A3B8 : 0x475569;
+        fb.TextCentered(kFontSmall, cell.x + cell.w / 2, 48, EngineName(id), labelColor);
     }
 }
 
@@ -122,9 +123,9 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
            touched ? 0xFFFFFF : accent);
 
     char text[16];
-    FormatParam(slot, value, text, sizeof text);
+    FormatParam(s.engine, slot, value, text, sizeof text);
     fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
-    fb.TextCentered(kFontBodyBold, cx, 262, ParamName(slot), touched ? accent : kDim);
+    fb.TextCentered(kFontBodyBold, cx, 262, ParamName(s.engine, slot), touched ? accent : kDim);
 }
 
 }  // namespace sound
