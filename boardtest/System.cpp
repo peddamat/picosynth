@@ -138,5 +138,7 @@ void ShowUsb() {
 int FindUsbSoundCard() {
     for (int card = 0; card < 8; ++card)
         if (Exists(("/proc/asound/card" + std::to_string(card) + "/usbid").c_str())) return card;
+    for (int card = 0; card < 8; ++card)
+        if (ReadText("/proc/asound/card" + std::to_string(card) + "/id") == "UAC2Gadget") return card;
     return -1;
 }
