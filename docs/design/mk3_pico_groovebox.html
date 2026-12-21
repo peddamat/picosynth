@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONAD-PICO // Maschine MK3 + Luckfox Pico Mini B</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --chassis-bg: #15171c;
+      --chassis-edge: #272b35;
+      --bezel-bg: #07080c;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1d212b 0%, #0d0f14 65%, #07080b 100%);
+      color: #e5e7eb;
+      min-height: 100vh;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow-x: hidden;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Dark-anodized aluminum chassis */
+    .mk3-chassis {
+      background: linear-gradient(180deg, #1d2028 0%, #14161c 18%, #101217 100%);
+      box-shadow:
+        0 30px 70px rgba(0, 0, 0, 0.78),
+        0 2px 0 rgba(255, 255, 255, 0.08) inset,
+        0 -2px 0 rgba(0, 0, 0, 0.7) inset,
+        0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    /* Recessed glossy glass bezel for the two 480x272 screens */
+    .screen-bezel {
+      background: linear-gradient(180deg, #06070a 0%, #0b0d12 100%);
+      box-shadow:
+        0 4px 20px rgba(0, 0, 0, 0.9) inset,
+        0 1px 0 rgba(255, 255, 255, 0.07);
+      border: 1px solid #040507;
+    }
+
+    .lcd-canvas {
+      background-color: #090A0F;
+      image-rendering: -webkit-optimize-contrast;
+      image-rendering: crisp-edges;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+    }
+
+    /* Hardware top buttons */
+    .hw-btn {
+      background: linear-gradient(180deg, #2a2e38 0%, #1b1e25 100%);
+      border: 1px solid #0a0b0e;
+      box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.65),
+        0 1px 0 rgba(255, 255, 255, 0.08) inset;
+      transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
+    }
+    .hw-btn:active {
+      transform: translateY(1px);
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.8),
+        0 1px 3px rgba(0, 0, 0, 0.6) inset;
+    }
+    .hw-btn-led {
+      height: 3px;
+      border-radius: 999px;
+      background: #2c313c;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    /* Touch-capacitive rotary encoder cap */
+    .encoder-well {
+      background: radial-gradient(circle at 50% 55%, #07080b 55%, #1d2028 100%);
+      box-shadow:
+        0 3px 8px rgba(0, 0, 0, 0.85) inset,
+        0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .encoder-knob {
+      background:
+        radial-gradient(circle at 35% 30%, #3a3f4d 0%, #20232c 48%, #12141a 100%);
+      box-shadow:
+        0 8px 16px rgba(0, 0, 0, 0.8),
+        0 1px 1px rgba(255, 255, 255, 0.18) inset,
+        0 -2px 4px rgba(0, 0, 0, 0.7) inset;
+      transition: box-shadow 0.15s ease, transform 0.08s ease;
+      cursor: ns-resize;
+      touch-action: none;
+    }
+    .encoder-knob.touched {
+      box-shadow:
+        0 0 0 2px var(--active-accent, #38bdf8),
+        0 0 14px var(--active-accent-glow, rgba(56, 189, 248, 0.45)),
+        0 8px 16px rgba(0, 0, 0, 0.8),
+        0 1px 1px rgba(255, 255, 255, 0.25) inset;
+    }
+
+    /* Subtle knurled ring texture */
+    .encoder-ring {
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(255, 255, 255, 0.08) 0deg 3deg,
+        rgba(0, 0, 0, 0.35) 3deg 6deg
+      );
+    }
+
+    /* Track pads */
+    .track-pill {
+      background: linear-gradient(180deg, #232731 0%, #171a21 100%);
+      border: 1px solid #0b0d11;
+      transition: all 0.12s ease;
+    }
+    .track-pill.active {
+      background: linear-gradient(180deg, #2d3240 0%, #1d212b 100%);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-5 lg:p-6">
+
+  <!-- Main Hardware Container -->
+  <main class="w-full max-w-[1140px]">
+
+    <!-- Top Branding Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+        <h1 class="text-xs sm:text-sm font-semibold tracking-[0.2em] uppercase text-slate-300 font-mono-tech">
+          MONAD-PICO <span class="text-slate-500">//</span> MASCHINE MK3 <span class="text-slate-500">×</span> LUCKFOX PICO MINI B
+        </h1>
+      </div>
+      <div class="text-[11px] font-mono-tech text-slate-400 flex items-center gap-3">
+        <span class="hidden sm:inline">Drag/Scroll Encoders • Hover for Capacitive Touch • Click Steps/Files on Screen</span>
+      </div>
+    </div>
+
+    <!-- Maschine MK3 Top-Panel Housing -->
+    <section class="mk3-chassis rounded-2xl p-3 sm:p-5 lg:p-6 relative">
+
+      <!-- Top Row: 8 Physical Hardware Buttons (4 over Left Screen, 4 over Right Screen) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-3">
+        <!-- Left 4 Buttons: View Mode Selectors -->
+        <div class="grid grid-cols-4 gap-2 sm:gap-2.5" id="left-hw-buttons">
+          <button data-view="0" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">1 SOUND</span>
+          </button>
+          <button data-view="1" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">2 SEQ</span>
+          </button>
+          <button data-view="2" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">3 SAMPLER</span>
+          </button>
+          <button data-view="3" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">4 MIX / FX</span>
+          </button>
+        </div>
+
+        <!-- Right 4 Buttons: Transport, Engine Cycle, Mute, Dirty-Rect Debug -->
+        <div class="grid grid-cols-4 gap-2 sm:gap-2.5" id="right-hw-buttons">
+          <button id="btn-play" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div id="led-play" class="hw-btn-led w-full max-w-[44px]"></div>
+            <span id="lbl-play" class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">PLAY</span>
+          </button>
+          <button id="btn-engine" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div id="led-engine" class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">ENGINE</span>
+          </button>
+          <button id="btn-mute" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div id="led-mute" class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">MUTE TRK</span>
+          </button>
+          <button id="btn-dirty" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
+            <div id="led-dirty" class="hw-btn-led w-full max-w-[44px]"></div>
+            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">DIRTY RECT</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dual 480x272 Recessed LCD Bezel -->
+      <div class="screen-bezel rounded-xl p-2.5 sm:p-3.5 mb-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+          <!-- Left 480x272 Screen -->
+          <div class="relative w-full aspect-[480/272] rounded-md overflow-hidden">
+            <canvas id="canvas-left" width="480" height="272" class="lcd-canvas w-full h-full block cursor-pointer"></canvas>
+          </div>
+          <!-- Right 480x272 Screen -->
+          <div class="relative w-full aspect-[480/272] rounded-md overflow-hidden">
+            <canvas id="canvas-right" width="480" height="272" class="lcd-canvas w-full h-full block cursor-pointer"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row: 8 Virtual Touch-Capacitive Rotary Encoders (Aligned under the 8 columns) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-5">
+        <!-- Left 4 Encoders -->
+        <div class="grid grid-cols-4 gap-2 sm:gap-3" id="encoders-left"></div>
+        <!-- Right 4 Encoders -->
+        <div class="grid grid-cols-4 gap-2 sm:gap-3" id="encoders-right"></div>
+      </div>
+
+      <!-- Compact Track Selector Bar (Tracks 1–8) -->
+      <div class="border-t border-white/5 pt-3.5">
+        <div class="flex items-center justify-between mb-2 px-0.5">
+          <span class="text-[10px] font-mono-tech uppercase tracking-widest text-slate-500">Track Select (1–8)</span>
+          <span id="active-track-summary" class="text-[10px] font-mono-tech text-slate-400">TRK 1 • PLAITS • CH 1</span>
+        </div>
+        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2" id="track-selector"></div>
+      </div>
+
+    </section>
+
+    <!-- Compact Status Footer (Simulated Pico B Telemetry) -->
+    <footer class="mt-3 px-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tech text-slate-400">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+          ALSA UAC2: <strong class="text-slate-200">48 kHz / 128 smp</strong>
+        </span>
+        <span>CALLBACK: <strong class="text-emerald-400">2.67 ms</strong></span>
+        <span>RAM POOL: <strong id="tel-ram" class="text-amber-300">14.2 / 28.0 MB</strong></span>
+        <span>USB BULK: <strong id="tel-fps" class="text-cyan-300">24 FPS</strong> <span class="text-slate-500">(RGB565)</span></span>
+      </div>
+      <div class="text-slate-500">
+        RV1103 Cortex-A7 @ 1.2 GHz • SCHED_FIFO 85
+      </div>
+    </footer>
+
+  </main>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. CONSTANTS, TRACK COLORS & ENGINE DEFINITIONS
+      // =========================================================================
+      const SCREEN_W = 480;
+      const SCREEN_H = 272;
+      const COL_W = 120; // 4 columns x 120px = 480px
+
+      const ENGINES = ['PLAITS', 'DAISY DRUM', 'MSFA DX7', 'TSF/WAV'];
+
+      const ENGINE_PARAMS = {
+        'PLAITS':     ['MODEL', 'HARMONICS', 'TIMBRE', 'MORPH'],
+        'DAISY DRUM': ['TUNE', 'DECAY', 'PUNCH', 'NOISE'],
+        'MSFA DX7':   ['ALGO', 'RATIO', 'INDEX', 'FEEDBACK'],
+        'TSF/WAV':    ['BANK', 'PRESET', 'DETUNE', 'STEREO']
+      };
+
+      const PLAITS_MODELS = [
+        'VA', 'WSHP', '2-OP FM', 'FORMANT', 'HARMONIC', 'WAVETBL', 'CHORD', 'SPEECH',
+        'SWARM', 'NOISE', 'PARTICLE', 'STRING', 'MODAL', 'BD', 'SD', 'HH'
+      ];
+
+      const SAMPLE_FILES = [
+        { name: '808_Sub_Kit.sf2',      type: 'SF2', sizeMb: 4.8 },
+        { name: 'Rhodes_MK1_Lite.sf2',  type: 'SF2', sizeMb: 6.4 },
+        { name: 'Amen_Break_165.wav',   type: 'WAV', sizeMb: 1.9 },
+        { name: 'DX7_Factory_ROM1.syx', type: 'SYX', sizeMb: 0.1 },
+        { name: 'Tape_Chords_Cm9.wav',  type: 'WAV', sizeMb: 2.3 },
+        { name: 'Modular_Perc_04.wav',  type: 'WAV', sizeMb: 1.1 }
+      ];
+
+      // Distinct neon-pastel per-track accent colors
+      const TRACK_COLORS = [
+        '#38BDF8', // Trk 1: Sky Cyan
+        '#FB7185', // Trk 2: Rose Coral
+        '#A78BFA', // Trk 3: Violet
+        '#34D399', // Trk 4: Mint Emerald
+        '#FBBF24', // Trk 5: Amber Gold
+        '#F472B6', // Trk 6: Neon Pink
+        '#60A5FA', // Trk 7: Electric Blue
+        '#2DD4BF'  // Trk 8: Teal
+      ];
+
+      // =========================================================================
+      // 2. APPLICATION STATE
+      // =========================================================================
+      function createDefaultTrack(idx) {
+        const defaultEngines = [0, 1, 2, 3, 0, 1, 2, 3];
+        const steps = Array.from({ length: 16 }, (_, s) => ({
+          active: (idx === 0 && s % 4 === 0) ||
+                  (idx === 1 && (s === 4 || s === 12)) ||
+                  (idx === 2 && (s % 2 === 0)) ||
+                  (idx === 3 && (s === 0 || s === 6 || s === 10)),
+          vel: 0.72 + ((s * 7 + idx * 13) % 25) / 100,
+          prob: (s % 5 === 0) ? 0.8 : 1.0,
+          plock: (s === 6 || s === 14) && idx < 4
+        }));
+
+        return {
+          id: idx,
+          name: `TRK ${idx + 1}`,
+          color: TRACK_COLORS[idx],
+          engineIdx: defaultEngines[idx],
+          muted: false,
+          solo: false,
+          // Sound / Engine left 4 params (0..1)
+          engParams: [0.35 + idx * 0.06, 0.52, 0.44, 0.30],
+          // Sound / Engine right 4 params (Cutoff, Reso, Decay, FX Send)
+          filterParams: [0.68 - idx * 0.04, 0.28, 0.55, 0.25],
+          // Sequencer state
+          steps,
+          selectedStep: 0,
+          length: 16,
+          euclidK: idx === 0 ? 4 : idx === 1 ? 5 : idx === 2 ? 7 : 3,
+          euclidRotate: 0,
+          // Sampler state
+          sampleIdx: idx % SAMPLE_FILES.length,
+          samplerLeft: [0.08, 0.88, 0.5, 0.5],   // Start, End, Slices (1..16), Pitch
+          samplerRight: [0.05, 0.45, 0.82, 0.18], // Attack, Release, Filter, Drive
+          // Mixer state
+          level: 0.78 - (idx % 3) * 0.08,
+          pan: 0.5 + ((idx % 2 === 0 ? -1 : 1) * 0.12),
+          sendA: 0.25 + (idx % 4) * 0.1,
+          sendB: 0.18 + (idx % 3) * 0.1,
+          vu: 0.05
+        };
+      }
+
+      const state = {
+        view: 0, // 0: Sound, 1: Sequencer, 2: Sampler, 3: Mixer/FX
+        activeTrack: 0,
+        playing: true,
+        dirtyRectEnabled: true,
+        bpm: 124,
+        swing: 0.14,
+        playhead: 0,
+        lastStepTime: performance.now(),
+        touchedEncoder: -1, // 0..7 when hovered or dragged
+        draggingEncoder: -1,
+        // Master FX (Clouds / Beads)
+        masterFx: [0.42, 0.58, 0.52, 0.64], // Position, Size, Density, Texture
+        // Dirty rect overlays per screen
+        dirtyLeft: [],
+        dirtyRight: [],
+        // Simulated USB Bulk FPS counter
+        usbFps: 24,
+        tracks: Array.from({ length: 8 }, (_, i) => createDefaultTrack(i))
+      };
+
+      // Pre-generate deterministic waveform data for the Sampler view
+      const sampleWave = Array.from({ length: 240 }, (_, i) => {
+        const env = Math.sin((i / 240) * Math.PI);
+        const transient = (i % 30 < 4) ? 0.95 : 0.45;
+        return (Math.sin(i * 0.47) * 0.55 + Math.cos(i * 1.31) * 0.35 + Math.sin(i * 0.12) * 0.2) * env * transient;
+      });
+
+      // Pre-generate Clouds/Beads granular particles
+      const grains = Array.from({ length: 36 }, (_, i) => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: 2 + Math.random() * 5,
+        speed: 0.002 + Math.random() * 0.005,
+        phase: Math.random() * Math.PI * 2
+      }));
+
+      // =========================================================================
+      // 3. DIRTY-RECT TRACKER (USB BULK PARTIAL REDRAW VISUALIZER)
+      // =========================================================================
+      function markDirty(side, x, y, w, h) {
+        if (!state.dirtyRectEnabled) return;
+        const list = side === 'left' ? state.dirtyLeft : state.dirtyRight;
+        // Replace existing identical region to avoid stacking duplicates
+        const existing = list.find(r => r.x === x && r.y === y && r.w === w && r.h === h);
+        if (existing) {
+          existing.alpha = 1.0;
+        } else {
+          list.push({ x, y, w, h, alpha: 1.0 });
+        }
+        state.usbFps = Math.min(30, 22 + Math.floor(Math.random() * 8));
+      }
+
+      function markEncoderDirty(encIdx) {
+        const side = encIdx < 4 ? 'left' : 'right';
+        const col = encIdx % 4;
+        // Bottom parameter widget box
+        markDirty(side, col * COL_W + 4, 192, COL_W - 8, 76);
+        // Main visualizer area affected
+        markDirty(side, 8, 36, SCREEN_W - 16, 150);
+      }
+
+      // =========================================================================
+      // 4. ENCODER MAPPING LOGIC (PER VIEW)
+      // =========================================================================
+      function getEncoderMeta(encIdx) {
+        const trk = state.tracks[state.activeTrack];
+        const engName = ENGINES[trk.engineIdx];
+
+        // VIEW 0: SOUND / ENGINE
+        if (state.view === 0) {
+          if (encIdx < 4) {
+            const label = ENGINE_PARAMS[engName][encIdx];
+            const val = trk.engParams[encIdx];
+            let display = `${Math.round(val * 100)}%`;
+            if (engName === 'PLAITS' && encIdx === 0) {
+              const mIdx = Math.min(PLAITS_MODELS.length - 1, Math.floor(val * PLAITS_MODELS.length));
+              display = PLAITS_MODELS[mIdx];
+            } else if (engName === 'MSFA DX7' && encIdx === 0) {
+              display = `ALG ${1 + Math.floor(val * 31)}`;
+            }
+            return { label, val, display };
+          } else {
+            const rIdx = encIdx - 4;
+            const labels = ['CUTOFF', 'RESO', 'DECAY', 'FX SEND'];
+            const val = trk.filterParams[rIdx];
+            let display = `${Math.round(val * 100)}%`;
+            if (rIdx === 0) {
+              const hz = Math.round(60 * Math.pow(300, val));
+              display = hz >= 1000 ? `${(hz / 1000).toFixed(1)}kHz` : `${hz}Hz`;
+            } else if (rIdx === 2) {
+              display = `${Math.round(20 + val * 1800)}ms`;
+            }
+            return { label: labels[rIdx], val, display };
+          }
+        }
+
+        // VIEW 1: SEQUENCER
+        if (state.view === 1) {
+          const st = trk.steps[trk.selectedStep];
+          if (encIdx === 0) return { label: 'STEP', val: trk.selectedStep / 15, display: `S${trk.selectedStep + 1}` };
+          if (encIdx === 1) return { label: 'VELOCITY', val: st.vel, display: `${Math.round(st.vel * 127)}` };
+          if (encIdx === 2) return { label: 'PROB %', val: st.prob, display: `${Math.round(st.prob * 100)}%` };
+          if (encIdx === 3) return { label: 'LENGTH', val: (trk.length - 1) / 15, display: `${trk.length} STP` };
+          if (encIdx === 4) return { label: 'BPM', val: (state.bpm - 60) / 140, display: `${Math.round(state.bpm)}` };
+          if (encIdx === 5) return { label: 'SWING', val: state.swing, display: `${Math.round(state.swing * 100)}%` };
+          if (encIdx === 6) return { label: 'EUCLID K', val: trk.euclidK / 16, display: `${trk.euclidK}/${trk.length}` };
+          if (encIdx === 7) return { label: 'ROTATE', val: trk.euclidRotate / 15, display: `+${trk.euclidRotate}` };
+        }
+
+        // VIEW 2: SAMPLER
+        if (state.view === 2) {
+          if (encIdx < 4) {
+            const labels = ['START', 'END', 'SLICES', 'PITCH'];
+            const val = trk.samplerLeft[encIdx];
+            let display = `${Math.round(val * 100)}%`;
+            if (encIdx === 2) display = `${1 + Math.floor(val * 15)} SL`;
+            if (encIdx === 3) {
+              const semi = Math.round((val - 0.5) * 24);
+              display = `${semi >= 0 ? '+' : ''}${semi} st`;
+            }
+            return { label: labels[encIdx], val, display };
+          } else {
+            const rIdx = encIdx - 4;
+            const labels = ['ATTACK', 'RELEASE', 'FILTER', 'DRIVE'];
+            const val = trk.samplerRight[rIdx];
+            let display = `${Math.round(val * 100)}%`;
+            if (rIdx === 0) display = `${Math.round(val * 500)}ms`;
+            if (rIdx === 1) display = `${Math.round(30 + val * 1500)}ms`;
+            return { label: labels[rIdx], val, display };
+          }
+        }
+
+        // VIEW 3: MIXER & MASTER FX
+        if (encIdx === 0) return { label: 'LEVEL', val: trk.level, display: `${Math.round((trk.level * 100) - 85)}dB` };
+        if (encIdx === 1) {
+          const p = Math.round((trk.pan - 0.5) * 100);
+          return { label: 'PAN', val: trk.pan, display: p === 0 ? 'C' : (p < 0 ? `L${Math.abs(p)}` : `R${p}`) };
+        }
+        if (encIdx === 2) return { label: 'SEND A', val: trk.sendA, display: `${Math.round(trk.sendA * 100)}%` };
+        if (encIdx === 3) return { label: 'SEND B', val: trk.sendB, display: `${Math.round(trk.sendB * 100)}%` };
+
+        const fxLabels = ['POSITION', 'SIZE', 'DENSITY', 'TEXTURE'];
+        const val = state.masterFx[encIdx - 4];
+        return { label: fxLabels[encIdx - 4], val, display: `${Math.round(val * 100)}%` };
+      }
+
+      function applyEuclidean(trk) {
+        const n = trk.length;
+        const k = Math.min(n, trk.euclidK);
+        for (let i = 0; i < 16; i++) {
+          if (i >= n) {
+            trk.steps[i].active = false;
+          } else {
+            const rotI = (i + trk.euclidRotate) % n;
+            trk.steps[rotI].active = k > 0 && ((i * k) % n) < k;
+          }
+        }
+      }
+
+      function adjustEncoder(encIdx, delta) {
+        const trk = state.tracks[state.activeTrack];
+        const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+
+        if (state.view === 0) {
+          if (encIdx < 4) trk.engParams[encIdx] = clamp(trk.engParams[encIdx] + delta);
+          else trk.filterParams[encIdx - 4] = clamp(trk.filterParams[encIdx - 4] + delta);
+        } else if (state.view === 1) {
+          if (encIdx === 0) {
+            trk.selectedStep = Math.max(0, Math.min(15, Math.round(trk.selectedStep + delta * 15)));
+          } else if (encIdx === 1) {
+            trk.steps[trk.selectedStep].vel = clamp(trk.steps[trk.selectedStep].vel + delta, 0.05, 1);
+          } else if (encIdx === 2) {
+            trk.steps[trk.selectedStep].prob = clamp(trk.steps[trk.selectedStep].prob + delta);
+          } else if (encIdx === 3) {
+            trk.length = Math.max(1, Math.min(16, Math.round(trk.length + delta * 15)));
+          } else if (encIdx === 4) {
+            state.bpm = clamp(state.bpm + delta * 140, 60, 200);
+          } else if (encIdx === 5) {
+            state.swing = clamp(state.swing + delta, 0, 0.75);
+          } else if (encIdx === 6) {
+            trk.euclidK = Math.max(0, Math.min(trk.length, Math.round(trk.euclidK + delta * 16)));
+            applyEuclidean(trk);
+            markDirty('left', 8, 36, SCREEN_W - 16, 150);
+          } else if (encIdx === 7) {
+            trk.euclidRotate = Math.max(0, Math.min(15, Math.round(trk.euclidRotate + delta * 15)));
+            applyEuclidean(trk);
+            markDirty('left', 8, 36, SCREEN_W - 16, 150);
+          }
+        } else if (state.view === 2) {
+          if (encIdx < 4) {
+            trk.samplerLeft[encIdx] = clamp(trk.samplerLeft[encIdx] + delta);
+            if (encIdx === 0 && trk.samplerLeft[0] > trk.samplerLeft[1] - 0.05) {
+              trk.samplerLeft[0] = trk.samplerLeft[1] - 0.05;
+            }
+            if (encIdx === 1 && trk.samplerLeft[1] < trk.samplerLeft[0] + 0.05) {
+              trk.samplerLeft[1] = trk.samplerLeft[0] + 0.05;
+            }
+          } else {
+            trk.samplerRight[encIdx - 4] = clamp(trk.samplerRight[encIdx - 4] + delta);
+          }
+        } else if (state.view === 3) {
+          if (encIdx === 0) trk.level = clamp(trk.level + delta);
+          else if (encIdx === 1) trk.pan = clamp(trk.pan + delta);
+          else if (encIdx === 2) trk.sendA = clamp(trk.sendA + delta);
+          else if (encIdx === 3) trk.sendB = clamp(trk.sendB + delta);
+          else state.masterFx[encIdx - 4] = clamp(state.masterFx[encIdx - 4] + delta);
+        }
+
+        markEncoderDirty(encIdx);
+        updateEncoderDOM();
+      }
+
+      // =========================================================================
+      // 5. BUILD VIRTUAL HARDWARE CONTROLS (ENCODERS & TRACK PILLS)
+      // =========================================================================
+      const encLeftContainer = document.getElementById('encoders-left');
+      const encRightContainer = document.getElementById('encoders-right');
+      const encoderElements = [];
+
+      for (let i = 0; i < 8; i++) {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col items-center gap-1.5';
+
+        const well = document.createElement('div');
+        well.className = 'encoder-well w-12 h-12 sm:w-14 sm:h-14 rounded-full p-1.5 flex items-center justify-center relative';
+
+        const knob = document.createElement('div');
+        knob.className = 'encoder-knob w-full h-full rounded-full relative flex items-center justify-center';
+        knob.dataset.index = i;
+
+        const ring = document.createElement('div');
+        ring.className = 'encoder-ring absolute inset-0 rounded-full opacity-40 pointer-events-none';
+
+        const pointer = document.createElement('div');
+        pointer.className = 'w-1 h-3 sm:h-3.5 rounded-full bg-slate-200 absolute top-1.5 pointer-events-none';
+
+        knob.appendChild(ring);
+        knob.appendChild(pointer);
+        well.appendChild(knob);
+
+        const lbl = document.createElement('span');
+        lbl.className = 'text-[9px] sm:text-[10px] font-mono-tech text-slate-400 tracking-wider uppercase truncate max-w-full';
+        lbl.textContent = `ENC ${i + 1}`;
+
+        wrap.appendChild(well);
+        wrap.appendChild(lbl);
+
+        (i < 4 ? encLeftContainer : encRightContainer).appendChild(wrap);
+        encoderElements.push({ knob, lbl });
+
+        // Hover simulates MK3 capacitive touch
+        knob.addEventListener('mouseenter', () => {
+          state.touchedEncoder = i;
+          updateEncoderDOM();
+        });
+        knob.addEventListener('mouseleave', () => {
+          if (state.draggingEncoder !== i) {
+            state.touchedEncoder = -1;
+            updateEncoderDOM();
+          }
+        });
+
+        // Vertical drag (pointer events support both mouse and touch)
+        let startY = 0;
+        knob.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          knob.setPointerCapture(e.pointerId);
+          state.draggingEncoder = i;
+          state.touchedEncoder = i;
+          startY = e.clientY;
+          updateEncoderDOM();
+        });
+
+        knob.addEventListener('pointermove', (e) => {
+          if (state.draggingEncoder !== i) return;
+          const dy = startY - e.clientY;
+          if (Math.abs(dy) >= 1) {
+            adjustEncoder(i, dy * 0.0055);
+            startY = e.clientY;
+          }
+        });
+
+        knob.addEventListener('pointerup', (e) => {
+          if (state.draggingEncoder === i) {
+            knob.releasePointerCapture(e.pointerId);
+            state.draggingEncoder = -1;
+            state.touchedEncoder = -1;
+            updateEncoderDOM();
+          }
+        });
+
+        // Wheel support
+        knob.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          state.touchedEncoder = i;
+          const step = e.deltaY < 0 ? 0.035 : -0.035;
+          adjustEncoder(i, step);
+        }, { passive: false });
+      }
+
+      // Build Track Selector (Tracks 1–8)
+      const trackSelector = document.getElementById('track-selector');
+      const trackButtons = [];
+      state.tracks.forEach((trk, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'track-pill rounded-lg px-2 py-2 flex items-center justify-between gap-1.5 cursor-pointer';
+        btn.innerHTML = `
+          <span class="w-2 h-2 rounded-full shrink-0" style="background:${trk.color}; box-shadow:0 0 6px ${trk.color}"></span>
+          <span class="text-[10px] font-mono-tech font-semibold text-slate-200 truncate">T${idx + 1}</span>
+          <span class="text-[9px] font-mono-tech text-slate-500 hidden sm:inline truncate">${ENGINES[trk.engineIdx].split(' ')[0]}</span>
+        `;
+        btn.addEventListener('click', () => {
+          state.activeTrack = idx;
+          markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
+          markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
+          updateHardwareDOM();
+        });
+        trackSelector.appendChild(btn);
+        trackButtons.push(btn);
+      });
+
+      // =========================================================================
+      // 6. HARDWARE TOP BUTTON HANDLERS
+      // =========================================================================
+      const viewButtons = document.querySelectorAll('.view-btn');
+      viewButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.view = Number(btn.dataset.view);
+          markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
+          markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
+          updateHardwareDOM();
+        });
+      });
+
+      document.getElementById('btn-play').addEventListener('click', () => {
+        state.playing = !state.playing;
+        updateHardwareDOM();
+      });
+
+      document.getElementById('btn-engine').addEventListener('click', () => {
+        const trk = state.tracks[state.activeTrack];
+        trk.engineIdx = (trk.engineIdx + 1) % ENGINES.length;
+        markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
+        updateHardwareDOM();
+      });
+
+      document.getElementById('btn-mute').addEventListener('click', () => {
+        const trk = state.tracks[state.activeTrack];
+        trk.muted = !trk.muted;
+        markDirty('left', 0, 0, SCREEN_W, 34);
+        markDirty('left', 8, 36, SCREEN_W - 16, 150);
+        updateHardwareDOM();
+      });
+
+      document.getElementById('btn-dirty').addEventListener('click', () => {
+        state.dirtyRectEnabled = !state.dirtyRectEnabled;
+        if (!state.dirtyRectEnabled) {
+          state.dirtyLeft = [];
+          state.dirtyRight = [];
+        } else {
+          markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
+          markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
+        }
+        updateHardwareDOM();
+      });
+
+      function updateEncoderDOM() {
+        const trk = state.tracks[state.activeTrack];
+        for (let i = 0; i < 8; i++) {
+          const meta = getEncoderMeta(i);
+          const { knob, lbl } = encoderElements[i];
+          const angle = -135 + meta.val * 270;
+          knob.style.transform = `rotate(${angle}deg)`;
+          knob.style.setProperty('--active-accent', trk.color);
+          knob.style.setProperty('--active-accent-glow', `${trk.color}66`);
+          knob.classList.toggle('touched', state.touchedEncoder === i);
+          lbl.textContent = meta.label;
+          lbl.style.color = state.touchedEncoder === i ? trk.color : '#94a3b8';
+        }
+      }
+
+      function updateHardwareDOM() {
+        const trk = state.tracks[state.activeTrack];
+
+        // View button LEDs
+        viewButtons.forEach((btn, idx) => {
+          const led = btn.querySelector('.hw-btn-led');
+          if (idx === state.view) {
+            led.style.background = trk.color;
+            led.style.boxShadow = `0 0 10px ${trk.color}`;
+          } else {
+            led.style.background = '#2c313c';
+            led.style.boxShadow = 'none';
+          }
+        });
+
+        // Play LED
+        const ledPlay = document.getElementById('led-play');
+        const lblPlay = document.getElementById('lbl-play');
+        ledPlay.style.background = state.playing ? '#34d399' : '#2c313c';
+        ledPlay.style.boxShadow = state.playing ? '0 0 10px #34d399' : 'none';
+        lblPlay.textContent = state.playing ? 'PLAYING' : 'STOPPED';
+
+        // Engine LED
+        const ledEng = document.getElementById('led-engine');
+        ledEng.style.background = trk.color;
+        ledEng.style.boxShadow = `0 0 8px ${trk.color}`;
+
+        // Mute LED
+        const ledMute = document.getElementById('led-mute');
+        ledMute.style.background = trk.muted ? '#fb7185' : '#2c313c';
+        ledMute.style.boxShadow = trk.muted ? '0 0 10px #fb7185' : 'none';
+
+        // Dirty-Rect LED
+        const ledDirty = document.getElementById('led-dirty');
+        ledDirty.style.background = state.dirtyRectEnabled ? '#fbbf24' : '#2c313c';
+        ledDirty.style.boxShadow = state.dirtyRectEnabled ? '0 0 10px #fbbf24' : 'none';
+
+        // Track pills
+        trackButtons.forEach((btn, idx) => {
+          const t = state.tracks[idx];
+          btn.classList.toggle('active', idx === state.activeTrack);
+          btn.style.borderColor = idx === state.activeTrack ? t.color : '#0b0d11';
+          btn.style.opacity = t.muted ? '0.45' : '1';
+          const engSpan = btn.querySelectorAll('span')[2];
+          if (engSpan) engSpan.textContent = ENGINES[t.engineIdx].split(' ')[0];
+        });
+
+        document.getElementById('active-track-summary').textContent =
+          `TRK ${trk.id + 1} • ${ENGINES[trk.engineIdx]} • ${trk.muted ? 'MUTED' : 'ACTIVE'}`;
+
+        // Update RAM telemetry
+        const totalRam = SAMPLE_FILES.reduce((sum, f) => sum + f.sizeMb, 0);
+        document.getElementById('tel-ram').textContent = `${totalRam.toFixed(1)} / 28.0 MB`;
+
+        updateEncoderDOM();
+      }
+
+      // =========================================================================
+      // 7. DIRECT ON-SCREEN INTERACTIONS (CLICK STEPS, ENGINE STRIP, FILES)
+      // =========================================================================
+      const canvasLeft = document.getElementById('canvas-left');
+      const canvasRight = document.getElementById('canvas-right');
+      const ctxL = canvasLeft.getContext('2d');
+      const ctxR = canvasRight.getContext('2d');
+
+      function getCanvasCoords(canvas, e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * SCREEN_W,
+          y: ((e.clientY - rect.top) / rect.height) * SCREEN_H
+        };
+      }
+
+      canvasLeft.addEventListener('click', (e) => {
+        const { x, y } = getCanvasCoords(canvasLeft, e);
+        const trk = state.tracks[state.activeTrack];
+
+        // View 0: Clickable engine strip (y: 34..56)
+        if (state.view === 0 && y >= 34 && y <= 58) {
+          const idx = Math.floor((x - 10) / ((SCREEN_W - 20) / 4));
+          if (idx >= 0 && idx < 4) {
+            trk.engineIdx = idx;
+            markDirty('left', 8, 34, SCREEN_W - 16, 155);
+            markDirty('left', 4, 192, SCREEN_W - 8, 76);
+            updateHardwareDOM();
+          }
+        }
+
+        // View 1: Clickable 16-step grid (y: 44..180)
+        if (state.view === 1 && y >= 44 && y <= 182) {
+          const stepIdx = Math.floor((x - 12) / ((SCREEN_W - 24) / 16));
+          if (stepIdx >= 0 && stepIdx < 16) {
+            trk.selectedStep = stepIdx;
+            trk.steps[stepIdx].active = !trk.steps[stepIdx].active;
+            markDirty('left', 12 + stepIdx * 28.5, 44, 28, 138);
+            updateEncoderDOM();
+          }
+        }
+      });
+
+      canvasRight.addEventListener('click', (e) => {
+        const { x, y } = getCanvasCoords(canvasRight, e);
+        const trk = state.tracks[state.activeTrack];
+
+        // View 2: Clickable sample browser list (y: 40..154)
+        if (state.view === 2 && y >= 40 && y <= 154) {
+          const row = Math.floor((y - 40) / 19);
+          if (row >= 0 && row < SAMPLE_FILES.length) {
+            trk.sampleIdx = row;
+            markDirty('right', 10, 38, SCREEN_W - 20, 148);
+            markDirty('left', 10, 38, SCREEN_W - 20, 148);
+          }
+        }
+      });
+
+      // =========================================================================
+      // 8. CANVAS DRAWING PRIMITIVES (480x272 EMBEDDED LCD STYLE)
+      // =========================================================================
+      function clearScreen(ctx) {
+        ctx.fillStyle = '#090A0F';
+        ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+      }
+
+      function drawHeader(ctx, leftText, rightText, accent) {
+        ctx.fillStyle = '#11131B';
+        ctx.fillRect(0, 0, SCREEN_W, 28);
+        ctx.fillStyle = accent;
+        ctx.fillRect(0, 27, SCREEN_W, 1);
+
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#F1F5F9';
+        ctx.textAlign = 'left';
+        ctx.fillText(leftText, 12, 18);
+
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = accent;
+        ctx.textAlign = 'right';
+        ctx.fillText(rightText, SCREEN_W - 12, 18);
+      }
+
+      // Draw 4 bottom rotary arc parameter slots aligned to the 4 encoders below
+      function drawBottomEncoders(ctx, offsetIdx, accent) {
+        ctx.fillStyle = '#0D0F16';
+        ctx.fillRect(0, 192, SCREEN_W, 80);
+        ctx.fillStyle = '#1D2230';
+        ctx.fillRect(0, 192, SCREEN_W, 1);
+
+        for (let col = 0; col < 4; col++) {
+          const encIdx = offsetIdx + col;
+          const meta = getEncoderMeta(encIdx);
+          const isTouched = state.touchedEncoder === encIdx;
+          const cx = col * COL_W + COL_W / 2;
+          const cy = 228;
+          const r = 18;
+
+          // Subtle column divider
+          if (col > 0) {
+            ctx.fillStyle = '#181C28';
+            ctx.fillRect(col * COL_W, 196, 1, 72);
+          }
+
+          // Capacitive touch highlight box
+          if (isTouched) {
+            ctx.fillStyle = `${accent}18`;
+            ctx.fillRect(col * COL_W + 3, 195, COL_W - 6, 74);
+            ctx.strokeStyle = `${accent}88`;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(col * COL_W + 3.5, 195.5, COL_W - 7, 73);
+          }
+
+          // Track arc background
+          const startA = Math.PI * 0.75;
+          const endA = Math.PI * 2.25;
+          const valA = startA + meta.val * (endA - startA);
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, startA, endA);
+          ctx.strokeStyle = '#232838';
+          ctx.lineWidth = 3.5;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // Active value arc
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, startA, valA);
+          ctx.strokeStyle = isTouched ? '#FFFFFF' : accent;
+          ctx.lineWidth = isTouched ? 4.5 : 3.5;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // Value readout inside/below arc
+          ctx.font = isTouched ? '700 10px "JetBrains Mono", monospace' : '600 9px "JetBrains Mono", monospace';
+          ctx.fillStyle = isTouched ? '#FFFFFF' : '#CBD5E1';
+          ctx.textAlign = 'center';
+          ctx.fillText(meta.display, cx, cy + 4);
+
+          // Label at bottom
+          ctx.font = '700 9px "JetBrains Mono", monospace';
+          ctx.fillStyle = isTouched ? accent : '#64748B';
+          ctx.fillText(meta.label, cx, 261);
+        }
+      }
+
+      // Draw Dirty-Rect Overlay (dashed rectangles fading out)
+      function drawDirtyRects(ctx, list) {
+        if (!state.dirtyRectEnabled || list.length === 0) return;
+        for (let i = list.length - 1; i >= 0; i--) {
+          const r = list[i];
+          ctx.save();
+          ctx.strokeStyle = `rgba(251, 191, 36, ${r.alpha})`;
+          ctx.fillStyle = `rgba(251, 191, 36, ${r.alpha * 0.08})`;
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([4, 3]);
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+
+          // Tiny RGB565 byte badge
+          const kb = ((r.w * r.h * 2) / 1024).toFixed(1);
+          ctx.font = '600 8px "JetBrains Mono", monospace';
+          ctx.fillStyle = `rgba(251, 191, 36, ${r.alpha})`;
+          ctx.textAlign = 'left';
+          ctx.fillText(`${Math.round(r.w)}x${Math.round(r.h)} • ${kb}KB`, r.x + 4, r.y + 10);
+          ctx.restore();
+
+          r.alpha -= 0.035;
+          if (r.alpha <= 0) list.splice(i, 1);
+        }
+      }
+
+      // =========================================================================
+      // 9. VIEW RENDERERS (4 DUAL-SCREEN VIEWS)
+      // =========================================================================
+      function renderSoundView(t) {
+        const trk = state.tracks[state.activeTrack];
+        const eng = ENGINES[trk.engineIdx];
+        const acc = trk.color;
+
+        // --- LEFT SCREEN: ENGINE + WAVEFORM ---
+        clearScreen(ctxL);
+        drawHeader(ctxL, `TRK ${trk.id + 1} • ${eng}`, trk.muted ? 'MUTED' : 'VOICE ACTIVE', acc);
+
+        // Engine selector strip
+        const stripW = (SCREEN_W - 20) / 4;
+        ENGINES.forEach((name, idx) => {
+          const x = 10 + idx * stripW;
+          const active = idx === trk.engineIdx;
+          ctxL.fillStyle = active ? `${acc}26` : '#12151F';
+          ctxL.fillRect(x + 2, 35, stripW - 4, 20);
+          ctxL.strokeStyle = active ? acc : '#232838';
+          ctxL.lineWidth = 1;
+          ctxL.strokeRect(x + 2.5, 35.5, stripW - 5, 19);
+          ctxL.font = '700 9px "JetBrains Mono", monospace';
+          ctxL.fillStyle = active ? '#FFFFFF' : '#64748B';
+          ctxL.textAlign = 'center';
+          ctxL.fillText(name, x + stripW / 2, 48);
+        });
+
+        // Live animated waveform / harmonic visualizer
+        const [p0, p1, p2, p3] = trk.engParams;
+        ctxL.fillStyle = '#0C0E15';
+        ctxL.fillRect(12, 62, SCREEN_W - 24, 120);
+        ctxL.strokeStyle = '#1B2030';
+        ctxL.lineWidth = 1;
+        ctxL.strokeRect(12.5, 62.5, SCREEN_W - 25, 119);
+
+        // Center zero-crossing grid line
+        ctxL.beginPath();
+        ctxL.moveTo(12, 122);
+        ctxL.lineTo(SCREEN_W - 12, 122);
+        ctxL.strokeStyle = '#1B2030';
+        ctxL.stroke();
+
+        // Waveform curve reacting to encoders
+        ctxL.beginPath();
+        const freq = 2 + p0 * 8;
+        const harm = 1 + p1 * 7;
+        const fold = 1 + p2 * 3.5;
+        const morph = p3 * Math.PI * 2;
+        for (let i = 0; i <= 220; i++) {
+          const nx = i / 220;
+          const x = 16 + nx * (SCREEN_W - 32);
+          let yVal = Math.sin(nx * Math.PI * freq + t * 0.004 + morph) * 0.6
+                   + Math.sin(nx * Math.PI * freq * harm - t * 0.006) * (0.35 * p1);
+          yVal = Math.tanh(yVal * fold);
+          const y = 122 - yVal * 46;
+          if (i === 0) ctxL.moveTo(x, y);
+          else ctxL.lineTo(x, y);
+        }
+        ctxL.strokeStyle = acc;
+        ctxL.lineWidth = 2;
+        ctxL.stroke();
+
+        drawBottomEncoders(ctxL, 0, acc);
+
+        // --- RIGHT SCREEN: SVF FILTER + ADSR ---
+        clearScreen(ctxR);
+        drawHeader(ctxR, 'SVF FILTER & ENVELOPE', 'LFO 1 → CUTOFF', acc);
+
+        const [cutoff, reso, decay, fxSend] = trk.filterParams;
+
+        // Filter response box (left half of right screen)
+        ctxR.fillStyle = '#0C0E15';
+        ctxR.fillRect(12, 38, 222, 144);
+        ctxR.strokeStyle = '#1B2030';
+        ctxR.strokeRect(12.5, 38.5, 221, 143);
+
+        ctxR.font = '600 9px "JetBrains Mono", monospace';
+        ctxR.fillStyle = '#64748B';
+        ctxR.textAlign = 'left';
+        ctxR.fillText('LPF 24dB/OCT', 20, 52);
+
+        const cutX = 28 + cutoff * 184;
+        ctxR.beginPath();
+        for (let i = 0; i <= 200; i++) {
+          const x = 18 + (i / 200) * 210;
+          const dist = (x - cutX) / 28;
+          let db = dist < 0 ? 0 : -dist * 24;
+          const peak = Math.exp(-Math.pow(dist, 2) * 2.5) * (reso * 42);
+          const y = Math.min(176, Math.max(48, 108 - db * 1.4 - peak));
+          if (i === 0) ctxR.moveTo(x, y);
+          else ctxR.lineTo(x, y);
+        }
+        ctxR.strokeStyle = acc;
+        ctxR.lineWidth = 2;
+        ctxR.stroke();
+
+        // ADSR envelope box (right half of right screen)
+        ctxR.fillStyle = '#0C0E15';
+        ctxR.fillRect(246, 38, 222, 144);
+        ctxR.strokeStyle = '#1B2030';
+        ctxR.strokeRect(246.5, 38.5, 221, 143);
+
+        ctxR.fillStyle = '#64748B';
+        ctxR.fillText('AMP ENV', 254, 52);
+
+        // LFO badge
+        ctxR.fillStyle = `${acc}22`;
+        ctxR.fillRect(398, 42, 62, 16);
+        ctxR.fillStyle = acc;
+        ctxR.textAlign = 'center';
+        ctxR.fillText('LFO SIN', 429, 53);
+
+        const atkX = 264;
+        const decX = atkX + 24 + decay * 130;
+        const susY = 172 - fxSend * 55;
+        ctxR.beginPath();
+        ctxR.moveTo(254, 172);
+        ctxR.lineTo(atkX, 66);
+        ctxR.lineTo(decX, susY);
+        ctxR.lineTo(458, 172);
+        ctxR.strokeStyle = '#E2E8F0';
+        ctxR.lineWidth = 2;
+        ctxR.stroke();
+
+        drawBottomEncoders(ctxR, 4, acc);
+      }
+
+      function renderSequencerView() {
+        const trk = state.tracks[state.activeTrack];
+        const acc = trk.color;
+
+        // --- LEFT SCREEN: 16-STEP PATTERN EDITOR ---
+        clearScreen(ctxL);
+        drawHeader(ctxL, `SEQ • TRK ${trk.id + 1} (${trk.length} STEPS)`, state.playing ? `STEP ${state.playhead + 1}` : 'STOPPED', acc);
+
+        const stepW = (SCREEN_W - 24) / 16;
+        for (let i = 0; i < 16; i++) {
+          const st = trk.steps[i];
+          const x = 12 + i * stepW;
+          const isSelected = i === trk.selectedStep;
+          const isPlayhead = state.playing && (state.playhead % trk.length) === i;
+          const inLen = i < trk.length;
+
+          // Column background
+          ctxL.fillStyle = isPlayhead ? `${acc}28` : (i % 4 === 0 ? '#121520' : '#0D0F17');
+          ctxL.fillRect(x + 1, 44, stepW - 2, 134);
+
+          if (isSelected) {
+            ctxL.strokeStyle = '#FFFFFF';
+            ctxL.lineWidth = 1.25;
+            ctxL.strokeRect(x + 1.5, 44.5, stepW - 3, 133);
+          }
+
+          // Velocity bar
+          if (st.active && inLen) {
+            const barH = Math.round(st.vel * 84);
+            ctxL.fillStyle = isPlayhead ? '#FFFFFF' : acc;
+            ctxL.fillRect(x + 4, 152 - barH, stepW - 8, barH);
+          }
+
+          // Probability pip at top
+          ctxL.fillStyle = st.prob < 0.99 ? '#FBBF24' : '#262C3D';
+          ctxL.fillRect(x + 6, 50, stepW - 12, 3);
+
+          // P-Lock dot
+          if (st.plock && st.active) {
+            ctxL.beginPath();
+            ctxL.arc(x + stepW / 2, 60, 2.5, 0, Math.PI * 2);
+            ctxL.fillStyle = '#FB7185';
+            ctxL.fill();
+          }
+
+          // Step number
+          ctxL.font = '600 8px "JetBrains Mono", monospace';
+          ctxL.fillStyle = inLen ? (isPlayhead ? '#FFFFFF' : '#64748B') : '#282E3E';
+          ctxL.textAlign = 'center';
+          ctxL.fillText(`${i + 1}`, x + stepW / 2, 171);
+        }
+
+        drawBottomEncoders(ctxL, 0, acc);
+
+        // --- RIGHT SCREEN: 8-TRACK OVERVIEW + EUCLIDEAN RING ---
+        clearScreen(ctxR);
+        drawHeader(ctxR, `8-TRACK MATRIX`, `${Math.round(state.bpm)} BPM • SWG ${Math.round(state.swing * 100)}%`, acc);
+
+        // 8-track mini grid (left side of right screen)
+        const gridX = 12;
+        const gridY = 40;
+        const cellW = 16;
+        const cellH = 15;
+        state.tracks.forEach((tRow, rIdx) => {
+          const y = gridY + rIdx * (cellH + 2);
+          ctxR.font = '700 8px "JetBrains Mono", monospace';
+          ctxR.fillStyle = rIdx === state.activeTrack ? tRow.color : '#64748B';
+          ctxR.textAlign = 'left';
+          ctxR.fillText(`T${rIdx + 1}`, gridX, y + 10);
+
+          for (let s = 0; s < 16; s++) {
+            const sx = gridX + 20 + s * (cellW + 1);
+            const active = tRow.steps[s].active && s < tRow.length;
+            const isPh = state.playing && (state.playhead % tRow.length) === s;
+            ctxR.fillStyle = active ? (isPh ? '#FFFFFF' : tRow.color) : (isPh ? '#272D3F' : '#141824');
+            ctxR.fillRect(sx, y, cellW - 2, cellH - 2);
+          }
+        });
+
+        // Euclidean rhythm ring visualizer (right side of right screen)
+        const ecx = 394;
+        const ecy = 112;
+        const er = 54;
+        ctxR.beginPath();
+        ctxR.arc(ecx, ecy, er, 0, Math.PI * 2);
+        ctxR.strokeStyle = '#1E2333';
+        ctxR.lineWidth = 1.5;
+        ctxR.stroke();
+
+        // Polygon connecting active steps
+        const pts = [];
+        for (let i = 0; i < trk.length; i++) {
+          const a = -Math.PI / 2 + (i / trk.length) * Math.PI * 2;
+          const px = ecx + Math.cos(a) * er;
+          const py = ecy + Math.sin(a) * er;
+          if (trk.steps[i].active) pts.push({ x: px, y: py });
+
+          ctxR.beginPath();
+          ctxR.arc(px, py, trk.steps[i].active ? 4 : 2, 0, Math.PI * 2);
+          ctxR.fillStyle = (state.playing && (state.playhead % trk.length) === i)
+            ? '#FFFFFF'
+            : (trk.steps[i].active ? acc : '#334155');
+          ctxR.fill();
+        }
+        if (pts.length > 1) {
+          ctxR.beginPath();
+          pts.forEach((p, idx) => idx === 0 ? ctxR.moveTo(p.x, p.y) : ctxR.lineTo(p.x, p.y));
+          ctxR.closePath();
+          ctxR.strokeStyle = `${acc}88`;
+          ctxR.lineWidth = 1.25;
+          ctxR.stroke();
+        }
+
+        ctxR.font = '700 10px "JetBrains Mono", monospace';
+        ctxR.fillStyle = '#E2E8F0';
+        ctxR.textAlign = 'center';
+        ctxR.fillText(`E(${trk.euclidK},${trk.length})`, ecx, ecy + 4);
+
+        drawBottomEncoders(ctxR, 4, acc);
+      }
+
+      function renderSamplerView() {
+        const trk = state.tracks[state.activeTrack];
+        const acc = trk.color;
+        const file = SAMPLE_FILES[trk.sampleIdx];
+        const [start, end, slicesNorm] = trk.samplerLeft;
+        const numSlices = 1 + Math.floor(slicesNorm * 15);
+
+        // --- LEFT SCREEN: WAVEFORM & SLICES ---
+        clearScreen(ctxL);
+        drawHeader(ctxL, `SAMPLER • ${file.name}`, `${file.type} • ${numSlices} SLICES`, acc);
+
+        ctxL.fillStyle = '#0C0E15';
+        ctxL.fillRect(12, 38, SCREEN_W - 24, 144);
+        ctxL.strokeStyle = '#1B2030';
+        ctxL.strokeRect(12.5, 38.5, SCREEN_W - 25, 143);
+
+        const wfX = 16;
+        const wfW = SCREEN_W - 32;
+        const wfMid = 110;
+
+        // Dimmed outside Start/End
+        const sX = wfX + start * wfW;
+        const eX = wfX + end * wfW;
+        ctxL.fillStyle = `${acc}12`;
+        ctxL.fillRect(sX, 40, eX - sX, 140);
+
+        // Waveform bars
+        for (let i = 0; i < sampleWave.length; i++) {
+          const bx = wfX + (i / sampleWave.length) * wfW;
+          const inRegion = bx >= sX && bx <= eX;
+          const h = Math.abs(sampleWave[i]) * 56;
+          ctxL.fillStyle = inRegion ? acc : '#2A3145';
+          ctxL.fillRect(bx, wfMid - h, 1.5, h * 2);
+        }
+
+        // Slice markers (S1..S16)
+        for (let s = 0; s < numSlices; s++) {
+          const sx = sX + (s / numSlices) * (eX - sX);
+          ctxL.strokeStyle = '#FBBF2488';
+          ctxL.lineWidth = 1;
+          ctxL.beginPath();
+          ctxL.moveTo(sx, 40);
+          ctxL.lineTo(sx, 180);
+          ctxL.stroke();
+          if (numSlices <= 8 || s % 2 === 0) {
+            ctxL.font = '600 8px "JetBrains Mono", monospace';
+            ctxL.fillStyle = '#FBBF24';
+            ctxL.textAlign = 'left';
+            ctxL.fillText(`S${s + 1}`, sx + 2, 50);
+          }
+        }
+
+        // Start & End handles
+        ctxL.strokeStyle = '#34D399';
+        ctxL.lineWidth = 2;
+        ctxL.beginPath(); ctxL.moveTo(sX, 38); ctxL.lineTo(sX, 182); ctxL.stroke();
+
+        ctxL.strokeStyle = '#FB7185';
+        ctxL.beginPath(); ctxL.moveTo(eX, 38); ctxL.lineTo(eX, 182); ctxL.stroke();
+
+        drawBottomEncoders(ctxL, 0, acc);
+
+        // --- RIGHT SCREEN: BROWSER + 28 MB RAM POOL METER ---
+        clearScreen(ctxR);
+        drawHeader(ctxR, '/mnt/sd/SAMPLES (tsf.h / WAV)', 'CLICK TO LOAD', acc);
+
+        SAMPLE_FILES.forEach((f, idx) => {
+          const y = 40 + idx * 19;
+          const sel = idx === trk.sampleIdx;
+          ctxR.fillStyle = sel ? `${acc}26` : (idx % 2 === 0 ? '#0E1018' : '#0B0D14');
+          ctxR.fillRect(12, y, SCREEN_W - 24, 17);
+          if (sel) {
+            ctxR.fillStyle = acc;
+            ctxR.fillRect(12, y, 3, 17);
+          }
+          ctxR.font = sel ? '700 10px "JetBrains Mono", monospace' : '500 10px "JetBrains Mono", monospace';
+          ctxR.fillStyle = sel ? '#FFFFFF' : '#94A3B8';
+          ctxR.textAlign = 'left';
+          ctxR.fillText(f.name, 20, y + 12);
+
+          ctxR.textAlign = 'right';
+          ctxR.fillStyle = sel ? acc : '#64748B';
+          ctxR.fillText(`${f.sizeMb.toFixed(1)} MB`, SCREEN_W - 18, y + 12);
+        });
+
+        // 28 MB Sample Pool RAM Meter Bar
+        const usedMb = SAMPLE_FILES.reduce((s, f) => s + f.sizeMb, 0);
+        const pct = Math.min(1, usedMb / 28.0);
+        ctxR.font = '600 9px "JetBrains Mono", monospace';
+        ctxR.fillStyle = '#94A3B8';
+        ctxR.textAlign = 'left';
+        ctxR.fillText(`PICO B SAMPLE POOL RAM: ${usedMb.toFixed(1)} / 28.0 MB`, 12, 166);
+
+        ctxR.fillStyle = '#161A26';
+        ctxR.fillRect(12, 171, SCREEN_W - 24, 12);
+        ctxR.fillStyle = pct > 0.85 ? '#FB7185' : '#34D399';
+        ctxR.fillRect(12, 171, (SCREEN_W - 24) * pct, 12);
+
+        drawBottomEncoders(ctxR, 4, acc);
+      }
+
+      function renderMixerView(t) {
+        const trk = state.tracks[state.activeTrack];
+        const acc = trk.color;
+
+        // --- LEFT SCREEN: 8-CHANNEL VERTICAL VU METERS ---
+        clearScreen(ctxL);
+        drawHeader(ctxL, '8-CH MIXER', `TRK ${trk.id + 1} SELECTED`, acc);
+
+        const chW = (SCREEN_W - 24) / 8;
+        state.tracks.forEach((ch, idx) => {
+          const x = 12 + idx * chW;
+          const isSel = idx === state.activeTrack;
+
+          if (isSel) {
+            ctxL.fillStyle = `${ch.color}16`;
+            ctxL.fillRect(x + 2, 34, chW - 4, 152);
+          }
+
+          // Meter background
+          ctxL.fillStyle = '#121520';
+          ctxL.fillRect(x + 14, 42, chW - 28, 108);
+
+          // Animated VU level
+          const targetVu = (state.playing && !ch.muted)
+            ? ch.level * (0.45 + 0.55 * Math.abs(Math.sin(t * 0.008 + idx * 1.3)))
+            : 0.04;
+          ch.vu += (targetVu - ch.vu) * 0.25;
+
+          const vuH = Math.round(ch.vu * 104);
+          ctxL.fillStyle = ch.muted ? '#334155' : ch.color;
+          ctxL.fillRect(x + 16, 148 - vuH, chW - 32, vuH);
+
+          // Pan bar
+          ctxL.fillStyle = '#1E2333';
+          ctxL.fillRect(x + 8, 156, chW - 16, 4);
+          const panX = x + 8 + ch.pan * (chW - 20);
+          ctxL.fillStyle = '#E2E8F0';
+          ctxL.fillRect(panX, 155, 4, 6);
+
+          // Track label + Mute badge
+          ctxL.font = '700 9px "JetBrains Mono", monospace';
+          ctxL.fillStyle = ch.muted ? '#FB7185' : (isSel ? '#FFFFFF' : '#94A3B8');
+          ctxL.textAlign = 'center';
+          ctxL.fillText(ch.muted ? 'M' : `T${idx + 1}`, x + chW / 2, 178);
+        });
+
+        drawBottomEncoders(ctxL, 0, acc);
+
+        // --- RIGHT SCREEN: CLOUDS / BEADS GRANULAR FX + DAISY DELAY ---
+        clearScreen(ctxR);
+        drawHeader(ctxR, 'MASTER FX • CLOUDS / BEADS', 'DAISYSP DELAY + LIM', acc);
+
+        const [pos, size, density, texture] = state.masterFx;
+        ctxR.fillStyle = '#0C0E15';
+        ctxR.fillRect(12, 38, SCREEN_W - 24, 144);
+        ctxR.strokeStyle = '#1B2030';
+        ctxR.strokeRect(12.5, 38.5, SCREEN_W - 25, 143);
+
+        // Position playhead bar
+        const posX = 20 + pos * (SCREEN_W - 40);
+        ctxR.strokeStyle = `${acc}66`;
+        ctxR.lineWidth = 1.5;
+        ctxR.beginPath();
+        ctxR.moveTo(posX, 40);
+        ctxR.lineTo(posX, 180);
+        ctxR.stroke();
+
+        // Granular cloud particles reacting to Position, Size, Density, Texture
+        const activeCount = Math.max(6, Math.floor(density * grains.length));
+        for (let i = 0; i < activeCount; i++) {
+          const g = grains[i];
+          const gx = posX + Math.sin(t * g.speed + g.phase) * (24 + size * 140);
+          const gy = 110 + Math.cos(t * g.speed * 1.3 + g.phase) * (18 + texture * 44);
+          const gr = 2 + size * 9;
+          ctxR.beginPath();
+          ctxR.arc(Math.max(18, Math.min(SCREEN_W - 18, gx)), gy, gr, 0, Math.PI * 2);
+          ctxR.fillStyle = `${acc}${Math.floor(40 + texture * 120).toString(16).padStart(2, '0')}`;
+          ctxR.fill();
+        }
+
+        // DaisySP Limiter badge
+        ctxR.fillStyle = '#141824';
+        ctxR.fillRect(20, 46, 134, 18);
+        ctxR.font = '600 9px "JetBrains Mono", monospace';
+        ctxR.fillStyle = '#34D399';
+        ctxR.textAlign = 'left';
+        ctxR.fillText('LIMITER: -0.3 dBFS', 26, 58);
+
+        drawBottomEncoders(ctxR, 4, acc);
+      }
+
+      // =========================================================================
+      // 10. MAIN ANIMATION LOOP
+      // =========================================================================
+      function loop(now) {
+        // Advance sequencer playhead
+        if (state.playing) {
+          const stepMs = (60000 / state.bpm) / 4; // 16th note
+          if (now - state.lastStepTime >= stepMs) {
+            state.lastStepTime = now;
+            state.playhead = (state.playhead + 1) % 16;
+            if (state.view === 1) {
+              markDirty('left', 12, 44, SCREEN_W - 24, 134);
+            }
+          }
+        }
+
+        // Render active dual-screen view
+        if (state.view === 0) renderSoundView(now);
+        else if (state.view === 1) renderSequencerView();
+        else if (state.view === 2) renderSamplerView();
+        else renderMixerView(now);
+
+        // Render Dirty-Rect debug overlays on top
+        drawDirtyRects(ctxL, state.dirtyLeft);
+        drawDirtyRects(ctxR, state.dirtyRight);
+
+        // Update simulated USB Bulk FPS telemetry
+        document.getElementById('tel-fps').textContent = `${state.usbFps} FPS`;
+
+        requestAnimationFrame(loop);
+      }
+
+      // Initialize UI & start animation loop on load
+      window.onload = () => {
+        updateHardwareDOM();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>

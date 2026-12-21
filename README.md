@@ -4,6 +4,16 @@ Standalone groovebox for a Luckfox Pico Mini B with a Maschine MK3 as controller
 sound card. This is Milestone 1: the program running on a desktop, with a simulated MK3, one sound
 engine and the `SOUND` view.
 
+## Documentation
+
+| File | Contents |
+|---|---|
+| `docs/ROADMAP.md` | Status, next tasks, open questions |
+| `docs/DECISIONS.md` | Why things are the way they are |
+| `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
+| `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
+| `AGENTS.md` | Instructions for coding agents |
+
 ## Build and run
 
 You need Git, CMake 3.16 or newer and a C++17 compiler. On Windows, that is Visual Studio Build

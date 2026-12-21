@@ -1,0 +1,104 @@
+# picosynth (MONAD-PICO): instructions for coding agents
+
+A standalone groovebox: one static C++17 binary on a **Luckfox Pico Mini B** (Rockchip RV1103, one
+Cortex-A7 at 1.2 GHz, 64 MB RAM), with a **Native Instruments Maschine MK3** over USB as controller,
+two screens and sound card. Eight tracks, any engine on any track, views `SOUND`, `SEQ`, `SAMPLER`
+and `MIX / FX`. There is also a desktop simulator (SDL2 + PortAudio) for Windows and Linux.
+
+Owner: Sam (`@peddamat`). Licence: MIT.
+
+## Read first
+
+| File | When |
+|---|---|
+| `docs/ROADMAP.md` | Always. Where things stand, what is next, and which tasks need hardware |
+| `docs/DECISIONS.md` | Before changing the design. Why things are the way they are |
+| `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
+| `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser) |
+| `boardtest/README.md` | Before changing the board test. The owner runs it himself |
+
+## Build and test
+
+The Copilot setup steps (`.github/workflows/copilot-setup-steps.yml`) leave three configured build
+folders, with all dependencies already downloaded. **Reuse them.** A new folder downloads SDL2,
+PortAudio, DaisySP, Mutable Instruments, MSFA, TinySoundFont and TinyALSA again from GitHub.
+
+| Folder | What | Commands |
+|---|---|---|
+| `build` | Desktop simulator and tests (Linux) | `cmake --build build && ctest --test-dir build --output-on-failure` |
+| `build-arm` | Cortex-A7 tests and the board test | `cmake --build build-arm && for t in ring_test audio_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done` |
+| `build-tsan` | Tests under ThreadSanitizer | `cmake --build build-tsan && setarch -R ctest --test-dir build-tsan --output-on-failure` |
+
+To create one from scratch, copy the matching `cmake -S . -B ...` line from the setup steps.
+
+Before you finish, all three must pass, and `cmake --build build-arm` must also build
+`boardtest/boardtest`. CI (`.github/workflows/build.yml`) also builds Windows with Visual Studio.
+You cannot run that, so keep code portable (see the rules below) and check the CI result on your PR.
+
+The simulator needs a display, so you cannot run it interactively. `tests/ui_test.cpp` can write
+both screens as PPM pictures (`build/ui_test <folder>`) if you need to look at a view.
+
+Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU numbers.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
+| `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope), `Params` (names, ranges, display text) |
+| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Ui` (widget pages), `SoundView`, baked font |
+| `src/hal` | `AudioBackend` and `Mk3Backend` interfaces; `desktop/` has the SDL2 and PortAudio versions |
+| `src/app` | `App`: starts the input and UI threads and connects everything |
+| `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
+| `tests` | `ring_test`, `audio_test`, `ui_test`, `app_test` (no framework, see `tests/check.h`) |
+| `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
+| `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from JetBrains Mono |
+
+## Rules
+
+These are not style preferences. Each one prevents a failure that is hard to find later.
+
+1. **Audio thread: no allocation, locks, I/O, logging or USB.** This covers `AudioCore::Process`
+   and everything it calls, including `VoiceEngine::NoteOn`, `NoteOff`, `SetParam` and `Process`,
+   and `TrackStrip`. Engines get their memory once at start-up. `audio_test`'s `TestNoHeap` catches
+   allocation, so send any new event type or engine through it.
+2. **Threads talk only through the existing channels.** Input to audio: `SpscRing<AudioEvent>`.
+   Audio to UI: `Snapshot<AudioSnapshot>`. Input to UI: the atomics in `App::Model`. Never share a
+   mutex with the audio thread.
+3. **Parameters.** `SetParam` slots 0-3 belong to the engine and 4-7 are cutoff, resonance, decay
+   and FX send on every track. Ranges and display text live in `src/engine/Params.cpp`, and both DSP
+   and UI must use them, so the screen always shows what the sound does.
+4. **Widgets.** A widget draws only inside its area, and its key function must include every value
+   that changes its pixels. Otherwise the controller keeps stale pixels. Add every new page to
+   `ui_test`'s random test, which compares partial updates with full redraws pixel for pixel.
+5. **An MK3 screen transfer must never be cut short.** A half-sent transfer locks both screens
+   until a power cycle. `Mk3Backend::Blit` returns only after the transfer finished or failed.
+6. **No GPL code.** Encdr and maschine-fl, which document the MK3 protocol, are GPL-3. Use the
+   facts in `docs/HARDWARE.md`, and never copy their code. Dependencies must be MIT, BSD, zlib or
+   Apache 2.0. Never use DaisySP's `DaisySP-LGPL` folder (submodules are turned off for that reason).
+7. **ARMv7 only.** The Cortex-A7 has no ARMv8 instructions. `cmake/deps.cmake` patches DaisySP for
+   this. After adding DSP code, check
+   `arm-linux-gnueabihf-objdump -d build-arm/boardtest/boardtest | grep -cE "vmaxnm|vminnm|vrint|vsel"` prints 0.
+8. **Dependencies are pinned to a commit.** Patches are applied at configure time and stop with
+   `FATAL_ERROR` if they no longer apply. Keep both properties for any new dependency or patch.
+9. **Relaxed math only on DSP files.** `-ffast-math` applies to `DSP_SOURCES` in `CMakeLists.txt`
+   and the benchmark libraries. Code there must not rely on NaN or infinity checks.
+10. **Fixed audio format.** 48 kHz, 128-frame periods, 16-frame control blocks (`src/core/Config.h`).
+    The output must not depend on the sound card's buffer size (`audio_test` checks this).
+11. **Portable C++17.** `src/` builds with GCC, Clang, MSVC and MinGW. POSIX and Linux APIs belong
+    in `boardtest/` or in a future `src/hal/linux/`, never in shared code.
+12. **Style.** 4-space indent, lines up to about 120 characters, `PascalCase` functions and types,
+    `trailing_` members. Comments say why, not what. Match the surrounding code.
+
+## Working with the owner
+
+- Sam is an experienced electronics and embedded engineer. Be precise and skip basics.
+- He approves plans before big work. For anything larger than one roadmap task, open a draft PR
+  with the plan in its description and wait for his answer before writing the code.
+- Work on a branch and open a PR. Never push to `main`.
+- He runs everything that needs hardware himself. Give him exact commands, say what output to send
+  back, and put power or wiring warnings before the steps (see the power section of
+  `docs/HARDWARE.md`).
+- Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter and a powered USB hub. He does
+  **not** have the Maschine MK3 yet, so MK3 code cannot be tested on hardware.
+- He uses the simulator on Windows and Linux.
