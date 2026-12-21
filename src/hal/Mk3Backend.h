@@ -27,7 +27,7 @@ public:
     virtual bool ReadInput(InputEvent& event, int timeoutMs) = 0;
 
     // UI thread. Sends one area of a 480x272 screen. pixels points at the top-left pixel of the
-    // area, RGB565 in native byte order, stride in pixels. x and w are even.
+    // area, RGB565 in native byte order, stride in pixels. x and w are multiples of 4, y and h are even.
     // Must not return before the transfer is finished or has failed: an MK3 whose transfer is cut
     // short keeps its screens locked until it is power-cycled.
     virtual bool Blit(int screen, const Rect& area, const uint16_t* pixels, int stride) = 0;

@@ -47,9 +47,9 @@ Also record free memory after boot. The plan needs about 34 MB for samples, engi
 
 In recommended order. Each one should keep all tests passing and add tests of its own.
 
-1. **Align dirty rectangles to 4 x 2 pixels.** One MK3 reference requires x and width in multiples
-   of 4, and y and height in multiples of 2. The other was verified with any even pixel count. 4 x 2
-   satisfies both. Change `ChangedArea` in `src/ui/DirtyRects.cpp` and the check in `ui_test`.
+1. **Align dirty rectangles to 4 x 2 pixels.** **Done.** `ChangedArea` in `src/ui/DirtyRects.cpp`
+   aligns x and width to multiples of 4 and y and height to multiples of 2, clipped to 480x272,
+   and `ui_test` enforces it.
 2. **Engine slots.** `AudioCore::Track` holds a fixed `DaisyVoice`. Replace it with storage that can
    hold any `VoiceEngine`, with no allocation on the audio thread. Suggested design: each track owns
    a fixed, aligned buffer large enough for the biggest engine, plus a spare. The input thread

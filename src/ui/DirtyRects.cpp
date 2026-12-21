@@ -43,8 +43,10 @@ Rect ChangedArea(const Framebuffer& now, const Framebuffer& sent, Rect r) {
         right = std::max(right, x);
     }
     if (top < 0) return {};
-    left &= ~1;
-    right |= 1;
+    left &= ~3;
+    right = std::min(right | 3, now.Width() - 1);
+    top &= ~1;
+    bottom = std::min(bottom | 1, now.Height() - 1);
     return {left, top, right - left + 1, bottom - top + 1};
 }
 
