@@ -1,0 +1,18 @@
+--- a/sysdrv/source/kernel/drivers/cpufreq/rockchip-cpufreq.c
++++ b/sysdrv/source/kernel/drivers/cpufreq/rockchip-cpufreq.c
+@@ -859,6 +859,7 @@
+ 		cpuidle_driver_state_disabled(drv, index, disable);
+ 	}
+ 
++#ifdef CONFIG_SMP
+ 	if (disable) {
+ 		preempt_disable();
+ 		for_each_cpu(cpu, cpumask) {
+@@ -867,6 +868,7 @@
+ 		}
+ 		preempt_enable();
+ 	}
++#endif
+ 
+ 	return 0;
+ }

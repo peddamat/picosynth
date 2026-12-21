@@ -88,7 +88,8 @@ void ShowSystem() {
     const std::string most = ReadText("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq");
     Say("cpu       %d core(s), now %d MHz, max %d MHz, governor was %s\n", int(sysconf(_SC_NPROCESSORS_ONLN)),
         std::atoi(mhz.c_str()) / 1000, std::atoi(most.c_str()) / 1000, ReadText(kGovernor).c_str());
-    Say("drivers   hid %s, usb sound %s, usb host %s\n", Exists("/sys/bus/hid") ? "yes" : "NO",
+    Say("drivers   hid %s, hidraw %s, usb sound %s, usb host %s\n", Exists("/sys/bus/hid") ? "yes" : "NO",
+        Exists("/sys/class/hidraw") ? "yes" : "NO",
         Exists("/sys/bus/usb/drivers/snd-usb-audio") ? "yes" : "NO",
         Exists("/sys/bus/platform/drivers/xhci-hcd") ? "yes" : "NO");
     Say("load      %s\n", ReadText("/proc/loadavg").c_str());
