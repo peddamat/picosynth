@@ -6,12 +6,13 @@ plan changes.
 | Milestone | Result | Needs | Status |
 |---|---|---|---|
 | 1. Desktop scaffold | Playable test engine and `SOUND` view on Windows and Linux | Nothing | **Done** |
-| 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Program done, waiting for the owner's results** |
+| 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Part 1 CPU done; real-time & Part 2 need 6a** |
+| 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~50 MB free RAM | Luckfox + RKDevTool | **Next (brought forward)** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
-| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 2a results | Not started |
+| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | Not started |
 | 4. Sampler | WAV slicing, SoundFonts, loader thread, `SAMPLER` view | Milestone 3 | Not started |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view | 2a results | Not started |
-| 6. Device image | Minimal Buildroot image that boots straight into the groovebox | 2b | Not started |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view | 6a verified | Not started |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, final flash layout | 2b + Milestones 3-5 | Not started |
 
 ## Milestone 1: what exists
 
@@ -26,22 +27,22 @@ plan changes.
   clipping, clicks, mute, partial screen updates against full redraws, and the whole app with
   a scripted controller.
 
-## Milestone 2a: waiting for the owner
+## Milestone 2a: results on the stock Luckfox Pico Mini B
 
-`boardtest` measures every Plaits engine, the four Clouds modes, DX7, SoundFont and the Daisy drums,
-then runs 4 and 8 tracks against the real 2.67 ms deadline with the screens drawing. The owner runs
-part 1 (USB cable only) and part 2 (USB host mode with a sound card). See `boardtest/README.md`.
+Measured on the owner's Luckfox Pico Mini B (`1104 MHz`, stock kernel `5.10.110`, `preempt no`):
 
-When the results arrive, decide using the `8 different Plaits tracks + Clouds + screens` run:
-
-- **No missed periods and audio work under about 70 % average:** go ahead as planned.
-- **Missed periods:** look at which loads have a high peak. Options, cheapest first: run Clouds in
-  its low-fidelity or mono mode, keep the heaviest Plaits models (such as `MODAL`) to fewer tracks,
-  raise the period to 256 frames (5.3 ms latency), or lower the track count.
-- **Clouds `SPECTRAL` is bursty** (its FFT work comes in lumps). If its peak misses deadlines while
-  its average is fine, run it in its own lower-priority thread with a buffer, or leave that mode out.
-
-Also record free memory after boot. The plan needs about 34 MB for samples, engines and screens.
+- **CPU fits comfortably:**
+  - `DAISY VA + FILTER`: `2.4 %` avg (`2.8 %` peak)
+  - `DAISY 808 BASS DRUM`: `2.9 %` (`3.2 %`), `HI-HAT`: `4.4 %` (`4.6 %`), `808 SNARE`: `11.0 %` (`11.3 %`)
+  - `MSFA DX7, 1 NOTE`: `0.6 %` (`0.8 %`), `TINYSOUNDFONT, 1 VOICE`: `0.4 %` (`0.9 %`)
+  - `PLAITS` (all 24 models): `2.6 %` average; heaviest are `HARMONIC` and `PARTICLE` (`3.5 %` avg, `3.9 %` peak); `MODAL` is `3.2 %` (`3.6 %`)
+  - `CLOUDS`: `GRANULAR` `6.2 %` (`8.8 %`), `LOOPING DELAY` `4.0 %` (`5.9 %`), `STRETCH` `21.2 %` (`29.5 %`), **`SPECTRAL` `12.2 %` avg / `119.9 %` peak**
+  - `screens`: `4.9 ms`/frame (`15 %` CPU at 30 fps, `106 KB` each)
+  - Worst-case 8 heaviest Plaits + Clouds Granular + 30 fps screens is ~`34 %` audio + `15 %` UI ≈ `49 %` CPU. Clouds `SPECTRAL` misses the 2.67 ms deadline on its FFT bursts and will be omitted or offloaded to a buffered thread.
+- **Why Milestone 6a is brought forward now:**
+  - Stock memory is `32.8 MB` total / `14.2 MB` available (`24.0 MB` pinned to camera CMA, `0.0 MB` free, plus `12 MB` used by Samba `smbd`/`nmbd`). The real-time test was OOM-killed at `mlockall` (`anon-rss: 12992 kB`).
+  - Stock kernel has `preempt no` and `usb sound NO` (`snd-usb-audio` missing), so neither the real-time check nor Part 2 (`boardtest sound`) can run on stock.
+  - Building the minimal SPI NAND image (Milestone 6a) now frees ~35+ MB RAM, enables `PREEMPT` / `snd-usb-audio` / `hidraw` / `performance` governor, and lets us finish full `boardtest` Part 1 + Part 2 before writing Milestones 3–5.
 
 ## Tasks that need no hardware
 
