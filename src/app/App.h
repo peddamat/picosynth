@@ -1,0 +1,55 @@
+// Wires the three threads together.
+//
+//   input thread --(AudioEvent ring)--> audio thread
+//   audio thread --(AudioSnapshot)----> UI thread
+//   input thread --(Model atomics)----> UI thread
+#pragma once
+#include <atomic>
+#include <thread>
+
+#include "engine/AudioCore.h"
+#include "hal/AudioBackend.h"
+#include "hal/Mk3Backend.h"
+#include "ui/Ui.h"
+
+namespace monad {
+
+class App {
+public:
+    explicit App(Mk3Backend& mk3);
+    ~App() { Stop(); }
+
+    void Start();  // input and UI threads
+    void Stop();
+
+    // Give this to AudioBackend::Start, with the App as user pointer.
+    static void AudioCallback(void* app, float* stereo, size_t frames);
+
+    // Share of the audio period spent computing, 0..1. Smoothed.
+    float AudioLoad() const { return load_.load(std::memory_order_relaxed); }
+
+private:
+    // Written by the input thread only.
+    struct Model {
+        std::atomic<int> view{0}, track{0}, touched{-1};
+        std::atomic<uint8_t> muted{0};
+        std::atomic<float> params[kNumTracks][kNumParams];
+    };
+
+    void InputLoop();
+    void UiLoop();
+    void Handle(const InputEvent& event);
+    void SendToAudio(const AudioEvent& event);
+
+    Mk3Backend& mk3_;
+    AudioCore core_;
+    Ui ui_;
+    Model model_;
+    uint8_t noteTrack_[128] = {};  // input thread: the track each held note was started on
+    std::atomic<bool> running_{false};
+    std::atomic<float> load_{0.0f};
+    bool audioThreadReady_ = false;
+    std::thread inputThread_, uiThread_;
+};
+
+}  // namespace monad

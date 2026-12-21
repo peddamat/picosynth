@@ -1,0 +1,45 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, exe: build/monad-pico }
+          - { os: windows-latest, exe: build/Release/monad-pico.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monad-pico-${{ runner.os }}
+          path: ${{ matrix.exe }}
+  tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DMONAD_DESKTOP=OFF -DMONAD_TSAN=ON
+      - run: cmake --build build --parallel
+      - run: setarch -R ctest --test-dir build --output-on-failure
+  cortex-a7:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++-arm-linux-gnueabihf qemu-user
+      - run: cmake -S . -B build -DMONAD_DESKTOP=OFF -DCMAKE_TOOLCHAIN_FILE=cmake/arm-cortex-a7.cmake
+      - run: cmake --build build --parallel
+      - run: for t in ring_test audio_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build/$t; done
+      - run: cmake -S . -B build -DMONAD_BOARDTEST=ON && cmake --build build --parallel
+      - run: QEMU_CPU=cortex-a7 qemu-arm build/boardtest/boardtest quick
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boardtest-luckfox
+          path: build/boardtest/boardtest

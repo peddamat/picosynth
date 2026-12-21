@@ -1,0 +1,27 @@
+// The one interface every sound engine implements, so any track can host any engine.
+//
+// Rules for all methods except Init: no allocation, no locks, no I/O. They run on the
+// audio thread. Engines live in memory that was allocated at startup.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+namespace monad {
+
+class VoiceEngine {
+public:
+    virtual ~VoiceEngine() = default;
+
+    virtual void Init(float sampleRate) = 0;
+    virtual void NoteOn(uint8_t note, float velocity) = 0;
+    virtual void NoteOff(uint8_t note) = 0;
+
+    // Slots 0..3 are the engine's own knobs. Slots 4..7 (cutoff, resonance, decay, FX send) are
+    // applied by TrackStrip. Engines are told about them too, and may ignore them.
+    virtual void SetParam(int slot, float value01) = 0;
+
+    // Overwrites out[0..frames). frames is at most kControlFrames.
+    virtual void Process(float* out, size_t frames) = 0;
+};
+
+}  // namespace monad

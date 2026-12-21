@@ -1,0 +1,83 @@
+# MONAD-PICO
+
+Standalone groovebox for a Luckfox Pico Mini B with a Maschine MK3 as controller, screens and
+sound card. This is Milestone 1: the program running on a desktop, with a simulated MK3, one sound
+engine and the `SOUND` view.
+
+## Build and run
+
+You need Git, CMake 3.16 or newer and a C++17 compiler. On Windows, that is Visual Studio Build
+Tools with "Desktop development with C++". The first configure downloads SDL2, PortAudio and DaisySP.
+
+```
+cmake -S . -B build
+cmake --build build --config Release --parallel
+build\Release\monad-pico.exe        (Windows)
+./build/monad-pico                  (Linux)
+```
+
+On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev`.
+
+| Control | What it does |
+|---|---|
+| `A W S E D F T G Y H U J K` | Play notes, like a piano |
+| `Z` / `X` | Octave down / up |
+| Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
+| `1`-`8`, `F1`-`F4`, `M` | Track, view, mute |
+| `Tab` | Show the areas sent to the screens |
+
+DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+`--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
+
+## How it works
+
+```
+input thread --- AudioEvent queue ---> audio thread (48 kHz, 128 frames)
+     |                                      |
+     +--- Model (atomics) ---> UI thread <--+--- AudioSnapshot
+                                  |
+                                  +--- changed rectangles ---> Mk3Backend::Blit
+```
+
+| Folder | Contents |
+|---|---|
+| `src/core` | Lock-free queue, snapshot, constants |
+| `src/engine` | `VoiceEngine` interface, test engine, filter and envelope, mixer |
+| `src/ui` | RGB565 renderer, dirty rects, `SOUND` view |
+| `src/hal` | `AudioBackend` and `Mk3Backend`, with the desktop versions |
+| `src/app` | Connects the threads |
+| `boardtest` | Program that measures the Luckfox (Milestone 2a), see its README |
+
+Rules worth keeping:
+
+- **Audio thread:** no memory allocation, locks, files or USB. `audio_test` fails if it allocates.
+- **Parameters:** slots 0-3 belong to the engine. 4-7 are cutoff, resonance, decay and FX send on
+  every track. FX send is stored but silent until the FX bus exists.
+- **Screens:** a widget draws only inside its own area and lists everything it shows in its key.
+  `ui_test` compares thousands of partial updates with full redraws.
+- **MK3 transfers must never be cut short.** The controller's screens then stay locked until it is
+  power-cycled.
+
+## Tests
+
+```
+ctest --test-dir build -C Release --output-on-failure
+```
+
+For the Cortex-A7, with the test programs run in emulation:
+
+```
+cmake -S . -B build-arm -DMONAD_DESKTOP=OFF -DCMAKE_TOOLCHAIN_FILE=cmake/arm-cortex-a7.cmake
+cmake --build build-arm
+QEMU_CPU=cortex-a7 qemu-arm build-arm/audio_test
+```
+
+`cmake/deps.cmake` patches one DaisySP header. DaisySP uses ARMv8 instructions on every ARM CPU,
+and the Cortex-A7 does not have them.
+
+## Licences
+
+This project is MIT. DaisySP and PortAudio are MIT, SDL2 is zlib, and JetBrains Mono (baked in as
+bitmaps) is under the SIL Open Font License in `third_party/`. DaisySP's separate LGPL part is not
+used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as
+documentation, and do not copy their code into this project.

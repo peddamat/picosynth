@@ -1,0 +1,131 @@
+#include "ui/SoundView.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace monad {
+namespace sound {
+
+namespace {
+// Colors from the mockup.
+constexpr Color kPanel = 0x0C0E15, kPanelEdge = 0x1B2030, kText = 0xF1F5F9, kDim = 0x64748B;
+constexpr float kPi = 3.14159265f;
+
+Color Accent(const UiState& s) { return kTrackColors[s.track]; }
+
+bool TrackSounding(const UiState& s) {
+    return s.audio && (s.audio->activeVoices >> s.track & 1);
+}
+
+void Box(Framebuffer& fb, const Rect& r) {
+    fb.Fill(r, kPanel);
+    fb.Outline(r, kPanelEdge);
+}
+
+void Header(Framebuffer& fb, const char* left, const char* right, Color accent) {
+    fb.Fill(kHeader, 0x11131B);
+    fb.Fill({0, 27, kScreenW, 1}, accent);
+    fb.Text(kFontHeader, 12, 18, left, kText);
+    fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
+}
+}  // namespace
+
+void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
+    char title[32];
+    std::snprintf(title, sizeof title, "TRK %d " MONAD_BULLET " DAISY VA", s.track + 1);
+    Header(fb, title, s.muted ? "MUTED" : TrackSounding(s) ? "VOICE ACTIVE" : "READY", Accent(s));
+}
+
+void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
+    Header(fb, "SVF FILTER & ENVELOPE", "", Accent(s));
+}
+
+void DrawEngineStrip(Framebuffer& fb, const UiState& s, int) {
+    // Only the first engine exists in Milestone 1. The others are shown dimmed.
+    static const char* const names[5] = {"DAISY VA", "PLAITS", "DAISY DRUM", "MSFA DX7", "TSF/WAV"};
+    for (int i = 0; i < 5; ++i) {
+        const Rect cell{12 + i * 92, 35, 88, 20};
+        const bool active = i == 0;
+        fb.Fill(cell, 0x12151F);
+        if (active) fb.Fill(cell, Accent(s), 38);
+        fb.Outline(cell, active ? Accent(s) : 0x232838);
+        fb.TextCentered(kFontSmall, cell.x + cell.w / 2, 48, names[i], active ? 0xFFFFFF : 0x475569);
+    }
+}
+
+void DrawScope(Framebuffer& fb, const UiState& s, int) {
+    Box(fb, kScope);
+    fb.Fill({kScope.x, 122, kScope.w, 1}, kPanelEdge);
+    const float* wave = s.audio && s.audio->scopeTrack == s.track ? s.audio->scope : nullptr;
+    float peak = 0.0f;
+    for (int i = 0; wave && i < kScopePoints; ++i) peak = std::max(peak, std::fabs(wave[i]));
+    // The shape is exact, but the height follows loudness more slowly than the signal does.
+    // Drawn to scale, a fading note would look flat while it is still clearly audible.
+    const float scale = peak > 1e-4f ? 54.0f * std::min(1.0f, std::pow(peak * 1.5f, 0.45f)) / peak : 0.0f;
+    Point points[kScopePoints];
+    for (int i = 0; i < kScopePoints; ++i)
+        points[i] = {16.0f + float(i), 122.0f - (wave ? wave[i] * scale : 0.0f)};
+    fb.Polyline(points, kScopePoints, 2.0f, s.muted ? kDim : Accent(s));
+}
+
+void DrawFilter(Framebuffer& fb, const UiState& s, int) {
+    Box(fb, kFilter);
+    fb.Text(kFontSmall, 20, 52, "LPF 12dB/OCT", kDim);
+
+    // Magnitude of the same two-pole filter the engine runs, 20 Hz to 20 kHz.
+    const float cutoff = CutoffHz(s.params[kCutoff]);
+    const float damping = 2.0f * (1.0f - std::pow(Resonance(s.params[kReso]), 0.25f));
+    Point points[106];
+    for (int i = 0; i < 106; ++i) {
+        const float w = 20.0f * std::pow(1000.0f, float(i) / 105.0f) / cutoff;
+        const float a = 1.0f - w * w, b = std::max(damping, 0.02f) * w;
+        const float db = -10.0f * std::log10(a * a + b * b);
+        points[i] = {18.0f + float(i) * 2.0f, std::min(176.0f, std::max(60.0f, 112.0f - db * 1.6f))};
+    }
+    fb.Polyline(points, 106, 2.0f, Accent(s));
+}
+
+void DrawEnvelope(Framebuffer& fb, const UiState& s, int) {
+    Box(fb, kEnvelope);
+    fb.Text(kFontSmall, 254, 52, "AMP ENV", kDim);
+
+    // Two seconds across and 60 dB high, so the line reaches the floor at the time DECAY shows.
+    constexpr float left = 254.0f, floor = 172.0f, height = 106.0f, pxPerSecond = 102.0f;
+    const float peakX = left + std::max(1.0f, kAttackSeconds * pxPerSecond);
+    const float endX = peakX + DecaySeconds(s.params[kDecay]) * pxPerSecond;
+    const Point points[4] = {{left, floor}, {peakX, floor - height}, {endX, floor}, {460.0f, floor}};
+    const Point hold[3] = {points[0], points[1], {460.0f, floor - height}};
+    if (DecayHolds(s.params[kDecay]))
+        fb.Polyline(hold, 3, 2.0f, 0xE2E8F0);
+    else
+        fb.Polyline(points, 4, 2.0f, 0xE2E8F0);
+}
+
+void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
+    const Color accent = Accent(s);
+    const int column = slot % 4, x = column * kEncoderW, cx = x + kEncoderW / 2;
+    const bool touched = s.touchedEncoder == slot;
+    const float value = s.params[slot];
+
+    fb.Fill({x, kEncoderTop, kEncoderW, kEncoderH}, 0x0D0F16);
+    fb.Fill({x, kEncoderTop, kEncoderW, 1}, 0x1D2230);
+    if (column > 0) fb.Fill({x, 196, 1, 72}, 0x181C28);
+    if (touched) {
+        fb.Fill({x + 3, 195, kEncoderW - 6, 74}, accent, 24);
+        fb.Outline({x + 3, 195, kEncoderW - 6, 74}, accent, 136);
+    }
+
+    const float start = kPi * 0.75f, sweep = kPi * 1.5f;
+    fb.Arc(float(cx), 228.0f, 18.0f, start, start + sweep, 3.5f, 0x232838);
+    fb.Arc(float(cx), 228.0f, 18.0f, start, start + sweep * value, touched ? 4.5f : 3.5f,
+           touched ? 0xFFFFFF : accent);
+
+    char text[16];
+    FormatParam(slot, value, text, sizeof text);
+    fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
+    fb.TextCentered(kFontBodyBold, cx, 262, ParamName(slot), touched ? accent : kDim);
+}
+
+}  // namespace sound
+}  // namespace monad

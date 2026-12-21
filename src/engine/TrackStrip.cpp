@@ -1,0 +1,94 @@
+#include "engine/TrackStrip.h"
+
+#include <cmath>
+
+#include "engine/Params.h"
+
+namespace monad {
+
+namespace {
+constexpr float kSilence = 0.0001f;  // -80 dB
+constexpr float kReleaseSeconds = 0.080f;
+
+// Per-sample multiplier that falls by 60 dB in the given time.
+float CoefFor(float seconds, float sampleRate) { return std::exp(-6.9078f / (seconds * sampleRate)); }
+}  // namespace
+
+void TrackStrip::Init(float sampleRate) {
+    sampleRate_ = sampleRate;
+    filter_.Init(sampleRate);
+    filter_.SetDrive(0.3f);
+    cutoff_.Reset(0.7f);
+    reso_.Reset(0.2f);
+    muteGain_.Reset(1.0f);
+    releaseCoef_ = CoefFor(kReleaseSeconds, sampleRate);
+    SetParam(kDecay, 0.5f);
+}
+
+void TrackStrip::NoteOn(float velocity) {
+    // Rises from the current level, so a retrigger does not click.
+    peak_ = 0.15f + 0.85f * velocity;
+    attackStep_ = std::fabs(peak_ - envelope_) / (kAttackSeconds * sampleRate_) + 1e-6f;
+    released_ = false;
+    stage_ = Stage::Attack;
+}
+
+void TrackStrip::NoteOff() { released_ = true; }
+
+void TrackStrip::SetParam(int slot, float v) {
+    switch (slot) {
+        case kCutoff: cutoff_.Set(v); break;
+        case kReso: reso_.Set(v); break;
+        case kDecay: decayCoef_ = DecayHolds(v) ? 1.0f : CoefFor(DecaySeconds(v), sampleRate_); break;
+        case kFxSend: fxSend_ = v; break;
+        default: break;
+    }
+    if (!Active()) JumpToTargets();
+}
+
+void TrackStrip::SetMuted(bool muted) {
+    muteGain_.Set(muted ? 0.0f : 1.0f);
+    if (!Active()) JumpToTargets();
+}
+
+// While silent, changes apply at once. Otherwise a track that was muted while silent
+// would leak the start of its next note.
+void TrackStrip::JumpToTargets() {
+    cutoff_.Snap();
+    reso_.Snap();
+    muteGain_.Snap();
+    gain_ = muteGain_.Step();
+}
+
+void TrackStrip::Process(float* buffer, size_t frames) {
+    // The order matters: the SVF derives its damping limit from both values.
+    const float reso = reso_.Step();
+    filter_.SetRes(Resonance(reso));
+    filter_.SetFreq(CutoffHz(cutoff_.Step()));
+    const float inputGain = 1.0f - 0.45f * reso;  // leaves room for the resonant peak
+
+    const float targetGain = muteGain_.Step();
+    const float gainStep = (targetGain - gain_) / float(frames);
+    const float fall = released_ ? std::fmin(decayCoef_, releaseCoef_) : decayCoef_;
+
+    for (size_t i = 0; i < frames; ++i) {
+        if (stage_ == Stage::Attack) {
+            envelope_ += envelope_ < peak_ ? attackStep_ : -attackStep_;
+            if (std::fabs(peak_ - envelope_) <= attackStep_) {
+                envelope_ = peak_;
+                stage_ = Stage::Decay;
+            }
+        } else if (stage_ == Stage::Decay) {
+            envelope_ *= fall;
+            if (envelope_ < kSilence) {
+                envelope_ = 0.0f;
+                stage_ = Stage::Idle;
+            }
+        }
+        gain_ += gainStep;
+        filter_.Process(buffer[i] * inputGain);
+        buffer[i] = filter_.Low() * envelope_ * gain_;
+    }
+}
+
+}  // namespace monad

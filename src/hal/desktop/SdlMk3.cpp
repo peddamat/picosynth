@@ -1,0 +1,338 @@
+#include "hal/desktop/SdlMk3.h"
+
+#include <SDL.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <thread>
+
+#include "engine/Params.h"
+#include "ui/UiState.h"
+
+namespace monad {
+
+namespace {
+// Window layout, in pixels at scale 1.
+constexpr int kW = 1040, kH = 536;
+constexpr int kScreenX[2] = {28, 532};
+constexpr int kScreenY = 64, kKnobY = 384, kKnobRadius = 25, kTrackY = 448, kFooterY = 504;
+constexpr int kNumButtons = 16;  // 8 above the screens, 8 tracks
+
+// Measured on a real MK3 by the maschine-fl project.
+constexpr double kMk3BytesPerSecond = 7.7e6;
+
+Rect ButtonRect(int i) {
+    if (i < 8) return {kScreenX[i / 4] + i % 4 * 120 + 4, 16, 112, 34};
+    i -= 8;
+    return {kScreenX[i / 4] + i % 4 * 120 + 4, kTrackY, 112, 30};
+}
+int KnobX(int i) { return kScreenX[i / 4] + i % 4 * 120 + 60; }
+
+double Now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Two rows like a piano: A W S E D F T G Y H U J K
+int SemitoneFor(int scancode) {
+    static const int keys[13] = {SDL_SCANCODE_A, SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_E, SDL_SCANCODE_D,
+                                 SDL_SCANCODE_F, SDL_SCANCODE_T, SDL_SCANCODE_G, SDL_SCANCODE_Y, SDL_SCANCODE_H,
+                                 SDL_SCANCODE_U, SDL_SCANCODE_J, SDL_SCANCODE_K};
+    for (int i = 0; i < 13; ++i)
+        if (keys[i] == scancode) return i;
+    return -1;
+}
+}  // namespace
+
+SdlMk3::SdlMk3(const Options& options)
+    : options_(options),
+      canvas_(kW, kH),
+      screens_{Framebuffer(kScreenW, kScreenH), Framebuffer(kScreenW, kScreenH)} {
+    std::fill(std::begin(keyNote_), std::end(keyNote_), -1);
+}
+
+SdlMk3::~SdlMk3() {
+    if (texture_) SDL_DestroyTexture(texture_);
+    if (renderer_) SDL_DestroyRenderer(renderer_);
+    if (window_) SDL_DestroyWindow(window_);
+    SDL_Quit();
+}
+
+bool SdlMk3::Open(std::string& error) {
+    SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        error = SDL_GetError();
+        return false;
+    }
+    float scale = options_.scale;
+    if (scale <= 0.0f) {
+        SDL_Rect bounds{0, 0, 1280, 720};
+        SDL_GetDisplayUsableBounds(0, &bounds);
+        const float fit = std::min(float(bounds.w) / kW, float(bounds.h - 40) / kH);
+        scale = std::min(3.0f, std::max(0.75f, std::floor(fit * 2.0f) / 2.0f));
+    }
+    window_ = SDL_CreateWindow("MONAD-PICO // Maschine MK3 simulator", SDL_WINDOWPOS_CENTERED,
+                               SDL_WINDOWPOS_CENTERED, int(kW * scale), int(kH * scale), SDL_WINDOW_RESIZABLE);
+    if (window_) renderer_ = SDL_CreateRenderer(window_, -1, 0);
+    if (renderer_) {
+        SDL_RenderSetLogicalSize(renderer_, kW, kH);
+        texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, kW, kH);
+    }
+    if (!texture_) {
+        error = SDL_GetError();
+        return false;
+    }
+    return true;
+}
+
+// ---- Input -------------------------------------------------------------------------------------
+
+void SdlMk3::Push(InputEvent::Type type, int index, float value) {
+    {
+        std::lock_guard<std::mutex> lock(inputMutex_);
+        input_.push_back({type, uint8_t(index), value});
+    }
+    inputReady_.notify_one();
+}
+
+bool SdlMk3::ReadInput(InputEvent& event, int timeoutMs) {
+    std::unique_lock<std::mutex> lock(inputMutex_);
+    if (!inputReady_.wait_for(lock, std::chrono::milliseconds(timeoutMs), [this] { return !input_.empty(); }))
+        return false;
+    event = input_.front();
+    input_.pop_front();
+    return true;
+}
+
+int SdlMk3::EncoderAt(int x, int y) const {
+    for (int i = 0; i < kNumEncoders; ++i)
+        if (std::abs(x - KnobX(i)) <= 40 && std::abs(y - kKnobY) <= kKnobRadius + 14) return i;
+    return -1;
+}
+
+int SdlMk3::ButtonAt(int x, int y) const {
+    for (int i = 0; i < kNumButtons; ++i)
+        if (ButtonRect(i).Contains(x, y)) return i;
+    return -1;
+}
+
+void SdlMk3::Touch(int encoder) {
+    if (encoder == touched_) return;
+    if (touched_ >= 0) Push(InputEvent::Type::EncoderTouch, touched_, 0.0f);
+    touched_ = encoder;
+    if (encoder >= 0) Push(InputEvent::Type::EncoderTouch, encoder, 1.0f);
+}
+
+void SdlMk3::ReleaseAllNotes() {
+    for (int& note : keyNote_) {
+        if (note >= 0) Push(InputEvent::Type::NoteOff, note, 0.0f);
+        note = -1;
+    }
+}
+
+void SdlMk3::HandleKey(int key, bool down) {
+    const int semitone = SemitoneFor(key);
+    if (semitone >= 0) {
+        if (down) {
+            keyNote_[key] = octave_ * 12 + 12 + semitone;
+            Push(InputEvent::Type::NoteOn, keyNote_[key], 0.85f);
+        } else if (keyNote_[key] >= 0) {
+            Push(InputEvent::Type::NoteOff, keyNote_[key], 0.0f);
+            keyNote_[key] = -1;
+        }
+        return;
+    }
+    if (!down) return;
+    const auto press = [this](Button b, int offset = 0) { Push(InputEvent::Type::Button, int(b) + offset, 1.0f); };
+    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F4)
+        press(Button::ViewSound, key - SDL_SCANCODE_F1);
+    else if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_8)
+        press(Button::Track1, key - SDL_SCANCODE_1);
+    else if (key == SDL_SCANCODE_M)
+        press(Button::Mute);
+    else if (key == SDL_SCANCODE_TAB)
+        showDirty_ = !showDirty_;
+    else if (key == SDL_SCANCODE_Z)
+        octave_ = std::max(0, octave_ - 1);
+    else if (key == SDL_SCANCODE_X)
+        octave_ = std::min(7, octave_ + 1);
+}
+
+void SdlMk3::HandleEvent(const SDL_Event& e) {
+    switch (e.type) {
+        case SDL_QUIT: quit_ = true; break;
+        case SDL_KEYDOWN:
+        case SDL_KEYUP:
+            if (!e.key.repeat && e.key.keysym.scancode < 512 && !(e.key.keysym.mod & (KMOD_ALT | KMOD_CTRL | KMOD_GUI)))
+                HandleKey(e.key.keysym.scancode, e.type == SDL_KEYDOWN);
+            else if (e.type == SDL_KEYUP)
+                HandleKey(e.key.keysym.scancode, false);
+            break;
+        case SDL_WINDOWEVENT:
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) ReleaseAllNotes();
+            if (e.window.event == SDL_WINDOWEVENT_LEAVE && dragging_ < 0) Touch(-1);
+            break;
+        case SDL_MOUSEMOTION:
+            if (dragging_ >= 0) {
+                const int moved = dragY_ - e.motion.y;
+                if (moved != 0) {
+                    const float fine = SDL_GetModState() & KMOD_SHIFT ? 0.2f : 1.0f;
+                    Push(InputEvent::Type::EncoderTurn, dragging_, float(moved) * 0.0055f * fine);
+                    dragY_ = e.motion.y;
+                }
+            } else {
+                Touch(EncoderAt(e.motion.x, e.motion.y));
+            }
+            break;
+        case SDL_MOUSEBUTTONDOWN: {
+            if (e.button.button != SDL_BUTTON_LEFT) break;
+            const int knob = EncoderAt(e.button.x, e.button.y);
+            if (knob >= 0) {
+                Touch(knob);
+                dragging_ = knob;
+                dragY_ = e.button.y;
+                SDL_CaptureMouse(SDL_TRUE);
+                break;
+            }
+            const int b = ButtonAt(e.button.x, e.button.y);
+            if (b >= 0 && b < 4) Push(InputEvent::Type::Button, b, 1.0f);
+            if (b == 6) Push(InputEvent::Type::Button, int(Button::Mute), 1.0f);
+            if (b == 7) showDirty_ = !showDirty_;
+            if (b >= 8) Push(InputEvent::Type::Button, int(Button::Track1) + b - 8, 1.0f);
+            break;
+        }
+        case SDL_MOUSEBUTTONUP:
+            if (e.button.button == SDL_BUTTON_LEFT && dragging_ >= 0) {
+                dragging_ = -1;
+                SDL_CaptureMouse(SDL_FALSE);
+                Touch(EncoderAt(e.button.x, e.button.y));
+            }
+            break;
+        case SDL_MOUSEWHEEL:
+            if (touched_ >= 0) {
+                const float fine = SDL_GetModState() & KMOD_SHIFT ? 0.2f : 1.0f;
+                Push(InputEvent::Type::EncoderTurn, touched_, e.wheel.preciseY * 0.035f * fine);
+            }
+            break;
+        default: break;
+    }
+}
+
+// ---- Output ------------------------------------------------------------------------------------
+
+bool SdlMk3::Blit(int screen, const Rect& r, const uint16_t* pixels, int stride) {
+    if (options_.mk3Speed)
+        std::this_thread::sleep_for(std::chrono::duration<double>(r.Area() * 2 / kMk3BytesPerSecond));
+    std::lock_guard<std::mutex> lock(screenMutex_);
+    for (int y = 0; y < r.h; ++y)
+        std::copy(pixels + y * stride, pixels + y * stride + r.w, screens_[screen].Row(r.y + y) + r.x);
+    sent_.push_back({screen, r, Now()});
+    return true;
+}
+
+void SdlMk3::ShowPanel(const PanelState& state) {
+    std::lock_guard<std::mutex> lock(screenMutex_);
+    panel_ = state;
+}
+
+void SdlMk3::Draw() {
+    Framebuffer& c = canvas_;
+    const double now = Now();
+    PanelState panel;
+    int bytes = 0;
+
+    c.Fill({0, 0, kW, kH}, 0x15171C);
+    c.Fill({kScreenX[0] - 8, kScreenY - 8, kScreenX[1] + kScreenW - kScreenX[0] + 16, kScreenH + 16}, 0x07080C);
+    {
+        std::lock_guard<std::mutex> lock(screenMutex_);
+        panel = panel_;
+        sent_.erase(std::remove_if(sent_.begin(), sent_.end(), [&](const Sent& s) { return now - s.time > 1.0; }),
+                    sent_.end());
+        for (int s = 0; s < 2; ++s)
+            for (int y = 0; y < kScreenH; ++y)
+                std::copy(screens_[s].Row(y), screens_[s].Row(y) + kScreenW, c.Row(kScreenY + y) + kScreenX[s]);
+        for (const Sent& s : sent_) {
+            bytes += s.area.Area() * 2;
+            const int alpha = int(255 * (1.0 - (now - s.time) / 0.35));
+            if (!showDirty_ || alpha <= 0) continue;
+            const Rect r{kScreenX[s.screen] + s.area.x, kScreenY + s.area.y, s.area.w, s.area.h};
+            c.Fill(r, 0xFBBF24, alpha / 12);
+            c.Outline(r, 0xFBBF24, alpha);
+        }
+    }
+
+    const Color accent = kTrackColors[panel.track];
+    static const char* const names[8] = {"1 SOUND", "2 SEQ", "3 SAMPLER", "4 MIX / FX", "PLAY", "ENGINE", "MUTE TRK", "DIRTY RECT"};
+    for (int i = 0; i < kNumButtons; ++i) {
+        const Rect r = ButtonRect(i);
+        const bool track = i >= 8;
+        const bool muted = track ? panel.mutedTracks >> (i - 8) & 1 : panel.mutedTracks >> panel.track & 1;
+        const bool available = i != 4 && i != 5;  // PLAY and ENGINE arrive in Milestone 3
+        bool lit = false;
+        Color light = accent;
+        if (i < 4) lit = i == panel.view;
+        if (i == 6) lit = muted, light = 0xFB7185;
+        if (i == 7) lit = showDirty_, light = 0xFBBF24;
+        if (track) lit = i - 8 == panel.track, light = kTrackColors[i - 8];
+        c.Fill(r, 0x22252E);
+        c.Outline(r, track && lit ? light : 0x0A0B0E);
+        if (track) {
+            char text[16];
+            std::snprintf(text, sizeof text, "T%d%s", i - 7, muted ? " MUTED" : "");
+            c.Disc(float(r.x + 14), float(r.y + 15), 4.0f, muted ? 0x475569 : light);
+            c.Text(kFontBodyBold, r.x + 26, r.y + 19, text, muted ? 0x64748B : 0xE2E8F0);
+        } else {
+            c.Fill({r.x + 34, r.y + 7, 44, 3}, lit ? light : 0x2C313C);
+            c.TextCentered(kFontBodyBold, r.x + r.w / 2, r.y + 26, names[i], available ? 0xE2E8F0 : 0x4B5261);
+        }
+    }
+
+    for (int i = 0; i < kNumEncoders; ++i) {
+        const float x = float(KnobX(i)), y = float(kKnobY);
+        const bool touched = panel.touchedEncoder == i;
+        c.Disc(x, y, kKnobRadius + 5.0f, 0x0A0B0F);
+        if (touched) c.Disc(x, y, kKnobRadius + 2.5f, accent);
+        c.Disc(x, y, float(kKnobRadius), 0x272B35);
+        c.Disc(x, y, kKnobRadius - 6.0f, 0x30343F);
+        const float a = (-225.0f + panel.encoders[i] * 270.0f) * 3.14159265f / 180.0f;
+        const Point line[2] = {{x + std::cos(a) * 12.0f, y + std::sin(a) * 12.0f},
+                               {x + std::cos(a) * 21.0f, y + std::sin(a) * 21.0f}};
+        c.Polyline(line, 2, 3.0f, 0xE2E8F0);
+        const char* label = panel.view == 0 ? ParamName(i) : "-";
+        c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, label, touched ? accent : 0x94A3B8);
+    }
+
+    char line[160];
+    std::snprintf(line, sizeof line, "SCREENS %4d KB/s  %3.0f%% OF MK3 LIMIT   %s", bytes / 1024,
+                  100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
+    c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
+    std::snprintf(line, sizeof line,
+                  "A-K PLAY   Z/X OCTAVE %d   1-8 TRACK   F1-F4 VIEW   M MUTE   TAB DIRTY RECTS   "
+                  "DRAG OR SCROLL KNOBS, SHIFT = FINE", octave_);
+    c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
+
+    SDL_UpdateTexture(texture_, nullptr, c.Row(0), kW * 2);
+    SDL_SetRenderDrawColor(renderer_, 0x15, 0x17, 0x1C, 255);
+    SDL_RenderClear(renderer_);
+    SDL_RenderCopy(renderer_, texture_, nullptr, nullptr);
+    SDL_RenderPresent(renderer_);
+}
+
+bool SdlMk3::Pump() {
+    SDL_Event event;
+    if (SDL_WaitEventTimeout(&event, 5)) {
+        do HandleEvent(event);
+        while (SDL_PollEvent(&event));
+    }
+    const double now = Now();
+    if (now - lastDraw_ >= 1.0 / 60.0) {
+        lastDraw_ = now;
+        Draw();
+    }
+    return !quit_;
+}
+
+}  // namespace monad

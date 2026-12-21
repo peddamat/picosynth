@@ -1,0 +1,143 @@
+// Dirty rects: after thousands of random changes the controller must show exactly
+// what a full redraw would show. With a folder argument it also writes pictures of SOUND.
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+#include <string>
+
+#include "check.h"
+#include "hal/Mk3Backend.h"
+#include "ui/Ui.h"
+
+using namespace monad;
+
+struct FakePanel final : Mk3Backend {
+    Framebuffer screens[2] = {{kScreenW, kScreenH}, {kScreenW, kScreenH}};
+    bool fail = false;
+
+    bool ReadInput(InputEvent&, int) override { return false; }
+    void ShowPanel(const PanelState&) override {}
+    bool Blit(int screen, const Rect& r, const uint16_t* pixels, int stride) override {
+        CHECK(!r.Empty() && r.x >= 0 && r.y >= 0 && r.x + r.w <= kScreenW && r.y + r.h <= kScreenH);
+        CHECK(r.x % 2 == 0 && r.w % 2 == 0, "the MK3 takes pixel pairs");
+        if (fail) return false;
+        for (int y = 0; y < r.h; ++y) std::memcpy(screens[screen].Row(r.y + y) + r.x, pixels + y * stride, size_t(r.w) * 2);
+        return true;
+    }
+};
+
+static bool Same(const Framebuffer& a, const Framebuffer& b) {
+    return std::memcmp(a.Row(0), b.Row(0), size_t(kScreenW) * kScreenH * 2) == 0;
+}
+
+static void WritePpm(const std::string& path, const Framebuffer& fb) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    CHECK(f);
+    std::fprintf(f, "P6 %d %d 255\n", fb.Width(), fb.Height());
+    for (int y = 0; y < fb.Height(); ++y)
+        for (int x = 0; x < fb.Width(); ++x) {
+            const int p = fb.Row(y)[x];
+            const unsigned char rgb[3] = {(unsigned char)((p >> 11) * 255 / 31), (unsigned char)((p >> 5 & 63) * 255 / 63),
+                                          (unsigned char)((p & 31) * 255 / 31)};
+            std::fwrite(rgb, 1, 3, f);
+        }
+    std::fclose(f);
+}
+
+static AudioSnapshot g_audio;
+
+static UiState Default(int track) {
+    UiState s;
+    s.track = track;
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(track, p);
+    s.audio = &g_audio;
+    return s;
+}
+
+static void TestRandom() {
+    unsigned seed = 7;
+    const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
+    auto ui = std::make_unique<Ui>();
+    auto panel = std::make_unique<FakePanel>();
+    UiState s = Default(0);
+    for (int i = 0; i < 6000; ++i) {
+        for (int changes = random(4); changes > 0; --changes) {
+            switch (random(12)) {
+                case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
+                case 1: s.muted = !s.muted; break;
+                case 2: if (random(6) == 0) s.view = View(random(4)); break;
+                case 3: s.touchedEncoder = random(9) - 1; break;
+                case 4: g_audio.activeVoices = uint8_t(random(256)); ++g_audio.sequence; break;
+                case 5:
+                case 6:
+                    ++g_audio.sequence;
+                    for (int p = 0; p < kScopePoints; ++p)
+                        g_audio.scope[p] = std::sin(float(p) * float(random(9)) * 0.02f) * float(random(100)) * 0.01f;
+                    break;
+                default: {
+                    float& v = s.params[random(kNumParams)];
+                    v = random(5) == 0 ? float(random(2)) : std::min(1.0f, std::max(0.0f, v + float(random(21) - 10) * 0.01f));
+                }
+            }
+        }
+        panel->fail = random(200) == 0;  // a failed transfer must heal by itself
+        if (!ui->Render(s, *panel)) continue;
+        auto freshUi = std::make_unique<Ui>();
+        FakePanel fresh;
+        CHECK(freshUi->Render(s, fresh));
+        for (int screen = 0; screen < 2; ++screen)
+            CHECK(Same(panel->screens[screen], fresh.screens[screen]), "step %d screen %d", i, screen);
+    }
+}
+
+static int BytesFor(Ui& ui, FakePanel& panel, const UiState& s, const char* what) {
+    FrameStats stats;
+    CHECK(ui.Render(s, panel, &stats));
+    std::printf("  %-34s %7d bytes in %d rects, %4.1f ms on an MK3\n", what, stats.bytes, stats.rects, stats.bytes / 7700.0);
+    return stats.bytes;
+}
+
+static void TestCost() {
+    Ui ui;
+    FakePanel panel;
+    UiState s = Default(0);
+    g_audio = AudioSnapshot();
+    CHECK(BytesFor(ui, panel, s, "first frame") == 2 * kScreenW * kScreenH * 2);
+    CHECK(BytesFor(ui, panel, s, "nothing changed") == 0);
+    s.touchedEncoder = 1;
+    BytesFor(ui, panel, s, "touch an encoder");
+    s.params[kDetune] += 0.02f;
+    CHECK(BytesFor(ui, panel, s, "turn DETUNE") < 6000);
+    s.params[kCutoff] -= 0.02f;
+    BytesFor(ui, panel, s, "turn CUTOFF (curve moves)");
+    for (int frame = 0; frame < 2; ++frame) {
+        ++g_audio.sequence;
+        for (int p = 0; p < kScopePoints; ++p) g_audio.scope[p] = std::sin(float(p) * 0.056f + float(frame) * 0.1f) * 0.45f;
+        BytesFor(ui, panel, s, frame ? "scope, steady note" : "scope, note starts");
+    }
+    s.track = 1;
+    BytesFor(ui, panel, s, "select another track");
+}
+
+static void WritePictures(const std::string& folder) {
+    Ui ui;
+    FakePanel panel;
+    UiState s = Default(0);
+    g_audio = AudioSnapshot();
+    g_audio.activeVoices = 1;
+    for (int p = 0; p < kScopePoints; ++p) {
+        const float phase = std::fmod(float(p) / 112.0f, 1.0f);
+        g_audio.scope[p] = (phase * 2 - 1) * 0.42f + std::sin(phase * 37.0f) * 0.05f;
+    }
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sound_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sound_right.ppm", panel.screens[1]);
+}
+
+int main(int argc, char** argv) {
+    TestCost();
+    TestRandom();
+    if (argc > 1) WritePictures(argv[1]);
+    std::puts("ui_test ok");
+}

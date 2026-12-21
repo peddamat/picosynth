@@ -1,0 +1,268 @@
+// Measures whether the groovebox fits on a Luckfox Pico Mini B. See boardtest/README.md.
+#include <pthread.h>
+#include <sched.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "Load.h"
+#include "Report.h"
+#include "engine/AudioCore.h"
+#include "hal/Mk3Backend.h"
+#include "ui/Ui.h"
+
+using namespace monad;
+
+namespace {
+
+constexpr double kPeriodNs = 1e9 * double(kAudioFrames) / double(kSampleRate);
+
+int64_t Now(clockid_t clock) {
+    timespec t;
+    clock_gettime(clock, &t);
+    return int64_t(t.tv_sec) * 1000000000 + t.tv_nsec;
+}
+
+struct Cost {
+    double average = 0, peak = 0;  // percent of one audio period
+    bool silent = false;
+};
+
+// Counts only this thread's CPU time, so other programs do not disturb the result.
+Cost Measure(Load& load) {
+    float loudest = 0.0f;
+    for (int i = 0; i < 200; ++i) {
+        load.Run();
+        loudest = std::max(loudest, load.Peak());
+    }
+    std::vector<int64_t> times;
+    times.reserve(1500);
+    int64_t sum = 0;
+    while (times.size() < 1500 && sum < 1000000000) {
+        const int64_t start = Now(CLOCK_THREAD_CPUTIME_ID);
+        load.Run();
+        times.push_back(Now(CLOCK_THREAD_CPUTIME_ID) - start);
+        sum += times.back();
+    }
+    std::sort(times.begin(), times.end());
+    Cost c;
+    c.silent = !(loudest > 0.0f) || !std::isfinite(loudest);
+    c.average = 100.0 * double(sum) / double(times.size()) / kPeriodNs;
+    c.peak = 100.0 * double(times[times.size() * 995 / 1000]) / kPeriodNs;
+    return c;
+}
+
+void SayCost(const char* name, const Cost& c) { Say("  %-28s %6.1f %%   peak %6.1f %%%s\n", name, c.average, c.peak, c.silent ? "   NO SOUND, do not trust" : ""); }
+
+// ---- Screens: drawing cost, without USB ----------------------------------------------------
+
+struct MemoryPanel final : Mk3Backend {
+    std::vector<uint16_t> out = std::vector<uint16_t>(size_t(kScreenW) * kScreenH);
+    bool ReadInput(InputEvent&, int) override { return false; }
+    void ShowPanel(const PanelState&) override {}
+    bool Blit(int, const Rect& r, const uint16_t* pixels, int stride) override {
+        // The MK3 wants the other byte order, so the copy cannot be avoided.
+        uint16_t* to = out.data();
+        for (int y = 0; y < r.h; ++y)
+            for (int x = 0; x < r.w; ++x) *to++ = __builtin_bswap16(pixels[y * stride + x]);
+        return true;
+    }
+};
+
+class Screens {
+public:
+    Screens() {
+        state_.audio = &audio_;
+        for (int p = 0; p < kNumParams; ++p) state_.params[p] = DefaultParam(0, p);
+    }
+    int Frame() {  // a playing note and one turning knob
+        ++audio_.sequence;
+        const float bend = float(++frame_) * 0.1f;
+        for (int i = 0; i < kScopePoints; ++i) audio_.scope[i] = 0.4f * std::sin(float(i) * 0.056f + bend) + 0.1f * std::sin(float(i) * 0.31f);
+        state_.params[kCutoff] = 0.5f + 0.4f * std::sin(bend * 0.3f);
+        FrameStats stats;
+        ui_.Render(state_, panel_, &stats);
+        return stats.bytes;
+    }
+
+private:
+    Ui ui_;
+    MemoryPanel panel_;
+    AudioSnapshot audio_;
+    UiState state_;
+    int frame_ = 0;
+};
+
+// ---- Real-time test --------------------------------------------------------------------------
+
+struct Timing {
+    double lateAverageUs = 0, lateWorstUs = 0;  // how late the thread woke up
+    double workAverage = 0, workWorst = 0;      // percent of the period
+    int missed = 0, periods = 0;
+    int frames = 0, seconds = 0;
+    bool realTime = false, stopped = false;
+};
+
+// Runs the loads the way the audio thread will, once per 2.67 ms, with the screens behind it.
+Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
+    Timing t;
+    t.seconds = seconds;
+    std::atomic<bool> running{true};
+    std::thread screens([&] {
+        Screens ui;
+        auto next = std::chrono::steady_clock::now();
+        while (running) {
+            if (drawScreens) ui.Frame(), ++t.frames;
+            next = std::max(next + std::chrono::milliseconds(33), std::chrono::steady_clock::now());
+            std::this_thread::sleep_until(next);
+        }
+    });
+    std::thread audio([&] {
+        t.realTime = RealTime(85);
+        EnableFlushToZero();
+        mlockall(MCL_CURRENT | MCL_FUTURE);
+        const int total = int(seconds * 1e9 / kPeriodNs);
+        double lateSum = 0, workSum = 0;
+        int inARow = 0;
+        double next = double(Now(CLOCK_MONOTONIC)) + kPeriodNs;
+        for (int i = 0; i < total; ++i, next += kPeriodNs) {
+            timespec until{time_t(next / 1e9), long(std::fmod(next, 1e9))};
+            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, nullptr);
+            const double start = double(Now(CLOCK_MONOTONIC));
+            for (auto& load : loads) load->Run();
+            const double end = double(Now(CLOCK_MONOTONIC));
+            const double late = std::max(0.0, start - next), work = end - start;
+            lateSum += late, workSum += work;
+            t.lateWorstUs = std::max(t.lateWorstUs, late / 1000.0);
+            t.workWorst = std::max(t.workWorst, 100.0 * work / kPeriodNs);
+            ++t.periods;
+            if (end > next + kPeriodNs) {
+                ++t.missed;
+                next = end - kPeriodNs;  // a real sound card would drop out here, then carry on
+                if (++inARow >= 100) {   // hopeless, and it starves everything else
+                    t.stopped = true;
+                    break;
+                }
+                usleep(500);
+            } else {
+                inARow = 0;
+            }
+        }
+        munlockall();
+        t.lateAverageUs = lateSum / t.periods / 1000.0;
+        t.workAverage = 100.0 * workSum / t.periods / kPeriodNs;
+    });
+    audio.join();
+    running = false;
+    screens.join();
+    return t;
+}
+
+void SayTiming(const char* name, const Timing& t) {
+    Say("%s%s\n", name, t.realTime ? "" : "  (NOT real-time: run as root)");
+    Say("  wakes up late   average %.0f us, worst %.0f us\n", t.lateAverageUs, t.lateWorstUs);
+    if (t.workAverage > 0.5) Say("  audio work      average %.0f %%, worst %.0f %%\n", t.workAverage, t.workWorst);
+    Say("  missed          %d of %d periods%s\n", t.missed, t.periods, t.stopped ? ", STOPPED EARLY: far too slow" : "");
+    if (t.frames) Say("  screens         %.1f frames per second\n", t.frames / (t.periods * kPeriodNs / 1e9));
+}
+
+// ---- Tests -------------------------------------------------------------------------------------
+
+int TestCpu(bool quick) {
+    Say("\n== CPU COST, one voice or effect, percent of the audio time\n");
+    EnableFlushToZero();
+    SayCost("DAISY VA + FILTER", Measure(*MakeDaisyVoice()));
+    for (int i = 0; i < 3; ++i) SayCost((std::string("DAISY ") + DaisyDrumName(i)).c_str(), Measure(*MakeDaisyDrum(i)));
+    SayCost("MSFA DX7, 1 NOTE", Measure(*MakeMsfa()));
+    if (LoadPtr tsf = MakeTsf())
+        SayCost("TINYSOUNDFONT, 1 VOICE", Measure(*tsf));
+    else
+        Say("  TINYSOUNDFONT did not start\n");
+
+    int heaviest = 0;
+    double most = 0, sum = 0;
+    for (int e = 0; e < kNumPlaitsEngines; ++e) {
+        const Cost c = Measure(*MakePlaits(e));
+        SayCost((std::string("PLAITS ") + PlaitsEngineName(e)).c_str(), c);
+        sum += c.average;
+        if (c.average > most) most = c.average, heaviest = e;
+    }
+    for (int m = 0; m < kNumCloudsModes; ++m)
+        SayCost((std::string("CLOUDS ") + CloudsModeName(m)).c_str(), Measure(*MakeClouds(m)));
+    Say("  Plaits average %.1f %%, heaviest is %s. Clouds excludes 32/48 kHz conversion.\n", sum / kNumPlaitsEngines, PlaitsEngineName(heaviest));
+
+    Screens screens;
+    screens.Frame();
+    int64_t bytes = 0;
+    const int frames = quick ? 30 : 150;
+    const int64_t start = Now(CLOCK_THREAD_CPUTIME_ID);
+    for (int i = 0; i < frames; ++i) bytes += screens.Frame();
+    const double ms = double(Now(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6 / frames;
+    Say("  screens: %.1f ms to draw a frame, %.0f %% of the CPU at 30 frames per second, %.0f KB each\n", ms, ms * 3.0, double(bytes) / frames / 1024);
+    return heaviest;
+}
+
+void TestRealTime(int heaviest, int seconds) {
+    Say("\n== REAL-TIME, 128 frames at 48 kHz, audio priority 85\n");
+    std::vector<LoadPtr> none;
+    SayTiming("idle", RunRealTime(none, seconds, false));
+    SayTiming("drawing the screens", RunRealTime(none, seconds, true));
+
+    const auto song = [](std::vector<int> engines, bool clouds) {
+        std::vector<LoadPtr> loads;
+        for (int e : engines) loads.push_back(MakePlaits(e));
+        if (clouds) loads.push_back(MakeClouds(0));
+        return loads;
+    };
+    auto four = song({21, 22, 8, 13}, true);
+    SayTiming("4 Plaits tracks + Clouds + screens", RunRealTime(four, seconds, true));
+    auto eight = song({21, 22, 23, 8, 13, 10, 14, 19}, true);
+    SayTiming("8 different Plaits tracks + Clouds + screens", RunRealTime(eight, seconds, true));
+    auto worst = song(std::vector<int>(8, heaviest), true);
+    SayTiming((std::string("worst case: 8 x ") + PlaitsEngineName(heaviest) + " + Clouds + screens").c_str(), RunRealTime(worst, seconds, true));
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::string command = argc > 1 ? argv[1] : "all";
+    if (command == "usb") {
+        ShowSystem();
+        ShowUsb();
+    } else if (command == "sound") {
+        const int seconds = argc > 2 ? std::max(2, std::atoi(argv[2])) : 15;
+        FullSpeed speed;
+        ShowUsb();
+        const int result = PlaySound(seconds);
+        Say("\nReport saved in /tmp/boardtest.txt\n");
+        return result;
+    } else if (command == "all" || command == "quick") {
+        const bool quick = command == "quick";
+        Say("MONAD-PICO board test. Takes about %s.\n", quick ? "a minute" : "two minutes");
+        ShowSystem();
+        ShowMemory();
+        ShowUsb();
+        FullSpeed speed;
+        const int heaviest = TestCpu(quick);
+        TestRealTime(heaviest, quick ? 2 : 15);
+    } else {
+        std::printf("boardtest           measure CPU, memory and timing\n"
+                    "boardtest quick     the same, shorter and less exact\n"
+                    "boardtest usb       show what is on the USB port\n"
+                    "boardtest sound [s] play quiet notes on a USB sound card and count dropouts\n");
+        return 1;
+    }
+    Say("\nReport saved in /tmp/boardtest.txt\n");
+}

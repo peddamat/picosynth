@@ -1,0 +1,77 @@
+cmake_minimum_required(VERSION 3.16)
+project(monad-pico LANGUAGES C CXX)
+
+option(MONAD_DESKTOP "Build the SDL2 + PortAudio simulator" ON)
+option(MONAD_TESTS "Build the tests" ON)
+option(MONAD_TSAN "Build with ThreadSanitizer" OFF)
+option(MONAD_BOARDTEST "Build the Luckfox board test (Linux only)" OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MONAD_TSAN)
+    add_compile_options(-fsanitize=thread -g)
+    add_link_options(-fsanitize=thread)
+endif()
+
+if(MINGW)
+    add_link_options(-static)  # programs run without MinGW's own DLLs
+endif()
+
+include(cmake/deps.cmake)
+find_package(Threads REQUIRED)
+
+# Everything that also runs on the Luckfox.
+set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyVoice.cpp src/engine/Params.cpp src/engine/TrackStrip.cpp)
+add_library(monad_core STATIC
+    ${DSP_SOURCES}
+    src/app/App.cpp
+    src/ui/DirtyRects.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp src/ui/SoundView.cpp src/ui/Ui.cpp)
+target_include_directories(monad_core PUBLIC src)
+target_link_libraries(monad_core PUBLIC daisysp_used Threads::Threads)
+if(MSVC)
+    target_compile_options(monad_core PRIVATE /W4)
+    target_compile_definitions(monad_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
+else()
+    target_compile_options(monad_core PRIVATE -Wall -Wextra -Wshadow)
+    # Relaxed math lets GCC use NEON for floats. DSP files only. NaN checks elsewhere stay valid.
+    set(RELAXED -O3 -ffast-math)
+    set_source_files_properties(${DSP_SOURCES} PROPERTIES COMPILE_OPTIONS "${RELAXED}")
+    target_compile_options(daisysp_used PRIVATE ${RELAXED})
+endif()
+
+if(MONAD_DESKTOP)
+    add_executable(monad-pico
+        src/hal/desktop/main.cpp src/hal/desktop/PortAudioBackend.cpp src/hal/desktop/SdlMk3.cpp)
+    target_link_libraries(monad-pico PRIVATE monad_core SDL2::SDL2-static portaudio_static)
+    target_include_directories(monad-pico PRIVATE ${portaudio_SOURCE_DIR}/include)
+    if(NOT MSVC)
+        target_compile_options(monad-pico PRIVATE -Wall -Wextra)
+    endif()
+endif()
+
+if(MONAD_BOARDTEST)
+    add_subdirectory(boardtest)
+endif()
+
+if(MONAD_TESTS)
+    enable_testing()
+    foreach(name ring_test audio_test ui_test app_test)
+        add_executable(${name} tests/${name}.cpp)
+        target_link_libraries(${name} PRIVATE monad_core)
+        add_test(NAME ${name} COMMAND ${name})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+    endforeach()
+    # Replacing malloc works with a shared glibc only.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
+        include(CheckSymbolExists)
+        check_symbol_exists(__GLIBC__ "features.h" MONAD_HAVE_GLIBC)
+        if(MONAD_HAVE_GLIBC)
+            target_compile_definitions(audio_test PRIVATE MONAD_HOOK_MALLOC)
+        endif()
+    endif()
+endif()
