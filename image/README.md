@@ -12,8 +12,11 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
 - **Rootfs (`monad_pico_defconfig`):** drops Samba (12 MB RAM), Python3, webbee, camera/rkipc,
   and Wi-Fi firmware; keeps BusyBox, `luckfox-config` (`bash`, `dialog`, `dtc`/`fdtput`),
   `dropbear`, `evtest`, and `/usr/local/bin/boardtest`.
-- **USB (`dts-usb-host.patch`):** sets `&usbdrd_dwc3` to `dr_mode = "host"` by default.
-  (`luckfox-config` remains installed if you want to switch back to `peripheral` at runtime.)
+- **USB (`dts-usb-host.patch`):** `--usb-mode host` (default for device use) sets `&usbdrd_dwc3`
+  to `dr_mode = "host"`. Pass `--usb-mode peripheral` to boot with **ADB + RNDIS** enabled over
+  USB-C so you can verify Part 1 (`boardtest`) with no UART adapter, and switch to `host` later via
+  `luckfox-config` or a host-mode rebuild. (`S98hosttest` also supports unattended Part 2 logging to
+  `/userdata/host_test.txt` when armed with `/userdata/run_host_test`.)
 
 ## Building
 

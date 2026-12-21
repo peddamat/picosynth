@@ -1,5 +1,5 @@
 #!/bin/sh
-# Configure usb0 RNDIS only when booted in peripheral mode; exit immediately in host mode.
+# Configure usb0 RNDIS after S50usbdevice creates it; exit immediately in host mode.
 
 case "$1" in
 start)
