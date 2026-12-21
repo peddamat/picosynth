@@ -1,17 +1,17 @@
 # Roadmap
 
-Status on 20 December 2026. Update this file in the same PR whenever a task is finished or the
+Status on 20 December 2026, after the first board test. Update this file in the same PR whenever a task is finished or the
 plan changes.
 
 | Milestone | Result | Needs | Status |
 |---|---|---|---|
 | 1. Desktop scaffold | Playable test engine and `SOUND` view on Windows and Linux | Nothing | **Done** |
-| 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Program done, waiting for the owner's results** |
+| 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Part 1 done except real-time; part 2 needs a custom image** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
 | 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 2a results | Not started |
 | 4. Sampler | WAV slicing, SoundFonts, loader thread, `SAMPLER` view | Milestone 3 | Not started |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view | 2a results | Not started |
-| 6. Device image | Minimal Buildroot image that boots straight into the groovebox | 2b | Not started |
+| 6. Device image | Minimal Buildroot image that boots straight into the groovebox, without camera support | 2a memory results | **Brought forward**: the camera memory must go |
 
 ## Milestone 1: what exists
 
@@ -26,22 +26,49 @@ plan changes.
   clipping, clicks, mute, partial screen updates against full redraws, and the whole app with
   a scripted controller.
 
-## Milestone 2a: waiting for the owner
+## Milestone 2a: results so far
 
-`boardtest` measures every Plaits engine, the four Clouds modes, DX7, SoundFont and the Daisy drums,
-then runs 4 and 8 tracks against the real 2.67 ms deadline with the screens drawing. The owner runs
-part 1 (USB cable only) and part 2 (USB host mode with a sound card). See `boardtest/README.md`.
+Part 1 ran on 20 December 2026 on the stock image. Full numbers in
+`docs/measurements/2026-12-20-boardtest-part1.md`. The real-time part still has to be run again.
 
-When the results arrive, decide using the `8 different Plaits tracks + Clouds + screens` run:
+**CPU is not the problem.** The CPU runs at 1104 MHz. As a share of one 2.67 ms period:
 
-- **No missed periods and audio work under about 70 % average:** go ahead as planned.
-- **Missed periods:** look at which loads have a high peak. Options, cheapest first: run Clouds in
-  its low-fidelity or mono mode, keep the heaviest Plaits models (such as `MODAL`) to fewer tracks,
-  raise the period to 256 frames (5.3 ms latency), or lower the track count.
-- **Clouds `SPECTRAL` is bursty** (its FFT work comes in lumps). If its peak misses deadlines while
-  its average is fine, run it in its own lower-priority thread with a buffer, or leave that mode out.
+- Plaits: 2.6 % per voice on average, at most 3.5 % (HARMONIC, PARTICLE). Eight tracks: about 28 %.
+- DX7: 0.6 % per note. TinySoundFont: 0.4 % per voice. Polyphony is affordable for both.
+- Daisy drums: bass drum 2.9 %, hi-hat 4.4 %, **808 snare 11 %**. Plaits' own drum models cost about
+  2.2 %, so the drum engine should prefer them, or use the 808 snare sparingly.
+- Clouds: granular 6.2 % (peak 8.8), looping delay 4.0 %, stretch 21 % (peak 30),
+  **spectral 12 % on average but 120 % at its peak**. Spectral mode cannot run inside the audio
+  callback. Run it in its own lower-priority thread with a buffer, or leave it out.
+- Drawing the screens: 4.9 ms per frame, 15 % of the CPU at 30 fps, in a deliberately busy test.
 
-Also record free memory after boot. The plan needs about 34 MB for samples, engines and screens.
+Rough peak budget for 8 Plaits + Clouds granular + screens: 28 + 9 + 15 = 52 %, before the 32/48 kHz
+conversion for Clouds and USB overhead. To be confirmed by the real-time run.
+
+**Memory is the problem.** Linux sees 32.8 MB, 14.2 MB is available, and 24 MB is reserved for the
+camera (CMA) with none of it free. The groovebox needs about 34 MB. The camera memory has to go
+(see "Removing the camera memory" below).
+
+**The stock image has no USB audio driver** (`usb sound NO`). Part 2's sound test cannot work on it.
+HID is present.
+
+## Removing the camera memory
+
+The owner decided on 20 December 2026 to remove the camera support. Facts so far:
+
+- The 24 MB comes from the boot option `rk_dma_heap_cma=24M`. The SDK writes it into
+  `sys_bootargs` in the U-Boot environment partition (`project/build.sh`, from
+  `RK_BOOTARGS_CMA_SIZE` in the board config).
+- `luckfox-config`'s CSI switch does not free it. It only disables the camera's I2C bus. Its RGB
+  switch toggles a different reserved region (`/reserved-memory/linux,cma`).
+- The stock image has no `fw_printenv` or `fw_setenv`.
+- 64 MB minus 32.8 MB leaves about 31 MB that Linux does not see at all. Where it goes is not yet
+  known. Read-only diagnostics were requested from the owner (`/proc/cmdline`, `/proc/iomem`,
+  `/proc/mtd`, boot messages).
+
+The likely route is our own image (Milestone 6, brought forward): `RK_BOOTARGS_CMA_SIZE` set to a
+minimum, camera drivers and the camera app left out, plus the kernel changes listed in
+`docs/HARDWARE.md` (USB audio, HIDRAW, PREEMPT, USB host mode).
 
 ## Tasks that need no hardware
 

@@ -137,13 +137,23 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
 - `luckfox-config`, then Advanced Options, USB, `host`, then reboot. It rewrites the device tree's
   `dr_mode`. The current mode is in `/sys/devices/platform/ff3e0000.usb2-phy/otg_mode`.
 
+### Measured on the owner's board (stock image, 20 December 2026)
+
+- CPU at most 1104 MHz (governor `ondemand` by default).
+- Linux sees 32.8 MB. 24 MB of that is CMA for the camera, all in use. 14.2 MB available.
+- HID driver present. **USB audio driver absent.** USB in peripheral mode.
+- Samba (`smbd`, `nmbd`) runs at boot and uses about 12 MB.
+- SSH refused connections; ADB worked.
+- Thread stacks default to 8 MB. With `mlockall`, two threads alone exceed the free memory, so every
+  program that locks memory must set small stacks first (see `boardtest/System.cpp`).
+
 ### SDK defaults that must change for the product (Milestone 6)
 
 From `LuckfoxTECH/luckfox-pico`, board config `BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk`:
 
 | Setting | Stock | Needed |
 |---|---|---|
-| `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | 1-2 MB |
+| `RK_BOOTARGS_CMA_SIZE` | `24M` (camera), becomes `rk_dma_heap_cma=24M` in `sys_bootargs` | As small as possible |
 | Kernel config `luckfox_rv1106_linux_defconfig` | `CONFIG_HID` off, no `PREEMPT` | HID, `HIDRAW`, `PREEMPT` |
 | Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` |
 | Already on | `CONFIG_SND_USB_AUDIO`, `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |

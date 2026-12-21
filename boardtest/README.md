@@ -18,7 +18,7 @@ scp -O boardtest root@172.32.0.93:/tmp/
 ssh root@172.32.0.93 "chmod +x /tmp/boardtest && /tmp/boardtest"
 ```
 
-With ADB instead: `adb push boardtest /tmp/`, then `adb shell "chmod +x /tmp/boardtest && /tmp/boardtest"`.
+On the stock image SSH may refuse connections. Use ADB instead (Google's platform-tools): `adb push boardtest /tmp/`, then `adb shell "chmod +x /tmp/boardtest && /tmp/boardtest"`.
 
 ## Part 2: the Luckfox as USB host
 

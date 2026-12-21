@@ -113,6 +113,7 @@ struct Timing {
     int missed = 0, periods = 0;
     int frames = 0, seconds = 0;
     bool realTime = false, stopped = false;
+    double lockedMb = 0.0;
 };
 
 // Runs the loads the way the audio thread will, once per 2.67 ms, with the screens behind it.
@@ -132,7 +133,7 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
     std::thread audio([&] {
         t.realTime = RealTime(85);
         EnableFlushToZero();
-        mlockall(MCL_CURRENT | MCL_FUTURE);
+        t.lockedMb = LockMemory();
         const int total = int(seconds * 1e9 / kPeriodNs);
         double lateSum = 0, workSum = 0;
         int inARow = 0;
@@ -160,7 +161,7 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
                 inARow = 0;
             }
         }
-        munlockall();
+        UnlockMemory();
         t.lateAverageUs = lateSum / t.periods / 1000.0;
         t.workAverage = 100.0 * workSum / t.periods / kPeriodNs;
     });
@@ -170,8 +171,10 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
     return t;
 }
 
-void SayTiming(const char* name, const Timing& t) {
-    Say("%s%s\n", name, t.realTime ? "" : "  (NOT real-time: run as root)");
+void SayTiming(const Timing& t) {
+    if (!t.realTime) Say("  NOT real-time: run as root\n");
+    if (t.lockedMb < 0) Say("  could not lock memory\n");
+    else Say("  memory in use   %.1f MB, all locked\n", t.lockedMb);
     Say("  wakes up late   average %.0f us, worst %.0f us\n", t.lateAverageUs, t.lateWorstUs);
     if (t.workAverage > 0.5) Say("  audio work      average %.0f %%, worst %.0f %%\n", t.workAverage, t.workWorst);
     Say("  missed          %d of %d periods%s\n", t.missed, t.periods, t.stopped ? ", STOPPED EARLY: far too slow" : "");
@@ -217,8 +220,10 @@ int TestCpu(bool quick) {
 void TestRealTime(int heaviest, int seconds) {
     Say("\n== REAL-TIME, 128 frames at 48 kHz, audio priority 85\n");
     std::vector<LoadPtr> none;
-    SayTiming("idle", RunRealTime(none, seconds, false));
-    SayTiming("drawing the screens", RunRealTime(none, seconds, true));
+    Say("idle\n");
+    SayTiming(RunRealTime(none, seconds, false));
+    Say("drawing the screens\n");
+    SayTiming(RunRealTime(none, seconds, true));
 
     const auto song = [](std::vector<int> engines, bool clouds) {
         std::vector<LoadPtr> loads;
@@ -227,16 +232,20 @@ void TestRealTime(int heaviest, int seconds) {
         return loads;
     };
     auto four = song({21, 22, 8, 13}, true);
-    SayTiming("4 Plaits tracks + Clouds + screens", RunRealTime(four, seconds, true));
+    Say("4 Plaits tracks + Clouds + screens\n");
+    SayTiming(RunRealTime(four, seconds, true));
     auto eight = song({21, 22, 23, 8, 13, 10, 14, 19}, true);
-    SayTiming("8 different Plaits tracks + Clouds + screens", RunRealTime(eight, seconds, true));
+    Say("8 different Plaits tracks + Clouds + screens\n");
+    SayTiming(RunRealTime(eight, seconds, true));
     auto worst = song(std::vector<int>(8, heaviest), true);
-    SayTiming((std::string("worst case: 8 x ") + PlaitsEngineName(heaviest) + " + Clouds + screens").c_str(), RunRealTime(worst, seconds, true));
+    Say("worst case: 8 x %s + Clouds + screens\n", PlaitsEngineName(heaviest));
+    SayTiming(RunRealTime(worst, seconds, true));
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+    UseSmallThreadStacks();
     const std::string command = argc > 1 ? argv[1] : "all";
     if (command == "usb") {
         ShowSystem();

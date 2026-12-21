@@ -100,7 +100,7 @@ int PlaySound(int seconds) {
             auto core = std::make_unique<AudioCore>();
             float mix[kAudioFrames * 2];
             std::vector<uint8_t> out(kAudioFrames * config.channels * size_t(format.bytes));
-            mlockall(MCL_CURRENT | MCL_FUTURE);
+            LockMemory();
             const int total = seconds * int(config.rate) / int(kAudioFrames);
             static const uint8_t notes[8] = {45, 52, 57, 60, 64, 60, 57, 52};
             for (int i = 0; i < total && !failed; ++i) {
@@ -119,7 +119,7 @@ int PlaySound(int seconds) {
                     pcm_prepare(stream);
                 }
             }
-            munlockall();
+            UnlockMemory();
         });
         audio.join();
         if (failed)
