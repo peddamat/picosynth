@@ -1,0 +1,60 @@
+# Decisions
+
+Why the code is the way it is. Add an entry when you make a decision that someone could reasonably
+undo by accident.
+
+## Changes to the original specification
+
+The original specification was written before the hardware facts were checked. These details were
+changed, and the owner approved the plan with them on 20 December 2026.
+
+| Specification | What was found | Decision |
+|---|---|---|
+| One thread for HID and display | A full screen takes about 34 ms to send (7.7 MB/s, measured by maschine-fl). Pads would wait behind it | Separate input thread, above display and below audio priority |
+| 20-30 FPS screen updates | Both screens in full reach only about 15 FPS | Small per-widget dirty rectangles, plus the MK3's run-length command for flat areas (Milestone 2b) |
+| Clouds or Beads on the master bus | Beads was written for a 400 MHz chip, Clouds for 168 MHz, Plaits for 72 MHz | Clouds only |
+| 28 MB sample pool | TinySoundFont expands 16-bit samples to 32-bit floats. The mockup's 16.6 MB library would fill 27.8 MB | Patch TinySoundFont to keep 16-bit samples (Milestone 4) |
+| About 15 MB of headroom | The Luckfox SDK reserves 24 MB for the camera (`RK_BOOTARGS_CMA_SIZE`) | Cut that to 1-2 MB in our image (Milestone 6) |
+| Audio on `hw:0,0`, stereo | The Luckfox's own codec will probably be card 0. The MK3 has line and headphone outputs, so it may expose 4 channels | Find the card by USB ID `17cc:1600` and negotiate the format |
+| 128-sample buffer | Plaits is tuned for 12-sample blocks and accepts 24 at most | Keep 128, run engines in 16-frame control blocks, patch Plaits' block size to 16 |
+| Kernel options already enabled | The stock SDK config has HID off and no `PREEMPT`, and USB is set to peripheral mode | Our own kernel config and device tree (Milestone 6) |
+| `-mfpu=neon` | The Cortex-A7 also has fused multiply-add, and GCC won't vectorise floats for NEON without relaxed math | `-mfpu=neon-vfpv4`, relaxed math on DSP files only |
+
+## Milestone 1 choices
+
+- **The scope shows the real output**, from the selected track, triggered on a rising zero crossing
+  of a smoothed copy so the picture stands still. Its height is compressed (`peak^0.45`), because a
+  fading note drawn to scale looks flat while it is still clearly audible.
+- **`DECAY` fully up means `HOLD`**: the note sustains while held. Handy for trying knobs.
+- **`FX SEND` is stored but silent** until the FX bus exists. The mockup also moved the envelope's
+  sustain with it; that link was removed.
+- **The filter is labelled 12 dB/oct**, because it is an SVF. The mockup said 24 dB/oct.
+- **The LFO badge from the mockup is left out** until an LFO exists.
+- **Muting or changing parameters while a track is silent applies at once.** Otherwise the smoothing
+  let the start of the next note through.
+
+## Architecture
+
+- **Three threads.** Audio at `SCHED_FIFO` 85. Input (HID, then events to audio) above the UI. UI at
+  30 fps draws into RGB565 buffers and sends changed rectangles. Disk loading becomes a fourth,
+  low-priority thread in Milestone 4.
+- **The UI is a pure function of `UiState`.** A page is a list of widgets, each with a fixed area, a
+  draw function and a key (a hash of what it shows). Only widgets whose key changed are redrawn, and
+  only pixels that really changed are sent. `ui_test` proves partial updates equal full redraws.
+- **The audio core works in 16-frame control blocks** and hands out samples in whatever period size
+  the sound card asks for, so the sound never depends on the buffer size.
+- **Fonts are baked bitmaps** (`tools/bake_font.py`), so there is no font renderer on the device.
+
+## Build
+
+- **Dependencies come from FetchContent, pinned to commits**, so a fresh machine needs only CMake,
+  Git and a compiler, also on Windows.
+- **DaisySP is patched at configure time.** It uses ARMv8-only `vmaxnm`/`vminnm` on every ARM CPU,
+  which crashes on the Cortex-A7. Only its MIT part is used, so submodules are off.
+- **MinGW builds link statically** so the Windows program runs without extra DLLs.
+- **`audio_test` replaces `malloc` and `free`** on native Linux builds with glibc, so allocations
+  from C code are caught too. Elsewhere it replaces `operator new` and `delete` only.
+- **`boardtest` uses TinyALSA (BSD)** rather than alsa-lib, and stubs out TinyALSA's plugin loader,
+  because `dlopen` does not work in a static program.
+- **The device binary is statically linked with glibc** (`arm-linux-gnueabihf`), so it runs on the
+  SDK's uClibc system without matching its libraries.
