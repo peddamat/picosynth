@@ -11,7 +11,7 @@ const char* EngineName(EngineId engine) {
     return i >= 0 && i < kNumEngines ? names[i] : names[0];
 }
 
-bool EngineAvailable(EngineId engine) { return engine == EngineId::DaisyVa; }
+bool EngineAvailable(EngineId engine) { return engine == EngineId::DaisyVa || engine == EngineId::Plaits; }
 
 EngineId NextAvailableEngine(EngineId current) {
     for (int step = 1; step <= kNumEngines; ++step) {
@@ -41,6 +41,21 @@ float DecaySeconds(float v) { return 0.020f + 1.8f * v; }
 bool DecayHolds(float v) { return v >= 0.999f; }
 float DetuneCents(float v) { return 50.0f * v * v; }
 
+int PlaitsModelIndex(float v) {
+    const int i = int(v * float(kNumPlaitsModels - 1) + 0.5f);
+    return i < 0 ? 0 : i >= kNumPlaitsModels ? kNumPlaitsModels - 1 : i;
+}
+
+const char* PlaitsModelName(int model) {
+    // Short names (<= 8 chars) to fit cleanly inside the encoder arc, in Plaits' engine order.
+    static const char* const names[kNumPlaitsModels] = {
+        "VA+VCF",   "PH DIST",  "6-OP A",  "6-OP B",  "6-OP C",  "TERRAIN", "STRINGS", "CHIPTUNE",
+        "VA",       "WSHP",     "2-OP FM", "FORMANT", "HARMONIC", "WAVETBL", "CHORD",   "SPEECH",
+        "SWARM",    "NOISE",    "PARTICLE", "STRING", "MODAL",   "BASS DRM", "SNARE",  "HI-HAT",
+    };
+    return names[model >= 0 && model < kNumPlaitsModels ? model : 0];
+}
+
 void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
     if (slot == kCutoff) {
         const float hz = CutoffHz(v);
@@ -67,11 +82,18 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
             std::snprintf(text, size, "%.1fct", double(DetuneCents(v)));
             return;
         }
+    } else if (engine == EngineId::Plaits && slot == 0) {
+        std::snprintf(text, size, "%s", PlaitsModelName(PlaitsModelIndex(v)));
+        return;
     }
     std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f));
 }
 
-float DefaultParam(EngineId, int track, int slot) {
+float DefaultParam(EngineId engine, int track, int slot) {
+    if (engine == EngineId::Plaits) {
+        const float values[kNumParams] = {8.0f / 23.0f, 0.35f, 0.50f, 0.35f, 0.85f, 0.15f, 0.55f, 0.25f};
+        return values[slot];
+    }
     const float t = float(track);
     const float values[kNumParams] = {0.33f + t * 0.06f, 0.35f, 0.12f, 0.30f,
                                       0.68f - t * 0.04f, 0.28f, 0.55f, 0.25f};

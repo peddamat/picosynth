@@ -31,6 +31,10 @@ float DecaySeconds(float value01);  // 20 ms .. 1.82 s, time to fall by 60 dB
 bool DecayHolds(float value01);     // fully up: the note sustains while the key is held
 float DetuneCents(float value01);   // 0 .. 50
 
+constexpr int kNumPlaitsModels = 24;
+int PlaitsModelIndex(float value01);  // 0 .. 23
+const char* PlaitsModelName(int model);
+
 constexpr float kAttackSeconds = 0.002f;
 
 }  // namespace monad

@@ -11,13 +11,15 @@ class TrackStrip {
 public:
     void Init(float sampleRate);
     void Reset();  // silences envelope and clears filter state (used after an engine swap fade-out)
+    void SetBypassEnvelope(bool bypass) { bypassEnvelope_ = bypass; }
+    void SnapTargets() { JumpToTargets(); }
     void NoteOn(float velocity);
     void NoteOff();
     void SetParam(int slot, float value01);  // slots kCutoff..kFxSend
     void SetMuted(bool muted);
     void Process(float* buffer, size_t frames);  // in place
 
-    bool Active() const { return stage_ != Stage::Idle; }
+    bool Active() const { return !bypassEnvelope_ && stage_ != Stage::Idle; }
     float FxSend() const { return fxSend_; }  // stored only, until the FX bus exists (Milestone 5)
 
 private:
@@ -27,6 +29,7 @@ private:
     daisysp::Svf filter_;
     Smoother cutoff_, reso_, muteGain_;
     Stage stage_ = Stage::Idle;
+    bool bypassEnvelope_ = false;
     float sampleRate_ = 48000.0f;
     float envelope_ = 0.0f, peak_ = 0.0f, attackStep_ = 0.0f;
     float decayCoef_ = 0.0f, releaseCoef_ = 0.0f;

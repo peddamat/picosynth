@@ -37,6 +37,7 @@ void TrackStrip::Reset() {
 }
 
 void TrackStrip::NoteOn(float velocity) {
+    if (bypassEnvelope_) return;
     // Rises from the current level, so a retrigger does not click.
     peak_ = 0.15f + 0.85f * velocity;
     attackStep_ = std::fabs(peak_ - envelope_) / (kAttackSeconds * sampleRate_) + 1e-6f;
@@ -44,7 +45,10 @@ void TrackStrip::NoteOn(float velocity) {
     stage_ = Stage::Attack;
 }
 
-void TrackStrip::NoteOff() { released_ = true; }
+void TrackStrip::NoteOff() {
+    if (bypassEnvelope_) return;
+    released_ = true;
+}
 
 void TrackStrip::SetParam(int slot, float v) {
     switch (slot) {
@@ -54,12 +58,12 @@ void TrackStrip::SetParam(int slot, float v) {
         case kFxSend: fxSend_ = v; break;
         default: break;
     }
-    if (!Active()) JumpToTargets();
+    if (!bypassEnvelope_ && !Active()) JumpToTargets();
 }
 
 void TrackStrip::SetMuted(bool muted) {
     muteGain_.Set(muted ? 0.0f : 1.0f);
-    if (!Active()) JumpToTargets();
+    if (!bypassEnvelope_ && !Active()) JumpToTargets();
 }
 
 // While silent, changes apply at once. Otherwise a track that was muted while silent
@@ -83,22 +87,26 @@ void TrackStrip::Process(float* buffer, size_t frames) {
     const float fall = released_ ? std::fmin(decayCoef_, releaseCoef_) : decayCoef_;
 
     for (size_t i = 0; i < frames; ++i) {
-        if (stage_ == Stage::Attack) {
-            envelope_ += envelope_ < peak_ ? attackStep_ : -attackStep_;
-            if (std::fabs(peak_ - envelope_) <= attackStep_) {
-                envelope_ = peak_;
-                stage_ = Stage::Decay;
+        float env = 1.0f;
+        if (!bypassEnvelope_) {
+            if (stage_ == Stage::Attack) {
+                envelope_ += envelope_ < peak_ ? attackStep_ : -attackStep_;
+                if (std::fabs(peak_ - envelope_) <= attackStep_) {
+                    envelope_ = peak_;
+                    stage_ = Stage::Decay;
+                }
+            } else if (stage_ == Stage::Decay) {
+                envelope_ *= fall;
+                if (envelope_ < kSilence) {
+                    envelope_ = 0.0f;
+                    stage_ = Stage::Idle;
+                }
             }
-        } else if (stage_ == Stage::Decay) {
-            envelope_ *= fall;
-            if (envelope_ < kSilence) {
-                envelope_ = 0.0f;
-                stage_ = Stage::Idle;
-            }
+            env = envelope_;
         }
         gain_ += gainStep;
         filter_.Process(buffer[i] * inputGain);
-        buffer[i] = filter_.Low() * envelope_ * gain_;
+        buffer[i] = filter_.Low() * env * gain_;
     }
 }
 

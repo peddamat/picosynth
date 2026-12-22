@@ -300,10 +300,13 @@ static void TestNoHeap() {
         if (i % 16 == 0) {
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
-                if ((i / 16) & 1)
-                    c->BeginSwap<DaisyVoice>(t, params);
-                else
+                const int kind = (i / 16) % 3;
+                if (kind == 0)
                     c->BeginSwap<TestToneVoice>(t, params);
+                else if (kind == 1)
+                    c->SwapEngine(t, EngineId::Plaits, params);
+                else
+                    c->SwapEngine(t, EngineId::DaisyVa, params);
             }
         }
         for (int t = 0; t < kNumTracks; ++t) {
@@ -364,6 +367,69 @@ static void TestEngineSwapThreaded() {
     CHECK(destroyed == 200, "expected 200 TestToneVoice destructions, got %d", destroyed);
 }
 
+static void TestPlaits() {
+    auto makePlaits = [](int model, float decay = 0.55f) {
+        Core c = std::make_unique<AudioCore>();
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::Plaits, 0, p);
+        params[0] = float(model) / float(kNumPlaitsModels - 1);
+        params[kCutoff] = 1.0f;
+        params[kReso] = 0.0f;
+        params[kDecay] = decay;
+        CHECK(c->SwapEngine(0, EngineId::Plaits, params));
+        Render(*c, kAudioFrames);
+        CHECK(c->DrainRetired() == 1);
+        for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+        return c;
+    };
+
+    // Silent before the first note.
+    {
+        Core c = makePlaits(8);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "Plaits must be silent before the first note");
+    }
+
+    // Pitch accuracy on VA (model 8): catches missing kCorrectedSampleRate = 48000 patch (-4.6 ct).
+    for (int note : {45, 57, 69}) {
+        Core c = makePlaits(8, 1.0f);
+        Param(*c, 0, 1, 0.5f);  // harmonics = 0.5 is exact unison in Plaits' VA engine
+        Param(*c, 0, 2, 0.5f);
+        Param(*c, 0, 3, 0.5f);
+        Note(*c, 0, note, true);
+        const double expected = 440.0 * std::pow(2.0, (note - 69) / 12.0);
+        const double cents = 1200.0 * std::log2(MeasureHz(Render(*c, 24000), expected) / expected);
+        CHECK(std::fabs(cents) < 2.0, "Plaits note %d is %.2f cents off", note, cents);
+    }
+
+    // All 24 Plaits models must produce finite, bounded, non-silent audio.
+    for (int m = 0; m < kNumPlaitsModels; ++m) {
+        Core c = makePlaits(m, 0.6f);
+        Note(*c, 0, 48, true, 0.85f);
+        const float peak = Peak(Render(*c, 9600));
+        CHECK(peak > 0.01f && peak <= 1.0f, "Plaits model %d (%s) peak %f", m, PlaitsModelName(m), double(peak));
+    }
+
+    // HOLD sustains while held and dies away cleanly on NoteOff.
+    {
+        Core c = makePlaits(8, 1.0f);
+        Note(*c, 0, 48, true);
+        Render(*c, 48000 * 2);
+        CHECK(Peak(Render(*c, 4800)) > 0.05f, "Plaits HOLD must sustain");
+        Note(*c, 0, 48, false);
+        Render(*c, 48000);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "Plaits must stop after release");
+        CHECK((c->ReadSnapshot().activeVoices & 1) == 0, "Plaits active voice flag must clear");
+    }
+
+    // Muting while silent must not leak.
+    {
+        Core c = makePlaits(8, 0.6f);
+        c->Send({AudioEvent::Type::Mute, 0, 0, 1.0f});
+        Note(*c, 0, 48, true);
+        CHECK(Peak(Render(*c, 9600)) == 0.0f, "muted Plaits track must not leak");
+    }
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -374,6 +440,7 @@ int main() {
     TestEngineSwap();
     TestEngineSwapClicks();
     TestEngineSwapThreaded();
+    TestPlaits();
     TestNoHeap();
     std::puts("audio_test ok");
 }
