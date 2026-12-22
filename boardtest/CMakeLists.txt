@@ -14,7 +14,7 @@ FetchContent_Declare(msfa
     SOURCE_SUBDIR do-not-add)
 FetchContent_Declare(tinyalsa
     GIT_REPOSITORY https://github.com/tinyalsa/tinyalsa.git
-    GIT_TAG 1c5fb68ced57d838f2b7ecd0c00bc1fefc9ab60d
+    GIT_TAG 0310596b6a50ac413fb8bfaa66385c4f01e8debb
     SOURCE_SUBDIR do-not-add)
 FetchContent_MakeAvailable(eurorack tinysoundfont msfa tinyalsa)
 
