@@ -3,12 +3,14 @@
 
 #include "core/Config.h"
 #include "engine/AudioCore.h"
+#include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2 };
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {
@@ -18,7 +20,25 @@ struct UiState {
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
+    uint8_t soloTracks = 0;
+    PadMode padMode = PadMode::Pad;
+    Overlay overlay = Overlay::None;
+    bool fixedVel = false;
+    float fixedVelocity = 110.0f / 127.0f;
+    int octave = 2;
+    BrainState brain{};
     int selectedStep = 0;
+    bool rec = false;
+    bool follow = true;
+    bool eraseHeld = false;
+    bool noteRepeat = false;
+    RepeatRate repeatRate = RepeatRate::Sixteenth;
+    float repeatGate = 0.65f;
+    float repeatVel = 0.88f;
+    StripMode stripMode = StripMode::Pitch;
+    float stripPos = -1.0f;
+    float masterVolume = 1.0f;
+    uint8_t transportFocus = 0;
     const PatternState* pattern = nullptr;
     const AudioSnapshot* audio = nullptr;
 };

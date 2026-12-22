@@ -67,7 +67,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(18)) {
+            switch (random(26)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -95,6 +95,9 @@ static void TestRandom() {
                     st.velocity = uint8_t(1 + random(127));
                     st.prob = uint8_t(random(101));
                     st.note = uint8_t(36 + random(36));
+                    st.condB = uint8_t(1 + random(4));
+                    st.condA = uint8_t(1 + random(st.condB));
+                    st.ratchet = uint8_t(1 + random(4));
                     break;
                 }
                 case 11: {
@@ -108,6 +111,42 @@ static void TestRandom() {
                 case 12:
                     g_pattern.bpm = 60.0f + float(random(141));
                     g_pattern.swing = float(random(76)) * 0.01f;
+                    g_pattern.playing = random(2) == 1;
+                    break;
+                case 13:
+                    if (random(3) == 0) s.overlay = Overlay(random(3));
+                    break;
+                case 14:
+                    s.padMode = PadMode(random(4));
+                    s.octave = random(8);
+                    break;
+                case 15:
+                    s.fixedVel = !s.fixedVel;
+                    s.fixedVelocity = 0.1f + float(random(91)) * 0.01f;
+                    break;
+                case 16:
+                    s.brain.root = uint8_t(random(12));
+                    s.brain.scale = ScaleId(random(int(ScaleId::Count)));
+                    s.brain.chord = ChordType(random(int(ChordType::Count)));
+                    s.brain.followMask = uint8_t(random(256));
+                    break;
+                case 17:
+                    s.rec = !s.rec;
+                    s.follow = !s.follow;
+                    s.noteRepeat = !s.noteRepeat;
+                    break;
+                case 18:
+                    s.repeatRate = RepeatRate(random(int(RepeatRate::Count)));
+                    s.repeatGate = 0.1f + float(random(86)) * 0.01f;
+                    s.repeatVel = 0.1f + float(random(91)) * 0.01f;
+                    break;
+                case 19:
+                    s.stripMode = StripMode(random(int(StripMode::Count)));
+                    s.stripPos = random(3) == 0 ? -1.0f : float(random(101)) * 0.01f;
+                    break;
+                case 20:
+                    s.masterVolume = float(random(101)) * 0.01f;
+                    s.transportFocus = uint8_t(random(4));
                     break;
                 default: {
                     float& v = s.params[random(kNumParams)];

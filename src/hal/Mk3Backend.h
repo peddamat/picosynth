@@ -6,8 +6,11 @@
 
 #include "core/Config.h"
 #include "core/Events.h"
+#include "engine/Harmony.h"
 #include "engine/Params.h"
+#include "engine/Sequencer.h"
 #include "ui/Rect.h"
+#include "ui/UiState.h"
 
 namespace monad {
 
@@ -18,7 +21,24 @@ struct PanelState {
     EngineId engine = EngineId::DaisyVa;
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
+    uint8_t soloTracks = 0;
+    PadMode padMode = PadMode::Pad;
+    Overlay overlay = Overlay::None;
+    bool fixedVel = false;
+    uint8_t octave = 2;
+    BrainState brain{};
     bool playing = false;
+    bool rec = false;
+    bool follow = true;
+    bool eraseHeld = false;
+    bool noteRepeat = false;
+    RepeatRate repeatRate = RepeatRate::Sixteenth;
+    float repeatGate = 0.65f;
+    float repeatVel = 0.88f;
+    StripMode stripMode = StripMode::Pitch;
+    float stripPos = -1.0f;
+    float masterVolume = 1.0f;
+    uint8_t transportFocus = 0;
     uint16_t seqActiveMask = 0;
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;

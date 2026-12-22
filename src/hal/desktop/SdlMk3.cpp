@@ -321,8 +321,12 @@ void SdlMk3::Draw() {
         const Point line[2] = {{x + std::cos(a) * 12.0f, y + std::sin(a) * 12.0f},
                                {x + std::cos(a) * 21.0f, y + std::sin(a) * 21.0f}};
         c.Polyline(line, 2, 3.0f, 0xE2E8F0);
-        const char* label =
-            panel.view == 0 ? ParamName(panel.engine, i) : (panel.view == 1 ? SeqParamName(i) : "-");
+        const char* label = panel.overlay == Overlay::Pad
+                                ? PadOverlayParamName(i)
+                                : (panel.overlay == Overlay::Transport
+                                       ? TransportOverlayParamName(i)
+                                       : (panel.view == 0 ? ParamName(panel.engine, i)
+                                                          : (panel.view == 1 ? SeqParamName(i) : "-")));
         c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, label, touched ? accent : 0x94A3B8);
     }
 

@@ -23,6 +23,7 @@ public:
 
     void Reset();
     void Feed(const uint8_t* data, size_t len, bool seqView, std::vector<InputEvent>& out);
+    void Feed(const uint8_t* data, size_t len, std::vector<InputEvent>& out) { Feed(data, len, false, out); }
     int Octave() const { return octave_; }
 
 private:
@@ -32,6 +33,8 @@ private:
     bool hasBaseline_ = false;
     std::array<uint8_t, 10> prevButtons_{};
     uint8_t prevTouch_ = 0;
+    uint8_t prevNav_ = 0;
+    uint16_t prevStrip_ = 0;
     std::array<uint16_t, 8> prevEnc_{};
     int octave_ = 2;
     std::array<int, 16> heldPadNote_{};
@@ -43,5 +46,6 @@ void EncodeMk3ScreenPacket(int screen, const Rect& area, const uint16_t* pixels,
                            std::vector<uint8_t>& out);
 
 void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]);
+void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]);
 
 }  // namespace monad

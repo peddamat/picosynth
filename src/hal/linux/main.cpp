@@ -69,6 +69,7 @@ int Usage(FILE* out) {
                  "  --web         force web UI bridge\n"
                  "  --bgr565      swap R/B channels on MK3 screen packets\n"
                  "  --no-rle      disable run-length encoding on MK3 screens\n"
+                 "  --no-btn-leds disable MK3 0x80 button LED output reports\n"
                  "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
@@ -102,6 +103,8 @@ int main(int argc, char** argv) {
             mk3Options.bgr565 = true;
         } else if (is("--no-rle")) {
             mk3Options.useRle = false;
+        } else if (is("--no-btn-leds")) {
+            mk3Options.buttonLeds = false;
         } else if (is("--dump-hid")) {
             mk3Options.dumpHid = true;
         } else if (is("--port") && i + 1 < argc) {

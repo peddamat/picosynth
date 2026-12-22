@@ -63,6 +63,86 @@ if(NOT _patched MATCHES "static const float kCorrectedSampleRate = 48000\\.0f;")
     message(FATAL_ERROR "The Plaits kCorrectedSampleRate = 48000 patch no longer applies")
 endif()
 
+# MSVC does not recognize GCC's __attribute__(...).
+set(_stmlib_h ${eurorack_SOURCE_DIR}/stmlib/stmlib.h)
+file(READ ${_stmlib_h} _text)
+if(NOT _text MATCHES "define __attribute__\\(x\\)")
+    string(REPLACE
+"#define STMLIB_STMLIB_H_"
+"#define STMLIB_STMLIB_H_
+#ifdef _MSC_VER
+#ifndef __attribute__
+#define __attribute__(x)
+#endif
+#endif"
+        _patched "${_text}")
+    if(NOT _patched STREQUAL _text)
+        file(WRITE ${_stmlib_h} "${_patched}")
+    endif()
+else()
+    set(_patched "${_text}")
+endif()
+if(NOT _patched MATCHES "define __attribute__\\(x\\)")
+    message(FATAL_ERROR "The stmlib MSVC __attribute__ patch no longer applies")
+endif()
+
+# MSVC rejects non-extern explicit specialization declarations in algorithms.h (GCC rejects extern).
+set(_plaits_algos_h ${eurorack_SOURCE_DIR}/plaits/dsp/fm/algorithms.h)
+file(READ ${_plaits_algos_h} _text)
+if(NOT _text MATCHES "_MSC_VER")
+    string(REPLACE
+"/* static */
+template<> const uint8_t Algorithms<4>::opcodes_[][4];  // From DX100
+
+/* static */
+template<> const Algorithms<4>::RendererSpecs Algorithms<4>::renderers_[];
+
+/* static */
+template<> const uint8_t Algorithms<6>::opcodes_[][6];  // From DX7
+
+/* static */
+template<> const Algorithms<6>::RendererSpecs Algorithms<6>::renderers_[];"
+"#ifndef _MSC_VER
+/* static */
+template<> const uint8_t Algorithms<4>::opcodes_[][4];  // From DX100
+
+/* static */
+template<> const Algorithms<4>::RendererSpecs Algorithms<4>::renderers_[];
+
+/* static */
+template<> const uint8_t Algorithms<6>::opcodes_[][6];  // From DX7
+
+/* static */
+template<> const Algorithms<6>::RendererSpecs Algorithms<6>::renderers_[];
+#endif"
+        _patched "${_text}")
+    if(NOT _patched STREQUAL _text)
+        file(WRITE ${_plaits_algos_h} "${_patched}")
+    endif()
+else()
+    set(_patched "${_text}")
+endif()
+if(NOT _patched MATCHES "_MSC_VER")
+    message(FATAL_ERROR "The Plaits algorithms.h MSVC patch no longer applies")
+endif()
+
+# MSVC rejects zero-length array lookup_table_i32_table[] = {}.
+set(_plaits_res_cc ${eurorack_SOURCE_DIR}/plaits/resources.cc)
+file(READ ${_plaits_res_cc} _text)
+string(REPLACE
+"const int32_t* const lookup_table_i32_table[] = {
+};"
+"const int32_t* const lookup_table_i32_table[] = {
+  nullptr,
+};"
+    _patched "${_text}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_plaits_res_cc} "${_patched}")
+endif()
+if(_patched MATCHES "lookup_table_i32_table\\[\\] = \\{\\n\\};")
+    message(FATAL_ERROR "The Plaits resources.cc MSVC patch no longer applies")
+endif()
+
 file(GLOB_RECURSE _plaits_dsp_sources ${eurorack_SOURCE_DIR}/plaits/dsp/*.cc)
 add_library(plaits_used STATIC
     ${_plaits_dsp_sources}
@@ -120,6 +200,32 @@ if(NOT _patched STREQUAL _text)
 endif()
 if(NOT _patched MATCHES "_ReadWriteBarrier")
     message(FATAL_ERROR "The MSFA synth.h memory-barrier patch no longer applies")
+endif()
+
+# MSVC lacks POSIX nanosleep() in ringbuffer.cc.
+set(_msfa_ringbuffer ${msfa_SOURCE_DIR}/app/src/main/jni/ringbuffer.cc)
+file(READ ${_msfa_ringbuffer} _text)
+set(_patched "${_text}")
+if(NOT _patched MATCHES "<chrono>")
+    string(REPLACE
+"#include <string.h>"
+"#include <string.h>
+#include <chrono>
+#include <thread>"
+        _patched "${_patched}")
+endif()
+string(REPLACE
+"      struct timespec sleepTime;
+      sleepTime.tv_sec = 0;
+      sleepTime.tv_nsec = 1000000;
+      nanosleep(&sleepTime, NULL);"
+"      std::this_thread::sleep_for(std::chrono::milliseconds(1));"
+    _patched "${_patched}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_msfa_ringbuffer} "${_patched}")
+endif()
+if(_patched MATCHES "nanosleep")
+    message(FATAL_ERROR "The MSFA ringbuffer.cc nanosleep patch no longer applies")
 endif()
 
 set(_m ${msfa_SOURCE_DIR}/app/src/main/jni)

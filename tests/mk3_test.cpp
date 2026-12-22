@@ -165,33 +165,79 @@ void TestControlReports() {
         }
     }
 
-    // 3. Octave clamping 0..7 with rising-edge Arrow Left (byte 8 0x08) and Arrow Right (byte 7 0x04).
+    // 3. Arrows emit PrevTrack/NextTrack (Shift -> OctaveDown/OctaveUp), plus 4D nav encoder and new buttons.
     {
         dec.Reset();
-        CHECK(dec.Octave() == 2);
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
         ev.clear();
 
-        for (int step = 0; step < 5; ++step) {
-            r[8] = 0x08;
-            dec.Feed(r.data(), r.size(), false, ev);
-            // Holding without release does not step twice.
-            dec.Feed(r.data(), r.size(), false, ev);
-            r[8] = 0x00;
-            dec.Feed(r.data(), r.size(), false, ev);
-        }
-        CHECK(dec.Octave() == 0);
-        CHECK(ev.empty());
+        // Arrow Left/Right without Shift.
+        r[8] = 0x08;
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::PrevTrack));
+        r[8] = 0x00;
+        r[7] = 0x04;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::NextTrack));
+        r[7] = 0x00;
 
-        for (int step = 0; step < 10; ++step) {
-            r[7] = 0x04;
+        // Arrow Left/Right with Shift (byte 1 0x40). Shift itself emits press/release.
+        r[1] = 0x40;
+        r[8] = 0x08;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 2);
+        CHECK(ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::Shift) && Near(ev[0].value, 1.0f));
+        CHECK(ev[1].type == monad::InputEvent::Type::Button &&
+              ev[1].index == uint8_t(monad::Button::OctaveDown));
+        r[8] = 0x00;
+        r[7] = 0x04;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::OctaveUp));
+        r[1] = 0x00;
+        r[7] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::Shift) && Near(ev[0].value, 0.0f));
+
+        // Solo, PadMode..FixedVel, and 4D push.
+        r[5] = 0x10;  // Solo
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Solo));
+        r[5] = 0x00;
+
+        const uint8_t b4Bits[5] = {0x01, 0x02, 0x04, 0x08, 0x10};
+        const monad::Button b4Btns[5] = {monad::Button::PadMode, monad::Button::Keyboard, monad::Button::Chords,
+                                         monad::Button::StepMode, monad::Button::FixedVel};
+        for (int i = 0; i < 5; ++i) {
+            r[4] = b4Bits[i];
+            ev.clear();
             dec.Feed(r.data(), r.size(), false, ev);
-            r[7] = 0x00;
-            dec.Feed(r.data(), r.size(), false, ev);
+            CHECK(ev.size() == 1 && ev[0].index == uint8_t(b4Btns[i]));
         }
-        CHECK(dec.Octave() == 7);
-        CHECK(ev.empty());
+        r[4] = 0x00;
+
+        // 4D encoder dial wrapping 15 -> 1 (+2) and 1 -> 14 (-3) plus push.
+        r[11] = 15;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::NavTurn && Near(ev[0].value, -1.0f));
+        r[11] = 1;
+        r[1] = 0x01;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 2);
+        CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(monad::Button::NavPush));
+        CHECK(ev[1].type == monad::InputEvent::Type::NavTurn && Near(ev[1].value, 2.0f));
     }
 
     // 4. Byte 10 reversed-bit touch for all 8 knobs (0x80 = knob 0 .. 0x01 = knob 7).
@@ -244,14 +290,68 @@ void TestControlReports() {
         CHECK(ev[2].type == monad::InputEvent::Type::EncoderTurn && ev[2].index == 2 &&
               Near(ev[2].value, 10.0f * 0.0025f));
 
-        // Shift held (byte 1 0x40) scales delta by 0.2x (0.0005f per count).
+        // Shift held (byte 1 0x40) scales delta by 0.2x (0.0005f per count) and emits Shift press.
         r[1] = 0x40;
         SetEncoder(r, 2, 520);
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 1);
-        CHECK(ev[0].type == monad::InputEvent::Type::EncoderTurn && ev[0].index == 2 &&
-              Near(ev[0].value, 10.0f * 0.0005f));
+        CHECK(ev.size() == 2);
+        CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(monad::Button::Shift) &&
+              Near(ev[0].value, 1.0f));
+        CHECK(ev[1].type == monad::InputEvent::Type::EncoderTurn && ev[1].index == 2 &&
+              Near(ev[1].value, 10.0f * 0.0005f));
+    }
+
+    // 5b. Milestone 3c transport, repeat, strip mode buttons, ERASE release, and touch strip bytes 30-31.
+    {
+        dec.Reset();
+        auto r = MakeControlReport();
+        dec.Feed(r.data(), r.size(), false, ev);
+
+        // Byte 6: PERFORM, RESTART, ERASE, TAP, FOLLOW, REC, STOP.
+        r[6] = 0x02 | 0x08 | 0x10 | 0x40 | 0x80 | 0x01;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 6);
+        r[6] = 0x04;  // ERASE pressed
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Erase) && Near(ev[0].value, 1.0f));
+        r[6] = 0x00;  // ERASE released
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Erase) && Near(ev[0].value, 0.0f));
+
+        // Byte 3: NOTES, VOLUME, SWING, TEMPO, NOTE REPEAT.
+        r[3] = 0x01 | 0x02 | 0x04 | 0x08 | 0x10;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 5);
+        r[3] = 0x00;
+
+        // Byte 5: PITCH, MOD.
+        r[5] = 0x40 | 0x80;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 2);
+        r[5] = 0x00;
+
+        // Touch strip bytes 30-31: touch at 513 (~0.5), small move ignored, lift emits -1.0f.
+        r[30] = uint8_t(513 & 0xFFu);
+        r[31] = uint8_t((513 >> 8) & 0xFFu);
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::StripTouch &&
+              std::fabs(ev[0].value - 0.5f) < 0.01f);
+        r[30] = uint8_t(515 & 0xFFu);  // delta 2 < 4 hysteresis
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.empty());
+        r[30] = 0;
+        r[31] = 0;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::StripTouch && Near(ev[0].value, -1.0f));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -270,20 +370,20 @@ void TestPadReports() {
     std::vector<monad::InputEvent> ev;
 
     // 1. Pad mapping (top-left pad 0 -> mus 12, bottom-left pad 12 -> mus 0), [0,0,0x42] valid pad 0 hit,
-    //    [0,0,0] early stop ignoring stale trailing bytes, NoteOn/NoteOff, and pressure ignore.
+    //    [0,0,0] early stop ignoring stale trailing bytes, PadHit press/release, and pressure ignore.
     {
         std::array<uint8_t, 64> p{};
         p[0] = 0x02;
-        SetPadEntry(p.data(), 0, 0, 0, 0x0042);   // [0, 0, 0x42]: real pad 0 hit -> mus 12 -> note 36+12 = 48
-        SetPadEntry(p.data(), 1, 12, 1, 0x0800);  // pad 12 hit (type 1) -> mus 0 -> note 36+0 = 36
+        SetPadEntry(p.data(), 0, 0, 0, 0x0042);   // [0, 0, 0x42]: real pad 0 hit -> mus 12
+        SetPadEntry(p.data(), 1, 12, 1, 0x0800);  // pad 12 hit (type 1) -> mus 0
         SetPadEntry(p.data(), 2, 0, 4, 0x0FFF);   // pressure -> ignored
         // Entry 3 is [0, 0, 0] terminator; entry 4 has stale data that must be ignored.
         SetPadEntry(p.data(), 4, 5, 0, 0x07FF);
 
         dec.Feed(p.data(), p.size(), false, ev);
         CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::NoteOn && ev[0].index == 48 && Near(ev[0].value, 0.05f));
-        CHECK(ev[1].type == monad::InputEvent::Type::NoteOn && ev[1].index == 36 &&
+        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 && Near(ev[0].value, 0.05f));
+        CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 0 &&
               Near(ev[1].value, float(0x0800) / 4095.0f));
 
         // Release pad 0 (evType 2) and pad 12 (evType 3), plus an unheld pad 7 (ignored).
@@ -295,8 +395,8 @@ void TestPadReports() {
         ev.clear();
         dec.Feed(rel.data(), rel.size(), false, ev);
         CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::NoteOff && ev[0].index == 48 && Near(ev[0].value, 0.0f));
-        CHECK(ev[1].type == monad::InputEvent::Type::NoteOff && ev[1].index == 36 && Near(ev[1].value, 0.0f));
+        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 && Near(ev[0].value, 0.0f));
+        CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 0 && Near(ev[1].value, 0.0f));
     }
 
     // 2. 128-byte dual-half packet: hit in first half, release in second half.
@@ -304,29 +404,14 @@ void TestPadReports() {
         dec.Reset();
         std::array<uint8_t, 128> dual{};
         dual[0] = 0x02;
-        SetPadEntry(dual.data(), 0, 15, 0, 0x0FFF);  // pad 15 -> mus 3 -> note 39
+        SetPadEntry(dual.data(), 0, 15, 0, 0x0FFF);  // pad 15 -> mus 3
         dual[64] = 0x02;
         SetPadEntry(dual.data() + 64, 0, 15, 2, 0);
         ev.clear();
         dec.Feed(dual.data(), dual.size(), false, ev);
         CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::NoteOn && ev[0].index == 39 && Near(ev[0].value, 1.0f));
-        CHECK(ev[1].type == monad::InputEvent::Type::NoteOff && ev[1].index == 39 && Near(ev[1].value, 0.0f));
-    }
-
-    // 3. SEQ view emits StepToggle (mus index) on NoteOn and ignores release if not held.
-    {
-        dec.Reset();
-        std::array<uint8_t, 64> p{};
-        p[0] = 0x02;
-        SetPadEntry(p.data(), 0, 0, 0, 0x0400);   // pad 0 -> mus 12
-        SetPadEntry(p.data(), 1, 12, 1, 0x0400);  // pad 12 -> mus 0
-        SetPadEntry(p.data(), 2, 0, 2, 0);
-        ev.clear();
-        dec.Feed(p.data(), p.size(), true, ev);
-        CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::StepToggle && ev[0].index == 12 && Near(ev[0].value, 1.0f));
-        CHECK(ev[1].type == monad::InputEvent::Type::StepToggle && ev[1].index == 0 && Near(ev[1].value, 1.0f));
+        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 3 && Near(ev[0].value, 1.0f));
+        CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 3 && Near(ev[1].value, 0.0f));
     }
 }
 
@@ -439,7 +524,12 @@ void TestScreenEncoder() {
 void TestPadLedReport() {
     auto checkValidPalette = [](const uint8_t report[42]) {
         CHECK(report[0] == 0x81);
-        for (int i = 1; i <= 25; ++i) CHECK(report[i] == 0);
+        for (int i = 1; i <= 25; ++i) {
+            const uint8_t col = uint8_t(report[i] >> 2);
+            const uint8_t intensity = uint8_t(report[i] & 3u);
+            CHECK(col >= 1 && col <= 17);
+            CHECK(intensity <= 3);
+        }
         for (int pad = 0; pad < 16; ++pad) {
             const uint8_t b = report[26 + pad];
             const uint8_t col = uint8_t(b >> 2);
@@ -449,7 +539,7 @@ void TestPadLedReport() {
         }
     };
 
-    // SOUND view: all pads dimly lit (intensity == 1) in track palette colour.
+    // SOUND view: all pads dimly lit (intensity == 1) in track palette colour; pitch strip idle center LED lit.
     {
         monad::PanelState st{};
         st.view = 0;
@@ -457,15 +547,29 @@ void TestPadLedReport() {
         uint8_t report[42];
         monad::BuildMk3PadLedReport(st, report);
         checkValidPalette(report);
+        CHECK((report[1 + 12] & 3u) == 1u);
         for (int pad = 0; pad < 16; ++pad) {
             CHECK(report[26 + pad] == uint8_t((13 << 2) | 1));
         }
     }
 
-    // SEQ view: playhead white flash (17, 3), active steps (trackCol, 2), selected step (trackCol, 1), others (trackCol, 0).
+    // Smart Strip touched in MOD mode lights LEDs 0..pos.
+    {
+        monad::PanelState st{};
+        st.track = 0;
+        st.stripMode = monad::StripMode::Mod;
+        st.stripPos = 0.5f;
+        uint8_t report[42];
+        monad::BuildMk3PadLedReport(st, report);
+        checkValidPalette(report);
+        CHECK((report[1 + 0] & 3u) == 3u && (report[1 + 12] & 3u) == 3u && (report[1 + 24] & 3u) == 0u);
+    }
+
+    // SEQ / STEP pad mode: playhead white flash (17, 3), active steps (trackCol, 2), selected step (trackCol, 1), others (trackCol, 0).
     {
         monad::PanelState st{};
         st.view = 1;
+        st.padMode = monad::PadMode::Step;
         st.track = 0;  // blue -> palette 10
         st.playing = true;
         st.seqLength = 16;
@@ -480,6 +584,23 @@ void TestPadLedReport() {
         CHECK(report[26 + 12] == uint8_t((10 << 2) | 2));  // active step
         CHECK(report[26 + 15] == uint8_t((10 << 2) | 1));  // selected step
         CHECK(report[26 + 5] == uint8_t((10 << 2) | 0));   // inactive unselected
+    }
+
+    // Button LED report 0x80.
+    {
+        monad::PanelState st{};
+        st.view = 1;
+        st.track = 0;
+        st.playing = true;
+        st.soloTracks = 0x01;
+        st.padMode = monad::PadMode::Chords;
+        st.fixedVel = true;
+        uint8_t btn[63];
+        monad::BuildMk3ButtonLedReport(st, btn);
+        CHECK(btn[0] == 0x80);
+        CHECK(btn[2] == 127 && btn[1] == 20);
+        CHECK(btn[5] == 127 && btn[8] == 127);
+        CHECK(btn[32] == 127 && btn[34] == 127);
     }
 }
 

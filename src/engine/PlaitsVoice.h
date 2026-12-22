@@ -17,6 +17,7 @@ public:
     void NoteOn(uint8_t note, float velocity) override;
     void NoteOff(uint8_t note) override;
     void SetParam(int slot, float value01) override;
+    void SetPitchBend(float semitones) override;
     void Process(float* out, size_t frames) override;
 
     bool HasOwnEnvelope() const override { return true; }
@@ -31,6 +32,7 @@ private:
 
     float decay_ = 0.55f;
     float velocity_ = 0.8f;
+    float pitchBend_ = 0.0f;
     uint8_t lastNote_ = 45;
     bool held_ = false;
     bool released_ = false;

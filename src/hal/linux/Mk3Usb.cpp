@@ -190,6 +190,8 @@ bool Mk3Usb::Open(std::string& error) {
     pending_.clear();
     std::memset(lastLed_, 0, sizeof(lastLed_));
     hasLastLed_ = false;
+    std::memset(lastBtnLed_, 0, sizeof(lastBtnLed_));
+    hasLastBtnLed_ = false;
     return true;
 }
 
@@ -317,6 +319,18 @@ void Mk3Usb::ShowPanel(const PanelState& state) {
         hasLastLed_ = true;
     } else if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
         return;
+    }
+
+    if (options_.buttonLeds) {
+        uint8_t btnReport[63];
+        BuildMk3ButtonLedReport(state, btnReport);
+        if (!hasLastBtnLed_ || std::memcmp(lastBtnLed_, btnReport, sizeof(btnReport)) != 0) {
+            const ssize_t bw = ::write(hidFd_, btnReport, sizeof(btnReport));
+            if (bw == static_cast<ssize_t>(sizeof(btnReport))) {
+                std::memcpy(lastBtnLed_, btnReport, sizeof(btnReport));
+                hasLastBtnLed_ = true;
+            }
+        }
     }
 }
 

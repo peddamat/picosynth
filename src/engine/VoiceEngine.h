@@ -20,6 +20,9 @@ public:
     // applied by TrackStrip. Engines are told about them too, and may ignore them.
     virtual void SetParam(int slot, float value01) = 0;
 
+    // Smart Strip pitch bend in semitones (default no-op for unpitched/drum engines).
+    virtual void SetPitchBend(float /*semitones*/) {}
+
     // Overwrites out[0..frames). frames is at most kControlFrames.
     virtual void Process(float* out, size_t frames) = 0;
 

@@ -36,6 +36,8 @@ float SoftClip(float x) {
 }  // namespace
 
 AudioCore::AudioCore() {
+    masterGain_.Reset(1.0f);
+    masterGainCur_ = 1.0f;
     for (int t = 0; t < kNumTracks; ++t) {
         tracks_[t].activeBank = 0;
         spareBank_[t] = 1;
@@ -188,6 +190,29 @@ void AudioCore::Apply(const AudioEvent& e) {
                 t.swapFadeTotal = kSwapFadeFrames;
             }
             break;
+        case AudioEvent::Type::Panic:
+            for (int k = 0; k < kNumTracks; ++k) {
+                Track& tr = tracks_[k];
+                for (int h = 0; h < tr.heldCount; ++h) {
+                    tr.slotPtr[tr.activeBank]->NoteOff(tr.held[h]);
+                }
+                tr.heldCount = 0;
+                tr.hasDeferredNote = false;
+                tr.slotPtr[tr.activeBank]->SetPitchBend(0.0f);
+                tr.strip.Reset();
+            }
+            seq_.Reset();
+            seqStep_.store(0, std::memory_order_relaxed);
+            break;
+        case AudioEvent::Type::MasterVolume:
+            masterGain_.Set(e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value));
+            break;
+        case AudioEvent::Type::PitchBend:
+            t.slotPtr[t.activeBank]->SetPitchBend(e.value);
+            break;
+        case AudioEvent::Type::ModOffset:
+            t.strip.SetModOffset(e.value);
+            break;
     }
 }
 
@@ -205,9 +230,11 @@ void AudioCore::Process(float* stereo, size_t frames) {
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
+                seqStep_.store(lastSeqStep_, std::memory_order_relaxed);
                 PublishScope();
             }
 
+            masterGainCur_ = masterGain_.Step();
             std::memset(mix_, 0, sizeof mix_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];
@@ -236,7 +263,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             }
             mixRead_ = 0;
         }
-        stereo[2 * i] = stereo[2 * i + 1] = SoftClip(mix_[mixRead_++] * 0.7f);
+        stereo[2 * i] = stereo[2 * i + 1] = SoftClip(mix_[mixRead_++] * 0.7f * masterGainCur_);
     }
 }
 

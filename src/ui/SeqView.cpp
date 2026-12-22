@@ -74,12 +74,21 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     char note[16];
     FormatNoteName(step.note, s.engine, note, sizeof note);
 
+    char extra[24] = "";
+    if (step.condB > 1 && step.ratchet > 1)
+        std::snprintf(extra, sizeof extra, " %u:%u x%u", unsigned(step.condA), unsigned(step.condB),
+                      unsigned(step.ratchet));
+    else if (step.condB > 1)
+        std::snprintf(extra, sizeof extra, " %u:%u", unsigned(step.condA), unsigned(step.condB));
+    else if (step.ratchet > 1)
+        std::snprintf(extra, sizeof extra, " x%u", unsigned(step.ratchet));
+
     char status[64];
     if (Playing(s)) {
         const unsigned ph = (SeqStep(s) % unsigned(len)) + 1u;
-        std::snprintf(status, sizeof status, "S%d %s " MONAD_BULLET " STEP %u", sel + 1, note, ph);
+        std::snprintf(status, sizeof status, "S%d %s%s " MONAD_BULLET " STEP %u", sel + 1, note, extra, ph);
     } else {
-        std::snprintf(status, sizeof status, "S%d %s " MONAD_BULLET " STOP", sel + 1, note);
+        std::snprintf(status, sizeof status, "S%d %s%s " MONAD_BULLET " STOP", sel + 1, note, extra);
     }
     Header(fb, title, status, Accent(s));
 }
@@ -107,7 +116,9 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
 
         if (i == sel) fb.Outline(colRect, 0xFFFFFF);
 
-        fb.Fill({x + 5, 46, 18, 3}, step.prob < 100 ? 0xFBBF24 : 0x262C3D);
+        const Color markerCol =
+            step.ratchet > 1 ? 0x38BDF8 : ((step.prob < 100 || step.condB > 1) ? 0xFBBF24 : 0x262C3D);
+        fb.Fill({x + 5, 46, 18, 3}, markerCol);
 
         if (step.active && inLen) {
             const int barH = std::max(4, int(step.velocity) * 84 / 127);
