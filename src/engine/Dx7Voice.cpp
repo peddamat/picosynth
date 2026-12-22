@@ -104,6 +104,7 @@ void Dx7Voice::Init(float sampleRate) {
     index_ = 0.50f;
     feedback_ = 6.0f / 7.0f;
     decay_ = 0.55f;
+    pitchBend_ = 0.0f;
     RebuildPatch();
 }
 
@@ -156,6 +157,13 @@ void Dx7Voice::SetParam(int slot, float value01) {
         default: return;
     }
     RebuildPatch();
+}
+
+void Dx7Voice::SetPitchBend(float semitones) {
+    pitchBend_ = std::max(-2.0f, std::min(2.0f, semitones));
+    if (impl_ == nullptr) return;
+    const int bend = ClampInt(0x2000 + int(std::floor(pitchBend_ * (8191.0f / 2.0f) + 0.5f)), 0, 16383);
+    impl_->controllers.values_[kControllerPitch] = bend;
 }
 
 bool Dx7Voice::IsActive() const {

@@ -21,6 +21,7 @@ void TrackStrip::Init(float sampleRate) {
     cutoff_.Reset(0.7f);
     reso_.Reset(0.2f);
     muteGain_.Reset(1.0f);
+    modOffset_ = 0.0f;
     releaseCoef_ = CoefFor(kReleaseSeconds, sampleRate);
     SetParam(kDecay, 0.5f);
 }
@@ -33,6 +34,7 @@ void TrackStrip::Reset() {
     attackStep_ = 0.0f;
     released_ = false;
     stage_ = Stage::Idle;
+    modOffset_ = 0.0f;
     JumpToTargets();
 }
 
@@ -66,6 +68,10 @@ void TrackStrip::SetMuted(bool muted) {
     if (!bypassEnvelope_ && !Active()) JumpToTargets();
 }
 
+void TrackStrip::SetModOffset(float offset01) {
+    modOffset_ = offset01 < -0.5f ? -0.5f : (offset01 > 0.5f ? 0.5f : offset01);
+}
+
 // While silent, changes apply at once. Otherwise a track that was muted while silent
 // would leak the start of its next note.
 void TrackStrip::JumpToTargets() {
@@ -79,7 +85,9 @@ void TrackStrip::Process(float* buffer, size_t frames) {
     // The order matters: the SVF derives its damping limit from both values.
     const float reso = reso_.Step();
     filter_.SetRes(Resonance(reso));
-    filter_.SetFreq(CutoffHz(cutoff_.Step()));
+    const float rawCutoff = cutoff_.Step() + modOffset_;
+    const float effCutoff = rawCutoff < 0.0f ? 0.0f : (rawCutoff > 1.0f ? 1.0f : rawCutoff);
+    filter_.SetFreq(CutoffHz(effCutoff));
     const float inputGain = 1.0f - 0.45f * reso;  // leaves room for the resonant peak
 
     const float targetGain = muteGain_.Step();

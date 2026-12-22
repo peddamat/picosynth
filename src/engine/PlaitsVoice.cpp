@@ -35,6 +35,7 @@ void PlaitsVoice::Init(float) {
 
     decay_ = 0.55f;
     velocity_ = 0.8f;
+    pitchBend_ = 0.0f;
     lastNote_ = 45;
     held_ = false;
     released_ = false;
@@ -48,7 +49,7 @@ void PlaitsVoice::Init(float) {
 
 void PlaitsVoice::NoteOn(uint8_t note, float velocity) {
     lastNote_ = note;
-    patch_.note = float(note);
+    patch_.note = float(note) + pitchBend_;
     velocity_ = 0.15f + 0.85f * std::fmin(1.0f, std::fmax(0.0f, velocity));
     if (lastTriggerHigh_) retriggerDip_ = true;
     triggerPulse_ = 2;
@@ -76,11 +77,17 @@ void PlaitsVoice::SetParam(int slot, float v) {
     }
 }
 
+void PlaitsVoice::SetPitchBend(float semitones) {
+    pitchBend_ = semitones;
+    patch_.note = float(lastNote_) + pitchBend_;
+}
+
 void PlaitsVoice::Process(float* out, size_t frames) {
     if (!active_) {
         std::memset(out, 0, frames * sizeof(float));
         return;
     }
+    patch_.note = float(lastNote_) + pitchBend_;
 
     // Hold trigger high while the key is held (needed by 6-OP FM gate), dipping low for one block
     // on retrigger so Plaits always sees a clean rising edge.

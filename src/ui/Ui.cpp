@@ -6,6 +6,7 @@
 #include "ui/PadView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
+#include "ui/TransportView.h"
 
 namespace monad {
 
@@ -93,6 +94,9 @@ uint64_t SeqHeaderLeftKey(const UiState& s, int) {
         .Add(trk.length)
         .Add(sel)
         .Add(trk.steps[sel].note)
+        .Add(trk.steps[sel].condA)
+        .Add(trk.steps[sel].condB)
+        .Add(trk.steps[sel].ratchet)
         .Add(SeqPlayingOf(s))
         .Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
 }
@@ -105,7 +109,11 @@ uint64_t SeqStepGridKey(const UiState& s, int) {
     k.Add(s.track).Add(trk.length).Add(s.selectedStep).Add(SeqPlayingOf(s));
     k.Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
     for (int i = 0; i < kSeqSteps; ++i)
-        k.Add(trk.steps[i].active).Add(trk.steps[i].velocity).Add(trk.steps[i].prob);
+        k.Add(trk.steps[i].active)
+            .Add(trk.steps[i].velocity)
+            .Add(trk.steps[i].prob)
+            .Add(trk.steps[i].condB)
+            .Add(trk.steps[i].ratchet);
     return k;
 }
 
@@ -199,9 +207,70 @@ uint64_t PadEncoderKey(const UiState& s, int slot) {
         .Add(uint8_t(s.engine));
 }
 
+bool TransportPlayingOf(const UiState& s) {
+    return SeqPlayingOf(s) || (s.pattern && s.pattern->playing);
+}
+
+uint64_t TransportHeaderLeftKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.transportFocus);
+}
+uint64_t TransportTempoCardKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    return Key().Add(s.track).Add(p.bpm).Add(TransportPlayingOf(s));
+}
+uint64_t TransportStatusPillsKey(const UiState& s, int) {
+    return Key().Add(s.rec).Add(s.follow).Add(TransportPlayingOf(s));
+}
+uint64_t TransportMetersCardKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    return Key().Add(s.track).Add(p.swing).Add(s.masterVolume).Add(s.noteRepeat).Add(uint8_t(s.repeatRate));
+}
+uint64_t TransportHeaderRightKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(uint8_t(s.repeatRate)).Add(s.noteRepeat);
+}
+uint64_t TransportRateStripKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(uint8_t(s.repeatRate)).Add(s.repeatGate).Add(s.repeatVel);
+}
+uint64_t TransportStripCardKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(uint8_t(s.stripMode)).Add(s.stripPos);
+}
+uint64_t TransportEncoderKey(const UiState& s, int slot) {
+    const PatternState& p = SeqPat(s);
+    Key k;
+    k.Add(s.track).Add(s.touchedEncoder == slot);
+    if (slot == 0) k.Add(p.bpm);
+    else if (slot == 1) k.Add(p.swing);
+    else if (slot == 2) k.Add(s.masterVolume);
+    else if (slot == 3) k.Add(s.follow);
+    else if (slot == 4) k.Add(uint8_t(s.repeatRate));
+    else if (slot == 5) k.Add(s.repeatGate);
+    else if (slot == 6) k.Add(s.repeatVel);
+    else k.Add(uint8_t(s.stripMode));
+    return k;
+}
+
 }  // namespace
 
-const Ui::Page& Ui::PageFor(View view, bool padOverlay, int screen) {
+const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
+    static const Page transportPages[2] = {
+        {{{transport::kHeader, transport::DrawHeaderLeft, TransportHeaderLeftKey, 0},
+          {transport::kTempoCard, transport::DrawTempoCard, TransportTempoCardKey, 0},
+          {transport::kStatusPills, transport::DrawStatusPills, TransportStatusPillsKey, 0},
+          {transport::kMetersCard, transport::DrawMetersCard, TransportMetersCardKey, 0},
+          {EncoderRect(0), transport::DrawEncoder, TransportEncoderKey, 0},
+          {EncoderRect(1), transport::DrawEncoder, TransportEncoderKey, 1},
+          {EncoderRect(2), transport::DrawEncoder, TransportEncoderKey, 2},
+          {EncoderRect(3), transport::DrawEncoder, TransportEncoderKey, 3}},
+         8},
+        {{{transport::kHeader, transport::DrawHeaderRight, TransportHeaderRightKey, 0},
+          {transport::kRateStrip, transport::DrawRateStrip, TransportRateStripKey, 0},
+          {transport::kStripCard, transport::DrawStripCard, TransportStripCardKey, 0},
+          {EncoderRect(0), transport::DrawEncoder, TransportEncoderKey, 4},
+          {EncoderRect(1), transport::DrawEncoder, TransportEncoderKey, 5},
+          {EncoderRect(2), transport::DrawEncoder, TransportEncoderKey, 6},
+          {EncoderRect(3), transport::DrawEncoder, TransportEncoderKey, 7}},
+         7},
+    };
     static const Page padPages[2] = {
         {{{pad::kHeader, pad::DrawHeaderLeft, PadHeaderLeftKey, 0},
           {pad::kLeftCard, pad::DrawLeftCard, PadLeftCardKey, 0},
@@ -257,7 +326,8 @@ const Ui::Page& Ui::PageFor(View view, bool padOverlay, int screen) {
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 0}}, 1},
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 1}}, 1},
     };
-    if (padOverlay) return padPages[screen];
+    if (overlay == Overlay::Pad) return padPages[screen];
+    if (overlay == Overlay::Transport) return transportPages[screen];
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     return placeholders[screen];
@@ -273,13 +343,13 @@ void Ui::Invalidate() {
 }
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
-    const bool newView = int(state.view) != shownView_ || state.padOverlay != shownPadOverlay_;
+    const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_;
     shownView_ = int(state.view);
-    shownPadOverlay_ = state.padOverlay;
+    shownOverlay_ = state.overlay;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
-        const Page& page = PageFor(state.view, state.padOverlay, screen);
+        const Page& page = PageFor(state.view, state.overlay, screen);
         DirtyRects dirty;
 
         if (newView) {

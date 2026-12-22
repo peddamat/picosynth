@@ -5,6 +5,7 @@
 //   input thread --(Model atomics)----> UI thread
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <thread>
 
 #include "engine/AudioCore.h"
@@ -36,10 +37,21 @@ private:
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
         std::atomic<uint8_t> padMode{0};
-        std::atomic<bool> padOverlay{false};
+        std::atomic<uint8_t> overlay{0};
         std::atomic<bool> fixedVel{false};
         std::atomic<float> fixedVelocity{110.0f / 127.0f};
         std::atomic<int> octave{2};
+        std::atomic<bool> rec{false};
+        std::atomic<bool> follow{true};
+        std::atomic<bool> eraseHeld{false};
+        std::atomic<bool> noteRepeat{false};
+        std::atomic<uint8_t> repeatRate{uint8_t(RepeatRate::Sixteenth)};
+        std::atomic<float> repeatGate{0.65f};
+        std::atomic<float> repeatVel{0.88f};
+        std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
+        std::atomic<float> stripPos{-1.0f};
+        std::atomic<float> masterVolume{1.0f};
+        std::atomic<uint8_t> transportFocus{0};
         std::atomic<float> params[kNumTracks][kNumParams];
     };
 
@@ -53,6 +65,9 @@ private:
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
     void HandlePadHit(int pad, float velocity);
+    void HandleStripTouch(float pos);
+    void ReleaseStripState();
+    void HandleTapTempo();
 
     Mk3Backend& mk3_;
     AudioCore core_;
@@ -68,6 +83,14 @@ private:
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
     uint8_t padHeldTrack_[16] = {};
+    bool shiftHeld_ = false;
+    bool eraseHeld_ = false;
+    std::chrono::steady_clock::time_point lastStopTime_{};
+    bool hasLastStop_ = false;
+    std::chrono::steady_clock::time_point tapTimes_[4]{};
+    int tapCount_ = 0;
+    int stripStrumNote_ = -1;
+    uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer
     std::atomic<bool> running_{false};
     std::atomic<float> load_{0.0f};

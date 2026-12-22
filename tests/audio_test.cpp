@@ -302,7 +302,15 @@ static void TestNoHeap() {
             PatternState pat{};
             pat.bpm = 124.0f + float(i % 20);
             pat.playing = true;
-            pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps].active = true;
+            SeqStep& st = pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps];
+            st.active = true;
+            st.condA = 1;
+            st.condB = uint8_t(1 + (i / 16) % 2);
+            st.ratchet = uint8_t(1 + (i / 16) % 3);
+            pat.repeat.enabled = ((i / 16) & 1) != 0;
+            pat.repeat.track = 0;
+            pat.repeat.noteCount = 1;
+            pat.repeat.notes[0] = 48;
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
@@ -318,6 +326,14 @@ static void TestNoHeap() {
                 else
                     c->SwapEngine(t, EngineId::DaisyVa, params);
             }
+        }
+        if (i % 32 == 0) {
+            c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.5f + 0.5f * float((i / 32) & 1)});
+            c->Send({AudioEvent::Type::PitchBend, uint8_t((i / 32) & 7), 0, float((i / 32) % 5 - 2)});
+            c->Send({AudioEvent::Type::ModOffset, uint8_t((i / 32) & 7), 0, (float((i / 32) % 5) - 2.0f) * 0.2f});
+        }
+        if (i % 256 == 128) {
+            c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
         }
         for (int t = 0; t < kNumTracks; ++t) {
             c->Send({AudioEvent::Type::Param, uint8_t(t), uint8_t(i & 7), float(i % 100) / 99.0f});
@@ -743,6 +759,135 @@ static void TestHarmony() {
     CHECK(label[0] == 'C');
 }
 
+static void TestTransportAndStrip() {
+    // 1. MasterVolume scales output down to silence at 0.0.
+    {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kDecay, 1.0f);
+        Note(*c, 0, 45, true, 0.8f);
+        const float loud = Peak(Render(*c, 4800));
+        CHECK(loud > 0.1f);
+        CHECK(c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.0f}));
+        Render(*c, 4800);
+        CHECK(Peak(Render(*c, 2400)) < 0.001f, "MasterVolume 0 must silence output");
+    }
+
+    // 2. Panic silences held notes immediately.
+    {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kDecay, 1.0f);
+        Note(*c, 0, 45, true, 0.9f);
+        CHECK(Peak(Render(*c, 2400)) > 0.1f);
+        CHECK(c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f}));
+        CHECK(Peak(Render(*c, 2400)) == 0.0f, "Panic must silence all tracks");
+    }
+
+    // 3. PitchBend shifts DaisyVoice pitch by +2 semitones.
+    {
+        Core c = std::make_unique<AudioCore>();
+        const float settings[kNumParams] = {0.33f, 0.0f, 0.0f, 0.0f, 0.85f, 0.0f, 1.0f, 0.0f};
+        for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, settings[p]);
+        Note(*c, 0, 57, true, 0.8f);
+        CHECK(c->Send({AudioEvent::Type::PitchBend, 0, 0, 2.0f}));
+        const double expected = 440.0 * std::pow(2.0, (59 - 69) / 12.0);
+        const double cents = 1200.0 * std::log2(MeasureHz(Render(*c, 24000), expected) / expected);
+        CHECK(std::fabs(cents) < 5.0, "PitchBend +2 st off by %.2f cents", cents);
+    }
+
+    // 4. ModOffset changes TrackStrip filter brightness.
+    {
+        Core cLow = std::make_unique<AudioCore>();
+        Core cHigh = std::make_unique<AudioCore>();
+        Param(*cLow, 0, kCutoff, 0.5f);
+        Param(*cHigh, 0, kCutoff, 0.5f);
+        Param(*cLow, 0, kDecay, 1.0f);
+        Param(*cHigh, 0, kDecay, 1.0f);
+        CHECK(cLow->Send({AudioEvent::Type::ModOffset, 0, 0, -0.4f}));
+        CHECK(cHigh->Send({AudioEvent::Type::ModOffset, 0, 0, 0.4f}));
+        Note(*cLow, 0, 36, true, 0.8f);
+        Note(*cHigh, 0, 36, true, 0.8f);
+        const auto wLow = Render(*cLow, 9600);
+        const auto wHigh = Render(*cHigh, 9600);
+        double diff = 0.0;
+        for (size_t i = 0; i < wLow.size(); ++i) diff += std::fabs(double(wHigh[i] - wLow[i]));
+        CHECK(diff / double(wLow.size()) > 0.02, "ModOffset must change filter output");
+    }
+
+    // 5. Sequencer restartCounter resets global step back to 0.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 120.0f;  // 6000 samples/step
+        pat.playing = true;
+        pat.tracks[0].length = 8;
+        pat.tracks[0].steps[0].active = true;
+        for (int i = 0; i < 3 * 6000; i += int(kControlFrames)) {
+            seq.AdvanceBlock(pat, kControlFrames, [](const Sequencer::Trigger&) {});
+        }
+        CHECK(seq.StepCount() >= 2);
+        ++pat.restartCounter;
+        seq.AdvanceBlock(pat, kControlFrames, [](const Sequencer::Trigger&) {});
+        CHECK(seq.StepCount() == 0, "Restart must reset step count to 0");
+    }
+
+    // 6. Step condition 2:2 fires on cycle 2 only (skipping cycle 1).
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 120.0f;  // 6000 samples/step
+        pat.playing = true;
+        pat.tracks[0].length = 2;
+        pat.tracks[0].steps[0].active = true;
+        pat.tracks[0].steps[0].condA = 2;
+        pat.tracks[0].steps[0].condB = 2;
+        int hits = 0;
+        for (int s = 0; s < 4 * 6000; s += int(kControlFrames)) {
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 0) ++hits;
+            });
+        }
+        CHECK(hits == 1, "2:2 condition over 2 cycles should fire once, got %d", hits);
+    }
+
+    // 7. Step ratchet x3 fires 3 triggers in one step.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 120.0f;  // 6000 samples/step
+        pat.playing = true;
+        pat.tracks[0].length = 4;
+        pat.tracks[0].steps[0].active = true;
+        pat.tracks[0].steps[0].ratchet = 3;
+        int hits = 0;
+        for (int s = 0; s < 6500; s += int(kControlFrames)) {
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 0) ++hits;
+            });
+        }
+        CHECK(hits == 3, "ratchet x3 should fire 3 hits, got %d", hits);
+    }
+
+    // 8. Clock-synced Note Repeat fires while sequencer is stopped.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 120.0f;  // 6000 samples/16th
+        pat.playing = false;
+        pat.repeat.enabled = true;
+        pat.repeat.rate = RepeatRate::Sixteenth;
+        pat.repeat.track = 0;
+        pat.repeat.noteCount = 1;
+        pat.repeat.notes[0] = 60;
+        int hits = 0;
+        for (int s = 0; s < 19000; s += int(kControlFrames)) {
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 0) ++hits;
+            });
+        }
+        CHECK(hits == 4, "Note Repeat should fire 4 hits over 19000 samples at 120 BPM, got %d", hits);
+    }
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -758,6 +903,7 @@ int main() {
     TestDx7();
     TestSequencer();
     TestHarmony();
+    TestTransportAndStrip();
     TestNoHeap();
     std::puts("audio_test ok");
 }

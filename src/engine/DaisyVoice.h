@@ -16,6 +16,7 @@ public:
     void NoteOn(uint8_t note, float velocity) override;
     void NoteOff(uint8_t note) override;
     void SetParam(int slot, float value01) override;
+    void SetPitchBend(float semitones) override;
     void Process(float* out, size_t frames) override;
 
 private:
@@ -25,6 +26,8 @@ private:
     daisysp::DcBlock dcBlock_;
     Smoother shape_, detune_, fold_, subLevel_;
     float foldGain_ = 1.0f, subGain_ = 0.0f;
+    float note_ = 45.0f;
+    float pitchBend_ = 0.0f;
     float noteHz_ = 110.0f;
 };
 

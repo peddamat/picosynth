@@ -20,10 +20,19 @@ void DaisyVoice::Init(float sampleRate) {
     detune_.Reset(0.0f);
     fold_.Reset(0.0f);
     subLevel_.Reset(0.0f);
+    note_ = 45.0f;
+    pitchBend_ = 0.0f;
+    noteHz_ = 110.0f;
 }
 
 void DaisyVoice::NoteOn(uint8_t note, float) {
-    noteHz_ = 440.0f * std::exp2((float(note) - 69.0f) / 12.0f);
+    note_ = float(note);
+    noteHz_ = 440.0f * std::exp2((note_ + pitchBend_ - 69.0f) / 12.0f);
+}
+
+void DaisyVoice::SetPitchBend(float semitones) {
+    pitchBend_ = semitones;
+    noteHz_ = 440.0f * std::exp2((note_ + pitchBend_ - 69.0f) / 12.0f);
 }
 
 // The envelope in TrackStrip ends the note. The oscillators run freely.

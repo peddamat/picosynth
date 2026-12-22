@@ -85,6 +85,9 @@ public:
     // Audio thread only. Interleaved stereo, any number of frames.
     void Process(float* stereo, size_t frames);
 
+    // Input thread safe: latest sequencer step index published by the audio thread.
+    uint32_t SeqStep() const { return seqStep_.load(std::memory_order_relaxed); }
+
     // UI thread only.
     const AudioSnapshot& ReadSnapshot() { return snapshot_.Read(); }
 
@@ -127,6 +130,9 @@ private:
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
     float mix_[kControlFrames] = {};
     size_t mixRead_ = kControlFrames;
+    Smoother masterGain_;
+    float masterGainCur_ = 1.0f;
+    std::atomic<uint32_t> seqStep_{0};
 
     int scopeTrack_ = 0;
     int scopeFill_ = -1;  // -1 = waiting for a trigger
