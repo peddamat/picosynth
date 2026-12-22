@@ -12,7 +12,8 @@ const char* EngineName(EngineId engine) {
 }
 
 bool EngineAvailable(EngineId engine) {
-    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::DaisyDrum;
+    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::DaisyDrum ||
+           engine == EngineId::MsfaDx7;
 }
 
 EngineId NextAvailableEngine(EngineId current) {
@@ -43,6 +44,18 @@ float DecaySeconds(float v) { return 0.020f + 1.8f * v; }
 bool DecayHolds(float v) { return v >= 0.999f; }
 float DetuneCents(float v) { return 50.0f * v * v; }
 float DrumTuneSemitones(float v) { return (v - 0.5f) * 24.0f; }
+
+int Dx7AlgoIndex(float v) {
+    const int i = int(v * 31.0f + 0.5f);
+    return i < 0 ? 0 : i > 31 ? 31 : i;
+}
+
+int Dx7FeedbackIndex(float v) {
+    const int i = int(v * 7.0f + 0.5f);
+    return i < 0 ? 0 : i > 7 ? 7 : i;
+}
+
+float Dx7RatioMult(float v) { return std::exp2((v - 0.5f) * 4.0f); }
 
 int PlaitsModelIndex(float v) {
     const int i = int(v * float(kNumPlaitsModels - 1) + 0.5f);
@@ -91,6 +104,19 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
     } else if (engine == EngineId::DaisyDrum && slot == 0) {
         std::snprintf(text, size, "%+.1fst", double(DrumTuneSemitones(v)));
         return;
+    } else if (engine == EngineId::MsfaDx7) {
+        if (slot == 0) {
+            std::snprintf(text, size, "ALG %d", Dx7AlgoIndex(v) + 1);
+            return;
+        }
+        if (slot == 1) {
+            std::snprintf(text, size, "%.2fx", double(Dx7RatioMult(v)));
+            return;
+        }
+        if (slot == 3) {
+            std::snprintf(text, size, "FB %d", Dx7FeedbackIndex(v));
+            return;
+        }
     }
     std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f));
 }
@@ -102,6 +128,10 @@ float DefaultParam(EngineId engine, int track, int slot) {
     }
     if (engine == EngineId::DaisyDrum) {
         const float values[kNumParams] = {0.50f, 0.45f, 0.60f, 0.55f, 0.92f, 0.10f, 0.55f, 0.25f};
+        return values[slot];
+    }
+    if (engine == EngineId::MsfaDx7) {
+        const float values[kNumParams] = {4.0f / 31.0f, 0.50f, 0.50f, 6.0f / 7.0f, 0.90f, 0.10f, 0.55f, 0.25f};
         return values[slot];
     }
     const float t = float(track);

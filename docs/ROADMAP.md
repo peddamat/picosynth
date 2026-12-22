@@ -9,7 +9,7 @@ plan changes.
 | 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
-| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **In progress (DX7 remaining)** |
+| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
 | 4. Sampler | WAV slicing, SoundFonts, loader thread, `SAMPLER` view | Milestone 3 | Not started |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view | 6a verified | Not started |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, final flash layout | 2b + Milestones 3-5 | Not started |
@@ -61,9 +61,9 @@ In recommended order. Each one should keep all tests passing and add tests of it
 5. **Sequencer and `SEQ` view.** **Done.** Sample-accurate 16-frame control-block clock fed via
    triple-buffered `Snapshot<PatternState>`, swing, polymetric track lengths, Euclidean rhythms,
    dual-screen `SEQ` view, and interactive step grid / pads on `SdlMk3` and `WebMk3`.
-6. **DX7 engine (MSFA).** Knobs per the mockup: `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`. 4 voices per
-   polyphonic track. Loading `.syx` banks belongs to the loader thread (Milestone 4). Until then use
-   MSFA's built-in bank. `boardtest/LoadMsfa.cpp` shows the set-up and patches MSFA needs.
+6. **DX7 engine (MSFA).** **Done.** 4-voice polyphonic MSFA wrapper using the built-in `epiano`
+   bank, knobs `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`, isolated inline storage (no MSFA macro leakage
+   or heap allocations), and configure-time patches for modern GCC/Clang/MSVC.
 7. **Linux backends**, built only on Linux, under `src/hal/linux/`:
    - `AlsaBackend` with TinyALSA (**Done**): fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
    - `WebMk3` (**Done**): pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens

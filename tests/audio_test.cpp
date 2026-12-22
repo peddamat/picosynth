@@ -305,13 +305,15 @@ static void TestNoHeap() {
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
-                const int kind = (i / 16) % 4;
+                const int kind = (i / 16) % 5;
                 if (kind == 0)
                     c->BeginSwap<TestToneVoice>(t, params);
                 else if (kind == 1)
                     c->SwapEngine(t, EngineId::Plaits, params);
                 else if (kind == 2)
                     c->SwapEngine(t, EngineId::DaisyDrum, params);
+                else if (kind == 3)
+                    c->SwapEngine(t, EngineId::MsfaDx7, params);
                 else
                     c->SwapEngine(t, EngineId::DaisyVa, params);
             }
@@ -618,6 +620,95 @@ static void TestSequencer() {
     CHECK(a == b && b == d, "sequencer audio must not depend on sound-card period size");
 }
 
+static void TestDx7() {
+    auto makeDx7 = [](int algo = 4, float index = 0.5f, float decay = 0.55f) {
+        Core c = std::make_unique<AudioCore>();
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::MsfaDx7, 0, p);
+        params[0] = float(algo) / 31.0f;
+        params[2] = index;
+        params[kCutoff] = 1.0f;
+        params[kReso] = 0.0f;
+        params[kDecay] = decay;
+        CHECK(c->SwapEngine(0, EngineId::MsfaDx7, params));
+        Render(*c, kAudioFrames);
+        CHECK(c->DrainRetired() == 1);
+        for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+        return c;
+    };
+
+    // Silent before any note.
+    {
+        Core c = makeDx7();
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "DX7 must be silent before the first note");
+    }
+
+    // Pitch accuracy on notes 45, 57, 69 with INDEX = 0 (pure carrier sine).
+    for (int note : {45, 57, 69}) {
+        Core c = makeDx7(31, 0.0f);  // algo 32: all carriers, clean fundamental
+        Note(*c, 0, note, true, 0.9f);
+        const double expected = 440.0 * std::pow(2.0, (note - 69) / 12.0);
+        const auto wave = Render(*c, 24000);
+        const float peak = Peak(wave);
+        CHECK(peak > 0.05f && peak <= 1.0f, "DX7 note %d peak %f", note, double(peak));
+        const double cents = 1200.0 * std::log2(MeasureHz(wave, expected) / expected);
+        CHECK(std::fabs(cents) < 2.0, "DX7 note %d is %.2f cents off", note, cents);
+    }
+
+    // 4-voice polyphony + release + voice stealing + idle clearing.
+    {
+        Core c = makeDx7(4, 0.5f, 0.1f);  // quick release for tail check
+        const int chord[4] = {60, 64, 67, 71};
+        for (int n : chord) Note(*c, 0, n, true, 0.7f);
+        const float chordPeak = Peak(Render(*c, 9600));
+        CHECK(chordPeak > 0.1f && chordPeak <= 1.0f, "DX7 4-voice chord peak %f", double(chordPeak));
+
+        // Releasing one note keeps the remaining chord active.
+        Note(*c, 0, 71, false);
+        CHECK(Peak(Render(*c, 9600)) > 0.05f, "DX7 chord must stay audible after releasing one note");
+
+        // Trigger a 5th note to exercise voice stealing.
+        Note(*c, 0, 72, true, 0.7f);
+        const float stealPeak = Peak(Render(*c, 4800));
+        CHECK(stealPeak > 0.05f && stealPeak <= 1.0f, "DX7 stolen voice peak %f", double(stealPeak));
+
+        // Release all notes and verify clean decay to idle.
+        for (int n : {60, 64, 67, 72}) Note(*c, 0, n, false);
+        Render(*c, 48000 * 3);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "DX7 must decay to silence after release");
+        CHECK((c->ReadSnapshot().activeVoices & 1) == 0, "DX7 active voice flag must clear");
+    }
+
+    // All 32 algorithms produce finite, bounded, audible audio.
+    for (int a = 0; a < 32; ++a) {
+        Core c = makeDx7(a, 0.5f);
+        Note(*c, 0, 57, true, 0.85f);
+        const float peak = Peak(Render(*c, 4800));
+        CHECK(peak > 0.02f && peak <= 1.0f, "DX7 algorithm %d peak %f", a + 1, double(peak));
+    }
+
+    // INDEX changes waveform significantly (0.0 vs 1.0).
+    {
+        Core c0 = makeDx7(4, 0.0f);
+        Core c1 = makeDx7(4, 1.0f);
+        Note(*c0, 0, 57, true, 0.85f);
+        Note(*c1, 0, 57, true, 0.85f);
+        const auto w0 = Render(*c0, 4800);
+        const auto w1 = Render(*c1, 4800);
+        double diff = 0.0;
+        for (size_t i = 0; i < w0.size(); ++i) diff += std::fabs(double(w1[i] - w0[i]));
+        CHECK(diff / double(w0.size()) > 0.02, "DX7 INDEX must change the waveform");
+    }
+
+    // Muted track must stay silent.
+    {
+        Core c = makeDx7();
+        c->Send({AudioEvent::Type::Mute, 0, 0, 1.0f});
+        Note(*c, 0, 57, true, 0.9f);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "muted DX7 track must not leak");
+    }
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -630,6 +721,7 @@ int main() {
     TestEngineSwapThreaded();
     TestPlaits();
     TestDaisyDrum();
+    TestDx7();
     TestSequencer();
     TestNoHeap();
     std::puts("audio_test ok");

@@ -37,6 +37,10 @@ const char* PlaitsModelName(int model);
 
 float DrumTuneSemitones(float value01);  // -12 .. +12 st
 
+int Dx7AlgoIndex(float value01);      // 0 .. 31
+int Dx7FeedbackIndex(float value01);  // 0 .. 7
+float Dx7RatioMult(float value01);    // 0.25 .. 4.0 (0.5 -> 1.0x)
+
 constexpr float kAttackSeconds = 0.002f;
 
 }  // namespace monad

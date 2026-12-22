@@ -30,6 +30,10 @@ public:
     // Queried only when HasOwnEnvelope() is true. False lets AudioCore skip idle processing and
     // clear the active-voice indicator once the engine has fallen silent.
     virtual bool IsActive() const { return true; }
+
+    // True when the engine manages multiple simultaneous voices internally (skips mono NoteOff
+    // fallback re-triggering in AudioCore).
+    virtual bool IsPolyphonic() const { return false; }
 };
 
 }  // namespace monad
