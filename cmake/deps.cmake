@@ -35,6 +35,49 @@ target_include_directories(daisysp_used SYSTEM PUBLIC
     ${daisysp_SOURCE_DIR}/Source ${daisysp_SOURCE_DIR}/Source/Utility)
 target_compile_features(daisysp_used PUBLIC cxx_std_17)
 
+# --- Mutable Instruments Plaits (MIT) + stmlib (MIT).
+FetchContent_Declare(eurorack
+    GIT_REPOSITORY https://github.com/pichenettes/eurorack.git
+    GIT_TAG f4cfa7697095a28d292bff758beb51deb49b5a86
+    GIT_SUBMODULES stmlib
+    SOURCE_SUBDIR do-not-add)
+FetchContent_MakeAvailable(eurorack)
+
+# Plaits' envelopes are timed in blocks of kBlockSize (16 instead of 12) and its pitch table
+# compensates for STM32's 47872.34 Hz I2S clock, which plays 4.6 cents flat at a true 48 kHz.
+set(_plaits_dsp_h ${eurorack_SOURCE_DIR}/plaits/dsp/dsp.h)
+file(READ ${_plaits_dsp_h} _text)
+string(REPLACE "const size_t kBlockSize = 12;" "const size_t kBlockSize = 16;" _patched "${_text}")
+string(REPLACE "static const float kCorrectedSampleRate = 47872.34f;"
+               "static const float kCorrectedSampleRate = 48000.0f;" _patched "${_patched}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_plaits_dsp_h} "${_patched}")
+endif()
+if(NOT _patched MATCHES "const size_t kBlockSize = 16;")
+    message(FATAL_ERROR "The Plaits kBlockSize = 16 patch no longer applies")
+endif()
+if(NOT _patched MATCHES "static const float kCorrectedSampleRate = 48000\\.0f;")
+    message(FATAL_ERROR "The Plaits kCorrectedSampleRate = 48000 patch no longer applies")
+endif()
+
+file(GLOB_RECURSE _plaits_dsp_sources ${eurorack_SOURCE_DIR}/plaits/dsp/*.cc)
+add_library(plaits_used STATIC
+    ${_plaits_dsp_sources}
+    ${eurorack_SOURCE_DIR}/plaits/resources.cc
+    ${eurorack_SOURCE_DIR}/stmlib/dsp/units.cc
+    ${eurorack_SOURCE_DIR}/stmlib/dsp/atan.cc
+    ${eurorack_SOURCE_DIR}/stmlib/utils/random.cc)
+target_include_directories(plaits_used SYSTEM PUBLIC ${eurorack_SOURCE_DIR})
+target_compile_definitions(plaits_used PUBLIC TEST)  # Mutable's switch for "not on the original chip"
+target_compile_features(plaits_used PUBLIC cxx_std_17)
+if(MSVC)
+    target_compile_definitions(plaits_used PUBLIC _USE_MATH_DEFINES NOMINMAX)
+    target_compile_options(plaits_used PRIVATE /w /FIcstddef /FIcstdio)
+else()
+    # Headers that older compilers pulled in implicitly.
+    target_compile_options(plaits_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdio")
+endif()
+
 if(MONAD_DESKTOP)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)

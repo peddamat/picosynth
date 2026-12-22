@@ -26,13 +26,14 @@ include(cmake/deps.cmake)
 find_package(Threads REQUIRED)
 
 # Everything that also runs on the Luckfox.
-set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyVoice.cpp src/engine/Params.cpp src/engine/TrackStrip.cpp)
+set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyVoice.cpp src/engine/Params.cpp
+                src/engine/PlaitsVoice.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp
     src/ui/DirtyRects.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp src/ui/SoundView.cpp src/ui/Ui.cpp)
 target_include_directories(monad_core PUBLIC src)
-target_link_libraries(monad_core PUBLIC daisysp_used Threads::Threads)
+target_link_libraries(monad_core PUBLIC daisysp_used plaits_used Threads::Threads)
 if(MSVC)
     target_compile_options(monad_core PRIVATE /W4)
     target_compile_definitions(monad_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)

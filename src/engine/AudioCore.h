@@ -105,6 +105,8 @@ private:
         uint8_t note = 45;
     };
 
+    static bool TrackActive(const Track& tr);
+
     SpscRing<AudioEvent, 1024> events_;
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;

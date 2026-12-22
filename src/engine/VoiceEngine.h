@@ -22,6 +22,14 @@ public:
 
     // Overwrites out[0..frames). frames is at most kControlFrames.
     virtual void Process(float* out, size_t frames) = 0;
+
+    // True when the engine runs its own amplitude envelope / LPG, so TrackStrip bypasses its amp
+    // envelope while keeping the SVF filter, mute, and FX send.
+    virtual bool HasOwnEnvelope() const { return false; }
+
+    // Queried only when HasOwnEnvelope() is true. False lets AudioCore skip idle processing and
+    // clear the active-voice indicator once the engine has fallen silent.
+    virtual bool IsActive() const { return true; }
 };
 
 }  // namespace monad

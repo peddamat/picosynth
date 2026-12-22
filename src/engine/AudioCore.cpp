@@ -44,6 +44,7 @@ AudioCore::AudioCore() {
         tracks_[t].slotPtr[0] = voice;
         voice->Init(float(kSampleRate));
         tracks_[t].strip.Init(float(kSampleRate));
+        tracks_[t].strip.SetBypassEnvelope(voice->HasOwnEnvelope());
         for (int p = 0; p < kNumParams; ++p)
             Apply({AudioEvent::Type::Param, uint8_t(t), uint8_t(p), DefaultParam(EngineId::DaisyVa, t, p)});
     }
@@ -60,9 +61,15 @@ AudioCore::~AudioCore() {
     }
 }
 
+bool AudioCore::TrackActive(const Track& tr) {
+    const VoiceEngine* engine = tr.slotPtr[tr.activeBank];
+    return engine->HasOwnEnvelope() ? engine->IsActive() : tr.strip.Active();
+}
+
 bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumParams]) {
     switch (engine) {
         case EngineId::DaisyVa: return BeginSwap<DaisyVoice>(track, params);
+        case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
         default: return false;
     }
 }
@@ -92,6 +99,7 @@ void AudioCore::CompleteSwap(int trackIndex) {
     t.swapFadeRemaining = 0;
     t.swapFadeTotal = 0;
     t.heldCount = 0;
+    t.strip.SetBypassEnvelope(t.slotPtr[t.activeBank]->HasOwnEnvelope());
     t.strip.Reset();
     if (!retired_.Push({uint8_t(trackIndex), oldBank})) t.retirePending = int8_t(oldBank);
 
@@ -150,8 +158,12 @@ void AudioCore::Apply(const AudioEvent& e) {
             else
                 t.slotPtr[t.activeBank]->SetParam(e.index, e.value);
             t.strip.SetParam(e.index, e.value);
+            if (!TrackActive(t)) t.strip.SnapTargets();
             break;
-        case AudioEvent::Type::Mute: t.strip.SetMuted(e.value > 0.5f); break;
+        case AudioEvent::Type::Mute:
+            t.strip.SetMuted(e.value > 0.5f);
+            if (!TrackActive(t)) t.strip.SnapTargets();
+            break;
         case AudioEvent::Type::ScopeTrack:
             scopeTrack_ = ti;
             scopeFill_ = -1;
@@ -161,7 +173,7 @@ void AudioCore::Apply(const AudioEvent& e) {
         case AudioEvent::Type::SwapEngine:
             t.pendingBank = int8_t(e.index & 1);
             t.hasDeferredNote = false;
-            if (!t.strip.Active()) {
+            if (!TrackActive(t)) {
                 CompleteSwap(ti);
             } else {
                 t.swapFadeRemaining = kSwapFadeFrames;
@@ -184,7 +196,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     tr.retirePending = -1;
 
                 float block[kControlFrames] = {};
-                if (tr.strip.Active()) {
+                if (TrackActive(tr)) {
                     tr.slotPtr[tr.activeBank]->Process(block, kControlFrames);
                     tr.strip.Process(block, kControlFrames);
                     if (tr.pendingBank >= 0) {
@@ -213,7 +225,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
 // so the picture stands still at any pitch.
 void AudioCore::CaptureScope(const float* block, size_t frames) {
     const Track& track = tracks_[scopeTrack_];
-    if (!track.strip.Active()) {
+    if (!TrackActive(track)) {
         if (!scopeWasSilent_) {
             std::memset(scopeBuffer_, 0, sizeof scopeBuffer_);
             PublishScope();
@@ -261,7 +273,7 @@ void AudioCore::PublishScope() {
     s.scopeTrack = uint8_t(scopeTrack_);
     s.activeVoices = 0;
     for (int t = 0; t < kNumTracks; ++t)
-        if (tracks_[t].strip.Active()) s.activeVoices |= uint8_t(1u << t);
+        if (TrackActive(tracks_[t])) s.activeVoices |= uint8_t(1u << t);
     std::memcpy(s.scope, scopeBuffer_, sizeof scopeBuffer_);
     snapshot_.Publish();
 }
