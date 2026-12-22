@@ -64,12 +64,15 @@ In recommended order. Each one should keep all tests passing and add tests of it
 6. **DX7 engine (MSFA).** **Done.** 4-voice polyphonic MSFA wrapper using the built-in `epiano`
    bank, knobs `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`, isolated inline storage (no MSFA macro leakage
    or heap allocations), and configure-time patches for modern GCC/Clang/MSVC.
-7. **Linux backends**, built only on Linux, under `src/hal/linux/`:
-   - `AlsaBackend` with TinyALSA (**Done**): fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
-   - `WebMk3` (**Done**): pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens
-     and interactive mockup UI until the MK3 arrives.
-   - `Mk3Usb`: HID input/LEDs via `hidraw` on interface 4, screens via `usbdevfs` on interface 5
-     (no `libusb`). Unit-test report decoding and screen packet encoding with byte fixtures.
+7. **Linux backends** (**Done**, pending Milestone 2b hardware check), under `src/hal/linux/`:
+   - `AlsaBackend` with TinyALSA: fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
+   - `WebMk3`: pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens and
+     interactive mockup UI until the MK3 arrives.
+   - `Mk3Usb`: direct Linux kernel `hidraw` (controls + pad LEDs, interface 4) and `usbdevfs`
+     bulk transfers (screens, interface 5, RLE + BGR565 switch, never touches DFU interface 6),
+     no `libusb`, with byte-fixture tests in `tests/mk3_test.cpp`.
+   - `main.cpp` auto-selects `Mk3Usb` when `17cc:1600` is connected, else `WebMk3` (`--auto`,
+     `--mk3`, `--web`, `--bgr565`, `--no-rle`, `--dump-hid`).
 
 Later milestones (4 to 6) are described in `docs/DECISIONS.md` and need the 2a results first.
 
