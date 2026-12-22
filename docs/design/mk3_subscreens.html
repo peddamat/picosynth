@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MONAD-PICO // Maschine MK3 Subscreens (3b, 3c, 3d, 4, 6b)</title>
+<style>
+  :root{--accent:#38BDF8;--mono:ui-monospace,'Cascadia Mono','SFMono-Regular',Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--sans);background:radial-gradient(circle at 50% 0%,#1d212b 0%,#0d0f14 65%,#07080b 100%);color:#e5e7eb;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px;user-select:none;-webkit-user-select:none}
+  .wrap{width:100%;max-width:1060px;display:flex;flex-direction:column;gap:10px}
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+  .brand{display:flex;align-items:center;gap:8px;font:700 12px var(--mono);letter-spacing:.12em;color:#cbd5e1}
+  .dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399}
+  .trk-bar{display:flex;align-items:center;gap:4px;font:600 10px var(--mono);color:#94a3b8}
+  .trk-btn{width:24px;height:20px;border-radius:3px;border:1px solid #0b0c10;background:#1b1e26;color:#94a3b8;font:700 9px var(--mono);cursor:pointer}
+  .trk-btn.active{color:#090a0f;border-color:#fff;box-shadow:0 0 10px var(--tcol)}
+  .tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:#0d0f14;border:1px solid #1f232d;border-radius:8px;padding:6px}
+  .tab-btn{background:linear-gradient(180deg,#21242c,#171920);border:1px solid #090a0d;border-radius:5px;padding:7px 9px;color:#94a3b8;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
+  .tab-btn:hover{background:linear-gradient(180deg,#292d38,#1c1f27);color:#e2e8f0}
+  .tab-btn.active{border-color:var(--accent);color:#fff;background:linear-gradient(180deg,#262b36,#181b23);box-shadow:0 0 10px color-mix(in srgb,var(--accent) 30%,transparent),0 1px 0 rgba(255,255,255,.14) inset}
+  .tab-title{font:700 10.5px var(--mono)}
+  .tab-trig{font:500 8.5px var(--mono);color:#64748b}
+  .tab-btn.active .tab-trig{color:var(--accent)}
+  .chassis{background:linear-gradient(180deg,#1b1e24 0%,#15171c 30%,#101217 100%);border-radius:12px;padding:15px;display:flex;flex-direction:column;gap:12px;box-shadow:0 28px 70px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.08) inset,0 0 0 1px rgba(255,255,255,.06)}
+  .bezel{background:linear-gradient(180deg,#06070a,#090b0f);border:1px solid #040507;border-radius:8px;padding:11px;display:flex;flex-direction:column;gap:9px;box-shadow:0 4px 20px rgba(0,0,0,.9) inset,0 1px 0 rgba(255,255,255,.07)}
+  .soft-row,.screens,.enc-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .soft-group,.enc-group{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .soft-key{background:linear-gradient(180deg,#f3f4f6,#d1d5db);border:1px solid #08090c;border-radius:4px;padding:5px 4px;color:#111827;font:700 9px var(--mono);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;box-shadow:0 2px 4px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.9) inset}
+  .soft-key:active{transform:translateY(1px)}
+  .soft-led{width:34px;height:3px;border-radius:99px;background:#9ca3af}
+  .soft-key.on .soft-led{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  .screen-wrap{aspect-ratio:480/272;border-radius:2px;overflow:hidden}
+  canvas.lcd{width:100%;height:100%;display:block;background:#090A0F;cursor:pointer;image-rendering:crisp-edges;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+  .enc-item{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .enc-well{width:42px;height:42px;border-radius:50%;padding:5px;background:radial-gradient(circle at 50% 55%,#07080b 55%,#23262e 100%);box-shadow:0 3px 8px rgba(0,0,0,.85) inset,0 1px 0 rgba(255,255,255,.07)}
+  .enc-knob{width:100%;height:100%;border-radius:50%;position:relative;cursor:ns-resize;touch-action:none;background:radial-gradient(circle at 35% 30%,#3a3f4d,#20232c 52%,#12141a 100%);box-shadow:0 5px 12px rgba(0,0,0,.85),0 1px 1px rgba(255,255,255,.18) inset}
+  .enc-knob.touched{box-shadow:0 0 0 2px var(--accent),0 0 12px var(--accent),0 5px 12px rgba(0,0,0,.85)}
+  .enc-mark{position:absolute;top:3px;left:50%;transform:translateX(-50%);width:3px;height:7px;border-radius:2px;background:#e2e8f0;pointer-events:none}
+  .enc-lbl{font:600 9px var(--mono);color:#94a3b8;letter-spacing:.05em}
+  .footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:0 4px;font:500 10px var(--mono);color:#64748b}
+  .footer strong{color:#cbd5e1}
+  @media(max-width:860px){.tabs{grid-template-columns:repeat(2,1fr)}.soft-row,.screens,.enc-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand"><span class="dot"></span><span>MONAD-PICO // MK3 SUBSCREENS (3b · 3c · 3d · 4 · 6b)</span></div>
+    <div class="trk-bar"><span>TRACK:</span><div id="trk-btns" style="display:flex;gap:4px"></div></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <section class="chassis">
+    <div class="bezel">
+      <div class="soft-row"><div class="soft-group" id="soft-left"></div><div class="soft-group" id="soft-right"></div></div>
+      <div class="screens">
+        <div class="screen-wrap"><canvas id="canvas-left" width="480" height="272" class="lcd"></canvas></div>
+        <div class="screen-wrap"><canvas id="canvas-right" width="480" height="272" class="lcd"></canvas></div>
+      </div>
+    </div>
+    <div class="enc-row"><div class="enc-group" id="enc-left"></div><div class="enc-group" id="enc-right"></div></div>
+  </section>
+  <div class="footer">
+    <div><strong>Click</strong> pills / grids / rows / pads / ribbon on both 480×272 screens · Drag or scroll encoders</div>
+    <div id="status-msg">480×272 RGB565 · 28px Header · 120×80 Encoder Arcs</div>
+  </div>
+</div>
+<script>
+(() => {
+  const W=480,H=272,COL=120,MONO='ui-monospace,Consolas,monospace';
+  const TRK_COLS=['#38BDF8','#FB7185','#A78BFA','#34D399','#FBBF24','#F472B6','#60A5FA','#2DD4BF'];
+  const TABS=[
+    {t:'1. PAD / SCALE & CHORDS (3b)',g:'PAD MODE · KEYBOARD · CHORDS',s:['PAD','KEYBOARD','CHORDS','FIXED VEL','OCT -','OCT +','VOICING','RESET']},
+    {t:'2. TRANSPORT / REPEAT / STRIP (3c)',g:'NOTE REPEAT · TEMPO · SWING · VOL',s:['TAP','REC','FOLLOW','STOP','1/16','1/8T','PITCH','NOTES']},
+    {t:'3. PATTERN & SCENE MGR (3d)',g:'PATTERN · SCENE · DUP · LOCK · EVENTS',s:['LOCK','MUTATE','UNDO','CLEAR','SCENE','DUP TO','P-LOCK','QUANT']},
+    {t:'4. BROWSER & FILE MGR (4)',g:'BROWSER · SAMPLING · FILE',s:['WAV','SF2','SYX','LOAD','BANK','PREVIEW','SAVE','DELETE']},
+    {t:'5. SETTINGS & SYS INFO (6b)',g:'SETTINGS',s:['CARD','RGB565','RLE','MIDI','SAVE CFG','DUMP HID','REBOOT','POWEROFF']}
+  ];
+  const ROOTS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const SCALES=[
+    {n:'MINOR',iv:[0,2,3,5,7,8,10],q:['m7','m7b5','maj7','m7','m7','maj7','7']},
+    {n:'MAJOR',iv:[0,2,4,5,7,9,11],q:['maj7','m7','m7','maj7','7','m7','m7b5']},
+    {n:'DORIAN',iv:[0,2,3,5,7,9,10],q:['m7','m7','maj7','7','m7','m7b5','maj7']},
+    {n:'PHRYGIAN',iv:[0,1,3,5,7,8,10],q:['m7','maj7','7','m7','m7b5','maj7','m7']},
+    {n:'PENT MIN',iv:[0,3,5,7,10],q:['m7','sus4','m7','m7','7']}
+  ];
+  const CHORDS=['TRIAD','MIN7','MAJ9','SUS4','7TH'],VOICINGS=['CLOSE','DROP 2','OPEN','ROOTLESS'];
+  const DRUMS=['KICK 1','SNARE 1','CLAP','RIM','CH HAT','OP HAT','LO TOM','MID TOM','HI TOM','CRASH','RIDE','SHAKER','TAMB','COWBELL','CLAVE','PERC FX'];
+  const RATES=['1/4','1/8','1/8T','1/16','1/16T','1/32'],STRIPS=['PITCH','MOD','PERFORM','NOTES'],QUANTS=['OFF','1 BAR','1/2','1/4','IMMED'];
+  const CARDS=['UAC2 / MK3','UAC2 GADGET','USB AUDIO'],FMTS=['48kHz 4x128','48kHz 3x128','48kHz 4x256'];
+  const FILES={
+    WAV:[['Amen_Break_165.wav','WAV 16b','48kHz',1.9,'Sliced jungle break · 8 hits'],['Tape_Chords_Cm9.wav','WAV 24b','48kHz',2.3,'Warm Juno chord sustain'],['Modular_Perc_04.wav','WAV 16b','48kHz',1.1,'Buchla bongo / LPG perc'],['Sub_808_Clean_C1.wav','WAV 16b','48kHz',.6,'Tuned 808 sine tail']],
+    SF2:[['808_Sub_Kit.sf2','SF2 16b','48kHz',4.8,'16 drum presets · Bank 0'],['Rhodes_MK1_Lite.sf2','SF2 16b','44.1kHz',6.4,'Velocity-layered electric piano'],['Mellotron_Choir.sf2','SF2 16b','48kHz',3.0,'Tape strings & choir']],
+    SYX:[['DX7_Factory_ROM1.syx','SYX 32V','FM 6-OP',.1,'E.PIANO 1 · BASS 1 · BRASS 1'],['TX81Z_LatelyBass.syx','SYX 32V','FM 6-OP',.1,'4-op house bass patches'],['Ambient_Pads_Bank.syx','SYX 32V','FM 6-OP',.1,'Evolving FM pad bank']],
+    PROJ:[['Set01_Acid_Live.mpj','MONAD','124 BPM',.2,'8 tracks · 4 scenes · P-locks'],['Set02_DubTechno.mpj','MONAD','118 BPM',.2,'Plaits chords + Clouds'],['Init_Blank_Kit.mpj','MONAD','120 BPM',.1,'Default 8-track template']]
+  };
+  const S={
+    tab:0,trk:0,touch:-1,drag:-1,padMode:'CHORDS',root:0,scale:0,chord:1,fixedVel:true,velVal:110,oct:3,strum:.18,voice:0,velCurve:.78,pad:0,
+    bpm:124.0,flash:0,lastTap:0,taps:[],swing:.14,vol:.84,cntIn:1,rec:true,follow:true,stop:false,rate:3,gate:.65,rptVel:.88,strip:3,stripPos:.58,stripDrag:false,
+    lock:true,evLock:true,actPat:[0,0,1,0,2,0,1,0],qPat:[-1,-1,2,-1,-1,-1,-1,-1],filled:[[1,1,1,0],[1,1,0,1],[1,1,1,1],[1,0,1,0],[1,0,1,1],[1,1,0,0],[1,1,1,0],[1,0,0,1]],
+    patLen:16,mut:.25,undo:true,scene:0,quant:1,dupTo:1,plock:.54,cat:'WAV',file:0,bank:0,preset:2,preview:false,card:0,fmt:0,midi:0,bl:.80,bgr:false,rle:true,sys:''
+  };
+  const el=(id)=>document.getElementById(id),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),status=(m)=>el('status-msg').textContent=m;
+  const mk=(p,t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h)e.innerHTML=h;p.appendChild(e);return e};
+  const trkBtns=TRK_COLS.map((c,i)=>{const b=mk(el('trk-btns'),'button','trk-btn');b.textContent=`T${i+1}`;b.style.setProperty('--tcol',c);b.onclick=()=>{S.trk=i;syncUI()};return b});
+  const tabBtns=TABS.map((t,i)=>{const b=mk(el('tabs'),'button','tab-btn',`<span class="tab-title">${t.t}</span><span class="tab-trig">${t.g}</span>`);b.onclick=()=>{S.tab=i;syncUI()};return b});
+  const softBtns=Array.from({length:8},(_,i)=>{const b=mk(el(i<4?'soft-left':'soft-right'),'button','soft-key','<div class="soft-led"></div><span></span>');b.onclick=()=>softClick(i);return b});
+  const encEls=Array.from({length:8},(_,i)=>{
+    const d=mk(el(i<4?'enc-left':'enc-right'),'div','enc-item','<div class="enc-well"><div class="enc-knob"><div class="enc-mark"></div></div></div><span class="enc-lbl"></span>');
+    const knob=d.querySelector('.enc-knob'),lbl=d.querySelector('.enc-lbl');let sy=0;
+    knob.onmouseenter=()=>{S.touch=i;syncEnc()};knob.onmouseleave=()=>{if(S.drag!==i){S.touch=-1;syncEnc()}};
+    knob.onpointerdown=(e)=>{e.preventDefault();knob.setPointerCapture(e.pointerId);S.drag=i;S.touch=i;sy=e.clientY;syncEnc()};
+    knob.onpointermove=(e)=>{if(S.drag===i&&Math.abs(sy-e.clientY)>=2){adjEnc(i,(sy-e.clientY)*.008);sy=e.clientY}};
+    knob.onpointerup=(e)=>{if(S.drag===i){knob.releasePointerCapture(e.pointerId);S.drag=-1;S.touch=-1;syncEnc()}};
+    knob.addEventListener('wheel',(e)=>{e.preventDefault();S.touch=i;adjEnc(i,e.deltaY<0?.06:-.06)},{passive:false});
+    return {knob,lbl};
+  });
+
+  function encMeta(i){
+    const cats=Object.keys(FILES),list=FILES[S.cat];
+    return [
+      [['ROOT',S.root/11,ROOTS[S.root]],['SCALE',S.scale/4,SCALES[S.scale].n],['CHORD',S.chord/4,CHORDS[S.chord]],['FIXED VEL',S.velVal/127,S.fixedVel?`${S.velVal}`:'OFF'],['OCTAVE',(S.oct-1)/5,`C${S.oct}`],['STRUM',S.strum,`${Math.round(S.strum*60)}ms`],['VOICING',S.voice/3,VOICINGS[S.voice]],['VELOCITY',S.velCurve,`${Math.round(S.velCurve*100)}%`]],
+      [['BPM',(S.bpm-60)/140,S.bpm.toFixed(1)],['SWING',S.swing,`${Math.round(S.swing*100)}%`],['MASTER',S.vol,`${Math.round((S.vol-1)*48)}dB`],['COUNT-IN',S.cntIn/2,S.cntIn?`${S.cntIn} BAR`:'OFF'],['RATE',S.rate/5,RATES[S.rate]],['GATE',S.gate,`${Math.round(S.gate*100)}%`],['RPT VEL',S.rptVel,`${Math.round(S.rptVel*127)}`],['STRIP',S.strip/3,STRIPS[S.strip]]],
+      [['PATTERN',S.actPat[S.trk]/3,`P${S.actPat[S.trk]+1}`],['LENGTH',(S.patLen-4)/28,`${S.patLen} STP`],['MUTATE',S.mut,`${Math.round(S.mut*100)}%`],['UNDO',S.undo?1:0,S.undo?'READY':'NONE'],['SCENE',S.scene/7,`S${S.scene+1}`],['QUANTIZE',S.quant/4,QUANTS[S.quant]],['DUP TO',S.dupTo/3,`SLOT P${S.dupTo+1}`],['P-LOCK',S.plock,`${(.2+S.plock*2.2).toFixed(1)}kHz`]],
+      [['CATEGORY',cats.indexOf(S.cat)/3,S.cat],['SELECT',list.length>1?S.file/(list.length-1):0,`#${S.file+1}/${list.length}`],['PREVIEW',S.preview?1:.15,S.preview?'PLAY':'IDLE'],['LOAD',.75,`TRK ${S.trk+1}`],['BANK',S.bank/7,`BNK ${S.bank}`],['PRESET',S.preset/15,`PRG ${S.preset+1}`],['SAVE',.5,'SD:/PRJ'],['DELETE',.1,'HOLD']],
+      [['BACKLIGHT',S.bl,`${Math.round(S.bl*100)}%`],['MIDI CH',S.midi/8,S.midi===0?'1..8':`CH ${S.midi}`],['LATENCY',S.fmt/2,S.fmt===2?'5.3ms':'2.67ms'],['COLOR',S.bgr?1:0,S.bgr?'BGR565':'RGB565'],['SAVE',.8,'CFG'],['DUMP HID',.3,'LOG'],['REBOOT',.2,'ARM'],['SHUTDOWN',.1,'SAFE']]
+    ][S.tab][i];
+  }
+  function adjEnc(i,d){
+    const st=(c,m)=>clamp(Math.round(c+Math.sign(d)),0,m);
+    const A=[
+      [()=>S.root=(S.root+(d>0?1:11))%12,()=>S.scale=st(S.scale,4),()=>S.chord=st(S.chord,4),()=>{S.fixedVel=true;S.velVal=clamp(Math.round(S.velVal+d*40),1,127)},()=>S.oct=clamp(Math.round(S.oct+Math.sign(d)),1,6),()=>S.strum=clamp(S.strum+d),()=>S.voice=st(S.voice,3),()=>S.velCurve=clamp(S.velCurve+d)],
+      [()=>S.bpm=clamp(Math.round((S.bpm+d*40)*2)/2,60,200),()=>S.swing=clamp(S.swing+d),()=>S.vol=clamp(S.vol+d),()=>S.cntIn=st(S.cntIn,2),()=>S.rate=st(S.rate,5),()=>S.gate=clamp(S.gate+d),()=>S.rptVel=clamp(S.rptVel+d),()=>S.strip=st(S.strip,3)],
+      [()=>S.actPat[S.trk]=st(S.actPat[S.trk],3),()=>S.patLen=clamp(S.patLen+(d>0?4:-4),4,32),()=>S.mut=clamp(S.mut+d),()=>{},()=>S.scene=st(S.scene,7),()=>S.quant=st(S.quant,4),()=>S.dupTo=st(S.dupTo,3),()=>S.plock=clamp(S.plock+d)],
+      [()=>{const k=Object.keys(FILES);S.cat=k[st(k.indexOf(S.cat),3)];S.file=0},()=>S.file=st(S.file,FILES[S.cat].length-1),()=>S.preview=d>0,()=>{},()=>S.bank=st(S.bank,7),()=>S.preset=st(S.preset,15),()=>{},()=>{}],
+      [()=>S.bl=clamp(S.bl+d,.1,1),()=>S.midi=st(S.midi,8),()=>S.fmt=st(S.fmt,2),()=>S.bgr=d>0,()=>{},()=>{},()=>{},()=>{}]
+    ];
+    A[S.tab][i]();syncEnc();
+  }
+  function tap(){
+    const now=performance.now();S.flash=1;
+    if(S.lastTap&&now-S.lastTap<2000){S.taps.push(now-S.lastTap);if(S.taps.length>3)S.taps.shift();S.bpm=clamp(Math.round((60000/(S.taps.reduce((a,b)=>a+b,0)/S.taps.length))*10)/10,60,200)}
+    else S.taps=[];
+    S.lastTap=now;status(`Tap Tempo: ${S.bpm.toFixed(1)} BPM`);
+  }
+  function softClick(i){
+    const C=[
+      [()=>S.padMode='PAD',()=>S.padMode='KEYBOARD',()=>S.padMode='CHORDS',()=>S.fixedVel=!S.fixedVel,()=>S.oct=Math.max(1,S.oct-1),()=>S.oct=Math.min(6,S.oct+1),()=>S.voice=(S.voice+1)%4,()=>{S.root=0;S.scale=0;S.chord=1;S.oct=3}],
+      [tap,()=>{S.rec=!S.rec;S.stop=false},()=>S.follow=!S.follow,()=>{S.stop=!S.stop;if(S.stop)S.rec=false},()=>S.rate=3,()=>S.rate=2,()=>S.strip=0,()=>S.strip=3],
+      [()=>S.lock=!S.lock,()=>{S.undo=true;status('Pattern mutated (Euclidean / vel)')},()=>{S.undo=false;status('Mutation undone')},()=>status(`Cleared TRK ${S.trk+1} P${S.actPat[S.trk]+1}`),()=>S.scene=(S.scene+1)%8,()=>{S.filled[S.trk][S.dupTo]=1;status(`Duplicated P${S.actPat[S.trk]+1} → P${S.dupTo+1}`)},()=>S.evLock=!S.evLock,()=>S.quant=(S.quant+1)%5],
+      [()=>{S.cat='WAV';S.file=0},()=>{S.cat='SF2';S.file=0},()=>{S.cat='SYX';S.file=0},()=>status(`Loaded ${FILES[S.cat][S.file][0]} → TRK ${S.trk+1}`),()=>S.bank=(S.bank+1)%8,()=>{S.preview=!S.preview;status(S.preview?'Auditioning file...':'Preview stopped')},()=>status('Saved project to /mnt/sd/PROJECTS'),()=>status('Hold DELETE + Pad to remove file')],
+      [()=>S.card=(S.card+1)%3,()=>S.bgr=!S.bgr,()=>S.rle=!S.rle,()=>S.midi=(S.midi+1)%9,()=>status(S.sys='CONFIG SAVED (/mnt/sd/monad.cfg)'),()=>status(S.sys='HID REPORT 0x01/0x80 DUMPED'),()=>status(S.sys='REBOOTING LUCKFOX RV1103...'),()=>status(S.sys='SAFE POWEROFF READY')]
+    ];
+    C[S.tab][i]();syncUI();
+  }
+  function syncEnc(){
+    const acc=TRK_COLS[S.trk];
+    encEls.forEach(({knob,lbl},i)=>{const[l,v]=encMeta(i);knob.style.transform=`rotate(${-135+v*270}deg)`;knob.classList.toggle('touched',S.touch===i);lbl.textContent=l;lbl.style.color=S.touch===i?acc:'#94a3b8'});
+  }
+  function syncUI(){
+    const acc=TRK_COLS[S.trk],names=TABS[S.tab].s;
+    document.documentElement.style.setProperty('--accent',acc);
+    trkBtns.forEach((b,i)=>{b.classList.toggle('active',i===S.trk);b.style.background=i===S.trk?TRK_COLS[i]:'#1b1e26'});
+    tabBtns.forEach((b,i)=>b.classList.toggle('active',i===S.tab));
+    softBtns.forEach((b,i)=>{
+      b.querySelector('span').textContent=names[i];
+      const on=S.tab===0?((i<3&&S.padMode===names[i])||(i===3&&S.fixedVel)):S.tab===1?((i===1&&S.rec)||(i===2&&S.follow)||(i===3&&S.stop)||(i===6&&S.strip===0)||(i===7&&S.strip===3)):S.tab===2?((i===0&&S.lock)||(i===6&&S.evLock)):S.tab===3?((i<3&&S.cat===names[i])||(i===5&&S.preview)):((i===1&&!S.bgr)||(i===2&&S.rle));
+      b.classList.toggle('on',on);
+    });
+    syncEnc();
+  }
+
+  const ctxL=el('canvas-left').getContext('2d'),ctxR=el('canvas-right').getContext('2d');
+  const box=(c,x,y,w,h,f,s,lw=1)=>{if(f){c.fillStyle=f;c.fillRect(x,y,w,h)}if(s){c.strokeStyle=s;c.lineWidth=lw;c.strokeRect(x+.5,y+.5,w-1,h-1)}};
+  const txt=(c,s,x,y,col='#F1F5F9',sz=10,al='left',wt=700)=>{c.font=`${wt} ${sz}px ${MONO}`;c.fillStyle=col;c.textAlign=al;c.fillText(s,x,y)};
+  const hdr=(c,l,r,acc)=>{box(c,0,0,W,H,'#090A0F');box(c,0,0,W,28,'#11131B');box(c,0,27,W,1,acc);txt(c,l,12,18,'#F1F5F9',11);txt(c,r,W-12,18,acc,10,'right',600)};
+  const pill=(c,x,y,w,h,l,on,acc,sub)=>{box(c,x,y,w,h,on?`${acc}28`:'#12151F',on?acc:'#232838');txt(c,l,x+w/2,y+(sub?14:h/2+3.5),on?'#FFF':'#64748B',9.5,'center');if(sub)txt(c,sub,x+w/2,y+26,on?acc:'#475569',8,'center',600)};
+  const encBar=(c,off,acc)=>{
+    box(c,0,192,W,80,'#0D0F16');box(c,0,192,W,1,'#1D2230');
+    for(let k=0;k<4;k++){
+      const idx=off+k,[l,v,d]=encMeta(idx),tch=S.touch===idx,cx=k*COL+60,cy=228;
+      if(k>0)box(c,k*COL,196,1,72,'#181C28');
+      if(tch)box(c,k*COL+3,195,COL-6,74,`${acc}1A`,`${acc}99`);
+      const a0=Math.PI*.75,a1=Math.PI*2.25;c.lineCap='round';
+      c.beginPath();c.arc(cx,cy,18,a0,a1);c.strokeStyle='#232838';c.lineWidth=3.5;c.stroke();
+      c.beginPath();c.arc(cx,cy,18,a0,a0+v*(a1-a0));c.strokeStyle=tch?'#FFF':acc;c.lineWidth=tch?4.5:3.5;c.stroke();
+      txt(c,d,cx,cy+4,tch?'#FFF':'#E2E8F0',9.5,'center');txt(c,l,cx,261,tch?acc:'#64748B',9,'center');
+    }
+  };
+
+  function draw3b(){
+    const acc=TRK_COLS[S.trk],sc=SCALES[S.scale],rt=ROOTS[S.root];
+    hdr(ctxL,`PAD MODE · TRK ${S.trk+1}`,'MILESTONE 3b',acc);
+    const mw=(W-36)/4;['PAD','KEYBOARD','CHORDS','STEP'].forEach((m,i)=>pill(ctxL,12+i*(mw+4),36,mw,24,m,S.padMode===m,acc));
+    box(ctxL,12,68,W-24,114,'#0D1018','#1B2030');
+    txt(ctxL,'ACTIVE SCALE / CHORD MAP',24,86,'#64748B',9);txt(ctxL,`${rt} ${sc.n}`,24,116,'#F8FAFC',24);
+    txt(ctxL,`${CHORDS[S.chord]} · ${VOICINGS[S.voice]} · OCT ${S.oct}`,24,138,acc,12);
+    box(ctxL,326,78,130,26,S.fixedVel?'#34D39926':'#141824',S.fixedVel?'#34D399':'#262D40');
+    txt(ctxL,S.fixedVel?`FIXED VEL ${S.velVal}`:'FIXED VEL OFF',391,94.5,S.fixedVel?'#34D399':'#64748B',10,'center');
+    txt(ctxL,'NOTES:',24,166,'#94A3B8',9,'left',600);
+    sc.iv.forEach((semi,idx)=>{const nx=68+idx*54,n=ROOTS[(S.root+semi)%12];box(ctxL,nx,153,46,18,idx===0?acc:'#181D2B');txt(ctxL,S.padMode==='CHORDS'?`${n}${sc.q[idx]}`:n,nx+23,165,idx===0?'#090A0F':'#CBD5E1',9.5,'center')});
+    encBar(ctxL,0,acc);
+
+    hdr(ctxR,`4×4 PAD LEGEND (${S.padMode})`,`PAD ${S.pad+1} SELECTED`,acc);
+    const degC=['#38BDF8','#A78BFA','#34D399','#FBBF24','#FB7185','#60A5FA','#2DD4BF'];
+    const drmC=['#FB7185','#FB7185','#FBBF24','#FBBF24','#38BDF8','#38BDF8','#34D399','#34D399','#34D399','#60A5FA','#60A5FA','#A78BFA','#A78BFA','#F472B6','#F472B6','#2DD4BF'];
+    for(let r=0;r<4;r++)for(let c=0;c<4;c++){
+      const p=(3-r)*4+c,x=14+c*114,y=36+r*38;let lbl='',col=acc;
+      if(S.padMode==='PAD'){lbl=DRUMS[p];col=drmC[p]}
+      else if(S.padMode==='STEP'){lbl=`STEP ${p+1}`;col=p%4===0?acc:'#60A5FA'}
+      else{const deg=p%sc.iv.length,n=ROOTS[(S.root+sc.iv[deg])%12];lbl=S.padMode==='CHORDS'?`${n}${sc.q[deg]}`:`${n}${S.oct+Math.floor(p/sc.iv.length)}`;col=degC[deg%degC.length]}
+      const sel=p===S.pad;box(ctxR,x,y,110,34,sel?`${col}44`:`${col}1E`,sel?'#FFF':`${col}99`,sel?1.5:1);
+      txt(ctxR,`P${p+1}`,x+5,y+11,'#94A3B8',8);txt(ctxR,lbl,x+59,y+24,'#F8FAFC',10.5,'center');
+    }
+    encBar(ctxR,4,acc);
+  }
+  function draw3c(now){
+    const acc=TRK_COLS[S.trk];if(S.flash>0)S.flash=Math.max(0,S.flash-.05);
+    hdr(ctxL,'TRANSPORT & TEMPO','MILESTONE 3c',acc);
+    box(ctxL,12,36,224,96,'#0D1018','#1B2030');
+    txt(ctxL,'MASTER TEMPO (BPM)',22,52,'#64748B',9);txt(ctxL,S.bpm.toFixed(1),22,98,'#F8FAFC',42);
+    box(ctxL,166,44,60,22,`rgba(56,189,248,${.15+S.flash*.7})`,S.flash>.1?'#FFF':acc);
+    txt(ctxL,'TAP',196,58.5,'#F8FAFC',9.5,'center');
+    txt(ctxL,`CLOCK: INT · 4/4 · CNT-IN ${S.cntIn}B`,22,122,'#94A3B8',8.5,'left',600);
+    pill(ctxL,12,140,70,40,'● REC',S.rec,'#FB7185',S.rec?'ARMED':'OFF');
+    pill(ctxL,88,140,72,40,'FOLLOW',S.follow,'#34D399',S.follow?'LOCKED':'FREE');
+    pill(ctxL,166,140,70,40,'■ STOP',S.stop,'#FBBF24',S.stop?'HALTED':'RUN');
+    box(ctxL,246,36,222,66,'#0D1018','#1B2030');txt(ctxL,`SWING: ${Math.round(S.swing*100)}%`,256,54,'#94A3B8',9);
+    box(ctxL,256,64,202,14,'#181C28');box(ctxL,256,64,202*S.swing,14,acc);txt(ctxL,'16TH GROOVE OFFSET',256,92,'#64748B',8,'left',600);
+    box(ctxL,246,110,222,70,'#0D1018','#1B2030');txt(ctxL,`MASTER OUT (${Math.round(S.vol*100)}%)`,256,126,'#94A3B8',9);
+    const pulse=S.stop?.05:(.65+.35*Math.abs(Math.sin(now*.008)));
+    ['L','R'].forEach((ch,i)=>{const y=136+i*18,lvl=S.vol*pulse*(i?.94:1);txt(ctxL,ch,256,y+10,'#CBD5E1',9);box(ctxL,270,y,186,11,'#181C28');box(ctxL,270,y,186*lvl,11,lvl>.85?'#FBBF24':'#34D399')});
+    encBar(ctxL,0,acc);
+
+    hdr(ctxR,'NOTE REPEAT & SMART STRIP',`RATE ${RATES[S.rate]}`,acc);
+    const rw=(W-44)/6;RATES.forEach((rt,i)=>pill(ctxR,12+i*(rw+4),36,rw,26,rt,S.rate===i,acc));
+    box(ctxR,12,68,W-24,28,'#0D1018','#1B2030');txt(ctxR,`RPT GATE ${Math.round(S.gate*100)}%`,20,85,'#94A3B8',9);
+    box(ctxR,124,77,236,10,'#181C28');box(ctxR,124,77,236*S.gate,10,acc);txt(ctxR,`VEL ${Math.round(S.rptVel*127)}`,W-20,85,'#CBD5E1',9,'right');
+    const sw=(W-36)/4;STRIPS.forEach((sm,i)=>pill(ctxR,12+i*(sw+4),104,sw,22,sm,S.strip===i,acc));
+    box(ctxR,12,132,W-24,50,'#0D1018','#1B2030');
+    const aLed=Math.round(S.stripPos*24);
+    for(let i=0;i<25;i++){
+      const lit=S.strip===0?(i>=Math.min(12,aLed)&&i<=Math.max(12,aLed)):S.strip===1?(i<=aLed):Math.abs(i-aLed)<=1;
+      ctxR.beginPath();ctxR.arc(24+i*17.8,144,lit?3.5:2.2,0,Math.PI*2);ctxR.fillStyle=lit?acc:'#252B3B';ctxR.fill();
+    }
+    box(ctxR,20,156,W-40,18,'#141824','#252B3B');box(ctxR,22+S.stripPos*(W-48),157,4,16,'#FFF');
+    txt(ctxR,`25-LED RIBBON (${STRIPS[S.strip]})`,26,168,'#94A3B8',8,'left',600);
+    encBar(ctxR,4,acc);
+  }
+  function draw3d(now){
+    const acc=TRK_COLS[S.trk];
+    hdr(ctxL,'PATTERN SLOTS (8×4)','MILESTONE 3d',acc);
+    box(ctxL,356,34,112,20,S.lock?'#FBBF2426':'#141824',S.lock?'#FBBF24':'#262D40');
+    txt(ctxL,`LOCK: ${S.lock?'ON':'OFF'}`,412,47,S.lock?'#FBBF24':'#64748B',9,'center');
+    txt(ctxL,`TRK ${S.trk+1} · ACTIVE P${S.actPat[S.trk]+1} · ${S.patLen} STEPS`,12,47,'#94A3B8',8.5,'left',600);
+    for(let p=0;p<4;p++)txt(ctxL,`P${p+1}`,42+p*108+52,62,'#64748B',8,'center');
+    for(let t=0;t<8;t++){
+      const y=66+t*15.5,tc=TRK_COLS[t];txt(ctxL,`T${t+1}`,12,y+10,t===S.trk?tc:'#64748B',8.5);
+      for(let p=0;p<4;p++){
+        const x=42+p*108,f=S.filled[t][p],act=S.actPat[t]===p,q=S.qPat[t]===p;
+        box(ctxL,x,y,104,13,act?`${tc}40`:(f?'#161A26':'#0D0F17'),act?tc:(q?'#FBBF24':(f?`${tc}55`:'#1E2333')),act||q?1.4:1);
+        txt(ctxL,act?'ACTIVE':(q?'QUEUED':(f?`PAT ${p+1}`:'EMPTY')),x+52,y+9.5,act?'#FFF':(q?'#FBBF24':(f?'#94A3B8':'#334155')),8,'center');
+      }
+    }
+    encBar(ctxL,0,acc);
+
+    hdr(ctxR,'SCENE SNAPSHOTS (S1..S8)',`QUANT: ${QUANTS[S.quant]}`,acc);
+    for(let s=0;s<8;s++){
+      const x=14+(s%4)*114,y=36+Math.floor(s/4)*58,act=s===S.scene;
+      box(ctxR,x,y,109,52,act?`${acc}24`:'#11141E',act?acc:'#22283A',act?1.5:1);
+      txt(ctxR,`S${s+1}`,x+7,y+15,act?'#FFF':'#CBD5E1',10);txt(ctxR,act?'LIVE':`${4+(s%3)*4}B`,x+102,y+15,act?acc:'#64748B',8,'right',600);
+      for(let d=0;d<8;d++){ctxR.beginPath();ctxR.arc(x+11+d*12,y+29,2.8,0,Math.PI*2);ctxR.fillStyle=((s+d)%3)?TRK_COLS[d]:'#232838';ctxR.fill()}
+      box(ctxR,x+7,y+40,95,4,'#1B2030');if(act)box(ctxR,x+7,y+40,95*((now*.0004)%1),4,acc);
+    }
+    box(ctxR,14,154,W-28,28,S.evLock?'#FB718522':'#12151F',S.evLock?'#FB7185':'#232838');
+    txt(ctxR,`EVENTS (P-LOCK): ${S.evLock?'ON':'OFF'}`,24,171,S.evLock?'#FB7185':'#64748B',9.5);
+    txt(ctxR,`STEP 7 → CUTOFF: ${(.2+S.plock*2.2).toFixed(1)}kHz · RESO: 42%`,W-24,171,'#F8FAFC',9.5,'right');
+    encBar(ctxR,4,acc);
+  }
+  function draw4(now){
+    const acc=TRK_COLS[S.trk],cats=Object.keys(FILES),list=FILES[S.cat],[nm,fmt,rt,sz,desc]=list[S.file]||list[0];
+    hdr(ctxL,`BROWSER · /mnt/sd/${S.cat}`,'MILESTONE 4',acc);
+    const cw=(W-36)/4;cats.forEach((c,i)=>pill(ctxL,12+i*(cw+4),35,cw,22,c,S.cat===c,acc));
+    list.forEach(([fn,,,fs],i)=>{
+      const y=65+i*28,act=i===S.file;
+      box(ctxL,12,y,W-24,24,act?`${acc}26`:(i%2===0?'#0E1119':'#0B0D14'),act?`${acc}88`:null);
+      if(act)box(ctxL,12,y,3,24,acc);
+      txt(ctxL,fn,22,y+15.5,act?'#FFF':'#94A3B8',10);txt(ctxL,`${fs.toFixed(1)} MB`,W-20,y+15.5,act?acc:'#64748B',9.5,'right',600);
+    });
+    encBar(ctxL,0,acc);
+
+    hdr(ctxR,nm,S.preview?'AUDITIONING ▶':fmt,acc);
+    box(ctxR,12,35,W-24,52,'#0D1018','#1B2030');
+    txt(ctxR,`FMT: ${fmt}   RATE: ${rt}   SIZE: ${sz.toFixed(1)} MB`,22,54,'#F8FAFC',9.5);
+    txt(ctxR,desc,22,74,acc,9,'left',600);
+    box(ctxR,12,94,W-24,56,'#0B0D14','#1B2030');
+    for(let i=0;i<110;i++){
+      const ph=S.preview?now*.01:0,amp=(Math.sin(i*.25+S.file+ph)*.6+Math.cos(i*.71)*.4)*Math.sin((i/110)*Math.PI),h=Math.max(2,Math.abs(amp)*22);
+      box(ctxR,18+i*4.05,122-h,2,h*2,S.preview?'#34D399':acc);
+    }
+    txt(ctxR,'SAMPLE POOL RAM: 14.2 / 28.0 MB',12,166,'#94A3B8',9);
+    box(ctxR,12,171,W-24,12,'#161A26');box(ctxR,12,171,(W-24)*(14.2/28.0),12,'#34D399');
+    encBar(ctxR,4,acc);
+  }
+  function draw6b(now){
+    const acc=TRK_COLS[S.trk];
+    const rows=[['CARD',CARDS[S.card]],['FORMAT',FMTS[S.fmt]],['MIDI CH',S.midi===0?'1..8 (OMNI TRK)':`CH ${S.midi}`],['BACKLIGHT',`${Math.round(S.bl*100)}% (HID 0xF8)`],['RGB ORDER',S.bgr?'BGR565':'RGB565'],['RLE',S.rle?'ON (BULK COMP)':'OFF']];
+    hdr(ctxL,'SETTINGS · AUDIO & HARDWARE','MILESTONE 6b',acc);
+    rows.forEach(([k,v],i)=>{const y=36+i*24;box(ctxL,12,y,W-24,21,i%2===0?'#0E1119':'#0B0D14','#1B2030');txt(ctxL,`${k}:`,22,y+14,'#94A3B8',9.5);txt(ctxL,v,W-22,y+14,acc,9.5,'right')});
+    encBar(ctxL,0,acc);
+
+    const cpu=22+Math.round(Math.sin(now*.003)*2+2);
+    hdr(ctxR,'LUCKFOX PICO MINI B TELEMETRY','KERNEL 5.10 PREEMPT',acc);
+    box(ctxR,12,36,W-24,108,'#0D1018','#1B2030');
+    [['CPU','RV1103 1.2GHz','#F8FAFC',22,56],['RAM','36.4 / 55.0 MB','#34D399',246,56],['AUDIO LOAD',`${cpu}%`,acc,22,82],['XRUNS','0','#34D399',246,82],['PREEMPT','YES (FIFO 85)','#34D399',22,108],['USB','HOST (17cc:1600)','#FBBF24',246,108]].forEach(([k,v,c,x,y])=>{txt(ctxR,`${k}:`,x,y,'#64748B',9);txt(ctxR,v,x+76,y,c,10)});
+    box(ctxR,22,122,W-44,10,'#181C28');box(ctxR,22,122,(W-44)*(cpu/100),10,acc);
+    const hw=(W-36)/3;[['SAVE CFG','#34D399'],['REBOOT','#FBBF24'],['POWEROFF','#FB7185']].forEach(([t,c],i)=>pill(ctxR,12+i*(hw+6),152,hw,28,t,S.sys.includes(t.split(' ')[0]),c));
+    encBar(ctxR,4,acc);
+  }
+
+  const xy=(cv,e)=>{const r=cv.getBoundingClientRect();return{x:((e.clientX-r.left)/r.width)*W,y:((e.clientY-r.top)/r.height)*H}};
+  el('canvas-left').onclick=(e)=>{
+    const{x,y}=xy(e.currentTarget,e),idx=(x0,w,n)=>{const k=Math.floor((x-x0)/w);return k>=0&&k<n?k:-1};
+    if(S.tab===0){const k=idx(12,115,4);if(y>=36&&y<=60&&k>=0)S.padMode=['PAD','KEYBOARD','CHORDS','STEP'][k];else if(x>=326&&y>=78&&y<=104)S.fixedVel=!S.fixedVel}
+    else if(S.tab===1){if(x>=166&&x<=226&&y>=44&&y<=66)tap();else if(y>=140&&y<=180){if(x<84){S.rec=!S.rec;S.stop=false}else if(x<163)S.follow=!S.follow;else if(x<238){S.stop=!S.stop;if(S.stop)S.rec=false}}}
+    else if(S.tab===2){if(x>=356&&y>=34&&y<=54)S.lock=!S.lock;else if(y>=66&&y<=186&&x>=42){const t=Math.floor((y-66)/15.5),p=idx(42,108,4);if(t>=0&&t<8&&p>=0){S.trk=t;S.filled[t][p]=1;S.actPat[t]=p;S.qPat[t]=-1;status(`TRK ${t+1} → P${p+1}`)}}}
+    else if(S.tab===3){const cats=Object.keys(FILES),k=idx(12,115,4);if(y>=35&&y<=57&&k>=0){S.cat=cats[k];S.file=0}else if(y>=65&&y<=180){const i=Math.floor((y-65)/28);if(i>=0&&i<FILES[S.cat].length)S.file=i}}
+    else if(y>=36&&y<=180){const i=Math.floor((y-36)/24);[()=>S.card=(S.card+1)%3,()=>S.fmt=(S.fmt+1)%3,()=>S.midi=(S.midi+1)%9,()=>S.bl=S.bl>=.99?.4:+(S.bl+.2).toFixed(1),()=>S.bgr=!S.bgr,()=>S.rle=!S.rle][i]?.()}
+    syncUI();
+  };
+  const cvR=el('canvas-right');
+  cvR.onpointerdown=(e)=>{
+    const{x,y}=xy(cvR,e);
+    if(S.tab===0&&y>=36&&y<=184){const r=Math.floor((y-36)/38),c=Math.floor((x-14)/114);if(r>=0&&r<4&&c>=0&&c<4)S.pad=(3-r)*4+c}
+    else if(S.tab===1){if(y>=36&&y<=62){const i=Math.floor((x-12)/76.6);if(i>=0&&i<6)S.rate=i}else if(y>=104&&y<=126){const i=Math.floor((x-12)/115);if(i>=0&&i<4)S.strip=i}else if(y>=132&&y<=182){S.stripDrag=true;cvR.setPointerCapture(e.pointerId);S.stripPos=clamp((x-24)/(W-48))}}
+    else if(S.tab===2){if(y>=36&&y<=148){const r=Math.floor((y-36)/58),c=Math.floor((x-14)/114);if(r>=0&&r<2&&c>=0&&c<4)S.scene=r*4+c}else if(y>=154&&y<=182)S.evLock=!S.evLock}
+    else if(S.tab===4&&y>=152&&y<=180){const i=Math.floor((x-12)/154);if(i>=0&&i<3)status(S.sys=['SAVE CFG -> /mnt/sd/monad.cfg','REBOOT REQUESTED','POWEROFF REQUESTED'][i])}
+    syncUI();
+  };
+  cvR.onpointermove=(e)=>{if(S.stripDrag&&S.tab===1){S.stripPos=clamp((xy(cvR,e).x-24)/(W-48));syncEnc()}};
+  cvR.onpointerup=(e)=>{if(S.stripDrag){S.stripDrag=false;cvR.releasePointerCapture(e.pointerId)}};
+  function loop(now){[draw3b,draw3c,draw3d,draw4,draw6b][S.tab](now);requestAnimationFrame(loop)}
+  syncUI();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
