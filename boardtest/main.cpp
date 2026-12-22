@@ -1,4 +1,5 @@
 // Measures whether the groovebox fits on a Luckfox Pico Mini B. See boardtest/README.md.
+#include <limits.h>
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
@@ -115,12 +116,34 @@ struct Timing {
     bool realTime = false, stopped = false;
 };
 
+// Bounded thread stack so mlockall(MCL_CURRENT | MCL_FUTURE) does not pin glibc's 8 MB default
+// per thread on a 64 MB board.
+template <typename Fn>
+pthread_t StartSmallThread(Fn& fn) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    const size_t stack = std::max<size_t>(256 * 1024, size_t(PTHREAD_STACK_MIN));
+    pthread_attr_setstacksize(&attr, stack);
+    pthread_t id{};
+    const auto trampoline = [](void* arg) -> void* {
+        (*static_cast<Fn*>(arg))();
+        return nullptr;
+    };
+    const int err = pthread_create(&id, &attr, trampoline, &fn);
+    pthread_attr_destroy(&attr);
+    if (err != 0) {
+        std::fprintf(stderr, "pthread_create failed: %d\n", err);
+        std::exit(1);
+    }
+    return id;
+}
+
 // Runs the loads the way the audio thread will, once per 2.67 ms, with the screens behind it.
 Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
     Timing t;
     t.seconds = seconds;
     std::atomic<bool> running{true};
-    std::thread screens([&] {
+    auto screensFn = [&] {
         Screens ui;
         auto next = std::chrono::steady_clock::now();
         while (running) {
@@ -128,8 +151,8 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
             next = std::max(next + std::chrono::milliseconds(33), std::chrono::steady_clock::now());
             std::this_thread::sleep_until(next);
         }
-    });
-    std::thread audio([&] {
+    };
+    auto audioFn = [&] {
         t.realTime = RealTime(85);
         EnableFlushToZero();
         mlockall(MCL_CURRENT | MCL_FUTURE);
@@ -163,10 +186,12 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
         munlockall();
         t.lateAverageUs = lateSum / t.periods / 1000.0;
         t.workAverage = 100.0 * workSum / t.periods / kPeriodNs;
-    });
-    audio.join();
+    };
+    pthread_t screens = StartSmallThread(screensFn);
+    pthread_t audio = StartSmallThread(audioFn);
+    pthread_join(audio, nullptr);
     running = false;
-    screens.join();
+    pthread_join(screens, nullptr);
     return t;
 }
 

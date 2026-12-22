@@ -1,0 +1,19 @@
+#!/bin/sh
+# Mount a microSD card at /mnt/sd if present (for sample storage and file transfers in host mode).
+
+case "$1" in
+start)
+    mkdir -p /mnt/sd
+    for dev in /dev/mmcblk0p1 /dev/mmcblk0; do
+        if [ -b "$dev" ]; then
+            mount -o noatime "$dev" /mnt/sd 2>/dev/null && exit 0
+        fi
+    done
+    ;;
+stop)
+    umount /mnt/sd 2>/dev/null || true
+    ;;
+*)
+    exit 1
+    ;;
+esac

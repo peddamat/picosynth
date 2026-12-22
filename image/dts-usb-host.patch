@@ -1,0 +1,11 @@
+--- a/sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts
++++ b/sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts
+@@ -51,7 +51,7 @@
+ /**********USB**********/
+ &usbdrd_dwc3 {
+ 	status = "okay";
+-	dr_mode = "peripheral";
++	dr_mode = "host";
+ };
+ 
+ /**********SPI**********/

@@ -1,0 +1,30 @@
+#!/bin/sh
+# One-shot unattended USB host test (runs only when /userdata/run_host_test exists in host mode).
+# Logs boardtest usb + sound output to /userdata/host_test.txt so Part 2 needs no UART adapter.
+
+case "$1" in
+start)
+    [ -f /userdata/run_host_test ] || exit 0
+    mode_file="/proc/device-tree/usbdrd/usb@ffb00000/dr_mode"
+    [ -r "$mode_file" ] || exit 0
+    mode="$(tr -d '\0\n' < "$mode_file")"
+    [ "$mode" = "host" ] || exit 0
+
+    rm -f /userdata/run_host_test
+    (
+        sleep 5
+        {
+            echo "=== HOST TEST $(date) ==="
+            /usr/local/bin/boardtest usb
+            echo "=== SOUND TEST ==="
+            /usr/local/bin/boardtest sound 10
+        } > /userdata/host_test.txt 2>&1
+        sync
+    ) &
+    ;;
+stop)
+    ;;
+*)
+    exit 1
+    ;;
+esac
