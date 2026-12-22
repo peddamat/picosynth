@@ -13,6 +13,7 @@
 #include "core/SpscRing.h"
 #include "engine/EngineSlot.h"
 #include "engine/Params.h"
+#include "engine/Sequencer.h"
 #include "engine/TrackStrip.h"
 
 namespace monad {
@@ -25,6 +26,8 @@ constexpr int kSwapFadeFrames = int(kControlFrames) * 6;
 // What the UI may know about the audio thread.
 struct AudioSnapshot {
     uint32_t sequence = 0;         // changes with every publish
+    uint32_t seqStep = 0;          // monotonic step index from sequencer clock
+    bool seqPlaying = false;
     uint8_t activeVoices = 0;      // bit per track
     uint8_t scopeTrack = 0;
     float scope[kScopePoints] = {};
@@ -40,6 +43,9 @@ public:
 
     // Input thread only. False means the queue is full: wait and retry.
     bool Send(const AudioEvent& event) { return events_.Push(event); }
+
+    // Input thread only. Publishes the latest sequencer pattern snapshot lock-free.
+    void SetPattern(const PatternState& pattern);
 
     // Input thread only. Constructs EngineT in the track's spare buffer and queues a lock-free
     // swap. Returns false if a previous swap on this track has not retired yet or the queue is full.
@@ -110,6 +116,8 @@ private:
     SpscRing<AudioEvent, 1024> events_;
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
+    Snapshot<PatternState> pattern_;
+    Sequencer seq_;
     Track tracks_[kNumTracks];
 
     // Input thread only: tracks which buffer is free and whether a swap is awaiting retirement.
@@ -128,6 +136,8 @@ private:
     int scopeWait_ = 0;
     bool scopeWasSilent_ = false;
     uint32_t sequence_ = 0;
+    uint32_t lastSeqStep_ = 0;
+    bool lastSeqPlaying_ = false;
     float scopeBuffer_[kScopePoints] = {};
 };
 

@@ -4,6 +4,7 @@
 #include "core/Config.h"
 #include "engine/AudioCore.h"
 #include "engine/Params.h"
+#include "engine/Sequencer.h"
 
 namespace monad {
 
@@ -17,6 +18,8 @@ struct UiState {
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
+    int selectedStep = 0;
+    const PatternState* pattern = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
 

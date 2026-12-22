@@ -298,6 +298,11 @@ static void TestNoHeap() {
     for (int i = 0; i < 4000; ++i) {
         c->DrainRetired();
         if (i % 16 == 0) {
+            PatternState pat{};
+            pat.bpm = 124.0f + float(i % 20);
+            pat.playing = true;
+            pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps].active = true;
+            c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
                 const int kind = (i / 16) % 4;
@@ -494,6 +499,125 @@ static void TestDaisyDrum() {
     }
 }
 
+static void TestSequencer() {
+    // Silent when stopped.
+    {
+        Core c = std::make_unique<AudioCore>();
+        PatternState pat{};
+        InitDefaultPatterns(pat);
+        pat.playing = false;
+        c->SetPattern(pat);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "sequencer must stay silent when stopped");
+    }
+
+    // Exact 16th-note timing at 124 BPM (5806.45 samples/step) with zero drift over 16 steps.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 124.0f;
+        pat.swing = 0.0f;
+        pat.playing = true;
+        for (int s = 0; s < kSeqSteps; ++s) {
+            pat.tracks[0].steps[s].active = true;
+            pat.tracks[0].steps[s].note = uint8_t(48 + s);
+            pat.tracks[0].steps[s].gate = 4;
+        }
+        const double stepSamples = double(kSampleRate) * 60.0 / (124.0 * 4.0);
+        int onsets[kSeqSteps] = {};
+        int onsetCount = 0;
+        for (int sample = 0; sample < 100000 && onsetCount < kSeqSteps; sample += int(kControlFrames)) {
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 0 && onsetCount < kSeqSteps) onsets[onsetCount++] = sample;
+            });
+        }
+        CHECK(onsetCount == kSeqSteps, "expected %d step onsets, got %d", kSeqSteps, onsetCount);
+        for (int s = 0; s < kSeqSteps; ++s) {
+            const double expected = double(s) * stepSamples;
+            CHECK(std::fabs(double(onsets[s]) - expected) <= double(kControlFrames),
+                  "step %d fired at %d, expected %.1f", s, onsets[s], expected);
+        }
+    }
+
+    // Swing delays odd steps (1, 3, ...) without shifting even steps.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 120.0f;  // 6000 samples/step exact
+        pat.swing = 0.50f;
+        pat.playing = true;
+        for (int s = 0; s < 4; ++s) pat.tracks[0].steps[s].active = true;
+        int onsets[4] = {};
+        int n = 0;
+        for (int sample = 0; sample < 30000 && n < 4; sample += int(kControlFrames)) {
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 0 && n < 4) onsets[n++] = sample;
+            });
+        }
+        CHECK(n == 4);
+        CHECK(std::fabs(double(onsets[0]) - 0.0) <= double(kControlFrames));
+        CHECK(std::fabs(double(onsets[1]) - 7500.0) <= double(kControlFrames), "swung step 1 at %d", onsets[1]);
+        CHECK(std::fabs(double(onsets[2]) - 12000.0) <= double(kControlFrames), "even step 2 at %d", onsets[2]);
+        CHECK(std::fabs(double(onsets[3]) - 19500.0) <= double(kControlFrames), "swung step 3 at %d", onsets[3]);
+    }
+
+    // Polymetric track lengths (4 vs 5) wrap independently and Euclidean distributes K pulses.
+    {
+        SeqTrackPattern euc{};
+        euc.length = 16;
+        euc.euclidK = 5;
+        euc.euclidRotate = 2;
+        ApplyEuclidean(euc);
+        int active = 0;
+        for (int i = 0; i < kSeqSteps; ++i) active += euc.steps[i].active ? 1 : 0;
+        CHECK(active == 5, "Euclidean E(5,16) must have 5 active steps, got %d", active);
+
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 200.0f;
+        pat.playing = true;
+        pat.tracks[0].length = 4;
+        pat.tracks[0].steps[0].active = true;
+        pat.tracks[1].length = 5;
+        pat.tracks[1].steps[0].active = true;
+        int t0Hits = 0, t1Hits = 0;
+        for (int b = 0; b < 5000; ++b) {
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 0) ++t0Hits;
+                if (tr.noteOn && tr.track == 1) ++t1Hits;
+            });
+            if (seq.StepCount() >= 20) break;
+        }
+        CHECK(t0Hits == 6 && t1Hits == 5, "polymetric hits t0=%d t1=%d", t0Hits, t1Hits);
+
+        // Stopping must emit NoteOff for active notes.
+        int offs = 0;
+        pat.playing = false;
+        seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+            if (!tr.noteOn) ++offs;
+        });
+        CHECK(offs >= 1, "stopping sequencer must emit NoteOff");
+    }
+
+    // Period-size invariance with sequencer playing (64 vs 128 vs 333 frames).
+    auto renderSeq = [](size_t period) {
+        Core c = std::make_unique<AudioCore>();
+        PatternState pat{};
+        InitDefaultPatterns(pat);
+        pat.playing = true;
+        c->SetPattern(pat);
+        std::vector<float> out(9600 * 2);
+        for (size_t at = 0; at < 9600;) {
+            const size_t n = std::min(period, size_t(9600) - at);
+            c->Process(out.data() + at * 2, n);
+            at += n;
+        }
+        return out;
+    };
+    const auto a = renderSeq(64), b = renderSeq(128), d = renderSeq(333);
+    CHECK(Peak(a) > 0.05f, "sequencer output must be audible");
+    CHECK(a == b && b == d, "sequencer audio must not depend on sound-card period size");
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -506,6 +630,7 @@ int main() {
     TestEngineSwapThreaded();
     TestPlaits();
     TestDaisyDrum();
+    TestSequencer();
     TestNoHeap();
     std::puts("audio_test ok");
 }

@@ -9,11 +9,23 @@ using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 
 App::App(Mk3Backend& mk3) : mk3_(mk3) {
+    InitDefaultPatterns(pattern_);
     for (int t = 0; t < kNumTracks; ++t) {
         model_.engine[t] = uint8_t(EngineId::DaisyVa);
+        model_.selectedStep[t] = 0;
         pendingEngine_[t] = -1;
         for (int p = 0; p < kNumParams; ++p) model_.params[t][p] = DefaultParam(EngineId::DaisyVa, t, p);
+        for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
     }
+    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    PublishPattern();
+}
+
+void App::PublishPattern() {
+    ++pattern_.revision;
+    core_.SetPattern(pattern_);
+    uiPattern_.Back() = pattern_;
+    uiPattern_.Publish();
 }
 
 void App::Start() {
@@ -83,25 +95,88 @@ void App::Handle(const InputEvent& e) {
     const int track = model_.track.load(relaxed);
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
-            if (model_.view.load(relaxed) != int(View::Sound)) break;
-            std::atomic<float>& param = model_.params[track][e.index & 7];
-            const float value = std::min(1.0f, std::max(0.0f, param.load(relaxed) + e.value));
-            param.store(value, relaxed);
-            SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(e.index & 7), value});
+            const int view = model_.view.load(relaxed);
+            const int slot = e.index & 7;
+            if (view == int(View::Sound)) {
+                std::atomic<float>& param = model_.params[track][slot];
+                const float value = std::min(1.0f, std::max(0.0f, param.load(relaxed) + e.value));
+                param.store(value, relaxed);
+                SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
+            } else if (view == int(View::Seq)) {
+                SeqTrackPattern& trk = pattern_.tracks[track];
+                int sel = model_.selectedStep[track].load(relaxed);
+                if (slot < 4) {
+                    seqEnc_[track][slot] = std::min(1.0f, std::max(0.0f, seqEnc_[track][slot] + e.value));
+                    const float v = seqEnc_[track][slot];
+                    if (slot == 0) {
+                        sel = std::min(kSeqSteps - 1, std::max(0, int(v * float(kSeqSteps - 1) + 0.5f)));
+                        model_.selectedStep[track].store(sel, relaxed);
+                        seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, sel);
+                        seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, sel);
+                    } else if (slot == 1) {
+                        trk.steps[sel].velocity = uint8_t(std::min(127, std::max(1, int(v * 127.0f + 0.5f))));
+                    } else if (slot == 2) {
+                        trk.steps[sel].prob = uint8_t(std::min(100, std::max(0, int(v * 100.0f + 0.5f))));
+                    } else {
+                        trk.length = uint8_t(std::min(kSeqSteps, std::max(1, int(v * float(kSeqSteps - 1) + 1.5f))));
+                        if (trk.euclidK > trk.length) trk.euclidK = trk.length;
+                    }
+                } else {
+                    const int g = slot - 4;
+                    if (g == 0) {
+                        seqGlobalEnc_[0] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[0] + e.value));
+                        pattern_.bpm = kSeqMinBpm + seqGlobalEnc_[0] * (kSeqMaxBpm - kSeqMinBpm);
+                    } else if (g == 1) {
+                        seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
+                        pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
+                    } else if (g == 2) {
+                        const float cur = SeqEncoderValue(6, pattern_, track, sel);
+                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
+                        const int k = int(next * float(kSeqSteps) + 0.5f);
+                        trk.euclidK = uint8_t(std::min<int>(trk.length, std::max(0, k)));
+                        ApplyEuclidean(trk);
+                    } else {
+                        const float cur = SeqEncoderValue(7, pattern_, track, sel);
+                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
+                        trk.euclidRotate = uint8_t(std::min(kSeqSteps - 1, std::max(0, int(next * 15.0f + 0.5f))));
+                        if (trk.euclidK > 0) ApplyEuclidean(trk);
+                    }
+                }
+                PublishPattern();
+            }
             break;
         }
         case InputEvent::Type::EncoderTouch: model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed); break;
         case InputEvent::Type::NoteOn:
+            if (model_.view.load(relaxed) == int(View::Seq)) {
+                const int sel = model_.selectedStep[track].load(relaxed);
+                pattern_.tracks[track].steps[sel].note = uint8_t(e.index & 127);
+                PublishPattern();
+            }
             noteTrack_[e.index & 127] = uint8_t(track);
             SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), uint8_t(e.index & 127), e.value});
             break;
         case InputEvent::Type::NoteOff:
             SendToAudio({AudioEvent::Type::NoteOff, noteTrack_[e.index & 127], uint8_t(e.index & 127), 0.0f});
             break;
+        case InputEvent::Type::StepToggle: {
+            const int step = e.index & (kSeqSteps - 1);
+            SeqStep& st = pattern_.tracks[track].steps[step];
+            st.active = !st.active;
+            model_.selectedStep[track].store(step, relaxed);
+            seqEnc_[track][0] = float(step) / float(kSeqSteps - 1);
+            seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, step);
+            seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, step);
+            PublishPattern();
+            break;
+        }
         case InputEvent::Type::Button:
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
                 model_.view.store(e.index, relaxed);
+            } else if (e.index == uint8_t(Button::Play)) {
+                pattern_.playing = !pattern_.playing;
+                PublishPattern();
             } else if (e.index == uint8_t(Button::Mute)) {
                 const uint8_t muted = model_.muted.load(relaxed) ^ uint8_t(1u << track);
                 model_.muted.store(muted, relaxed);
@@ -136,6 +211,9 @@ void App::UiLoop() {
         const uint8_t muted = model_.muted.load(relaxed);
         s.muted = muted >> s.track & 1;
         for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
+        const PatternState& pat = uiPattern_.Read();
+        s.pattern = &pat;
+        s.selectedStep = model_.selectedStep[s.track].load(relaxed);
         s.audio = &core_.ReadSnapshot();
         ui_.Render(s, mk3_);
 
@@ -145,7 +223,20 @@ void App::UiLoop() {
         panel.engine = s.engine;
         panel.touchedEncoder = s.touchedEncoder;
         panel.mutedTracks = muted;
-        std::copy(s.params, s.params + kNumEncoders, panel.encoders);
+        panel.playing = pat.playing;
+        panel.seqStep = s.audio->seqStep;
+        panel.seqLength = pat.tracks[s.track].length;
+        panel.seqSelectedStep = uint8_t(s.selectedStep);
+        panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+        panel.seqActiveMask = 0;
+        for (int i = 0; i < kSeqSteps; ++i)
+            if (pat.tracks[s.track].steps[i].active) panel.seqActiveMask |= uint16_t(1u << i);
+        if (s.view == View::Seq) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);
+        } else {
+            std::copy(s.params, s.params + kNumEncoders, panel.encoders);
+        }
         mk3_.ShowPanel(panel);
 
         next = std::max(next + kFrameTime, Clock::now());

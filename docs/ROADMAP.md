@@ -1,15 +1,15 @@
 # Roadmap
 
-Status on 20 December 2026. Update this file in the same PR whenever a task is finished or the
+Status on 22 December 2026. Update this file in the same PR whenever a task is finished or the
 plan changes.
 
 | Milestone | Result | Needs | Status |
 |---|---|---|---|
 | 1. Desktop scaffold | Playable test engine and `SOUND` view on Windows and Linux | Nothing | **Done** |
-| 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Part 1 CPU done; real-time & Part 2 need 6a** |
-| 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~50 MB free RAM | Luckfox + RKDevTool | **Next (brought forward)** |
+| 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
+| 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
-| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | Not started |
+| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **In progress (DX7 remaining)** |
 | 4. Sampler | WAV slicing, SoundFonts, loader thread, `SAMPLER` view | Milestone 3 | Not started |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view | 6a verified | Not started |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, final flash layout | 2b + Milestones 3-5 | Not started |
@@ -51,49 +51,31 @@ In recommended order. Each one should keep all tests passing and add tests of it
 1. **Align dirty rectangles to 4 x 2 pixels.** **Done.** `ChangedArea` in `src/ui/DirtyRects.cpp`
    aligns x and width to multiples of 4 and y and height to multiples of 2, clipped to 480x272,
    and `ui_test` enforces it.
-2. **Engine slots.** `AudioCore::Track` holds a fixed `DaisyVoice`. Replace it with storage that can
-   hold any `VoiceEngine`, with no allocation on the audio thread. Suggested design: each track owns
-   a fixed, aligned buffer large enough for the biggest engine, plus a spare. The input thread
-   builds the new engine in the spare buffer and sends a swap event. The audio thread fades the old
-   engine out over one control block and switches pointers. The input thread destroys the old one
-   once the audio thread confirms (a second `SpscRing` going back). Add an engine-select control and
-   make the engine strip in `SoundView` live.
-3. **Plaits engine.** Move the eurorack dependency from `boardtest/CMakeLists.txt` into
-   `cmake/deps.cmake`. Keep the `kBlockSize = 16` patch, and also patch `kCorrectedSampleRate`
-   (47872.34) to 48000, or Plaits plays about 4.6 cents flat. Knobs per the mockup: `MODEL`,
-   `HARMONICS`, `TIMBRE`, `MORPH`. `boardtest/LoadPlaits.cpp` shows how to drive `plaits::Voice`.
-   Plaits has its own decay and low-pass gate. Decide with the owner whether `TrackStrip`'s envelope
-   is bypassed for it.
-4. **Daisy drum engine.** Knobs per the mockup: `TUNE`, `DECAY`, `PUNCH`, `NOISE`. Analog bass drum,
-   analog snare and hi-hat from DaisySP (all MIT), selected by note or by a knob.
-5. **Sequencer and `SEQ` view.** The clock runs on the audio thread and triggers notes on exact
-   sample positions inside a period, not at period boundaries. Patterns live in memory owned by the
-   input thread and reach the audio thread through events or a double-buffered pattern. Follow the
-   mockup's `SEQ` screens.
-6. **DX7 engine (MSFA).** Knobs per the mockup: `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`. Loading `.syx`
-   banks belongs to the loader thread (Milestone 4). Until then use MSFA's built-in bank.
-   `boardtest/LoadMsfa.cpp` shows the set-up and the two patches MSFA needs on new compilers.
+2. **Engine slots.** **Done.** Fixed, aligned double-buffered `EngineStorage` with lock-free
+   fade-out swap and `RetireEvent` confirmation ring, plus live engine switcher (`N` / `ENGINE`).
+3. **Plaits engine.** **Done.** All 24 models on `MODEL`, `kBlockSize = 16` and
+   `kCorrectedSampleRate = 48000` patches, `TrackStrip` amp envelope bypassed.
+4. **Daisy drum engine.** **Done.** MIDI pitch-class 808 kit (`C/C#` kick, `D/D#/E` snare, `F..G#`
+   closed hat choking open hat, `A..B` open hat), knobs `TUNE`, `DECAY`, `PUNCH`, `NOISE`, idle
+   sub-voice gating, `DcBlock` + decay envelope workaround for upstream DaisySP snare quirks.
+5. **Sequencer and `SEQ` view.** **Done.** Sample-accurate 16-frame control-block clock fed via
+   triple-buffered `Snapshot<PatternState>`, swing, polymetric track lengths, Euclidean rhythms,
+   dual-screen `SEQ` view, and interactive step grid / pads on `SdlMk3` and `WebMk3`.
+6. **DX7 engine (MSFA).** Knobs per the mockup: `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`. 4 voices per
+   polyphonic track. Loading `.syx` banks belongs to the loader thread (Milestone 4). Until then use
+   MSFA's built-in bank. `boardtest/LoadMsfa.cpp` shows the set-up and patches MSFA needs.
 7. **Linux backends**, built only on Linux, under `src/hal/linux/`:
-   - `AlsaBackend` with TinyALSA, already used by `boardtest/AudioOut.cpp`. Find the card by USB ID
-     `17cc:1600`, not `hw:0`. Negotiate rate, channels and sample format as `AudioOut.cpp` does. Run
-     the audio thread at `SCHED_FIFO` 85 with `mlockall`.
-   - `Mk3Usb` from `docs/HARDWARE.md`: HID input and LEDs on interface 4, screens on interface 5.
-     Unit-test the report decoding and the screen packet encoding with byte fixtures. Real hardware
-     is needed only for the final check (Milestone 2b).
-   - A `main` for the device that wires these into `App`.
+   - `AlsaBackend` with TinyALSA (**Done**): fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
+   - `WebMk3` (**Done**): pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens
+     and interactive mockup UI until the MK3 arrives.
+   - `Mk3Usb`: HID input/LEDs via `hidraw` on interface 4, screens via `usbdevfs` on interface 5
+     (no `libusb`). Unit-test report decoding and screen packet encoding with byte fixtures.
 
 Later milestones (4 to 6) are described in `docs/DECISIONS.md` and need the 2a results first.
 
-## Open questions for the owner
+## Open questions (resolved)
 
-Ask before building the parts these affect:
-
-1. **Plaits models.** The mockup lists the 16 original Plaits models. The current code has 24. Which
-   should the `MODEL` knob offer?
-2. **Polyphony.** Tracks are monophonic now. DX7 and SoundFont tracks usually want chords. How many
-   voices per track, and in total?
-3. **USB library.** The plan says libusb, which is LGPL-2.1. Linking it statically into an MIT binary
-   brings relinking obligations. Talking to the kernel directly (`usbdevfs` ioctls for the screens,
-   `hidraw` for controls and LEDs) needs no library. Recommended, pending the owner's choice.
-4. **The test engine.** The mockup's engine list has no `DAISY VA`. Keep it as a fifth engine, or
-   remove it once Plaits works?
+1. **Plaits models:** All 24 models (`0..23`).
+2. **Polyphony:** 4 voices per polyphonic track (DX7 and SoundFont).
+3. **USB library:** Direct kernel `hidraw` + `usbdevfs` ioctls (no `libusb`).
+4. **The test engine:** Keep `DAISY VA` alongside `PLAITS` and `DAISY DRUM`.
