@@ -32,9 +32,14 @@ private:
     // Written by the input thread only.
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
-        std::atomic<uint8_t> muted{0};
+        std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<uint8_t> padMode{0};
+        std::atomic<bool> padOverlay{false};
+        std::atomic<bool> fixedVel{false};
+        std::atomic<float> fixedVelocity{110.0f / 127.0f};
+        std::atomic<int> octave{2};
         std::atomic<float> params[kNumTracks][kNumParams];
     };
 
@@ -42,9 +47,12 @@ private:
     void UiLoop();
     void Handle(const InputEvent& event);
     void SendToAudio(const AudioEvent& event);
+    void SyncTrackMutes();
     void PublishPattern();
+    void PublishBrain();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
+    void HandlePadHit(int pad, float velocity);
 
     Mk3Backend& mk3_;
     AudioCore core_;
@@ -52,9 +60,14 @@ private:
     Model model_;
     PatternState pattern_;
     Snapshot<PatternState> uiPattern_;
+    BrainState brain_;
+    Snapshot<BrainState> uiBrain_;
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[4] = {};
-    uint8_t noteTrack_[128] = {};  // input thread: the track each held note was started on
+    uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
+    uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
+    uint8_t padHeldCount_[16] = {};
+    uint8_t padHeldTrack_[16] = {};
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer
     std::atomic<bool> running_{false};
     std::atomic<float> load_{0.0f};

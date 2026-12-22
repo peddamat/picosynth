@@ -10,8 +10,8 @@ plan changes.
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
 | 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
-| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Next** |
-| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | Not started |
+| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Done** |
+| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Next** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | Not started |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | Not started |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Not started |

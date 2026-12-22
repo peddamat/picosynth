@@ -220,6 +220,8 @@ int main() {
     SendMaskedTextFrame(wsFd, "on:36:0.9");
     SendMaskedTextFrame(wsFd, "et:0:0.05");
     SendMaskedTextFrame(wsFd, "st:3");
+    SendMaskedTextFrame(wsFd, "ph:4:0.8");
+    SendMaskedTextFrame(wsFd, "nt:1");
 
     InputEvent ev{};
     CHECK(mk3.ReadInput(ev, 2000));
@@ -240,6 +242,15 @@ int main() {
     CHECK(mk3.ReadInput(ev, 2000));
     CHECK(ev.type == InputEvent::Type::StepToggle);
     CHECK(ev.index == 3);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::PadHit);
+    CHECK(ev.index == 4);
+    CHECK(std::fabs(ev.value - 0.8f) < 1e-5f);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::NavTurn);
+    CHECK(std::fabs(ev.value - 1.0f) < 1e-5f);
 
     // 7. Stop and finish.
     ::close(wsFd);

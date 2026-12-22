@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "hal/Mk3Backend.h"
+#include "ui/PadView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
 
@@ -157,9 +158,66 @@ uint64_t SeqEncoderKey(const UiState& s, int slot) {
     return k;
 }
 
+uint64_t PadHeaderLeftKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(uint8_t(s.padMode));
+}
+uint64_t PadLeftCardKey(const UiState& s, int) {
+    return Key()
+        .Add(s.track)
+        .Add(uint8_t(s.padMode))
+        .Add(s.brain.root)
+        .Add(uint8_t(s.brain.scale))
+        .Add(uint8_t(s.brain.chord))
+        .Add(s.brain.followMask)
+        .Add(s.fixedVel)
+        .Add(s.fixedVelocity);
+}
+uint64_t PadHeaderRightKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.octave).Add(uint8_t(s.engine));
+}
+uint64_t PadGridKey(const UiState& s, int) {
+    return Key()
+        .Add(s.track)
+        .Add(uint8_t(s.padMode))
+        .Add(s.octave)
+        .Add(uint8_t(s.engine))
+        .Add(s.brain.root)
+        .Add(uint8_t(s.brain.scale))
+        .Add(uint8_t(s.brain.chord));
+}
+uint64_t PadEncoderKey(const UiState& s, int slot) {
+    return Key()
+        .Add(s.track)
+        .Add(s.touchedEncoder == slot)
+        .Add(s.brain.root)
+        .Add(uint8_t(s.brain.scale))
+        .Add(uint8_t(s.brain.chord))
+        .Add(s.brain.followMask)
+        .Add(s.octave)
+        .Add(s.fixedVel)
+        .Add(s.fixedVelocity)
+        .Add(uint8_t(s.engine));
+}
+
 }  // namespace
 
-const Ui::Page& Ui::PageFor(View view, int screen) {
+const Ui::Page& Ui::PageFor(View view, bool padOverlay, int screen) {
+    static const Page padPages[2] = {
+        {{{pad::kHeader, pad::DrawHeaderLeft, PadHeaderLeftKey, 0},
+          {pad::kLeftCard, pad::DrawLeftCard, PadLeftCardKey, 0},
+          {EncoderRect(0), pad::DrawEncoder, PadEncoderKey, 0},
+          {EncoderRect(1), pad::DrawEncoder, PadEncoderKey, 1},
+          {EncoderRect(2), pad::DrawEncoder, PadEncoderKey, 2},
+          {EncoderRect(3), pad::DrawEncoder, PadEncoderKey, 3}},
+         6},
+        {{{pad::kHeader, pad::DrawHeaderRight, PadHeaderRightKey, 0},
+          {pad::kPadGrid, pad::DrawPadGrid, PadGridKey, 0},
+          {EncoderRect(0), pad::DrawEncoder, PadEncoderKey, 4},
+          {EncoderRect(1), pad::DrawEncoder, PadEncoderKey, 5},
+          {EncoderRect(2), pad::DrawEncoder, PadEncoderKey, 6},
+          {EncoderRect(3), pad::DrawEncoder, PadEncoderKey, 7}},
+         6},
+    };
     static const Page soundPages[2] = {
         {{{sound::kHeader, sound::DrawHeaderLeft, HeaderLeftKey, 0},
           {sound::kEngineStrip, sound::DrawEngineStrip, EngineStripKey, 0},
@@ -199,6 +257,7 @@ const Ui::Page& Ui::PageFor(View view, int screen) {
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 0}}, 1},
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 1}}, 1},
     };
+    if (padOverlay) return padPages[screen];
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     return placeholders[screen];
@@ -208,15 +267,19 @@ Ui::Ui()
     : now_{Framebuffer(kScreenW, kScreenH), Framebuffer(kScreenW, kScreenH)},
       sent_{Framebuffer(kScreenW, kScreenH), Framebuffer(kScreenW, kScreenH)} {}
 
-void Ui::Invalidate() { sentValid_ = false; }
+void Ui::Invalidate() {
+    sentValid_ = false;
+    shownView_ = -1;
+}
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
-    const bool newView = int(state.view) != shownView_;
+    const bool newView = int(state.view) != shownView_ || state.padOverlay != shownPadOverlay_;
     shownView_ = int(state.view);
+    shownPadOverlay_ = state.padOverlay;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
-        const Page& page = PageFor(state.view, screen);
+        const Page& page = PageFor(state.view, state.padOverlay, screen);
         DirtyRects dirty;
 
         if (newView) {
@@ -241,6 +304,7 @@ bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
             const Rect r = dirty[i];
             if (!panel.Blit(screen, r, now.Row(r.y) + r.x, kScreenW)) {
                 sentValid_ = false;
+                shownView_ = -1;
                 return false;
             }
             for (int y = r.y; y < r.y + r.h; ++y)

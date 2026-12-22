@@ -487,6 +487,14 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.engine != lastSentPanel_.engine ||
                        state.touchedEncoder != lastSentPanel_.touchedEncoder ||
                        state.mutedTracks != lastSentPanel_.mutedTracks ||
+                       state.soloTracks != lastSentPanel_.soloTracks ||
+                       state.padMode != lastSentPanel_.padMode ||
+                       state.padOverlay != lastSentPanel_.padOverlay ||
+                       state.fixedVel != lastSentPanel_.fixedVel ||
+                       state.octave != lastSentPanel_.octave ||
+                       state.brain.root != lastSentPanel_.brain.root ||
+                       state.brain.scale != lastSentPanel_.brain.scale ||
+                       state.brain.chord != lastSentPanel_.brain.chord ||
                        state.playing != lastSentPanel_.playing ||
                        state.seqActiveMask != lastSentPanel_.seqActiveMask ||
                        state.seqLength != lastSentPanel_.seqLength ||
@@ -985,6 +993,15 @@ void WebMk3::HandleTextCommandLocked(Client& client, const std::string& msg, std
         return;
     }
 
+    if (cmd == "nt") {
+        if (c2 != std::string::npos) return;
+        float delta = 0.0f;
+        if (ParseFloatStrict(msg.substr(c1 + 1u), delta)) {
+            parsedEvents.push_back({InputEvent::Type::NavTurn, 0, delta});
+        }
+        return;
+    }
+
     if (c2 == std::string::npos) return;
     if (msg.find(':', c2 + 1u) != std::string::npos) return;
 
@@ -996,8 +1013,14 @@ void WebMk3::HandleTextCommandLocked(Client& client, const std::string& msg, std
 
     if (cmd == "b") {
         float val = 0.0f;
-        if (idx >= 0 && idx <= 15 && ParseFloatStrict(arg2, val)) {
+        if (idx >= 0 && idx <= int(Button::Shift) && ParseFloatStrict(arg2, val)) {
             parsedEvents.push_back({InputEvent::Type::Button, uint8_t(idx), val});
+        }
+    } else if (cmd == "ph") {
+        float vel = 0.0f;
+        if (idx >= 0 && idx < 16 && ParseFloatStrict(arg2, vel)) {
+            vel = std::max(0.0f, std::min(1.0f, vel));
+            parsedEvents.push_back({InputEvent::Type::PadHit, uint8_t(idx), vel});
         }
     } else if (cmd == "et") {
         float delta = 0.0f;
@@ -1078,16 +1101,30 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     char seqNote[16];
     FormatNoteName(panel_.seqStepNote, panel_.engine, seqNote, sizeof(seqNote));
 
-    char mid[256];
+    char mid[384];
     std::snprintf(mid, sizeof(mid),
-                  "\",\"touched\":%d,\"muted\":%u,\"playing\":%s,\"seqMask\":%u,\"seqLen\":%u,"
+                  "\",\"touched\":%d,\"muted\":%u,\"solo\":%u,\"padMode\":%d,\"padOverlay\":%s,"
+                  "\"fixedVel\":%s,\"octave\":%u,\"root\":\"%s\",\"scale\":\"%s\",\"chord\":\"%s\","
+                  "\"playing\":%s,\"seqMask\":%u,\"seqLen\":%u,"
                   "\"seqSel\":%u,\"seqStep\":%u,\"seqNote\":\"",
-                  panel_.touchedEncoder, unsigned(panel_.mutedTracks), panel_.playing ? "true" : "false",
+                  panel_.touchedEncoder, unsigned(panel_.mutedTracks), unsigned(panel_.soloTracks),
+                  int(panel_.padMode), panel_.padOverlay ? "true" : "false", panel_.fixedVel ? "true" : "false",
+                  unsigned(panel_.octave), RootName(panel_.brain.root), ScaleName(panel_.brain.scale),
+                  ChordTypeName(panel_.brain.chord), panel_.playing ? "true" : "false",
                   unsigned(panel_.seqActiveMask), unsigned(panel_.seqLength), unsigned(panel_.seqSelectedStep),
                   unsigned(panel_.seqStep));
     out += mid;
     AppendJsonEscaped(out, seqNote);
-    out += "\",\"encoders\":[";
+    out += "\",\"padLabels\":[";
+    for (int i = 0; i < 16; ++i) {
+        if (i > 0) out.push_back(',');
+        char lbl[16];
+        FormatPadLabel(panel_.padMode, i, int(panel_.octave), panel_.engine, panel_.brain, lbl, sizeof(lbl));
+        out.push_back('"');
+        AppendJsonEscaped(out, lbl);
+        out.push_back('"');
+    }
+    out += "],\"encoders\":[";
 
     for (int i = 0; i < kNumEncoders; ++i) {
         const float v = std::isfinite(panel_.encoders[i]) ? panel_.encoders[i] : 0.0f;
@@ -1100,7 +1137,10 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     for (int i = 0; i < kNumEncoders; ++i) {
         if (i > 0) out.push_back(',');
         out.push_back('"');
-        AppendJsonEscaped(out, panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i));
+        const char* pName = panel_.padOverlay
+                                ? PadOverlayParamName(i)
+                                : (panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i));
+        AppendJsonEscaped(out, pName);
         out.push_back('"');
     }
 

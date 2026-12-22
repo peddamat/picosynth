@@ -3,6 +3,7 @@
 
 #include "core/Config.h"
 #include "engine/AudioCore.h"
+#include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 
@@ -18,6 +19,13 @@ struct UiState {
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
+    uint8_t soloTracks = 0;
+    PadMode padMode = PadMode::Pad;
+    bool padOverlay = false;
+    bool fixedVel = false;
+    float fixedVelocity = 110.0f / 127.0f;
+    int octave = 2;
+    BrainState brain{};
     int selectedStep = 0;
     const PatternState* pattern = nullptr;
     const AudioSnapshot* audio = nullptr;

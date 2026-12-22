@@ -10,6 +10,7 @@
 
 #include "check.h"
 #include "engine/AudioCore.h"
+#include "engine/Harmony.h"
 #include "engine/Params.h"
 
 using namespace monad;
@@ -709,6 +710,39 @@ static void TestDx7() {
     }
 }
 
+static void TestHarmony() {
+    // Minor scale notes on root C (0) octave 2 start at C3 (36 -> wait: (2+1)*12=36 = C2).
+    CHECK(PadScaleNote(0, 2, 0, ScaleId::Minor) == 36);
+    CHECK(PadScaleNote(1, 2, 0, ScaleId::Minor) == 38);
+    CHECK(PadScaleNote(2, 2, 0, ScaleId::Minor) == 39);
+    CHECK(PadScaleNote(7, 2, 0, ScaleId::Minor) == 48);
+
+    // Chords emit expected counts (Triad=3, Seventh=4, Sus2=3, Sus4=3, Power=2).
+    uint8_t notes[4] = {};
+    CHECK(PadChordNotes(0, 2, 0, ScaleId::Minor, ChordType::Triad, notes) == 3);
+    CHECK(notes[0] == 36 && notes[1] == 39 && notes[2] == 43);
+    CHECK(PadChordNotes(0, 2, 0, ScaleId::Minor, ChordType::Seventh, notes) == 4);
+    CHECK(notes[0] == 36 && notes[1] == 39 && notes[2] == 43 && notes[3] == 46);
+    CHECK(PadChordNotes(0, 2, 0, ScaleId::Minor, ChordType::Sus2, notes) == 3);
+    CHECK(PadChordNotes(0, 2, 0, ScaleId::Minor, ChordType::Sus4, notes) == 3);
+    CHECK(PadChordNotes(0, 2, 0, ScaleId::Minor, ChordType::Power, notes) == 2);
+    CHECK(notes[0] == 36 && notes[1] == 43);
+
+    // QuantizeToScale snaps C# (37) to C (36) in C Minor (tie prefers lower).
+    CHECK(QuantizeToScale(37, 0, ScaleId::Minor) == 36);
+    CHECK(QuantizeToScale(39, 0, ScaleId::Minor) == 39);
+
+    // FormatPadLabel works across all 4 modes.
+    BrainState brain{};
+    char label[16];
+    FormatPadLabel(PadMode::Step, 0, 2, EngineId::DaisyVa, brain, label, sizeof(label));
+    CHECK(std::strcmp(label, "S1") == 0);
+    FormatPadLabel(PadMode::Pad, 0, 2, EngineId::DaisyDrum, brain, label, sizeof(label));
+    CHECK(std::strcmp(label, "KICK") == 0);
+    FormatPadLabel(PadMode::Chords, 0, 2, EngineId::MsfaDx7, brain, label, sizeof(label));
+    CHECK(label[0] == 'C');
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -723,6 +757,7 @@ int main() {
     TestDaisyDrum();
     TestDx7();
     TestSequencer();
+    TestHarmony();
     TestNoHeap();
     std::puts("audio_test ok");
 }

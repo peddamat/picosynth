@@ -67,7 +67,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(18)) {
+            switch (random(22)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -108,6 +108,23 @@ static void TestRandom() {
                 case 12:
                     g_pattern.bpm = 60.0f + float(random(141));
                     g_pattern.swing = float(random(76)) * 0.01f;
+                    break;
+                case 13:
+                    if (random(3) == 0) s.padOverlay = !s.padOverlay;
+                    break;
+                case 14:
+                    s.padMode = PadMode(random(4));
+                    s.octave = random(8);
+                    break;
+                case 15:
+                    s.fixedVel = !s.fixedVel;
+                    s.fixedVelocity = 0.1f + float(random(91)) * 0.01f;
+                    break;
+                case 16:
+                    s.brain.root = uint8_t(random(12));
+                    s.brain.scale = ScaleId(random(int(ScaleId::Count)));
+                    s.brain.chord = ChordType(random(int(ChordType::Count)));
+                    s.brain.followMask = uint8_t(random(256));
                     break;
                 default: {
                     float& v = s.params[random(kNumParams)];

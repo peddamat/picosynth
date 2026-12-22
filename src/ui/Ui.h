@@ -41,11 +41,12 @@ private:
         Widget widgets[kMaxWidgets];
         int count;
     };
-    static const Page& PageFor(View view, int screen);
+    static const Page& PageFor(View view, bool padOverlay, int screen);
 
     Framebuffer now_[2], sent_[2];
     uint64_t keys_[2][kMaxWidgets] = {};
     int shownView_ = -1;
+    bool shownPadOverlay_ = false;
     bool sentValid_ = false;
 };
 

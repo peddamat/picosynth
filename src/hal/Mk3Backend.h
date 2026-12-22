@@ -6,6 +6,7 @@
 
 #include "core/Config.h"
 #include "core/Events.h"
+#include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "ui/Rect.h"
 
@@ -18,6 +19,12 @@ struct PanelState {
     EngineId engine = EngineId::DaisyVa;
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
+    uint8_t soloTracks = 0;
+    PadMode padMode = PadMode::Pad;
+    bool padOverlay = false;
+    bool fixedVel = false;
+    uint8_t octave = 2;
+    BrainState brain{};
     bool playing = false;
     uint16_t seqActiveMask = 0;
     uint8_t seqLength = 16;

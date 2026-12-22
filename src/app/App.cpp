@@ -10,6 +10,7 @@ constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 
 App::App(Mk3Backend& mk3) : mk3_(mk3) {
     InitDefaultPatterns(pattern_);
+    brain_ = {};
     for (int t = 0; t < kNumTracks; ++t) {
         model_.engine[t] = uint8_t(EngineId::DaisyVa);
         model_.selectedStep[t] = 0;
@@ -19,6 +20,75 @@ App::App(Mk3Backend& mk3) : mk3_(mk3) {
     }
     for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
     PublishPattern();
+    PublishBrain();
+}
+
+void App::SyncTrackMutes() {
+    const auto relaxed = std::memory_order_relaxed;
+    const uint8_t muted = model_.muted.load(relaxed);
+    const uint8_t solo = model_.solo.load(relaxed);
+    for (int t = 0; t < kNumTracks; ++t) {
+        const bool effMute = solo != 0 ? (((solo >> t) & 1u) == 0) : (((muted >> t) & 1u) != 0);
+        SendToAudio({AudioEvent::Type::Mute, uint8_t(t), 0, effMute ? 1.0f : 0.0f});
+    }
+}
+
+void App::PublishBrain() {
+    uiBrain_.Back() = brain_;
+    uiBrain_.Publish();
+}
+
+void App::HandlePadHit(int pad, float velocity) {
+    const auto relaxed = std::memory_order_relaxed;
+    pad &= 15;
+    const int track = model_.track.load(relaxed);
+    const PadMode mode = PadMode(model_.padMode.load(relaxed));
+
+    if (velocity <= 0.0f) {
+        const uint8_t count = padHeldCount_[pad];
+        for (uint8_t i = 0; i < count; ++i) {
+            SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
+        }
+        padHeldCount_[pad] = 0;
+        return;
+    }
+
+    if (mode == PadMode::Step) {
+        Handle({InputEvent::Type::StepToggle, uint8_t(pad), 1.0f});
+        return;
+    }
+
+    // Release any stale notes on this pad before starting new ones.
+    for (uint8_t i = 0; i < padHeldCount_[pad]; ++i) {
+        SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
+    }
+    padHeldCount_[pad] = 0;
+
+    const int octave = model_.octave.load(relaxed);
+    const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
+                                                     : std::min(1.0f, std::max(0.05f, velocity));
+    uint8_t notes[4] = {};
+    int count = 1;
+    if (mode == PadMode::Pad) {
+        notes[0] = uint8_t(std::min(127, std::max(0, (octave + 1) * 12 + pad)));
+    } else if (mode == PadMode::Keyboard) {
+        notes[0] = PadScaleNote(pad, octave, brain_.root, brain_.scale);
+    } else {
+        count = PadChordNotes(pad, octave, brain_.root, brain_.scale, brain_.chord, notes);
+    }
+
+    if (model_.view.load(relaxed) == int(View::Seq)) {
+        const int sel = model_.selectedStep[track].load(relaxed);
+        pattern_.tracks[track].steps[sel].note = notes[0];
+        PublishPattern();
+    }
+
+    padHeldTrack_[pad] = uint8_t(track);
+    padHeldCount_[pad] = uint8_t(count);
+    for (int i = 0; i < count; ++i) {
+        padHeldNotes_[pad][i] = notes[i];
+        SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), notes[i], vel});
+    }
 }
 
 void App::PublishPattern() {
@@ -96,7 +166,40 @@ void App::Handle(const InputEvent& e) {
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             const int view = model_.view.load(relaxed);
+            const bool overlay = model_.padOverlay.load(relaxed);
             const int slot = e.index & 7;
+            if (overlay) {
+                const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                if (dir == 0) break;
+                if (slot == 0) {
+                    brain_.root = uint8_t((int(brain_.root) + dir + 12) % 12);
+                    PublishBrain();
+                } else if (slot == 1) {
+                    const int n = int(ScaleId::Count);
+                    brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
+                    PublishBrain();
+                } else if (slot == 2) {
+                    const int n = int(ChordType::Count);
+                    brain_.chord = ChordType((int(brain_.chord) + dir + n) % n);
+                    PublishBrain();
+                } else if (slot == 3) {
+                    const float fv = std::min(1.0f, std::max(0.1f, model_.fixedVelocity.load(relaxed) + e.value));
+                    model_.fixedVelocity.store(fv, relaxed);
+                } else if (slot == 4) {
+                    const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + dir));
+                    model_.octave.store(oct, relaxed);
+                } else if (slot == 5) {
+                    brain_.followMask = (dir > 0) ? 0xFF : 0x00;
+                    PublishBrain();
+                } else if (slot == 6) {
+                    const uint8_t bit = uint8_t(1u << track);
+                    brain_.followMask = dir > 0 ? uint8_t(brain_.followMask | bit) : uint8_t(brain_.followMask & ~bit);
+                    PublishBrain();
+                } else if (slot == 7) {
+                    Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
+                }
+                break;
+            }
             if (view == int(View::Sound)) {
                 std::atomic<float>& param = model_.params[track][slot];
                 const float value = std::min(1.0f, std::max(0.0f, param.load(relaxed) + e.value));
@@ -170,17 +273,80 @@ void App::Handle(const InputEvent& e) {
             PublishPattern();
             break;
         }
+        case InputEvent::Type::PadHit:
+            HandlePadHit(e.index, e.value);
+            break;
+        case InputEvent::Type::NavTurn: {
+            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+            if (dir == 0) break;
+            if (model_.padOverlay.load(relaxed)) {
+                const int n = int(ScaleId::Count);
+                brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
+                PublishBrain();
+            } else if (model_.view.load(relaxed) == int(View::Sound)) {
+                Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
+            } else if (model_.view.load(relaxed) == int(View::Seq)) {
+                const int next = (model_.selectedStep[track].load(relaxed) + dir + kSeqSteps) % kSeqSteps;
+                model_.selectedStep[track].store(next, relaxed);
+                seqEnc_[track][0] = float(next) / float(kSeqSteps - 1);
+            }
+            break;
+        }
         case InputEvent::Type::Button:
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
                 model_.view.store(e.index, relaxed);
+                model_.padOverlay.store(false, relaxed);
             } else if (e.index == uint8_t(Button::Play)) {
                 pattern_.playing = !pattern_.playing;
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Mute)) {
                 const uint8_t muted = model_.muted.load(relaxed) ^ uint8_t(1u << track);
                 model_.muted.store(muted, relaxed);
-                SendToAudio({AudioEvent::Type::Mute, uint8_t(track), 0, float(muted >> track & 1)});
+                SyncTrackMutes();
+            } else if (e.index == uint8_t(Button::Solo)) {
+                const uint8_t solo = model_.solo.load(relaxed) ^ uint8_t(1u << track);
+                model_.solo.store(solo, relaxed);
+                SyncTrackMutes();
+            } else if (e.index == uint8_t(Button::PadMode) || e.index == uint8_t(Button::Keyboard) ||
+                       e.index == uint8_t(Button::Chords)) {
+                const PadMode target = e.index == uint8_t(Button::PadMode)
+                                           ? PadMode::Pad
+                                           : (e.index == uint8_t(Button::Keyboard) ? PadMode::Keyboard
+                                                                                   : PadMode::Chords);
+                if (PadMode(model_.padMode.load(relaxed)) == target) {
+                    model_.padOverlay.store(!model_.padOverlay.load(relaxed), relaxed);
+                } else {
+                    model_.padMode.store(uint8_t(target), relaxed);
+                    model_.padOverlay.store(true, relaxed);
+                }
+            } else if (e.index == uint8_t(Button::StepMode)) {
+                model_.padMode.store(uint8_t(PadMode::Step), relaxed);
+                model_.view.store(int(View::Seq), relaxed);
+                model_.padOverlay.store(false, relaxed);
+            } else if (e.index == uint8_t(Button::FixedVel)) {
+                model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::PrevTrack)) {
+                const int next = (track + kNumTracks - 1) % kNumTracks;
+                model_.track.store(next, relaxed);
+                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+            } else if (e.index == uint8_t(Button::NextTrack)) {
+                const int next = (track + 1) % kNumTracks;
+                model_.track.store(next, relaxed);
+                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+            } else if (e.index == uint8_t(Button::OctaveDown)) {
+                model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
+            } else if (e.index == uint8_t(Button::OctaveUp)) {
+                model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
+            } else if (e.index == uint8_t(Button::NavPush)) {
+                if (model_.padOverlay.load(relaxed)) {
+                    model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
+                } else if (model_.view.load(relaxed) == int(View::Seq)) {
+                    const int sel = model_.selectedStep[track].load(relaxed);
+                    Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
+                } else {
+                    Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
+                }
             } else if (e.index == uint8_t(Button::Engine)) {
                 const EngineId current = EngineId(model_.engine[track].load(relaxed));
                 const EngineId next = NextAvailableEngine(current);
@@ -189,9 +355,8 @@ void App::Handle(const InputEvent& e) {
                     for (int p = 0; p < 4; ++p) model_.params[track][p].store(DefaultParam(next, track, p), relaxed);
                     RequestEngineSwap(track, next);
                 }
-            } else {
+            } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
                 const int selected = e.index - int(Button::Track1);
-                if (selected < 0 || selected >= kNumTracks) break;
                 model_.track.store(selected, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(selected), 0, 0.0f});
             }
@@ -209,7 +374,15 @@ void App::UiLoop() {
         s.engine = EngineId(model_.engine[s.track].load(relaxed));
         s.touchedEncoder = model_.touched.load(relaxed);
         const uint8_t muted = model_.muted.load(relaxed);
+        const uint8_t solo = model_.solo.load(relaxed);
         s.muted = muted >> s.track & 1;
+        s.soloTracks = solo;
+        s.padMode = PadMode(model_.padMode.load(relaxed));
+        s.padOverlay = model_.padOverlay.load(relaxed);
+        s.fixedVel = model_.fixedVel.load(relaxed);
+        s.fixedVelocity = model_.fixedVelocity.load(relaxed);
+        s.octave = model_.octave.load(relaxed);
+        s.brain = uiBrain_.Read();
         for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
         const PatternState& pat = uiPattern_.Read();
         s.pattern = &pat;
@@ -223,6 +396,12 @@ void App::UiLoop() {
         panel.engine = s.engine;
         panel.touchedEncoder = s.touchedEncoder;
         panel.mutedTracks = muted;
+        panel.soloTracks = solo;
+        panel.padMode = s.padMode;
+        panel.padOverlay = s.padOverlay;
+        panel.fixedVel = s.fixedVel;
+        panel.octave = uint8_t(s.octave);
+        panel.brain = s.brain;
         panel.playing = pat.playing;
         panel.seqStep = s.audio->seqStep;
         panel.seqLength = pat.tracks[s.track].length;
@@ -231,7 +410,11 @@ void App::UiLoop() {
         panel.seqActiveMask = 0;
         for (int i = 0; i < kSeqSteps; ++i)
             if (pat.tracks[s.track].steps[i].active) panel.seqActiveMask |= uint16_t(1u << i);
-        if (s.view == View::Seq) {
+        if (s.padOverlay) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = PadOverlayEncoderValue(i, s.brain, s.track, s.octave, s.fixedVel,
+                                                           s.fixedVelocity, s.engine);
+        } else if (s.view == View::Seq) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);
         } else {

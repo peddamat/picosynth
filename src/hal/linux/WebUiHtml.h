@@ -11,71 +11,145 @@ inline constexpr const char kWebUiHtml[] = R"HTML(<!DOCTYPE html>
 <style>
 :root{
   --active-accent:#38BDF8;
-  --active-glow:rgba(56,189,248,.45);
+  --active-glow:rgba(56,189,248,.48);
+  --active-pad-hi:#38BDF888;
+  --active-pad-lo:#38BDF844;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  background:radial-gradient(circle at 50% 0%,#1d212b 0%,#0d0f14 65%,#07080b 100%);
-  color:#e5e7eb;min-height:100vh;padding:12px 16px;
+  background-color:#090b10;
+  background-image:radial-gradient(circle at 50% 0%,#1d212b 0%,#0d0f14 65%,#07080b 100%);
+  color:#e5e7eb;min-height:100vh;padding:10px 14px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   user-select:none;-webkit-user-select:none;overflow-x:hidden;
 }
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.wrap{width:100%;max-width:1080px}
+.wrap{width:100%;max-width:1180px}
 .topbar{
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  gap:8px;margin-bottom:8px;padding:0 4px;
+  gap:8px;margin-bottom:6px;padding:0 4px;
 }
-.brand{display:flex;align-items:center;gap:9px}
+.brand{display:flex;align-items:center;gap:8px}
 .ws-led{
-  width:9px;height:9px;border-radius:50%;background:#ef4444;
-  box-shadow:0 0 8px #ef4444;transition:background .2s,box-shadow .2s;flex-shrink:0;
+  width:9px;height:9px;border-radius:50%;background-color:#ef4444;
+  box-shadow:0 0 8px #ef4444;transition:background-color .2s,box-shadow .2s;flex-shrink:0;
 }
-.ws-led.on{background:#34d399;box-shadow:0 0 9px #34d399}
+.ws-led.on{background-color:#34d399;box-shadow:0 0 9px #34d399}
 h1{font-size:12px;font-weight:600;letter-spacing:.16em;color:#cbd5e1;text-transform:uppercase}
 h1 span{color:#64748b}
 .telem{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#94a3b8}
 .telem b{color:#e2e8f0;font-weight:600}
+.rear-knobs{
+  display:flex;justify-content:flex-end;align-items:flex-end;
+  gap:88px;padding-right:48px;margin-bottom:-1px;position:relative;z-index:0;
+}
+.rear-knob{
+  width:26px;height:12px;border-radius:4px 4px 0 0;
+  background-color:#1a1c22;
+  background-image:linear-gradient(90deg,#101115 0%,#2f333d 32%,#1d2026 70%,#0d0e11 100%);
+  border:1px solid #090a0d;border-bottom:none;
+  box-shadow:0 -1px 2px rgba(255,255,255,.09) inset;
+}
 .chassis{
-  background:linear-gradient(180deg,#1d2028 0%,#14161c 18%,#101217 100%);
-  border-radius:16px;padding:14px 16px;
-  box-shadow:0 24px 60px rgba(0,0,0,.78),0 1px 0 rgba(255,255,255,.08) inset,
-    0 -2px 0 rgba(0,0,0,.7) inset,0 0 0 1px rgba(255,255,255,.06);
+  position:relative;z-index:1;
+  background-color:#16171b;
+  background-image:linear-gradient(180deg,#212328 0%,#191b1f 18%,#15161a 100%);
+  border-radius:14px;padding:14px 16px;
+  display:flex;flex-direction:column;gap:14px;
+  box-shadow:0 28px 70px rgba(0,0,0,.85),0 1.5px 0 rgba(255,255,255,.08) inset,
+    0 -2px 0 rgba(0,0,0,.75) inset,0 0 0 1px rgba(255,255,255,.07);
+}
+.upper{display:grid;grid-template-columns:176px 1fr;gap:14px;align-items:stretch}
+.left-col{display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hw-btn{
+  background-color:#1f2128;
+  background-image:linear-gradient(180deg,#292c34 0%,#1a1c22 100%);
+  border:1px solid #090a0d;border-radius:4px;color:#d1d5db;
+  padding:5px 7px;text-align:left;cursor:pointer;
+  display:flex;flex-direction:column;justify-content:space-between;
+  box-shadow:0 2px 3px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.08) inset;
+  transition:transform .06s,border-color .12s,box-shadow .12s,color .12s;
+}
+.hw-btn:hover{background-image:linear-gradient(180deg,#323640 0%,#21242b 100%)}
+.hw-btn:active{transform:translateY(1px);box-shadow:0 1px 2px rgba(0,0,0,.85)}
+.hw-btn.dim{opacity:.44}
+.hw-btn.dim:hover{opacity:.58}
+.hw-btn.active{
+  border-color:var(--active-accent);color:#ffffff;
+  box-shadow:0 0 8px var(--active-glow),0 1px 0 rgba(255,255,255,.16) inset;
+}
+.hw-btn.lit-amber{
+  border-color:#fbbf24;color:#fef3c7;
+  box-shadow:0 0 10px rgba(251,191,36,.48),0 1px 0 rgba(255,255,255,.18) inset;
+}
+.hw-btn.lit-cyan{
+  border-color:#22d3ee;color:#cffafe;
+  box-shadow:0 0 10px rgba(34,211,238,.52),0 1px 0 rgba(255,255,255,.18) inset;
+}
+.hw-btn.lit-red{
+  border-color:#fb7185;color:#ffe4e6;
+  box-shadow:0 0 10px rgba(251,113,133,.55),0 1px 0 rgba(255,255,255,.18) inset;
+}
+.hw-btn.play-on{
+  border-color:#22c55e;color:#dcfce7;
+  box-shadow:0 0 11px rgba(34,197,94,.55),0 1px 0 rgba(255,255,255,.18) inset;
+}
+.btn-t{font-size:8.5px;font-weight:700;letter-spacing:.06em;line-height:1.15;white-space:nowrap}
+.btn-s{font-size:7.5px;color:#6b7280;line-height:1.1;white-space:nowrap}
+.hw-btn.active .btn-s{color:#cbd5e1}
+.h40{height:38px}.h36{height:34px}.h28{height:27px}.h44{height:42px}.h74{height:74px}
+.brand-mark{display:flex;align-items:center;gap:7px;padding:4px 2px 0}
+.brand-ring{
+  width:19px;height:19px;border-radius:50%;border:2px solid #e5e7eb;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;color:#f3f4f6;
+}
+.brand-txt{font-size:15px;font-weight:700;letter-spacing:.08em;color:#f3f4f6}
+.disp-col{display:flex;flex-direction:column;gap:10px}
+.display-bay{
+  background-color:#07080c;
+  background-image:linear-gradient(180deg,#06070a 0%,#090b0f 100%);
+  border:1px solid #040507;border-radius:8px;padding:10px;
+  display:flex;flex-direction:column;gap:9px;
+  box-shadow:0 4px 20px rgba(0,0,0,.9) inset,0 1px 0 rgba(255,255,255,.07);
 }
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.hw-btn{
-  background:linear-gradient(180deg,#2a2e38 0%,#1b1e25 100%);
-  border:1px solid #0a0b0e;border-radius:8px;padding:6px 6px 7px;
-  display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;
-  box-shadow:0 2px 4px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.08) inset;
-  color:#e2e8f0;transition:transform .08s;
+.soft-btn{
+  background-color:#e5e7eb;
+  background-image:linear-gradient(180deg,#f3f4f6 0%,#d1d5db 100%);
+  border:1px solid #08090c;border-radius:5px;padding:5px 4px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  color:#111827;cursor:pointer;
+  box-shadow:0 2px 5px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.95) inset,
+    0 0 8px rgba(255,255,255,.22);
+  transition:transform .06s,box-shadow .12s;
 }
-.hw-btn:active{transform:translateY(1px)}
-.hw-btn.dim{opacity:.42;cursor:default}
-.hw-led{
-  width:40px;max-width:85%;height:3px;border-radius:999px;background:#2c313c;
-  transition:background .15s,box-shadow .15s;
+.soft-btn:active{transform:translateY(1px)}
+.soft-btn.active{
+  box-shadow:0 0 0 1.5px var(--btn-accent,var(--active-accent)),
+    0 0 12px var(--btn-accent,var(--active-accent)),0 1px 0 rgba(255,255,255,.9) inset;
 }
-.hw-lbl{font-size:10px;font-weight:600;letter-spacing:.07em;white-space:nowrap}
-.bezel{
-  background:linear-gradient(180deg,#06070a 0%,#0b0d12 100%);
-  border:1px solid #040507;border-radius:12px;padding:10px;margin:10px 0 12px;
-  box-shadow:0 4px 20px rgba(0,0,0,.9) inset,0 1px 0 rgba(255,255,255,.07);
+.soft-led{
+  width:38px;max-width:85%;height:3px;border-radius:999px;background-color:#9ca3af;
+  transition:background-color .12s,box-shadow .12s;
 }
+.soft-lbl{font-size:8.5px;font-weight:700;letter-spacing:.06em;white-space:nowrap}
 .scr-box{
-  position:relative;width:100%;aspect-ratio:480/272;border-radius:6px;overflow:hidden;
-  background:#090A0F;box-shadow:0 0 0 1px rgba(255,255,255,.05);
+  position:relative;width:100%;aspect-ratio:480/272;border-radius:4px;overflow:hidden;
+  background-color:#090A0F;box-shadow:0 0 0 1px rgba(255,255,255,.06);
 }
 .scr-box canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.scr-lcd{image-rendering:pixelated;image-rendering:crisp-edges}
+.scr-lcd{image-rendering:pixelated;image-rendering:crisp-edges;cursor:pointer}
 .scr-ov{pointer-events:none}
 .enc-col{display:flex;flex-direction:column;align-items:center;gap:4px}
 .enc-well{
-  width:48px;height:48px;border-radius:50%;padding:3px;position:relative;
-  background:radial-gradient(circle at 50% 55%,#07080b 55%,#1d2028 100%);
-  box-shadow:0 3px 8px rgba(0,0,0,.85) inset,0 1px 0 rgba(255,255,255,.06);
+  width:46px;height:46px;border-radius:50%;padding:3px;position:relative;
+  background-color:#111318;
+  background-image:radial-gradient(circle at 50% 55%,#07080b 55%,#23262e 100%);
+  box-shadow:0 3px 8px rgba(0,0,0,.85) inset,0 1px 0 rgba(255,255,255,.07);
   cursor:ns-resize;touch-action:none;transition:box-shadow .15s;
 }
 .enc-well.touched{
@@ -84,79 +158,170 @@ h1 span{color:#64748b}
 }
 .enc-svg{width:100%;height:100%;display:block;pointer-events:none}
 .enc-lbl{
-  font-size:9px;color:#94a3b8;letter-spacing:.05em;text-transform:uppercase;
+  font-size:8.5px;color:#94a3b8;letter-spacing:.04em;text-transform:uppercase;
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
-.sec-div{border-top:1px solid rgba(255,255,255,.06);margin-top:10px;padding-top:10px}
-.sec-hdr{
+.lower{
+  display:grid;grid-template-columns:1fr 86px 1.18fr;gap:14px;
+  padding-top:10px;border-top:1px solid rgba(255,255,255,.06);
+}
+.low-left{display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.nav-row{display:grid;grid-template-columns:112px 1fr 1fr;gap:8px;align-items:start}
+.nav-pad{
+  display:grid;grid-template-columns:12px 68px 12px;grid-template-rows:12px 68px 12px;
+  place-items:center;margin:2px auto 0;
+}
+.nav-arrow{
+  width:11px;height:11px;border-radius:50%;background-color:#374151;border:none;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  color:#d1d5db;font-size:7px;line-height:1;transition:background-color .12s,box-shadow .12s;
+}
+.nav-arrow:hover{background-color:#e5e7eb;color:#111827;box-shadow:0 0 8px #ffffff}
+.nav-well{
+  width:68px;height:68px;border-radius:50%;padding:7px;
+  background-color:#111318;
+  background-image:radial-gradient(circle at 50% 55%,#07080b 55%,#23262e 100%);
+  box-shadow:0 3px 8px rgba(0,0,0,.85) inset,0 1px 0 rgba(255,255,255,.07);
+}
+.nav-knob{
+  width:100%;height:100%;border-radius:50%;position:relative;cursor:pointer;
+  background-color:#1b1e26;
+  background-image:radial-gradient(circle at 35% 30%,#3a3f4d 0%,#20232c 48%,#12141a 100%);
+  box-shadow:0 6px 14px rgba(0,0,0,.85),0 1px 1px rgba(255,255,255,.18) inset;
+  display:flex;align-items:center;justify-content:center;transition:box-shadow .12s,transform .06s;
+}
+.nav-knob:hover{box-shadow:0 0 0 1.5px var(--active-accent),0 6px 14px rgba(0,0,0,.85)}
+.nav-knob:active{transform:scale(.96)}
+.nav-cap{
+  width:16px;height:16px;border-radius:50%;background-color:#0b0c10;
+  border:1px solid rgba(255,255,255,.14);pointer-events:none;
+}
+.stack-col{display:flex;flex-direction:column;gap:6px}
+.strip-btn{
+  background-color:#1e2026;
+  background-image:linear-gradient(180deg,#272930 0%,#1c1e23 100%);
+  border:1px solid #090a0d;border-radius:3px;color:#9ca3af;
+  padding:4px 7px;text-align:left;cursor:pointer;
+  display:flex;flex-direction:column;justify-content:center;
+  box-shadow:0 2px 3px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.08) inset;
+  transition:border-color .1s,color .1s,box-shadow .1s;
+}
+.strip-btn:active{transform:translateY(1px)}
+.strip-btn.dim{opacity:.44}
+.strip-btn.active{
+  color:#ffffff;border-color:#e5e7eb;
+  box-shadow:0 0 9px rgba(255,255,255,.28),0 1px 0 rgba(255,255,255,.2) inset;
+}
+.strip-btn.overlay-ring{
+  outline:1.5px solid var(--active-accent);outline-offset:1px;
+}
+.smart-wrap{display:flex;flex-direction:column;gap:6px;opacity:.55}
+.smart-leds{display:flex;align-items:center;justify-content:space-between;padding:0 5px}
+.smart-dot{width:4px;height:4px;border-radius:999px;background-color:#2c303a}
+.smart-ribbon{
+  height:20px;border-radius:3px;border:1px solid #08090c;
+  background-color:#101218;
+  background-image:linear-gradient(180deg,#0b0c10 0%,#16181e 50%,#0d0e12 100%);
+  box-shadow:0 2px 6px rgba(0,0,0,.85) inset,0 1px 0 rgba(255,255,255,.06);
+}
+.grp-hdr{
   display:flex;justify-content:space-between;align-items:center;
-  margin-bottom:7px;font-size:10px;color:#64748b;letter-spacing:.08em;text-transform:uppercase;
+  font-size:9px;color:#64748b;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px;
 }
-.tracks{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
-.trk-pill{
-  background:linear-gradient(180deg,#232731 0%,#171a21 100%);
-  border:1px solid #0b0d11;border-radius:7px;padding:6px 7px;
-  display:flex;align-items:center;justify-content:space-between;gap:4px;
-  cursor:pointer;color:#e2e8f0;transition:border-color .12s,opacity .12s;
+.grp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grp-btn{
+  position:relative;height:36px;border-radius:4px;border:1px solid #090a0d;
+  background-color:#1b1e25;
+  background-image:linear-gradient(180deg,#252832 0%,#16181e 100%);
+  color:#e5e7eb;padding:4px 7px;cursor:pointer;
+  display:flex;align-items:center;justify-content:space-between;
+  box-shadow:0 2px 4px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.09) inset;
+  transition:transform .06s,box-shadow .12s,border-color .12s,opacity .12s;
 }
-.trk-pill.active{background:linear-gradient(180deg,#2d3240 0%,#1d212b 100%)}
-.trk-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
-.trk-name{font-size:10px;font-weight:600}
-.trk-mute{
-  font-size:8px;font-weight:700;color:#fb7185;background:rgba(251,113,133,.14);
-  border:1px solid rgba(251,113,133,.35);border-radius:3px;padding:0 3px;display:none;
+.grp-btn:active{transform:translateY(1px)}
+.grp-btn.active{
+  border-color:#ffffff;
+  box-shadow:0 0 0 1px #ffffff,0 0 12px var(--grp-col,#38BDF8);
 }
-.trk-pill.muted{opacity:.55}
-.trk-pill.muted .trk-mute{display:inline-block}
-.pad-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;gap:8px}
-.oct-ctrl{display:flex;align-items:center;gap:6px}
-.oct-btn{
-  background:#232731;border:1px solid #0b0d11;border-radius:5px;color:#e2e8f0;
-  width:24px;height:22px;font-size:12px;font-weight:700;cursor:pointer;
+.grp-btn.muted{opacity:.58}
+.grp-bar{
+  position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0 0 3px 3px;
+  background-color:var(--grp-col,#38BDF8);
 }
-.oct-btn:active{transform:translateY(1px)}
-.oct-val{font-size:10px;color:#cbd5e1;min-width:52px;text-align:center}
-.pad-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grp-l{display:flex;align-items:center;gap:5px}
+.grp-dot{
+  width:7px;height:7px;border-radius:50%;background-color:var(--grp-col,#38BDF8);
+  box-shadow:0 0 6px var(--grp-col,#38BDF8);flex-shrink:0;
+}
+.grp-name{font-size:10px;font-weight:700}
+.grp-badges{display:flex;gap:3px}
+.badge-m,.badge-s{
+  font-size:8px;font-weight:700;border-radius:2px;padding:0 3px;display:none;
+}
+.badge-m{color:#fb7185;background-color:rgba(251,113,133,.18);border:1px solid rgba(251,113,133,.45)}
+.badge-s{color:#22d3ee;background-color:rgba(34,211,238,.18);border:1px solid rgba(34,211,238,.45)}
+.grp-btn.muted .badge-m{display:inline-block}
+.grp-btn.soloed .badge-s{display:inline-block}
+.t-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.t-play{color:#4ade80}.t-rec{color:#f87171}.t-stop{color:#e5e7eb}
+.shift-badge{
+  background-color:#e5e7eb;color:#111827;padding:1px 4px;border-radius:2px;
+  font-weight:700;font-size:8px;width:fit-content;letter-spacing:.06em;
+}
+.center-col{display:grid;grid-template-columns:1fr;gap:6px;align-content:start}
+.low-right{display:flex;flex-direction:column;gap:8px}
+.pad-mode-row{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.pad-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:1;min-height:296px}
 .pad{
-  position:relative;height:44px;border-radius:7px;cursor:pointer;touch-action:none;
-  background:linear-gradient(180deg,#262a34 0%,#181b22 100%);
-  border:1px solid #0b0d11;border-bottom:2px solid var(--pad-col,var(--active-accent));
-  display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
-  padding:5px 8px;color:#e2e8f0;transition:transform .05s,box-shadow .08s,background .08s;
+  position:relative;border-radius:5px;border:1px solid #090a0d;
+  border-bottom:3px solid var(--active-accent);
+  background-color:#1c1f27;
+  background-image:linear-gradient(180deg,#272b35 0%,#16181f 100%);
+  color:#e5e7eb;padding:7px 9px;cursor:pointer;touch-action:none;overflow:hidden;
+  display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;
+  box-shadow:0 3px 6px rgba(0,0,0,.75),0 1px 0 rgba(255,255,255,.14) inset;
+  transition:transform .05s,box-shadow .08s,border-color .08s,opacity .08s;
 }
-.pad.black{background:linear-gradient(180deg,#1a1d24 0%,#111318 100%)}
-.pad.drum-k{--pad-col:#FB7185}
-.pad.drum-s{--pad-col:#FBBF24}
-.pad.drum-ch{--pad-col:#38BDF8}
-.pad.drum-oh{--pad-col:#A78BFA}
+.pad:active,.pad.lit{
+  transform:translateY(1px);
+  background-color:#262b38;
+  background-image:linear-gradient(180deg,#343a49 0%,#212530 100%);
+  box-shadow:0 0 0 1px var(--active-accent),0 0 14px var(--active-glow);
+}
 .pad.step-off{border-bottom-color:#262b36}
 .pad.step-on{
   background-color:#14171f;
-  background-image:linear-gradient(180deg,var(--active-pad-hi,#38BDF888) 0%,var(--active-pad-lo,#38BDF844) 100%);
-  border-color:var(--active-accent);
-  color:#ffffff;
-  box-shadow:0 0 14px var(--active-glow,rgba(56,189,248,.53)),0 0 18px var(--active-pad-lo,#38BDF844) inset;
+  background-image:linear-gradient(180deg,var(--active-pad-hi) 0%,var(--active-pad-lo) 100%);
+  border-color:var(--active-accent);color:#ffffff;
+  box-shadow:0 0 14px var(--active-glow),0 0 18px var(--active-pad-lo) inset;
 }
 .pad.step-on .pad-sub{color:rgba(255,255,255,.85)}
 .pad.step-ph{
-  background:linear-gradient(180deg,#f8fafc 0%,#cbd5e1 100%);
-  color:#0f172a;
-  box-shadow:0 0 14px rgba(255,255,255,.65);
+  background-color:#e2e8f0;
+  background-image:linear-gradient(180deg,#ffffff 0%,#cbd5e1 100%);
+  color:#0f172a;border-color:#ffffff;
+  box-shadow:0 0 16px rgba(255,255,255,.75);
 }
-.pad.step-sel{box-shadow:0 0 0 1.5px #ffffff inset}
-.pad.step-on.step-sel{box-shadow:0 0 0 1.5px #ffffff inset,0 0 16px var(--active-glow,rgba(56,189,248,.53)),0 0 18px var(--active-pad-lo,#38BDF844) inset}
+.pad.step-ph .pad-sub{color:#334155}
+.pad.step-sel{box-shadow:0 0 0 2px #ffffff inset}
+.pad.step-on.step-sel{
+  box-shadow:0 0 0 2px #ffffff inset,0 0 16px var(--active-glow),0 0 18px var(--active-pad-lo) inset;
+}
 .pad.step-dim{opacity:.42}
-.pad.lit{
-  transform:translateY(1px);
-  background:linear-gradient(180deg,#333947 0%,#222631 100%);
-  box-shadow:0 0 0 1px var(--pad-col,var(--active-accent)),0 0 14px var(--pad-col,var(--active-accent));
-}
-.pad-main{font-size:10px;font-weight:700;letter-spacing:.04em;pointer-events:none}
+.pad-main{font-size:10.5px;font-weight:700;letter-spacing:.04em;pointer-events:none;text-align:left}
 .pad-sub{font-size:9px;color:#94a3b8;pointer-events:none;align-self:flex-end}
-.hints{margin-top:8px;font-size:10px;color:#64748b;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:0 4px}
-@media(max-width:860px){
+.hints{
+  margin-top:8px;font-size:10px;color:#64748b;padding:0 4px;
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;
+}
+@media(max-width:960px){
+  .upper,.lower{grid-template-columns:1fr}
+  .center-col{grid-template-columns:repeat(3,1fr)}
+  .rear-knobs{display:none}
+}
+@media(max-width:680px){
   .grid2{grid-template-columns:1fr}
-  .tracks{grid-template-columns:repeat(4,1fr)}
+  .pad-grid{min-height:240px}
 }
 </style>
 </head>
@@ -165,75 +330,167 @@ h1 span{color:#64748b}
   <div class="topbar">
     <div class="brand">
       <span id="ws-led" class="ws-led" title="WebSocket Status"></span>
-      <h1 class="mono">MONAD-PICO <span>//</span> MASCHINE MK3 x LUCKFOX PICO MINI B</h1>
+      <h1 class="mono">MONAD-PICO <span>//</span> MASCHINE MK3 <span>x</span> LUCKFOX PICO MINI B</h1>
     </div>
     <div class="telem mono">
       <span>ENG: <b id="t-eng">---</b></span>
       <span>CPU: <b id="t-load">0.0%</b></span>
       <span>NET: <b id="t-kbps">0.0 KB/s</b></span>
       <span>AUDIO: <b id="t-aud">---</b></span>
+      <span>KEY: <b id="t-key">C MINOR O2</b></span>
     </div>
   </div>
 
+  <div class="rear-knobs">
+    <div class="rear-knob" title="Mic Gain"></div>
+    <div class="rear-knob" title="Headphones"></div>
+    <div class="rear-knob" title="Master"></div>
+  </div>
+
   <section class="chassis">
-    <div class="grid2">
-      <div class="grid4" id="btns-l">
-        <button class="hw-btn" data-btn="0"><div class="hw-led"></div><span class="hw-lbl mono">1 SOUND</span></button>
-        <button class="hw-btn" data-btn="1"><div class="hw-led"></div><span class="hw-lbl mono">2 SEQ</span></button>
-        <button class="hw-btn" data-btn="2"><div class="hw-led"></div><span class="hw-lbl mono">3 SAMPLER</span></button>
-        <button class="hw-btn" data-btn="3"><div class="hw-led"></div><span class="hw-lbl mono">4 MIX / FX</span></button>
-      </div>
-      <div class="grid4" id="btns-r">
-        <button class="hw-btn" id="btn-play" data-btn="14"><div class="hw-led"></div><span class="hw-lbl mono">PLAY</span></button>
-        <button class="hw-btn" data-btn="5"><div class="hw-led"></div><span class="hw-lbl mono">ENGINE</span></button>
-        <button class="hw-btn" id="btn-mute" data-btn="4"><div class="hw-led"></div><span class="hw-lbl mono">MUTE TRK</span></button>
-        <button class="hw-btn" id="btn-dirty"><div class="hw-led"></div><span class="hw-lbl mono">DIRTY RECT</span></button>
-      </div>
-    </div>
-
-    <div class="bezel">
-      <div class="grid2">
-        <div class="scr-box">
-          <canvas id="canvas-left" class="scr-lcd" width="480" height="272"></canvas>
-          <canvas id="dirty-left" class="scr-ov" width="480" height="272"></canvas>
+    <div class="upper">
+      <div class="left-col">
+        <div class="mode-grid">
+          <button class="hw-btn h40" data-btn="0" data-view-mark="0"><span class="btn-t">CHANNEL</span><span class="btn-s">MIDI</span></button>
+          <button class="hw-btn h40" data-btn="0" data-view-mark="0"><span class="btn-t">PLUG-IN</span><span class="btn-s">Instance</span></button>
+          <button class="hw-btn h40" data-btn="1" data-view-mark="1"><span class="btn-t">ARRANGER</span></button>
+          <button class="hw-btn h40" data-btn="3" data-view-mark="3"><span class="btn-t">MIXER</span></button>
+          <button class="hw-btn h40 dim"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
+          <button class="hw-btn h40" data-btn="2" data-view-mark="2"><span class="btn-t">SAMPLING</span></button>
+          <button class="hw-btn h28" data-btn="21" title="Previous Track"><span class="btn-t">&lt;</span></button>
+          <button class="hw-btn h28" data-btn="22" title="Next Track"><span class="btn-t">&gt;</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">AUTO</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">MACRO</span><span class="btn-s">Set</span></button>
         </div>
-        <div class="scr-box">
-          <canvas id="canvas-right" class="scr-lcd" width="480" height="272"></canvas>
-          <canvas id="dirty-right" class="scr-ov" width="480" height="272"></canvas>
+        <div class="brand-mark">
+          <span class="brand-ring">&#9678;</span>
+          <span class="brand-txt">MASCHINE</span>
         </div>
       </div>
-    </div>
 
-    <div class="grid2">
-      <div class="grid4" id="enc-l"></div>
-      <div class="grid4" id="enc-r"></div>
-    </div>
-
-    <div class="sec-div">
-      <div class="sec-hdr mono">
-        <span>Tracks (1-8)</span>
-        <span id="trk-summary">TRK 1</span>
-      </div>
-      <div class="tracks" id="tracks"></div>
-    </div>
-
-    <div class="sec-div">
-      <div class="pad-bar mono">
-        <span style="font-size:10px;color:#64748b;letter-spacing:.08em;text-transform:uppercase">Pads (A W S E D F T G Y H U J K)</span>
-        <div class="oct-ctrl">
-          <button class="oct-btn mono" id="pad-mode" style="width:auto;padding:0 8px">MODE: NOTE</button>
-          <button class="oct-btn mono" id="oct-dn">-</button>
-          <span class="oct-val mono" id="oct-lbl">OCT 2 (C2)</span>
-          <button class="oct-btn mono" id="oct-up">+</button>
+      <div class="disp-col">
+        <div class="display-bay">
+          <div class="grid2">
+            <div class="grid4" id="soft-l">
+              <button class="soft-btn" data-btn="0" data-soft-view="0"><div class="soft-led"></div><span class="soft-lbl mono">1 SOUND</span></button>
+              <button class="soft-btn" data-btn="1" data-soft-view="1"><div class="soft-led"></div><span class="soft-lbl mono">2 SEQ</span></button>
+              <button class="soft-btn" data-btn="2" data-soft-view="2"><div class="soft-led"></div><span class="soft-lbl mono">3 SAMPLER</span></button>
+              <button class="soft-btn" data-btn="3" data-soft-view="3"><div class="soft-led"></div><span class="soft-lbl mono">4 MIX/FX</span></button>
+            </div>
+            <div class="grid4" id="soft-r">
+              <button class="soft-btn" id="btn-play" data-btn="14"><div class="soft-led"></div><span class="soft-lbl mono">PLAY</span></button>
+              <button class="soft-btn" id="btn-engine" data-btn="5"><div class="soft-led"></div><span class="soft-lbl mono">ENGINE</span></button>
+              <button class="soft-btn" id="btn-mute" data-btn="4"><div class="soft-led"></div><span class="soft-lbl mono">MUTE</span></button>
+              <button class="soft-btn" id="btn-dirty"><div class="soft-led"></div><span class="soft-lbl mono">DIRTY</span></button>
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="scr-box">
+              <canvas id="canvas-left" class="scr-lcd" width="480" height="272"></canvas>
+              <canvas id="dirty-left" class="scr-ov" width="480" height="272"></canvas>
+            </div>
+            <div class="scr-box">
+              <canvas id="canvas-right" class="scr-lcd" width="480" height="272"></canvas>
+              <canvas id="dirty-right" class="scr-ov" width="480" height="272"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="grid4" id="enc-l"></div>
+          <div class="grid4" id="enc-r"></div>
         </div>
       </div>
-      <div class="pad-grid" id="pads"></div>
+    </div>
+
+    <div class="lower">
+      <div class="low-left">
+        <div class="nav-row">
+          <div class="nav-pad">
+            <div></div>
+            <button class="nav-arrow" data-btn="24" title="Octave Up">&#9650;</button>
+            <div></div>
+            <button class="nav-arrow" data-btn="21" title="Previous Track">&#9664;</button>
+            <div class="nav-well">
+              <div id="nav-enc" class="nav-knob" title="4D Nav Encoder: Click=Push, Wheel=Turn">
+                <div class="nav-cap"></div>
+              </div>
+            </div>
+            <button class="nav-arrow" data-btn="22" title="Next Track">&#9654;</button>
+            <div></div>
+            <button class="nav-arrow" data-btn="23" title="Octave Down">&#9660;</button>
+            <div></div>
+          </div>
+          <div class="stack-col">
+            <button class="hw-btn h36 dim"><span class="btn-t">VOLUME</span><span class="btn-s">[Velocity]</span></button>
+            <button class="hw-btn h36 dim"><span class="btn-t">SWING</span><span class="btn-s">[Position]</span></button>
+            <button class="hw-btn h36 dim"><span class="btn-t">TEMPO</span><span class="btn-s">[Tune]</span></button>
+          </div>
+          <div class="stack-col">
+            <button class="hw-btn h74 dim"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Arp</span></button>
+            <button class="hw-btn h36 dim"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
+          </div>
+        </div>
+
+        <div class="smart-wrap" title="Smart Strip (hardware placeholder)">
+          <div class="grid4">
+            <button class="strip-btn dim"><span class="btn-t">PITCH</span></button>
+            <button class="strip-btn dim"><span class="btn-t">MOD</span></button>
+            <button class="strip-btn dim"><span class="btn-t">PERFORM</span><span class="btn-s">FX Select</span></button>
+            <button class="strip-btn dim"><span class="btn-t">NOTES</span></button>
+          </div>
+          <div class="smart-leds" id="smart-leds"></div>
+          <div class="smart-ribbon"></div>
+        </div>
+
+        <div>
+          <div class="grp-hdr mono">
+            <span>Groups A-H (Tracks 1-8)</span>
+            <span id="trk-summary">TRK 1 | ---</span>
+          </div>
+          <div class="grp-grid" id="groups"></div>
+        </div>
+
+        <div class="t-grid">
+          <button class="hw-btn h36 dim"><span class="btn-t">RESTART</span><span class="btn-s">Loop</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">ERASE</span><span class="btn-s">Replace</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">TAP</span><span class="btn-s">Metro</span></button>
+          <button class="hw-btn h36 dim"><span class="btn-t">FOLLOW</span><span class="btn-s">Grid</span></button>
+          <button class="hw-btn h44" id="t-play" data-btn="14"><span class="btn-t t-play">&#9658; PLAY</span></button>
+          <button class="hw-btn h44 dim"><span class="btn-t t-rec">&#9679; REC</span><span class="btn-s">Count-In</span></button>
+          <button class="hw-btn h44 dim"><span class="btn-t t-stop">&#9632; STOP</span></button>
+          <button class="hw-btn h44 dim" id="t-shift" title="Hold Shift key for 0.2x fine encoder turn (or click to toggle)"><span class="shift-badge">SHIFT</span><span class="btn-s">Fine 0.2x</span></button>
+        </div>
+      </div>
+
+      <div class="center-col">
+        <button class="hw-btn h36" id="c-fvel" data-btn="20"><span class="btn-t">FIXED VEL</span><span class="btn-s">16 Vel</span></button>
+        <button class="hw-btn h36 dim"><span class="btn-t">SCENE</span><span class="btn-s">Section</span></button>
+        <button class="hw-btn h36 dim"><span class="btn-t">PATTERN</span></button>
+        <button class="hw-btn h36 dim"><span class="btn-t">EVENTS</span></button>
+        <button class="hw-btn h36 dim"><span class="btn-t">VARIATION</span><span class="btn-s">Navigate</span></button>
+        <button class="hw-btn h36 dim"><span class="btn-t">DUPLICATE</span><span class="btn-s">Double</span></button>
+        <button class="hw-btn h36 dim"><span class="btn-t">SELECT</span></button>
+        <button class="hw-btn h36" id="c-solo" data-btn="15"><span class="btn-t">SOLO</span></button>
+        <button class="hw-btn h36" id="c-mute" data-btn="4"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
+      </div>
+
+      <div class="low-right">
+        <div class="pad-mode-row">
+          <button class="strip-btn h36" data-btn="16" data-pm="0"><span class="btn-t">PAD MODE</span></button>
+          <button class="strip-btn h36" data-btn="17" data-pm="1"><span class="btn-t">KEYBOARD</span></button>
+          <button class="strip-btn h36" data-btn="18" data-pm="2"><span class="btn-t">CHORDS</span></button>
+          <button class="strip-btn h36" data-btn="19" data-pm="3"><span class="btn-t">STEP</span></button>
+        </div>
+        <div class="pad-grid" id="pads"></div>
+      </div>
     </div>
   </section>
 
   <div class="hints mono">
-    <span>Space: Play/Stop | F1-F4: Views | 1-8: Tracks | M: Mute | N: Engine | Z/X: Octave | Tab: Dirty</span>
-    <span>Click Steps on Left Screen in SEQ | Drag/Scroll Encoders (Shift=Fine)</span>
+    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Tab: Dirty</span>
+    <span>Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
   </div>
 </main>
 
@@ -241,63 +498,37 @@ h1 span{color:#64748b}
 (() => {
 const W = 480, H = 272;
 const COLORS = ['#38BDF8','#FB7185','#A78BFA','#34D399','#FBBF24','#F472B6','#60A5FA','#2DD4BF'];
-const NOTES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const BLACK = new Set([1,3,6,8,10]);
+const GROUPS = ['A','B','C','D','E','F','G','H'];
 const KEYS = 'awsedftgyhujk';
-const DRUM_LO = ['KICK','KICK+','SNARE','SNARE+','SNARE2','CH 1','CH 2','CH 3','CH 4','OH 1','OH 2','OH 3'];
-const DRUM_HI = ['KICK HI','KICK HI+','SNR HI','SNR HI+','SNR2 HI','CH 1','CH 2','CH 3','CH 4','OH 1','OH 2','OH 3'];
 
 const panel = {
-  view: 0, track: 0, engine: 0, engineName: '---', touched: -1, muted: 0,
-  playing: false, seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
+  view: 0, track: 0, engine: 0, engineName: '---', touched: -1,
+  muted: 0, solo: 0, playing: false,
+  padMode: 0, padOverlay: false, fixedVel: false,
+  octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
+  seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
+  padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
   audioLoad: 0, kbPerSec: 0, audioDesc: '---'
 };
 
-let octave = 2;
-let lastView = 0;
-let padMode = 'note';
-let dirtyOn = false;
-let dirtyRects = [];
-let rafId = 0;
-let ws = null;
-let dragEnc = -1, hoverEnc = -1, lastY = 0;
+let dirtyOn = false, dirtyRects = [], rafId = 0, ws = null;
+let dragEnc = -1, hoverEnc = -1, lastY = 0, fineLock = false;
 const heldKeyNotes = new Map();
-const heldPadNotes = new Map();
-const noteCounts = new Map();
+const heldPads = new Map();
+const litPads = new Set();
 
 function send(msg) {
   if (ws && ws.readyState === 1) ws.send(msg);
 }
 
-function noteName(n) {
-  return NOTES[n % 12] + (Math.floor(n / 12) - 1);
-}
-
-function noteOn(n) {
-  const c = (noteCounts.get(n) || 0) + 1;
-  noteCounts.set(n, c);
-  if (c === 1) send('on:' + n + ':0.85');
-  syncPadLit();
-}
-
-function noteOff(n) {
-  const c = (noteCounts.get(n) || 0) - 1;
-  if (c <= 0) {
-    noteCounts.delete(n);
-    send('off:' + n);
-  } else {
-    noteCounts.set(n, c);
-  }
-  syncPadLit();
-}
-
-function releaseAllNotes() {
+function releaseAll() {
+  for (const n of heldKeyNotes.values()) send('off:' + n);
   heldKeyNotes.clear();
-  heldPadNotes.clear();
-  for (const n of Array.from(noteCounts.keys())) send('off:' + n);
-  noteCounts.clear();
+  for (const idx of heldPads.values()) send('ph:' + idx + ':0');
+  heldPads.clear();
+  litPads.clear();
   syncPadLit();
 }
 
@@ -308,7 +539,7 @@ const ctxs = lcds.map(c => c.getContext('2d'));
 const octx = ovs.map(c => c.getContext('2d'));
 const imgs = ctxs.map(c => c.createImageData(W, H));
 
-function drawDirtyOverlay() {
+function drawDirty() {
   rafId = 0;
   const now = performance.now();
   octx[0].clearRect(0, 0, W, H);
@@ -324,22 +555,17 @@ function drawDirtyOverlay() {
     c.fillRect(r.x, r.y, r.w, r.h);
     c.strokeRect(r.x + 0.75, r.y + 0.75, Math.max(1, r.w - 1.5), Math.max(1, r.h - 1.5));
   }
-  if (dirtyRects.length) rafId = requestAnimationFrame(drawDirtyOverlay);
+  if (dirtyRects.length) rafId = requestAnimationFrame(drawDirty);
 }
 
 function handleBinary(buf) {
   if (buf.byteLength < 10) return;
   const dv = new DataView(buf);
-  const type = dv.getUint8(0);
-  const scr = dv.getUint8(1);
+  const type = dv.getUint8(0), scr = dv.getUint8(1);
   if (type !== 1 || scr > 1) return;
-  const x = dv.getUint16(2, true);
-  const y = dv.getUint16(4, true);
-  const w = dv.getUint16(6, true);
-  const h = dv.getUint16(8, true);
-  if (!w || !h || x + w > W || y + h > H) return;
-  if (buf.byteLength < 10 + w * h * 2) return;
-
+  const x = dv.getUint16(2, true), y = dv.getUint16(4, true);
+  const w = dv.getUint16(6, true), h = dv.getUint16(8, true);
+  if (!w || !h || x + w > W || y + h > H || buf.byteLength < 10 + w * h * 2) return;
   const data = imgs[scr].data;
   let si = 10;
   for (let row = 0; row < h; row++) {
@@ -347,25 +573,33 @@ function handleBinary(buf) {
     for (let col = 0; col < w; col++) {
       const p = dv.getUint16(si, true);
       si += 2;
-      data[di++] = (p >> 11) * 255 / 31;
-      data[di++] = ((p >> 5) & 63) * 255 / 63;
-      data[di++] = (p & 31) * 255 / 31;
+      data[di++] = ((p >> 11) * 255) / 31;
+      data[di++] = (((p >> 5) & 63) * 255) / 63;
+      data[di++] = ((p & 31) * 255) / 31;
       data[di++] = 255;
     }
   }
   ctxs[scr].putImageData(imgs[scr], 0, 0, x, y, w, h);
-
   if (dirtyOn) {
     dirtyRects.push({ s: scr, x, y, w, h, t: performance.now() });
     if (dirtyRects.length > 64) dirtyRects.shift();
-    if (!rafId) rafId = requestAnimationFrame(drawDirtyOverlay);
+    if (!rafId) rafId = requestAnimationFrame(drawDirty);
   }
 }
 
-// --- Build Encoders ---
+lcds[0].addEventListener('pointerdown', e => {
+  if (panel.view !== 1) return;
+  const r = lcds[0].getBoundingClientRect();
+  const x = (e.clientX - r.left) * W / r.width;
+  const y = (e.clientY - r.top) * H / r.height;
+  if (x >= 16 && x < 464 && y >= 36 && y <= 184) {
+    send('st:' + Math.min(15, Math.max(0, Math.floor((x - 16) / 28))));
+  }
+});
+
+// --- 8 Touch-Capacitive Encoders ---
 const encEls = [];
-const encL = document.getElementById('enc-l');
-const encR = document.getElementById('enc-r');
+const encL = document.getElementById('enc-l'), encR = document.getElementById('enc-r');
 for (let i = 0; i < 8; i++) {
   const col = document.createElement('div');
   col.className = 'enc-col';
@@ -376,19 +610,14 @@ for (let i = 0; i < 8; i++) {
     '<circle cx="24" cy="24" r="19" fill="none" stroke="#232732" stroke-width="2.5" stroke-dasharray="89.5 120" transform="rotate(135 24 24)" stroke-linecap="round"/>' +
     '<circle class="enc-arc" cx="24" cy="24" r="19" fill="none" stroke="var(--active-accent)" stroke-width="2.5" stroke-dasharray="0 120" transform="rotate(135 24 24)" stroke-linecap="round"/>' +
     '<circle cx="24" cy="24" r="14.5" fill="#1b1e26" stroke="#363c4a" stroke-width="1"/>' +
-    '<g class="enc-ndl" transform="rotate(-135 24 24)">' +
-    '<rect x="22.8" y="10.5" width="2.4" height="8" rx="1.2" fill="#e2e8f0"/>' +
-    '</g></svg>';
+    '<g class="enc-ndl" transform="rotate(-135 24 24)"><rect x="22.8" y="10.5" width="2.4" height="8" rx="1.2" fill="#e2e8f0"/></g>' +
+    '</svg>';
   const lbl = document.createElement('span');
   lbl.className = 'enc-lbl mono';
   lbl.textContent = panel.paramNames[i];
   col.append(well, lbl);
   (i < 4 ? encL : encR).appendChild(col);
-  encEls.push({
-    well, lbl,
-    arc: well.querySelector('.enc-arc'),
-    ndl: well.querySelector('.enc-ndl')
-  });
+  encEls.push({ well, lbl, arc: well.querySelector('.enc-arc'), ndl: well.querySelector('.enc-ndl') });
 
   well.addEventListener('pointerenter', () => {
     hoverEnc = i;
@@ -410,7 +639,8 @@ for (let i = 0; i < 8; i++) {
   });
   well.addEventListener('pointermove', e => {
     if (dragEnc !== i) return;
-    const d = (lastY - e.clientY) * 0.0055 * (e.shiftKey ? 0.2 : 1.0);
+    const fine = (e.shiftKey || fineLock) ? 0.2 : 1.0;
+    const d = (lastY - e.clientY) * 0.0055 * fine;
     if (d !== 0) {
       send('et:' + i + ':' + d.toFixed(4));
       lastY = e.clientY;
@@ -427,28 +657,45 @@ for (let i = 0; i < 8; i++) {
   well.addEventListener('pointercancel', endDrag);
   well.addEventListener('wheel', e => {
     e.preventDefault();
-    const d = (-Math.sign(e.deltaY)) * 0.035 * (e.shiftKey ? 0.2 : 1.0);
+    const fine = (e.shiftKey || fineLock) ? 0.2 : 1.0;
+    const d = (-Math.sign(e.deltaY)) * 0.035 * fine;
     if (d !== 0) send('et:' + i + ':' + d.toFixed(4));
   }, { passive: false });
 }
 
-// --- Build Tracks ---
-const trkContainer = document.getElementById('tracks');
-const trkEls = [];
-for (let i = 0; i < 8; i++) {
-  const b = document.createElement('button');
-  b.className = 'trk-pill mono';
-  b.innerHTML =
-    '<span style="display:flex;align-items:center;gap:5px">' +
-    '<span class="trk-dot" style="background:' + COLORS[i] + ';box-shadow:0 0 6px ' + COLORS[i] + '"></span>' +
-    '<span class="trk-name">T' + (i + 1) + '</span></span>' +
-    '<span class="trk-mute">MUTED</span>';
-  b.addEventListener('click', () => send('b:' + (6 + i) + ':1'));
-  trkContainer.appendChild(b);
-  trkEls.push(b);
+// --- 4D Nav Encoder ---
+const navEnc = document.getElementById('nav-enc');
+navEnc.addEventListener('click', () => send('b:25:1'));
+navEnc.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (e.deltaY !== 0) send('nt:' + (e.deltaY < 0 ? 1 : -1));
+}, { passive: false });
+
+// --- Smart Strip 25 placeholder LEDs ---
+const smartLeds = document.getElementById('smart-leds');
+for (let i = 0; i < 25; i++) {
+  const d = document.createElement('span');
+  d.className = 'smart-dot';
+  smartLeds.appendChild(d);
 }
 
-// --- Build 16 Pads (bottom-left 0..3 to top-right 12..15) ---
+// --- Group Buttons A-H (Tracks 1-8) ---
+const grpContainer = document.getElementById('groups');
+const grpEls = [];
+for (let i = 0; i < 8; i++) {
+  const b = document.createElement('button');
+  b.className = 'grp-btn mono';
+  b.style.setProperty('--grp-col', COLORS[i]);
+  b.innerHTML =
+    '<span class="grp-l"><span class="grp-dot"></span><span class="grp-name">' + GROUPS[i] + '</span></span>' +
+    '<span class="grp-badges"><span class="badge-s">S</span><span class="badge-m">M</span></span>' +
+    '<span class="grp-bar"></span>';
+  b.addEventListener('click', () => send('b:' + (6 + i) + ':1'));
+  grpContainer.appendChild(b);
+  grpEls.push(b);
+}
+
+// --- 16 Performance Pads (0..3 bottom -> 12..15 top) ---
 const padGrid = document.getElementById('pads');
 const padEls = [];
 for (let row = 0; row < 4; row++) {
@@ -458,29 +705,24 @@ for (let row = 0; row < 4; row++) {
     p.className = 'pad mono';
     p.innerHTML = '<span class="pad-main"></span><span class="pad-sub"></span>';
     padGrid.appendChild(p);
-    padEls[idx] = {
-      el: p,
-      main: p.querySelector('.pad-main'),
-      sub: p.querySelector('.pad-sub'),
-      note: 36 + idx
-    };
+    padEls[idx] = { el: p, main: p.querySelector('.pad-main'), sub: p.querySelector('.pad-sub') };
     p.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (padMode === 'steps') {
-        send('st:' + idx);
-        return;
-      }
+      send('ph:' + idx + ':0.85');
+      if (panel.padMode === 3) return;
       p.setPointerCapture(e.pointerId);
-      const note = padEls[idx].note;
-      heldPadNotes.set(e.pointerId, note);
-      noteOn(note);
+      heldPads.set(e.pointerId, idx);
+      litPads.add(idx);
+      syncPadLit();
     });
     const up = e => {
       if (p.hasPointerCapture(e.pointerId)) p.releasePointerCapture(e.pointerId);
-      const note = heldPadNotes.get(e.pointerId);
-      if (note !== undefined) {
-        heldPadNotes.delete(e.pointerId);
-        noteOff(note);
+      const pidx = heldPads.get(e.pointerId);
+      if (pidx !== undefined) {
+        heldPads.delete(e.pointerId);
+        litPads.delete(pidx);
+        send('ph:' + pidx + ':0');
+        syncPadLit();
       }
     };
     p.addEventListener('pointerup', up);
@@ -488,22 +730,7 @@ for (let row = 0; row < 4; row++) {
   }
 }
 
-// Click steps directly on the left screen in SEQ view.
-lcds[0].addEventListener('pointerdown', e => {
-  if (panel.view !== 1) return;
-  const r = lcds[0].getBoundingClientRect();
-  const x = (e.clientX - r.left) * W / r.width;
-  const y = (e.clientY - r.top) * H / r.height;
-  if (x >= 16 && x < 16 + 16 * 28 && y >= 36 && y <= 184) {
-    send('st:' + Math.floor((x - 16) / 28));
-  }
-});
-document.getElementById('pad-mode').addEventListener('click', () => {
-  padMode = padMode === 'steps' ? 'note' : 'steps';
-  renderPads();
-});
-
-// --- Hardware Buttons ---
+// --- Generic Buttons & Toggles ---
 document.querySelectorAll('[data-btn]').forEach(btn => {
   btn.addEventListener('click', () => send('b:' + btn.dataset.btn + ':1'));
 });
@@ -519,14 +746,12 @@ function toggleDirty() {
 }
 document.getElementById('btn-dirty').addEventListener('click', toggleDirty);
 
-function setOctave(next) {
-  octave = Math.max(0, Math.min(7, next));
-  renderPads();
-}
-document.getElementById('oct-dn').addEventListener('click', () => setOctave(octave - 1));
-document.getElementById('oct-up').addEventListener('click', () => setOctave(octave + 1));
+document.getElementById('t-shift').addEventListener('click', () => {
+  fineLock = !fineLock;
+  renderPanel();
+});
 
-// --- Renderers ---
+// --- Render Functions ---
 function renderEncoders() {
   const accent = COLORS[panel.track] || COLORS[0];
   for (let i = 0; i < 8; i++) {
@@ -535,56 +760,48 @@ function renderEncoders() {
     const e = encEls[i];
     e.ndl.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 24 24)');
     e.arc.setAttribute('stroke-dasharray', (v * 89.5).toFixed(1) + ' 120');
-    e.lbl.textContent = panel.paramNames[i] || ('P' + (i + 1));
+    e.lbl.textContent = (panel.paramNames && panel.paramNames[i]) || ('P' + (i + 1));
     const active = panel.touched === i || dragEnc === i || hoverEnc === i;
     e.well.classList.toggle('touched', active);
     e.lbl.style.color = active ? accent : '#94a3b8';
   }
 }
 
+function syncPadLit() {
+  for (let i = 0; i < 16; i++) {
+    padEls[i].el.classList.toggle('lit', panel.padMode !== 3 && litPads.has(i));
+  }
+}
+
 function renderPads() {
-  document.getElementById('pad-mode').textContent = 'MODE: ' + (padMode === 'steps' ? 'STEPS' : 'NOTE');
-  const base = octave * 12 + 12;
-  document.getElementById('oct-lbl').textContent = 'OCT ' + octave + ' (' + noteName(base) + ')';
-  const isDrum = panel.engine === 2;
+  const isStep = panel.padMode === 3;
   const len = Math.max(1, panel.seqLen || 16);
   const ph = panel.playing ? (panel.seqStep % len) : -1;
+  const labels = panel.padLabels || [];
   for (let i = 0; i < 16; i++) {
     const pe = padEls[i];
-    pe.el.classList.remove('black', 'drum-k', 'drum-s', 'drum-ch', 'drum-oh', 'step-off', 'step-on', 'step-ph', 'step-sel', 'step-dim');
-    if (padMode === 'steps') {
+    pe.el.classList.remove('step-off', 'step-on', 'step-ph', 'step-sel', 'step-dim');
+    pe.main.textContent = labels[i] || (isStep ? ('S' + (i + 1)) : ('P' + (i + 1)));
+    if (isStep) {
       const on = ((panel.seqMask >> i) & 1) === 1 && i < len;
-      pe.main.textContent = 'S' + (i + 1);
       pe.sub.textContent = i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
       pe.el.classList.add(on ? 'step-on' : 'step-off');
       if (i === ph) pe.el.classList.add('step-ph');
       if (i === panel.seqSel) pe.el.classList.add('step-sel');
       if (i >= len) pe.el.classList.add('step-dim');
-      continue;
-    }
-    const n = base + i;
-    pe.note = n;
-    const pc = n % 12;
-    const nn = noteName(n);
-    if (isDrum) {
-      const tbl = n >= 48 ? DRUM_HI : DRUM_LO;
-      pe.main.textContent = tbl[pc];
-      pe.sub.textContent = nn;
-      pe.el.classList.add(pc <= 1 ? 'drum-k' : pc <= 4 ? 'drum-s' : pc <= 8 ? 'drum-ch' : 'drum-oh');
     } else {
-      pe.main.textContent = nn;
-      pe.sub.textContent = 'P' + (i + 1);
-      if (BLACK.has(pc)) pe.el.classList.add('black');
+      pe.sub.textContent = String(i + 1);
     }
   }
   syncPadLit();
 }
 
-function syncPadLit() {
-  for (let i = 0; i < 16; i++) {
-    const pe = padEls[i];
-    pe.el.classList.toggle('lit', padMode === 'note' && (noteCounts.get(pe.note) || 0) > 0);
-  }
+function setSoftLed(btn, on, col) {
+  btn.classList.toggle('active', on);
+  btn.style.setProperty('--btn-accent', col);
+  const led = btn.querySelector('.soft-led');
+  led.style.backgroundColor = on ? col : '#9ca3af';
+  led.style.boxShadow = on ? '0 0 8px ' + col : 'none';
 }
 
 function renderPanel() {
@@ -594,70 +811,77 @@ function renderPanel() {
   document.documentElement.style.setProperty('--active-pad-hi', accent + '88');
   document.documentElement.style.setProperty('--active-pad-lo', accent + '44');
 
-  document.querySelectorAll('#btns-l .hw-btn').forEach((b, i) => {
-    const led = b.querySelector('.hw-led');
-    const on = panel.view === i;
-    led.style.background = on ? accent : '#2c313c';
-    led.style.boxShadow = on ? '0 0 10px ' + accent : 'none';
+  document.querySelectorAll('[data-soft-view]').forEach(b => {
+    setSoftLed(b, Number(b.dataset.softView) === panel.view, accent);
+  });
+  document.querySelectorAll('[data-view-mark]').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.viewMark) === panel.view);
   });
 
-  const playLed = document.querySelector('#btn-play .hw-led');
-  playLed.style.background = panel.playing ? '#34D399' : '#2c313c';
-  playLed.style.boxShadow = panel.playing ? '0 0 10px #34D399' : 'none';
-
-  const engBtn = document.querySelector('#btns-r [data-btn="5"] .hw-led');
-  engBtn.style.background = accent;
-  engBtn.style.boxShadow = '0 0 8px ' + accent;
-
   const isMuted = ((panel.muted >> panel.track) & 1) === 1;
-  const muteLed = document.querySelector('#btn-mute .hw-led');
-  muteLed.style.background = isMuted ? '#fb7185' : '#2c313c';
-  muteLed.style.boxShadow = isMuted ? '0 0 10px #fb7185' : 'none';
+  const isSolo = ((panel.solo >> panel.track) & 1) === 1;
 
-  const dirtyLed = document.querySelector('#btn-dirty .hw-led');
-  dirtyLed.style.background = dirtyOn ? '#fbbf24' : '#2c313c';
-  dirtyLed.style.boxShadow = dirtyOn ? '0 0 10px #fbbf24' : 'none';
+  setSoftLed(document.getElementById('btn-play'), !!panel.playing, '#34D399');
+  setSoftLed(document.getElementById('btn-engine'), true, accent);
+  setSoftLed(document.getElementById('btn-mute'), isMuted, '#FB7185');
+  setSoftLed(document.getElementById('btn-dirty'), dirtyOn, '#FBBF24');
 
-  trkEls.forEach((b, i) => {
-    const active = i === panel.track;
+  document.getElementById('t-play').classList.toggle('play-on', !!panel.playing);
+  document.getElementById('t-shift').classList.toggle('active', fineLock);
+  document.getElementById('c-fvel').classList.toggle('lit-amber', !!panel.fixedVel);
+  document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
+  document.getElementById('c-mute').classList.toggle('lit-red', isMuted);
+
+  document.querySelectorAll('[data-pm]').forEach(b => {
+    const active = Number(b.dataset.pm) === panel.padMode;
     b.classList.toggle('active', active);
+    b.classList.toggle('overlay-ring', active && !!panel.padOverlay);
+  });
+
+  grpEls.forEach((b, i) => {
+    b.classList.toggle('active', i === panel.track);
     b.classList.toggle('muted', ((panel.muted >> i) & 1) === 1);
-    b.style.borderColor = active ? COLORS[i] : '#0b0d11';
+    b.classList.toggle('soloed', ((panel.solo >> i) & 1) === 1);
   });
 
   document.getElementById('t-eng').textContent = panel.engineName || '---';
   document.getElementById('t-load').textContent = (panel.audioLoad ?? 0).toFixed(1) + '%';
   document.getElementById('t-kbps').textContent = (panel.kbPerSec ?? 0).toFixed(1) + ' KB/s';
   document.getElementById('t-aud').textContent = panel.audioDesc || '---';
+  const chd = panel.padMode === 2 && panel.chord ? (' ' + panel.chord) : '';
+  document.getElementById('t-key').textContent =
+    (panel.root || 'C') + ' ' + (panel.scale || 'MINOR') + chd + ' O' + (panel.octave ?? 2);
   document.getElementById('trk-summary').textContent =
-    'TRK ' + (panel.track + 1) + ' | ' + (panel.engineName || '---') + (isMuted ? ' | MUTED' : '');
+    'TRK ' + (panel.track + 1) + ' (' + GROUPS[panel.track] + ') | ' + (panel.engineName || '---') +
+    (isMuted ? ' | M' : '') + (isSolo ? ' | S' : '');
 
   renderEncoders();
   renderPads();
 }
 
-// --- Keyboard Shortcuts (matching SdlMk3) ---
+// --- Keyboard Shortcuts ---
 window.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Tab') { e.preventDefault(); toggleDirty(); return; }
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) send('b:14:1'); return; }
   if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3' || e.key === 'F4') {
     e.preventDefault();
-    send('b:' + (Number(e.key[1]) - 1) + ':1');
+    if (!e.repeat) send('b:' + (Number(e.key[1]) - 1) + ':1');
     return;
   }
   if (e.repeat) return;
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '8') { send('b:' + (5 + Number(k)) + ':1'); return; }
   if (k === 'm') { send('b:4:1'); return; }
+  if (k === 'l') { send('b:15:1'); return; }
   if (k === 'n') { send('b:5:1'); return; }
-  if (k === 'z') { setOctave(octave - 1); return; }
-  if (k === 'x') { setOctave(octave + 1); return; }
+  if (k === 'z') { send('b:23:1'); return; }
+  if (k === 'x') { send('b:24:1'); return; }
   const semi = KEYS.indexOf(k);
   if (semi >= 0 && !heldKeyNotes.has(k)) {
-    const note = octave * 12 + 12 + semi;
+    const note = (panel.octave ?? 2) * 12 + 12 + semi;
     heldKeyNotes.set(k, note);
-    noteOn(note);
+    send('on:' + note + ':0.85');
   }
 });
 
@@ -666,11 +890,11 @@ window.addEventListener('keyup', e => {
   const note = heldKeyNotes.get(k);
   if (note !== undefined) {
     heldKeyNotes.delete(k);
-    noteOff(note);
+    send('off:' + note);
   }
 });
 
-window.addEventListener('blur', releaseAllNotes);
+window.addEventListener('blur', releaseAll);
 
 // --- WebSocket Connection ---
 const wsLed = document.getElementById('ws-led');
@@ -691,17 +915,13 @@ function connect() {
       const msg = JSON.parse(e.data);
       if (msg.type === 'panel') {
         Object.assign(panel, msg);
-        if (panel.view !== lastView) {
-          lastView = panel.view;
-          padMode = panel.view === 1 ? 'steps' : 'note';
-        }
         renderPanel();
       }
     } catch (_) {}
   };
   ws.onclose = () => {
     wsLed.classList.remove('on');
-    releaseAllNotes();
+    releaseAll();
     setTimeout(connect, 1500);
   };
   ws.onerror = () => ws.close();
@@ -715,4 +935,4 @@ connect();
 </html>
 )HTML";
 
-} // namespace monad
+}  // namespace monad

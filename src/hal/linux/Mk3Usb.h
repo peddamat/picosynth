@@ -17,6 +17,7 @@ public:
     struct Options {
         bool useRle = true;
         bool bgr565 = false;
+        bool buttonLeds = true;
         bool dumpHid = false;
     };
 
@@ -45,6 +46,8 @@ private:
     std::vector<uint8_t> packet_;
     uint8_t lastLed_[42] = {};
     bool hasLastLed_ = false;
+    uint8_t lastBtnLed_[63] = {};
+    bool hasLastBtnLed_ = false;
 };
 
 }  // namespace monad
