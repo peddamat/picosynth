@@ -300,11 +300,13 @@ static void TestNoHeap() {
         if (i % 16 == 0) {
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
-                const int kind = (i / 16) % 3;
+                const int kind = (i / 16) % 4;
                 if (kind == 0)
                     c->BeginSwap<TestToneVoice>(t, params);
                 else if (kind == 1)
                     c->SwapEngine(t, EngineId::Plaits, params);
+                else if (kind == 2)
+                    c->SwapEngine(t, EngineId::DaisyDrum, params);
                 else
                     c->SwapEngine(t, EngineId::DaisyVa, params);
             }
@@ -430,6 +432,68 @@ static void TestPlaits() {
     }
 }
 
+static void TestDaisyDrum() {
+    auto makeDrum = []() {
+        Core c = std::make_unique<AudioCore>();
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::DaisyDrum, 0, p);
+        params[kCutoff] = 1.0f;
+        params[kReso] = 0.0f;
+        CHECK(c->SwapEngine(0, EngineId::DaisyDrum, params));
+        Render(*c, kAudioFrames);
+        CHECK(c->DrainRetired() == 1);
+        for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+        return c;
+    };
+
+    // Silent before any trigger.
+    {
+        Core c = makeDrum();
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "DaisyDrum must be silent before the first note");
+    }
+
+    // Kick (C2=36), snare (D2=38), closed hat (F#2=42), open hat (A#2=46) all sound and decay to idle.
+    for (int note : {36, 38, 42, 46}) {
+        Core c = makeDrum();
+        Note(*c, 0, note, true, 0.9f);
+        const float peak = Peak(Render(*c, 4800));
+        CHECK(peak > 0.05f && peak <= 1.0f, "DaisyDrum note %d peak %f", note, double(peak));
+        Render(*c, 48000 * 3);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f, "DaisyDrum note %d must decay to silence", note);
+        CHECK((c->ReadSnapshot().activeVoices & 1) == 0, "DaisyDrum active voice flag must clear after note %d", note);
+    }
+
+    // Closed hi-hat chokes a ringing open hi-hat quickly.
+    {
+        Core cOpen = makeDrum();
+        Param(*cOpen, 0, 1, 0.95f);  // long decay
+        Note(*cOpen, 0, 46, true, 0.9f);
+        Render(*cOpen, 2400);
+        const float openTail = Peak(Render(*cOpen, 24000));
+
+        Core cChoked = makeDrum();
+        Param(*cChoked, 0, 1, 0.95f);
+        Note(*cChoked, 0, 46, true, 0.9f);
+        Render(*cChoked, 2400);
+        Param(*cChoked, 0, 1, 0.05f);  // tight closed hat
+        Note(*cChoked, 0, 42, true, 0.9f);
+        Render(*cChoked, 4800);
+        const float chokedTail = Peak(Render(*cChoked, 19200));
+        CHECK(openTail > 0.05f && chokedTail < openTail * 0.25f,
+              "closed hat must choke open hat (open %f, choked %f)", double(openTail), double(chokedTail));
+    }
+
+    // Simultaneous kit hit (kick + snare + hat) stays finite and bounded.
+    {
+        Core c = makeDrum();
+        Note(*c, 0, 36, true, 1.0f);
+        Note(*c, 0, 38, true, 1.0f);
+        Note(*c, 0, 46, true, 1.0f);
+        const float peak = Peak(Render(*c, 9600));
+        CHECK(peak > 0.1f && peak <= 1.0f, "simultaneous kit peak %f", double(peak));
+    }
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -441,6 +505,7 @@ int main() {
     TestEngineSwapClicks();
     TestEngineSwapThreaded();
     TestPlaits();
+    TestDaisyDrum();
     TestNoHeap();
     std::puts("audio_test ok");
 }

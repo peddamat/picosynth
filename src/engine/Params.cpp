@@ -11,7 +11,9 @@ const char* EngineName(EngineId engine) {
     return i >= 0 && i < kNumEngines ? names[i] : names[0];
 }
 
-bool EngineAvailable(EngineId engine) { return engine == EngineId::DaisyVa || engine == EngineId::Plaits; }
+bool EngineAvailable(EngineId engine) {
+    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::DaisyDrum;
+}
 
 EngineId NextAvailableEngine(EngineId current) {
     for (int step = 1; step <= kNumEngines; ++step) {
@@ -40,6 +42,7 @@ float Resonance(float v) { return 0.93f * v; }
 float DecaySeconds(float v) { return 0.020f + 1.8f * v; }
 bool DecayHolds(float v) { return v >= 0.999f; }
 float DetuneCents(float v) { return 50.0f * v * v; }
+float DrumTuneSemitones(float v) { return (v - 0.5f) * 24.0f; }
 
 int PlaitsModelIndex(float v) {
     const int i = int(v * float(kNumPlaitsModels - 1) + 0.5f);
@@ -85,6 +88,9 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
     } else if (engine == EngineId::Plaits && slot == 0) {
         std::snprintf(text, size, "%s", PlaitsModelName(PlaitsModelIndex(v)));
         return;
+    } else if (engine == EngineId::DaisyDrum && slot == 0) {
+        std::snprintf(text, size, "%+.1fst", double(DrumTuneSemitones(v)));
+        return;
     }
     std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f));
 }
@@ -92,6 +98,10 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
 float DefaultParam(EngineId engine, int track, int slot) {
     if (engine == EngineId::Plaits) {
         const float values[kNumParams] = {8.0f / 23.0f, 0.35f, 0.50f, 0.35f, 0.85f, 0.15f, 0.55f, 0.25f};
+        return values[slot];
+    }
+    if (engine == EngineId::DaisyDrum) {
+        const float values[kNumParams] = {0.50f, 0.45f, 0.60f, 0.55f, 0.92f, 0.10f, 0.55f, 0.25f};
         return values[slot];
     }
     const float t = float(track);
