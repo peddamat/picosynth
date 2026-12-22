@@ -76,6 +76,7 @@ bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumPa
         case EngineId::DaisyVa: return BeginSwap<DaisyVoice>(track, params);
         case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
         case EngineId::DaisyDrum: return BeginSwap<DaisyDrumVoice>(track, params);
+        case EngineId::MsfaDx7: return BeginSwap<Dx7Voice>(track, params);
         default: return false;
     }
 }
@@ -152,9 +153,10 @@ void AudioCore::Apply(const AudioEvent& e) {
             t.slotPtr[t.activeBank]->NoteOff(e.index);
             if (kept == 0) {
                 t.strip.NoteOff();
-            } else if (t.note == e.index) {  // fall back to the note still held
+            } else if (t.note == e.index) {  // fall back to the note still held on mono engines
                 t.note = t.held[kept - 1];
-                t.slotPtr[t.activeBank]->NoteOn(t.note, 1.0f);
+                if (!t.slotPtr[t.activeBank]->IsPolyphonic())
+                    t.slotPtr[t.activeBank]->NoteOn(t.note, 1.0f);
             }
             break;
         }

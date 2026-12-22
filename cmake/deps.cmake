@@ -81,6 +81,61 @@ else()
     target_compile_options(plaits_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdio")
 endif()
 
+# --- Google MSFA DX7 engine (Apache 2.0).
+FetchContent_Declare(msfa
+    GIT_REPOSITORY https://github.com/google/music-synthesizer-for-android.git
+    GIT_TAG f67d41d313b7dc85f6fb99e79e515cc9d208cfff
+    SOURCE_SUBDIR do-not-add)
+FetchContent_MakeAvailable(msfa)
+
+# MSFA's own min and max clash with the standard ones in newer compilers.
+set(_msfa_dx7note ${msfa_SOURCE_DIR}/app/src/main/jni/dx7note.cc)
+file(READ ${_msfa_dx7note} _text)
+string(REPLACE "using namespace std;" "" _patched "${_text}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_msfa_dx7note} "${_patched}")
+endif()
+if(_patched MATCHES "using namespace std;")
+    message(FATAL_ERROR "The MSFA dx7note.cc patch no longer applies")
+endif()
+
+# MSVC rejects #warning and lacks GCC's __sync_synchronize().
+set(_msfa_synth_h ${msfa_SOURCE_DIR}/app/src/main/jni/synth.h)
+file(READ ${_msfa_synth_h} _text)
+string(REPLACE
+"#ifndef SynthMemoryBarrier
+#warning Memory barrier is not enabled
+#define SynthMemoryBarrier()
+#endif"
+"#if !defined(SynthMemoryBarrier) && defined(_MSC_VER)
+#include <intrin.h>
+#define SynthMemoryBarrier() _ReadWriteBarrier()
+#endif
+#ifndef SynthMemoryBarrier
+#define SynthMemoryBarrier()
+#endif"
+    _patched "${_text}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_msfa_synth_h} "${_patched}")
+endif()
+if(NOT _patched MATCHES "_ReadWriteBarrier")
+    message(FATAL_ERROR "The MSFA synth.h memory-barrier patch no longer applies")
+endif()
+
+set(_m ${msfa_SOURCE_DIR}/app/src/main/jni)
+add_library(msfa_used STATIC
+    ${_m}/dx7note.cc ${_m}/env.cc ${_m}/exp2.cc ${_m}/fm_core.cc ${_m}/fm_op_kernel.cc
+    ${_m}/freqlut.cc ${_m}/lfo.cc ${_m}/patch.cc ${_m}/pitchenv.cc ${_m}/resofilter.cc
+    ${_m}/ringbuffer.cc ${_m}/sin.cc ${_m}/synth_unit.cc)
+target_include_directories(msfa_used SYSTEM PUBLIC ${_m})
+target_compile_features(msfa_used PUBLIC cxx_std_17)
+if(MSVC)
+    target_compile_definitions(msfa_used PUBLIC _USE_MATH_DEFINES NOMINMAX)
+    target_compile_options(msfa_used PRIVATE /w /FIcstddef /FIcstdint /FIcstdio)
+else()
+    target_compile_options(msfa_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdint -include cstdio")
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     FetchContent_Declare(tinyalsa
         GIT_REPOSITORY https://github.com/tinyalsa/tinyalsa.git

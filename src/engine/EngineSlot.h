@@ -6,6 +6,7 @@
 
 #include "engine/DaisyDrumVoice.h"
 #include "engine/DaisyVoice.h"
+#include "engine/Dx7Voice.h"
 #include "engine/PlaitsVoice.h"
 #include "engine/VoiceEngine.h"
 
@@ -32,8 +33,8 @@ struct MaxLayout<T, Rest...> {
 constexpr size_t MaxSize(size_t a, size_t b) { return a > b ? a : b; }
 }  // namespace detail
 
-// List every shipping VoiceEngine here as new engines land (DX7, Sampler).
-using AllEngines = detail::MaxLayout<DaisyVoice, PlaitsVoice, DaisyDrumVoice>;
+// List every shipping VoiceEngine here as new engines land (Sampler).
+using AllEngines = detail::MaxLayout<DaisyVoice, PlaitsVoice, DaisyDrumVoice, Dx7Voice>;
 
 // At least 16-byte aligned for NEON/SSE and Plaits/MSFA scratch buffers.
 constexpr size_t kEngineStorageAlign =
@@ -51,6 +52,9 @@ static_assert(alignof(PlaitsVoice) <= kEngineStorageAlign, "PlaitsVoice alignmen
 static_assert(std::is_base_of<VoiceEngine, DaisyDrumVoice>::value, "DaisyDrumVoice must inherit VoiceEngine");
 static_assert(sizeof(DaisyDrumVoice) <= kEngineStorageSize, "EngineStorage is too small for DaisyDrumVoice");
 static_assert(alignof(DaisyDrumVoice) <= kEngineStorageAlign, "DaisyDrumVoice alignment exceeds EngineStorage");
+static_assert(std::is_base_of<VoiceEngine, Dx7Voice>::value, "Dx7Voice must inherit VoiceEngine");
+static_assert(sizeof(Dx7Voice) <= kEngineStorageSize, "EngineStorage is too small for Dx7Voice");
+static_assert(alignof(Dx7Voice) <= kEngineStorageAlign, "Dx7Voice alignment exceeds EngineStorage");
 
 struct EngineStorage {
     alignas(kEngineStorageAlign) std::byte data[kEngineStorageSize];
