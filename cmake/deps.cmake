@@ -81,6 +81,22 @@ else()
     target_compile_options(plaits_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdio")
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    FetchContent_Declare(tinyalsa
+        GIT_REPOSITORY https://github.com/tinyalsa/tinyalsa.git
+        GIT_TAG 0310596b6a50ac413fb8bfaa66385c4f01e8debb
+        SOURCE_SUBDIR do-not-add)
+    FetchContent_MakeAvailable(tinyalsa)
+
+    add_library(tinyalsa_static STATIC
+        ${tinyalsa_SOURCE_DIR}/src/pcm.c
+        ${tinyalsa_SOURCE_DIR}/src/pcm_hw.c
+        ${CMAKE_SOURCE_DIR}/src/hal/linux/TinyAlsaNoPlugins.c)
+    target_include_directories(tinyalsa_static SYSTEM PUBLIC
+        ${tinyalsa_SOURCE_DIR}/include ${tinyalsa_SOURCE_DIR}/src)
+    target_compile_options(tinyalsa_static PRIVATE -w)
+endif()
+
 if(MONAD_DESKTOP)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)

@@ -1,0 +1,72 @@
+#pragma once
+#include <pthread.h>
+
+#include <atomic>
+#include <string>
+
+#include "hal/AudioBackend.h"
+
+struct pcm;
+
+namespace monad {
+
+class AlsaBackend final : public AudioBackend {
+public:
+    explicit AlsaBackend(int cardOverride = -1);
+    ~AlsaBackend() override;
+
+    AlsaBackend(const AlsaBackend&) = delete;
+    AlsaBackend& operator=(const AlsaBackend&) = delete;
+
+    bool Start(Callback callback, void* user) override;
+    void Stop() override;
+    const char* Error() const override { return error_.c_str(); }
+    const char* Description() const override { return description_.c_str(); }
+    int Xruns() const { return xruns_.load(std::memory_order_relaxed); }
+
+private:
+    static void* ThreadEntry(void* arg);
+    void Run();
+
+    int cardOverride_ = -1;
+    Callback callback_ = nullptr;
+    void* user_ = nullptr;
+    struct pcm* pcm_ = nullptr;
+    unsigned channels_ = 0;
+    unsigned rate_ = 0;
+    unsigned periods_ = 0;
+    int formatBytes_ = 0;
+    pthread_t thread_{};
+    bool threadStarted_ = false;
+    std::atomic<bool> running_{false};
+    std::atomic<int> xruns_{0};
+    std::string error_;
+    std::string description_;
+};
+
+class LinuxNullAudioBackend final : public AudioBackend {
+public:
+    LinuxNullAudioBackend() = default;
+    ~LinuxNullAudioBackend() override;
+
+    LinuxNullAudioBackend(const LinuxNullAudioBackend&) = delete;
+    LinuxNullAudioBackend& operator=(const LinuxNullAudioBackend&) = delete;
+
+    bool Start(Callback callback, void* user) override;
+    void Stop() override;
+    const char* Error() const override { return error_.c_str(); }
+    const char* Description() const override { return "Null audio 48 kHz / 128"; }
+
+private:
+    static void* ThreadEntry(void* arg);
+    void Run();
+
+    Callback callback_ = nullptr;
+    void* user_ = nullptr;
+    pthread_t thread_{};
+    bool threadStarted_ = false;
+    std::atomic<bool> running_{false};
+    std::string error_;
+};
+
+}  // namespace monad

@@ -7,11 +7,7 @@ FetchContent_Declare(msfa
     GIT_REPOSITORY https://github.com/google/music-synthesizer-for-android.git
     GIT_TAG f67d41d313b7dc85f6fb99e79e515cc9d208cfff
     SOURCE_SUBDIR do-not-add)
-FetchContent_Declare(tinyalsa
-    GIT_REPOSITORY https://github.com/tinyalsa/tinyalsa.git
-    GIT_TAG 0310596b6a50ac413fb8bfaa66385c4f01e8debb
-    SOURCE_SUBDIR do-not-add)
-FetchContent_MakeAvailable(tinysoundfont msfa tinyalsa)
+FetchContent_MakeAvailable(tinysoundfont msfa)
 
 # MSFA's own min and max clash with the standard ones in newer compilers.
 set(_h ${msfa_SOURCE_DIR}/app/src/main/jni/dx7note.cc)
@@ -36,9 +32,6 @@ target_compile_options(bench_dsp PRIVATE -O3 -ffast-math -w
     "SHELL:-include cstddef -include cstdio")  # headers that older compilers pulled in by themselves
 target_link_libraries(bench_dsp PUBLIC monad_core)
 
-add_executable(boardtest main.cpp System.cpp AudioOut.cpp
-    ${tinyalsa_SOURCE_DIR}/src/pcm.c ${tinyalsa_SOURCE_DIR}/src/pcm_hw.c
-    NoPlugins.c)
-target_include_directories(boardtest SYSTEM PRIVATE ${tinyalsa_SOURCE_DIR}/include ${tinyalsa_SOURCE_DIR}/src)
+add_executable(boardtest main.cpp System.cpp AudioOut.cpp)
 target_compile_options(boardtest PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall> $<$<COMPILE_LANGUAGE:C>:-w>)
-target_link_libraries(boardtest PRIVATE bench_dsp)
+target_link_libraries(boardtest PRIVATE bench_dsp tinyalsa_static)
