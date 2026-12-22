@@ -10,9 +10,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --chassis-bg: #15171c;
-      --chassis-edge: #272b35;
-      --bezel-bg: #07080c;
+      --chassis-bg: #16171b;
+      --chassis-edge: #282b33;
+      --bezel-bg: #050608;
     }
 
     body {
@@ -29,23 +29,35 @@
       font-family: 'JetBrains Mono', monospace;
     }
 
-    /* Dark-anodized aluminum chassis */
+    /* Full Maschine MK3 dark-anodized chassis */
     .mk3-chassis {
-      background: linear-gradient(180deg, #1d2028 0%, #14161c 18%, #101217 100%);
+      background: linear-gradient(180deg, #212328 0%, #191b1f 18%, #15161a 100%);
       box-shadow:
-        0 30px 70px rgba(0, 0, 0, 0.78),
-        0 2px 0 rgba(255, 255, 255, 0.08) inset,
-        0 -2px 0 rgba(0, 0, 0, 0.7) inset,
-        0 0 0 1px rgba(255, 255, 255, 0.06);
+        0 32px 80px rgba(0, 0, 0, 0.85),
+        0 1.5px 0 rgba(255, 255, 255, 0.08) inset,
+        0 -2px 0 rgba(0, 0, 0, 0.75) inset,
+        0 0 0 1px rgba(255, 255, 255, 0.07);
     }
 
-    /* Recessed glossy glass bezel for the two 480x272 screens */
-    .screen-bezel {
-      background: linear-gradient(180deg, #06070a 0%, #0b0d12 100%);
+    /* Rear top volume knobs protruding above the upper right edge */
+    .rear-knob {
+      width: 28px;
+      height: 14px;
+      border-radius: 4px 4px 0 0;
+      background: linear-gradient(90deg, #101115 0%, #2f333d 30%, #1d2026 70%, #0d0e11 100%);
+      border: 1px solid #090a0d;
+      border-bottom: none;
+      box-shadow: 0 -1px 2px rgba(255, 255, 255, 0.09) inset;
+      cursor: ns-resize;
+    }
+
+    /* Glossy black upper display bezel */
+    .display-bay {
+      background: linear-gradient(180deg, #06070a 0%, #090b0f 100%);
+      border: 1px solid #040507;
       box-shadow:
         0 4px 20px rgba(0, 0, 0, 0.9) inset,
         0 1px 0 rgba(255, 255, 255, 0.07);
-      border: 1px solid #040507;
     }
 
     .lcd-canvas {
@@ -55,43 +67,109 @@
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
     }
 
-    /* Hardware top buttons */
-    .hw-btn {
-      background: linear-gradient(180deg, #2a2e38 0%, #1b1e25 100%);
-      border: 1px solid #0a0b0e;
+    /* White backlit MK3 soft-key buttons above the screens */
+    .soft-btn {
+      background: linear-gradient(180deg, #f3f4f6 0%, #d1d5db 100%);
+      border: 1px solid #08090c;
+      border-radius: 5px;
+      color: #111827;
       box-shadow:
-        0 2px 4px rgba(0, 0, 0, 0.65),
+        0 2px 5px rgba(0, 0, 0, 0.7),
+        0 1px 0 rgba(255, 255, 255, 0.95) inset,
+        0 0 10px rgba(255, 255, 255, 0.25);
+      transition: transform 0.07s ease, box-shadow 0.12s ease, background 0.12s ease;
+    }
+    .soft-btn:active {
+      transform: translateY(1px);
+    }
+    .soft-btn.active {
+      box-shadow:
+        0 0 0 1.5px var(--btn-accent, #38bdf8),
+        0 0 14px var(--btn-accent, #38bdf8),
+        0 1px 0 rgba(255, 255, 255, 0.9) inset;
+    }
+    .soft-btn-led {
+      height: 3px;
+      border-radius: 999px;
+      background: #9ca3af;
+      transition: background 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    /* Standard matte rubber/plastic MK3 hardware buttons */
+    .hw-btn {
+      background: linear-gradient(180deg, #272930 0%, #1b1d22 100%);
+      border: 1px solid #090a0d;
+      border-radius: 4px;
+      color: #d1d5db;
+      text-align: left;
+      box-shadow:
+        0 2px 3px rgba(0, 0, 0, 0.65),
         0 1px 0 rgba(255, 255, 255, 0.08) inset;
-      transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
+      transition: transform 0.07s ease, background 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+      cursor: pointer;
+    }
+    .hw-btn:hover {
+      background: linear-gradient(180deg, #30333c 0%, #202228 100%);
     }
     .hw-btn:active {
       transform: translateY(1px);
-      box-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.8),
-        0 1px 3px rgba(0, 0, 0, 0.6) inset;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 1px 3px rgba(0, 0, 0, 0.6) inset;
     }
-    .hw-btn-led {
-      height: 3px;
-      border-radius: 999px;
-      background: #2c313c;
-      transition: background 0.15s ease, box-shadow 0.15s ease;
+    .hw-btn.active {
+      border-color: var(--active-accent, #38bdf8);
+      color: #ffffff;
+      box-shadow:
+        0 0 8px var(--active-glow, rgba(56, 189, 248, 0.45)),
+        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+    }
+    .hw-btn.active-white {
+      background: linear-gradient(180deg, #f3f4f6 0%, #cbd5e1 100%);
+      color: #111827;
+      border-color: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+    }
+    .hw-btn .sub {
+      color: #6b7280;
+    }
+    .hw-btn.active .sub {
+      color: #cbd5e1;
+    }
+    .hw-btn.active-white .sub {
+      color: #374151;
+    }
+
+    /* Slim rectangular strip buttons (Pad Mode / Keyboard / Chords / Step & Smart Strip modes) */
+    .strip-btn {
+      background: linear-gradient(180deg, #272930 0%, #1c1e23 100%);
+      border: 1px solid #090a0d;
+      border-radius: 3px;
+      color: #9ca3af;
+      box-shadow:
+        0 2px 3px rgba(0, 0, 0, 0.6),
+        0 1px 0 rgba(255, 255, 255, 0.08) inset;
+      cursor: pointer;
+      transition: all 0.1s ease;
+    }
+    .strip-btn.active {
+      color: #ffffff;
+      border-color: #e5e7eb;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.25), 0 1px 0 rgba(255, 255, 255, 0.2) inset;
     }
 
     /* Touch-capacitive rotary encoder cap */
     .encoder-well {
-      background: radial-gradient(circle at 50% 55%, #07080b 55%, #1d2028 100%);
+      background: radial-gradient(circle at 50% 55%, #07080b 55%, #23262e 100%);
       box-shadow:
         0 3px 8px rgba(0, 0, 0, 0.85) inset,
-        0 1px 0 rgba(255, 255, 255, 0.06);
+        0 1px 0 rgba(255, 255, 255, 0.07);
     }
     .encoder-knob {
-      background:
-        radial-gradient(circle at 35% 30%, #3a3f4d 0%, #20232c 48%, #12141a 100%);
+      background: radial-gradient(circle at 35% 30%, #3a3f4d 0%, #20232c 48%, #12141a 100%);
       box-shadow:
-        0 8px 16px rgba(0, 0, 0, 0.8),
+        0 6px 14px rgba(0, 0, 0, 0.85),
         0 1px 1px rgba(255, 255, 255, 0.18) inset,
         0 -2px 4px rgba(0, 0, 0, 0.7) inset;
-      transition: box-shadow 0.15s ease, transform 0.08s ease;
+      transition: box-shadow 0.15s ease, transform 0.06s ease;
       cursor: ns-resize;
       touch-action: none;
     }
@@ -99,11 +177,9 @@
       box-shadow:
         0 0 0 2px var(--active-accent, #38bdf8),
         0 0 14px var(--active-accent-glow, rgba(56, 189, 248, 0.45)),
-        0 8px 16px rgba(0, 0, 0, 0.8),
+        0 6px 14px rgba(0, 0, 0, 0.85),
         0 1px 1px rgba(255, 255, 255, 0.25) inset;
     }
-
-    /* Subtle knurled ring texture */
     .encoder-ring {
       background: repeating-conic-gradient(
         from 0deg,
@@ -112,112 +188,451 @@
       );
     }
 
-    /* Track pads */
-    .track-pill {
-      background: linear-gradient(180deg, #232731 0%, #171a21 100%);
-      border: 1px solid #0b0d11;
-      transition: all 0.12s ease;
+    /* 4D Push Encoder */
+    .nav-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #4b5563;
+      cursor: pointer;
+      transition: background 0.12s ease, box-shadow 0.12s ease;
     }
-    .track-pill.active {
-      background: linear-gradient(180deg, #2d3240 0%, #1d212b 100%);
+    .nav-dot:hover, .nav-dot.lit {
+      background: #f3f4f6;
+      box-shadow: 0 0 8px #ffffff;
+    }
+
+    /* Smart Strip (25 LEDs + touch ribbon) */
+    .smart-led {
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: #272a32;
+      transition: background 0.08s ease, box-shadow 0.08s ease;
+    }
+    .smart-led.on {
+      background: var(--active-accent, #38bdf8);
+      box-shadow: 0 0 7px var(--active-accent, #38bdf8);
+    }
+    .smart-ribbon {
+      background: linear-gradient(180deg, #0b0c10 0%, #16181e 50%, #0d0e12 100%);
+      border: 1px solid #08090c;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85) inset, 0 1px 0 rgba(255, 255, 255, 0.06);
+      cursor: ew-resize;
+      touch-action: none;
+    }
+
+    /* Group A-H RGB pads */
+    .group-pad {
+      position: relative;
+      border-radius: 4px;
+      border: 1px solid #090a0d;
+      cursor: pointer;
+      transition: transform 0.07s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+      box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.65),
+        0 1px 0 rgba(255, 255, 255, 0.4) inset;
+    }
+    .group-pad:active { transform: translateY(1px); }
+    .group-pad.active {
+      box-shadow:
+        0 0 0 1.5px #ffffff,
+        0 0 14px var(--grp-col),
+        0 0 18px rgba(255, 255, 255, 0.35) inset;
+    }
+
+    /* 16 Velocity-sensitive RGB Maschine Pads */
+    .mk3-pad {
+      position: relative;
+      border-radius: 5px;
+      border: 1px solid #090a0d;
+      cursor: pointer;
+      touch-action: none;
+      overflow: hidden;
+      transition: transform 0.05s ease, box-shadow 0.1s ease, filter 0.1s ease;
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.72),
+        0 1px 0 rgba(255, 255, 255, 0.35) inset;
+    }
+    .mk3-pad:active, .mk3-pad.hit {
+      transform: translateY(1px);
+      filter: brightness(1.3);
+    }
+    .mk3-pad.step-selected {
+      box-shadow:
+        0 0 0 2px #ffffff inset,
+        0 0 16px var(--pad-glow, rgba(56, 189, 248, 0.6));
+    }
+    .mk3-pad.playhead {
+      box-shadow:
+        0 0 0 2px #ffffff,
+        0 0 22px rgba(255, 255, 255, 0.9),
+        0 0 24px rgba(255, 255, 255, 0.6) inset;
+    }
+
+    /* SHIFT white keycap */
+    .shift-badge {
+      background: #e5e7eb;
+      color: #111827;
+      padding: 0 3px;
+      border-radius: 2px;
+      font-weight: 700;
+    }
+
+    /* Transport labels */
+    .t-play { color: #4ade80; }
+    .t-rec { color: #f87171; }
+    .t-stop { color: #e5e7eb; }
+    .hw-btn.play-on {
+      border-color: #22c55e;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.55), 0 1px 0 rgba(255, 255, 255, 0.16) inset;
+    }
+    .hw-btn.rec-on {
+      border-color: #ef4444;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.6), 0 1px 0 rgba(255, 255, 255, 0.16) inset;
     }
   </style>
 </head>
-<body class="flex flex-col items-center justify-center p-3 sm:p-5 lg:p-6">
+<body class="flex flex-col items-center justify-center p-3 sm:p-5">
 
-  <!-- Main Hardware Container -->
-  <main class="w-full max-w-[1140px]">
+  <main class="w-full max-w-[1160px]">
 
-    <!-- Top Branding Strip -->
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+    <!-- Top Status Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
       <div class="flex items-center gap-2.5">
         <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
-        <h1 class="text-xs sm:text-sm font-semibold tracking-[0.2em] uppercase text-slate-300 font-mono-tech">
-          MONAD-PICO <span class="text-slate-500">//</span> MASCHINE MK3 <span class="text-slate-500">×</span> LUCKFOX PICO MINI B
+        <h1 class="text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-slate-300 font-mono-tech">
+          MONAD-PICO <span class="text-slate-500">//</span> MASCHINE MK3 FULL LAYOUT <span class="text-slate-500">×</span> LUCKFOX PICO MINI B
         </h1>
       </div>
-      <div class="text-[11px] font-mono-tech text-slate-400 flex items-center gap-3">
-        <span class="hidden sm:inline">Drag/Scroll Encoders • Hover for Capacitive Touch • Click Steps/Files on Screen</span>
+      <div class="text-[11px] font-mono-tech text-slate-400">
+        Drag/Scroll Encoders • Hover for Touch • Click Screens, Pads, Groups &amp; Smart Strip
       </div>
     </div>
 
-    <!-- Maschine MK3 Top-Panel Housing -->
-    <section class="mk3-chassis rounded-2xl p-3 sm:p-5 lg:p-6 relative">
+    <!-- Rear top hardware knobs (Mic Gain / Headphone / Master) -->
+    <div class="flex justify-end items-end gap-16 sm:gap-28 pr-10 sm:pr-14 -mb-px relative z-0">
+      <div class="rear-knob" title="Mic Gain (rear)"></div>
+      <div class="rear-knob" title="Headphone Volume (rear)"></div>
+      <div class="rear-knob" title="Master Volume (rear)"></div>
+    </div>
 
-      <!-- Top Row: 8 Physical Hardware Buttons (4 over Left Screen, 4 over Right Screen) -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-3">
-        <!-- Left 4 Buttons: View Mode Selectors -->
-        <div class="grid grid-cols-4 gap-2 sm:gap-2.5" id="left-hw-buttons">
-          <button data-view="0" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">1 SOUND</span>
-          </button>
-          <button data-view="1" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">2 SEQ</span>
-          </button>
-          <button data-view="2" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">3 SAMPLER</span>
-          </button>
-          <button data-view="3" class="hw-btn view-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">4 MIX / FX</span>
-          </button>
-        </div>
+    <!-- Full Maschine MK3 Chassis -->
+    <section class="mk3-chassis rounded-xl p-3 sm:p-4 lg:p-5 relative z-10 flex flex-col gap-4">
 
-        <!-- Right 4 Buttons: Transport, Engine Cycle, Mute, Dirty-Rect Debug -->
-        <div class="grid grid-cols-4 gap-2 sm:gap-2.5" id="right-hw-buttons">
-          <button id="btn-play" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div id="led-play" class="hw-btn-led w-full max-w-[44px]"></div>
-            <span id="lbl-play" class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">PLAY</span>
-          </button>
-          <button id="btn-engine" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div id="led-engine" class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">ENGINE</span>
-          </button>
-          <button id="btn-mute" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div id="led-mute" class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">MUTE TRK</span>
-          </button>
-          <button id="btn-dirty" class="hw-btn rounded-lg px-2 py-2 flex flex-col items-center gap-1.5 cursor-pointer">
-            <div id="led-dirty" class="hw-btn-led w-full max-w-[44px]"></div>
-            <span class="text-[10px] sm:text-[11px] font-mono-tech font-semibold tracking-wider text-slate-200">DIRTY RECT</span>
-          </button>
-        </div>
-      </div>
+      <!-- =================================================================== -->
+      <!-- UPPER SECTION: Left Control Column + Dual Display Bay & 8 Encoders  -->
+      <!-- =================================================================== -->
+      <div class="grid grid-cols-1 lg:grid-cols-[190px_1fr] gap-4 items-stretch">
 
-      <!-- Dual 480x272 Recessed LCD Bezel -->
-      <div class="screen-bezel rounded-xl p-2.5 sm:p-3.5 mb-4">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-          <!-- Left 480x272 Screen -->
-          <div class="relative w-full aspect-[480/272] rounded-md overflow-hidden">
-            <canvas id="canvas-left" width="480" height="272" class="lcd-canvas w-full h-full block cursor-pointer"></canvas>
+        <!-- Left Mode Column (2x6 buttons + MASCHINE logo) -->
+        <div class="flex flex-col justify-between gap-3">
+          <div class="grid grid-cols-2 gap-1.5" id="left-mode-grid">
+            <button data-action="channel" class="hw-btn side-btn px-2 py-2 flex flex-col justify-between h-[42px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">CHANNEL</span>
+              <span class="sub text-[8px] leading-tight">MIDI</span>
+            </button>
+            <button data-action="plugin" class="hw-btn side-btn px-2 py-2 flex flex-col justify-between h-[42px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">PLUG-IN</span>
+              <span class="sub text-[8px] leading-tight">Instance</span>
+            </button>
+
+            <button data-action="arranger" class="hw-btn side-btn px-2 py-2 flex flex-col justify-start h-[42px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">ARRANGER</span>
+            </button>
+            <button data-action="mixer" class="hw-btn side-btn px-2 py-2 flex flex-col justify-start h-[42px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">MIXER</span>
+            </button>
+
+            <button data-action="browser" class="hw-btn side-btn px-2 py-2 flex flex-col justify-between h-[42px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">BROWSER</span>
+              <span class="sub text-[8px] leading-tight">+Plug-In</span>
+            </button>
+            <button data-action="sampling" class="hw-btn side-btn px-2 py-2 flex flex-col justify-start h-[42px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">SAMPLING</span>
+            </button>
+
+            <button data-action="prev-track" class="hw-btn side-btn px-2 py-1 flex items-center justify-start h-[28px]" title="Previous Track">
+              <span class="text-[10px]">◄</span>
+            </button>
+            <button data-action="next-track" class="hw-btn side-btn px-2 py-1 flex items-center justify-start h-[28px]" title="Next Track">
+              <span class="text-[10px]">►</span>
+            </button>
+
+            <button data-action="file" class="hw-btn side-btn px-2 py-2 flex flex-col justify-between h-[40px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">FILE</span>
+              <span class="sub text-[8px] leading-tight">Save</span>
+            </button>
+            <button data-action="settings" class="hw-btn side-btn px-2 py-2 flex flex-col justify-start h-[40px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">SETTINGS</span>
+            </button>
+
+            <button data-action="auto" class="hw-btn side-btn px-2 py-2 flex flex-col justify-start h-[40px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">AUTO</span>
+            </button>
+            <button data-action="macro" class="hw-btn side-btn px-2 py-2 flex flex-col justify-between h-[40px]">
+              <span class="text-[9px] font-semibold tracking-wider leading-tight">MACRO</span>
+              <span class="sub text-[8px] leading-tight">Set</span>
+            </button>
           </div>
-          <!-- Right 480x272 Screen -->
-          <div class="relative w-full aspect-[480/272] rounded-md overflow-hidden">
-            <canvas id="canvas-right" width="480" height="272" class="lcd-canvas w-full h-full block cursor-pointer"></canvas>
+
+          <!-- MASCHINE Brand Mark -->
+          <div class="flex items-center gap-2 px-1 pt-2">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full border-2 border-slate-100 text-[10px] font-bold text-slate-100">◎</span>
+            <span class="text-[17px] font-bold tracking-[0.06em] text-slate-100">MASCHINE</span>
+          </div>
+        </div>
+
+        <!-- Right Display Bay: 8 White Soft-Keys + Dual 480x272 Screens + 8 Encoders -->
+        <div class="flex flex-col gap-3">
+          <div class="display-bay rounded-lg p-2.5 sm:p-3 flex flex-col gap-2.5">
+            <!-- 8 Display Soft-Key Buttons (4 left, 4 right) -->
+            <div class="grid grid-cols-2 gap-3 sm:gap-4">
+              <div class="grid grid-cols-4 gap-2 sm:gap-2.5">
+                <button data-view="0" class="soft-btn view-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">1 SOUND</span>
+                </button>
+                <button data-view="1" class="soft-btn view-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">2 SEQ</span>
+                </button>
+                <button data-view="2" class="soft-btn view-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">3 SAMPLER</span>
+                </button>
+                <button data-view="3" class="soft-btn view-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">4 MIX/FX</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-4 gap-2 sm:gap-2.5">
+                <button id="btn-play" class="soft-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div id="led-play" class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span id="lbl-play" class="text-[9px] font-mono-tech font-bold tracking-wider">PLAY</span>
+                </button>
+                <button id="btn-engine" class="soft-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div id="led-engine" class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">ENGINE</span>
+                </button>
+                <button id="btn-mute" class="soft-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div id="led-mute" class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">MUTE TRK</span>
+                </button>
+                <button id="btn-dirty" class="soft-btn px-1.5 py-1.5 flex flex-col items-center gap-1 cursor-pointer">
+                  <div id="led-dirty" class="soft-btn-led w-full max-w-[38px]"></div>
+                  <span class="text-[9px] font-mono-tech font-bold tracking-wider">DIRTY</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Dual 480x272 LCD Screens -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3.5">
+              <div class="relative w-full aspect-[480/272] rounded-sm overflow-hidden">
+                <canvas id="canvas-left" width="480" height="272" class="lcd-canvas w-full h-full block cursor-pointer"></canvas>
+              </div>
+              <div class="relative w-full aspect-[480/272] rounded-sm overflow-hidden">
+                <canvas id="canvas-right" width="480" height="272" class="lcd-canvas w-full h-full block cursor-pointer"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8 Touch-Capacitive Rotary Encoders -->
+          <div class="grid grid-cols-2 gap-3 sm:gap-4 px-1">
+            <div class="grid grid-cols-4 gap-2" id="encoders-left"></div>
+            <div class="grid grid-cols-4 gap-2" id="encoders-right"></div>
           </div>
         </div>
       </div>
 
-      <!-- Bottom Row: 8 Virtual Touch-Capacitive Rotary Encoders (Aligned under the 8 columns) -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-5">
-        <!-- Left 4 Encoders -->
-        <div class="grid grid-cols-4 gap-2 sm:gap-3" id="encoders-left"></div>
-        <!-- Right 4 Encoders -->
-        <div class="grid grid-cols-4 gap-2 sm:gap-3" id="encoders-right"></div>
-      </div>
+      <!-- =================================================================== -->
+      <!-- LOWER SECTION: Left (4D Nav, Smart Strip, Groups A-H, Transport)    -->
+      <!--                Center (9 Edit/Mode Buttons)                         -->
+      <!--                Right (Pad Mode Row + 16 RGB Pads)                   -->
+      <!-- =================================================================== -->
+      <div class="grid grid-cols-1 lg:grid-cols-[1fr_92px_1.18fr] gap-4 pt-2 border-t border-white/5">
 
-      <!-- Compact Track Selector Bar (Tracks 1–8) -->
-      <div class="border-t border-white/5 pt-3.5">
-        <div class="flex items-center justify-between mb-2 px-0.5">
-          <span class="text-[10px] font-mono-tech uppercase tracking-widest text-slate-500">Track Select (1–8)</span>
-          <span id="active-track-summary" class="text-[10px] font-mono-tech text-slate-400">TRK 1 • PLAITS • CH 1</span>
+        <!-- LOWER LEFT -->
+        <div class="flex flex-col justify-between gap-4">
+
+          <!-- Row 1: 4D Push Encoder + Volume/Swing/Tempo + Note Repeat/Lock -->
+          <div class="grid grid-cols-[132px_1fr_1fr] gap-2.5 items-start">
+            <!-- 4D Directional Push Encoder -->
+            <div class="flex flex-col items-center justify-center pt-1">
+              <div class="grid grid-cols-[12px_74px_12px] grid-rows-[12px_74px_12px] place-items-center">
+                <div></div>
+                <div id="nav-up" class="nav-dot" title="Nav Up (View -)"></div>
+                <div></div>
+                <div id="nav-left" class="nav-dot" title="Nav Left (Track -)"></div>
+                <div class="encoder-well w-[74px] h-[74px] rounded-full p-2 flex items-center justify-center">
+                  <div id="nav-encoder" class="encoder-knob w-full h-full rounded-full flex items-center justify-center relative" title="4D Push Encoder (Drag to change track, click to cycle engine)">
+                    <div class="encoder-ring absolute inset-0 rounded-full opacity-40 pointer-events-none"></div>
+                    <div class="w-4 h-4 rounded-full bg-black/50 border border-white/10 pointer-events-none"></div>
+                  </div>
+                </div>
+                <div id="nav-right" class="nav-dot" title="Nav Right (Track +)"></div>
+                <div></div>
+                <div id="nav-down" class="nav-dot" title="Nav Down (View +)"></div>
+                <div></div>
+              </div>
+            </div>
+
+            <!-- Volume / Swing / Tempo -->
+            <div class="flex flex-col gap-1.5">
+              <button data-action="volume" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[36px]">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">VOLUME</span>
+                <span class="sub text-[7.5px] leading-tight">[Velocity]</span>
+              </button>
+              <button data-action="swing" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[36px]">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">SWING</span>
+                <span class="sub text-[7.5px] leading-tight">[Position]</span>
+              </button>
+              <button data-action="tempo" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[36px]">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">TEMPO</span>
+                <span class="sub text-[7.5px] leading-tight">[Tune]</span>
+              </button>
+            </div>
+
+            <!-- Note Repeat (tall) / Lock -->
+            <div class="flex flex-col gap-1.5">
+              <button data-action="note-repeat" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-start h-[78px]">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">NOTE REPEAT</span>
+                <span class="sub text-[7.5px] leading-tight mt-0.5">Arp</span>
+              </button>
+              <button data-action="lock" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[36px]">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">LOCK</span>
+                <span class="sub text-[7.5px] leading-tight">Ext Lock</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 2: Smart Strip Mode Buttons + 25 LEDs + Ribbon -->
+          <div class="flex flex-col gap-2">
+            <div class="grid grid-cols-4 gap-1.5" id="smart-mode-btns">
+              <button data-smart="pitch" class="strip-btn px-2 py-1 text-left h-[30px] flex flex-col justify-center">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">PITCH</span>
+              </button>
+              <button data-smart="mod" class="strip-btn px-2 py-1 text-left h-[30px] flex flex-col justify-center">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">MOD</span>
+              </button>
+              <button data-smart="perform" class="strip-btn px-2 py-1 text-left h-[30px] flex flex-col justify-between">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">PERFORM</span>
+                <span class="text-[7px] text-slate-500 leading-tight">FX Select</span>
+              </button>
+              <button data-smart="notes" class="strip-btn px-2 py-1 text-left h-[30px] flex flex-col justify-center active">
+                <span class="text-[8.5px] font-semibold tracking-wider leading-tight">NOTES</span>
+              </button>
+            </div>
+            <!-- 25 LED Strip -->
+            <div class="flex items-center justify-between px-1.5" id="smart-leds"></div>
+            <!-- Capacitive Touch Strip -->
+            <div id="smart-ribbon" class="smart-ribbon h-[26px] rounded-sm w-full relative overflow-hidden" title="Smart Strip (drag horizontally)">
+              <div id="smart-cursor" class="absolute top-0 bottom-0 w-[3px] bg-white/80 shadow-[0_0_8px_#fff] pointer-events-none" style="left: 50%; display: none;"></div>
+            </div>
+          </div>
+
+          <!-- Row 3: 8 Group Buttons (A-H = Tracks 1-8) -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-[9px] font-mono-tech uppercase tracking-widest text-slate-500">Groups A–H (Tracks 1–8)</span>
+              <span id="active-track-summary" class="text-[9px] font-mono-tech text-slate-400">TRK 1 • PLAITS • ACTIVE</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2" id="group-buttons"></div>
+          </div>
+
+          <!-- Row 4: Transport Section (4x2) -->
+          <div class="grid grid-cols-4 gap-1.5">
+            <button data-action="restart" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">RESTART</span>
+              <span class="sub text-[7.5px] leading-tight">Loop</span>
+            </button>
+            <button data-action="erase" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">ERASE</span>
+              <span class="sub text-[7.5px] leading-tight">Replace</span>
+            </button>
+            <button data-action="tap" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">TAP</span>
+              <span class="sub text-[7.5px] leading-tight">Metro</span>
+            </button>
+            <button data-action="follow" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">FOLLOW</span>
+              <span class="sub text-[7.5px] leading-tight">Grid</span>
+            </button>
+
+            <button id="t-btn-play" class="hw-btn px-2 py-1.5 flex flex-col justify-start h-[46px]">
+              <span class="t-play text-[9px] font-bold tracking-wider leading-tight">► PLAY</span>
+            </button>
+            <button id="t-btn-rec" class="hw-btn px-2 py-1.5 flex flex-col justify-between h-[46px]">
+              <span class="t-rec text-[9px] font-bold tracking-wider leading-tight">● REC</span>
+              <span class="sub text-[7.5px] leading-tight">Count-In</span>
+            </button>
+            <button id="t-btn-stop" class="hw-btn px-2 py-1.5 flex flex-col justify-start h-[46px]">
+              <span class="t-stop text-[9px] font-bold tracking-wider leading-tight">■ STOP</span>
+            </button>
+            <button id="t-btn-shift" class="hw-btn px-2 py-1.5 flex flex-col justify-start h-[46px]">
+              <span class="shift-badge text-[8.5px] w-fit tracking-wider leading-tight">SHIFT</span>
+            </button>
+          </div>
         </div>
-        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2" id="track-selector"></div>
-      </div>
 
+        <!-- CENTER COLUMN (9 Vertical Mode / Edit Buttons) -->
+        <div class="grid grid-cols-3 lg:grid-cols-1 gap-1.5 content-start">
+          <button data-action="fixed-vel" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[36px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">FIXED VEL</span>
+            <span class="sub text-[7.5px] leading-tight">16 Vel</span>
+          </button>
+          <button data-action="scene" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">SCENE</span>
+            <span class="sub text-[7.5px] leading-tight">Section</span>
+          </button>
+          <button data-action="pattern" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-start h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">PATTERN</span>
+          </button>
+          <button data-action="events" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-start h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">EVENTS</span>
+          </button>
+          <button data-action="variation" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">VARIATION</span>
+            <span class="sub text-[7.5px] leading-tight">Navigate</span>
+          </button>
+          <button data-action="duplicate" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">DUPLICATE</span>
+            <span class="sub text-[7.5px] leading-tight">Double</span>
+          </button>
+          <button data-action="select" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-start h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">SELECT</span>
+          </button>
+          <button id="c-btn-solo" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-start h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">SOLO</span>
+          </button>
+          <button id="c-btn-mute" class="hw-btn side-btn px-2 py-1.5 flex flex-col justify-between h-[42px]">
+            <span class="text-[8.5px] font-semibold tracking-wider leading-tight">MUTE</span>
+            <span class="sub text-[7.5px] leading-tight">Choke</span>
+          </button>
+        </div>
+
+        <!-- LOWER RIGHT: Pad Mode Row + 16 RGB Pads -->
+        <div class="flex flex-col gap-2">
+          <div class="grid grid-cols-4 gap-2" id="pad-mode-btns">
+            <button data-padmode="pad" class="strip-btn px-2 py-1.5 text-left h-[36px] flex items-start">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">PAD MODE</span>
+            </button>
+            <button data-padmode="keyboard" class="strip-btn px-2 py-1.5 text-left h-[36px] flex items-start">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">KEYBOARD</span>
+            </button>
+            <button data-padmode="chords" class="strip-btn px-2 py-1.5 text-left h-[36px] flex items-start">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">CHORDS</span>
+            </button>
+            <button data-padmode="step" class="strip-btn px-2 py-1.5 text-left h-[36px] flex items-start">
+              <span class="text-[8.5px] font-semibold tracking-wider leading-tight">STEP</span>
+            </button>
+          </div>
+
+          <!-- 4x4 Velocity-Sensitive RGB Pads (1 bottom-left -> 16 top-right) -->
+          <div class="grid grid-cols-4 gap-2.5 flex-1 min-h-[340px]" id="mk3-pads"></div>
+        </div>
+
+      </div>
     </section>
 
     <!-- Compact Status Footer (Simulated Pico B Telemetry) -->
@@ -245,7 +660,7 @@
       // =========================================================================
       const SCREEN_W = 480;
       const SCREEN_H = 272;
-      const COL_W = 120; // 4 columns x 120px = 480px
+      const COL_W = 120;
 
       const ENGINES = ['PLAITS', 'DAISY DRUM', 'MSFA DX7', 'TSF/WAV'];
 
@@ -270,16 +685,37 @@
         { name: 'Modular_Perc_04.wav',  type: 'WAV', sizeMb: 1.1 }
       ];
 
-      // Distinct neon-pastel per-track accent colors
+      const GROUP_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+      const GROUP_COLORS = [
+        '#fb7185', // A
+        '#fdba74', // B
+        '#fde047', // C
+        '#86efac', // D
+        '#f472b6', // E
+        '#e879f9', // F
+        '#a78bfa', // G
+        '#5eead4'  // H
+      ];
+
+      // Hardware secondary (Shift) labels printed on the 16 pads (index 0 = pad 1 bottom-left)
+      const PAD_SHIFT_LABELS = [
+        'Undo', 'Redo', 'Step Undo', 'Step Redo',
+        'Quantize', 'Quantize 50%', 'Nudge <', 'Nudge >',
+        'Clear', 'Clear Auto', 'Copy', 'Paste',
+        'Semitone -', 'Semitone +', 'Octave -', 'Octave +'
+      ];
+
+      // Rainbow glow palette matching the Maschine MK3 photo (index 0 = pad 1 bottom-left)
+      const PAD_RAINBOW = [
+        '#c084fc', '#e879f9', '#f472b6', '#fb7185',
+        '#67e8f9', '#93c5fd', '#a5b4fc', '#c4b5fd',
+        '#fde047', '#bef264', '#86efac', '#5eead4',
+        '#fb7185', '#fdba74', '#fde047', '#fef08a'
+      ];
+
       const TRACK_COLORS = [
-        '#38BDF8', // Trk 1: Sky Cyan
-        '#FB7185', // Trk 2: Rose Coral
-        '#A78BFA', // Trk 3: Violet
-        '#34D399', // Trk 4: Mint Emerald
-        '#FBBF24', // Trk 5: Amber Gold
-        '#F472B6', // Trk 6: Neon Pink
-        '#60A5FA', // Trk 7: Electric Blue
-        '#2DD4BF'  // Trk 8: Teal
+        '#38BDF8', '#FB7185', '#A78BFA', '#34D399',
+        '#FBBF24', '#F472B6', '#60A5FA', '#2DD4BF'
       ];
 
       // =========================================================================
@@ -304,21 +740,16 @@
           engineIdx: defaultEngines[idx],
           muted: false,
           solo: false,
-          // Sound / Engine left 4 params (0..1)
           engParams: [0.35 + idx * 0.06, 0.52, 0.44, 0.30],
-          // Sound / Engine right 4 params (Cutoff, Reso, Decay, FX Send)
           filterParams: [0.68 - idx * 0.04, 0.28, 0.55, 0.25],
-          // Sequencer state
           steps,
           selectedStep: 0,
           length: 16,
           euclidK: idx === 0 ? 4 : idx === 1 ? 5 : idx === 2 ? 7 : 3,
           euclidRotate: 0,
-          // Sampler state
           sampleIdx: idx % SAMPLE_FILES.length,
-          samplerLeft: [0.08, 0.88, 0.5, 0.5],   // Start, End, Slices (1..16), Pitch
-          samplerRight: [0.05, 0.45, 0.82, 0.18], // Attack, Release, Filter, Drive
-          // Mixer state
+          samplerLeft: [0.08, 0.88, 0.5, 0.5],
+          samplerRight: [0.05, 0.45, 0.82, 0.18],
           level: 0.78 - (idx % 3) * 0.08,
           pan: 0.5 + ((idx % 2 === 0 ? -1 : 1) * 0.12),
           sendA: 0.25 + (idx % 4) * 0.1,
@@ -328,35 +759,39 @@
       }
 
       const state = {
-        view: 0, // 0: Sound, 1: Sequencer, 2: Sampler, 3: Mixer/FX
+        view: 0,
         activeTrack: 0,
         playing: true,
+        recording: false,
+        shift: false,
+        fixedVel: false,
+        noteRepeat: false,
+        lock: false,
+        follow: false,
+        smartMode: 'notes',
+        smartPos: -1,
+        padMode: 'pad',
         dirtyRectEnabled: true,
         bpm: 124,
         swing: 0.14,
         playhead: 0,
         lastStepTime: performance.now(),
-        touchedEncoder: -1, // 0..7 when hovered or dragged
+        touchedEncoder: -1,
         draggingEncoder: -1,
-        // Master FX (Clouds / Beads)
-        masterFx: [0.42, 0.58, 0.52, 0.64], // Position, Size, Density, Texture
-        // Dirty rect overlays per screen
+        masterFx: [0.42, 0.58, 0.52, 0.64],
         dirtyLeft: [],
         dirtyRight: [],
-        // Simulated USB Bulk FPS counter
         usbFps: 24,
         tracks: Array.from({ length: 8 }, (_, i) => createDefaultTrack(i))
       };
 
-      // Pre-generate deterministic waveform data for the Sampler view
       const sampleWave = Array.from({ length: 240 }, (_, i) => {
         const env = Math.sin((i / 240) * Math.PI);
         const transient = (i % 30 < 4) ? 0.95 : 0.45;
         return (Math.sin(i * 0.47) * 0.55 + Math.cos(i * 1.31) * 0.35 + Math.sin(i * 0.12) * 0.2) * env * transient;
       });
 
-      // Pre-generate Clouds/Beads granular particles
-      const grains = Array.from({ length: 36 }, (_, i) => ({
+      const grains = Array.from({ length: 36 }, () => ({
         x: Math.random(),
         y: Math.random(),
         r: 2 + Math.random() * 5,
@@ -365,27 +800,21 @@
       }));
 
       // =========================================================================
-      // 3. DIRTY-RECT TRACKER (USB BULK PARTIAL REDRAW VISUALIZER)
+      // 3. DIRTY-RECT TRACKER
       // =========================================================================
       function markDirty(side, x, y, w, h) {
         if (!state.dirtyRectEnabled) return;
         const list = side === 'left' ? state.dirtyLeft : state.dirtyRight;
-        // Replace existing identical region to avoid stacking duplicates
         const existing = list.find(r => r.x === x && r.y === y && r.w === w && r.h === h);
-        if (existing) {
-          existing.alpha = 1.0;
-        } else {
-          list.push({ x, y, w, h, alpha: 1.0 });
-        }
+        if (existing) existing.alpha = 1.0;
+        else list.push({ x, y, w, h, alpha: 1.0 });
         state.usbFps = Math.min(30, 22 + Math.floor(Math.random() * 8));
       }
 
       function markEncoderDirty(encIdx) {
         const side = encIdx < 4 ? 'left' : 'right';
         const col = encIdx % 4;
-        // Bottom parameter widget box
         markDirty(side, col * COL_W + 4, 192, COL_W - 8, 76);
-        // Main visualizer area affected
         markDirty(side, 8, 36, SCREEN_W - 16, 150);
       }
 
@@ -396,7 +825,6 @@
         const trk = state.tracks[state.activeTrack];
         const engName = ENGINES[trk.engineIdx];
 
-        // VIEW 0: SOUND / ENGINE
         if (state.view === 0) {
           if (encIdx < 4) {
             const label = ENGINE_PARAMS[engName][encIdx];
@@ -424,7 +852,6 @@
           }
         }
 
-        // VIEW 1: SEQUENCER
         if (state.view === 1) {
           const st = trk.steps[trk.selectedStep];
           if (encIdx === 0) return { label: 'STEP', val: trk.selectedStep / 15, display: `S${trk.selectedStep + 1}` };
@@ -437,7 +864,6 @@
           if (encIdx === 7) return { label: 'ROTATE', val: trk.euclidRotate / 15, display: `+${trk.euclidRotate}` };
         }
 
-        // VIEW 2: SAMPLER
         if (state.view === 2) {
           if (encIdx < 4) {
             const labels = ['START', 'END', 'SLICES', 'PITCH'];
@@ -460,7 +886,6 @@
           }
         }
 
-        // VIEW 3: MIXER & MASTER FX
         if (encIdx === 0) return { label: 'LEVEL', val: trk.level, display: `${Math.round((trk.level * 100) - 85)}dB` };
         if (encIdx === 1) {
           const p = Math.round((trk.pan - 0.5) * 100);
@@ -478,9 +903,8 @@
         const n = trk.length;
         const k = Math.min(n, trk.euclidK);
         for (let i = 0; i < 16; i++) {
-          if (i >= n) {
-            trk.steps[i].active = false;
-          } else {
+          if (i >= n) trk.steps[i].active = false;
+          else {
             const rotI = (i + trk.euclidRotate) % n;
             trk.steps[rotI].active = k > 0 && ((i * k) % n) < k;
           }
@@ -490,50 +914,41 @@
       function adjustEncoder(encIdx, delta) {
         const trk = state.tracks[state.activeTrack];
         const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+        const d = state.shift ? delta * 0.25 : delta;
 
         if (state.view === 0) {
-          if (encIdx < 4) trk.engParams[encIdx] = clamp(trk.engParams[encIdx] + delta);
-          else trk.filterParams[encIdx - 4] = clamp(trk.filterParams[encIdx - 4] + delta);
+          if (encIdx < 4) trk.engParams[encIdx] = clamp(trk.engParams[encIdx] + d);
+          else trk.filterParams[encIdx - 4] = clamp(trk.filterParams[encIdx - 4] + d);
         } else if (state.view === 1) {
-          if (encIdx === 0) {
-            trk.selectedStep = Math.max(0, Math.min(15, Math.round(trk.selectedStep + delta * 15)));
-          } else if (encIdx === 1) {
-            trk.steps[trk.selectedStep].vel = clamp(trk.steps[trk.selectedStep].vel + delta, 0.05, 1);
-          } else if (encIdx === 2) {
-            trk.steps[trk.selectedStep].prob = clamp(trk.steps[trk.selectedStep].prob + delta);
-          } else if (encIdx === 3) {
-            trk.length = Math.max(1, Math.min(16, Math.round(trk.length + delta * 15)));
-          } else if (encIdx === 4) {
-            state.bpm = clamp(state.bpm + delta * 140, 60, 200);
-          } else if (encIdx === 5) {
-            state.swing = clamp(state.swing + delta, 0, 0.75);
-          } else if (encIdx === 6) {
-            trk.euclidK = Math.max(0, Math.min(trk.length, Math.round(trk.euclidK + delta * 16)));
+          if (encIdx === 0) trk.selectedStep = Math.max(0, Math.min(15, Math.round(trk.selectedStep + d * 15)));
+          else if (encIdx === 1) trk.steps[trk.selectedStep].vel = clamp(trk.steps[trk.selectedStep].vel + d, 0.05, 1);
+          else if (encIdx === 2) trk.steps[trk.selectedStep].prob = clamp(trk.steps[trk.selectedStep].prob + d);
+          else if (encIdx === 3) trk.length = Math.max(1, Math.min(16, Math.round(trk.length + d * 15)));
+          else if (encIdx === 4) state.bpm = clamp(state.bpm + d * 140, 60, 200);
+          else if (encIdx === 5) state.swing = clamp(state.swing + d, 0, 0.75);
+          else if (encIdx === 6) {
+            trk.euclidK = Math.max(0, Math.min(trk.length, Math.round(trk.euclidK + d * 16)));
             applyEuclidean(trk);
             markDirty('left', 8, 36, SCREEN_W - 16, 150);
           } else if (encIdx === 7) {
-            trk.euclidRotate = Math.max(0, Math.min(15, Math.round(trk.euclidRotate + delta * 15)));
+            trk.euclidRotate = Math.max(0, Math.min(15, Math.round(trk.euclidRotate + d * 15)));
             applyEuclidean(trk);
             markDirty('left', 8, 36, SCREEN_W - 16, 150);
           }
         } else if (state.view === 2) {
           if (encIdx < 4) {
-            trk.samplerLeft[encIdx] = clamp(trk.samplerLeft[encIdx] + delta);
-            if (encIdx === 0 && trk.samplerLeft[0] > trk.samplerLeft[1] - 0.05) {
-              trk.samplerLeft[0] = trk.samplerLeft[1] - 0.05;
-            }
-            if (encIdx === 1 && trk.samplerLeft[1] < trk.samplerLeft[0] + 0.05) {
-              trk.samplerLeft[1] = trk.samplerLeft[0] + 0.05;
-            }
+            trk.samplerLeft[encIdx] = clamp(trk.samplerLeft[encIdx] + d);
+            if (encIdx === 0 && trk.samplerLeft[0] > trk.samplerLeft[1] - 0.05) trk.samplerLeft[0] = trk.samplerLeft[1] - 0.05;
+            if (encIdx === 1 && trk.samplerLeft[1] < trk.samplerLeft[0] + 0.05) trk.samplerLeft[1] = trk.samplerLeft[0] + 0.05;
           } else {
-            trk.samplerRight[encIdx - 4] = clamp(trk.samplerRight[encIdx - 4] + delta);
+            trk.samplerRight[encIdx - 4] = clamp(trk.samplerRight[encIdx - 4] + d);
           }
         } else if (state.view === 3) {
-          if (encIdx === 0) trk.level = clamp(trk.level + delta);
-          else if (encIdx === 1) trk.pan = clamp(trk.pan + delta);
-          else if (encIdx === 2) trk.sendA = clamp(trk.sendA + delta);
-          else if (encIdx === 3) trk.sendB = clamp(trk.sendB + delta);
-          else state.masterFx[encIdx - 4] = clamp(state.masterFx[encIdx - 4] + delta);
+          if (encIdx === 0) trk.level = clamp(trk.level + d);
+          else if (encIdx === 1) trk.pan = clamp(trk.pan + d);
+          else if (encIdx === 2) trk.sendA = clamp(trk.sendA + d);
+          else if (encIdx === 3) trk.sendB = clamp(trk.sendB + d);
+          else state.masterFx[encIdx - 4] = clamp(state.masterFx[encIdx - 4] + d);
         }
 
         markEncoderDirty(encIdx);
@@ -541,7 +956,7 @@
       }
 
       // =========================================================================
-      // 5. BUILD VIRTUAL HARDWARE CONTROLS (ENCODERS & TRACK PILLS)
+      // 5. BUILD VIRTUAL HARDWARE CONTROLS
       // =========================================================================
       const encLeftContainer = document.getElementById('encoders-left');
       const encRightContainer = document.getElementById('encoders-right');
@@ -549,48 +964,32 @@
 
       for (let i = 0; i < 8; i++) {
         const wrap = document.createElement('div');
-        wrap.className = 'flex flex-col items-center gap-1.5';
+        wrap.className = 'flex flex-col items-center gap-1';
 
         const well = document.createElement('div');
-        well.className = 'encoder-well w-12 h-12 sm:w-14 sm:h-14 rounded-full p-1.5 flex items-center justify-center relative';
+        well.className = 'encoder-well w-11 h-11 sm:w-12 sm:h-12 rounded-full p-1.5 flex items-center justify-center relative';
 
         const knob = document.createElement('div');
         knob.className = 'encoder-knob w-full h-full rounded-full relative flex items-center justify-center';
-        knob.dataset.index = i;
-
-        const ring = document.createElement('div');
-        ring.className = 'encoder-ring absolute inset-0 rounded-full opacity-40 pointer-events-none';
-
-        const pointer = document.createElement('div');
-        pointer.className = 'w-1 h-3 sm:h-3.5 rounded-full bg-slate-200 absolute top-1.5 pointer-events-none';
-
-        knob.appendChild(ring);
-        knob.appendChild(pointer);
+        knob.innerHTML = `
+          <div class="encoder-ring absolute inset-0 rounded-full opacity-40 pointer-events-none"></div>
+          <div class="w-1 h-2.5 rounded-full bg-slate-200 absolute top-1 pointer-events-none"></div>
+        `;
         well.appendChild(knob);
 
         const lbl = document.createElement('span');
-        lbl.className = 'text-[9px] sm:text-[10px] font-mono-tech text-slate-400 tracking-wider uppercase truncate max-w-full';
+        lbl.className = 'text-[8.5px] sm:text-[9px] font-mono-tech text-slate-400 tracking-wider uppercase truncate max-w-full';
         lbl.textContent = `ENC ${i + 1}`;
 
-        wrap.appendChild(well);
-        wrap.appendChild(lbl);
-
+        wrap.append(well, lbl);
         (i < 4 ? encLeftContainer : encRightContainer).appendChild(wrap);
         encoderElements.push({ knob, lbl });
 
-        // Hover simulates MK3 capacitive touch
-        knob.addEventListener('mouseenter', () => {
-          state.touchedEncoder = i;
-          updateEncoderDOM();
-        });
+        knob.addEventListener('mouseenter', () => { state.touchedEncoder = i; updateEncoderDOM(); });
         knob.addEventListener('mouseleave', () => {
-          if (state.draggingEncoder !== i) {
-            state.touchedEncoder = -1;
-            updateEncoderDOM();
-          }
+          if (state.draggingEncoder !== i) { state.touchedEncoder = -1; updateEncoderDOM(); }
         });
 
-        // Vertical drag (pointer events support both mouse and touch)
         let startY = 0;
         knob.addEventListener('pointerdown', (e) => {
           e.preventDefault();
@@ -600,16 +999,11 @@
           startY = e.clientY;
           updateEncoderDOM();
         });
-
         knob.addEventListener('pointermove', (e) => {
           if (state.draggingEncoder !== i) return;
           const dy = startY - e.clientY;
-          if (Math.abs(dy) >= 1) {
-            adjustEncoder(i, dy * 0.0055);
-            startY = e.clientY;
-          }
+          if (Math.abs(dy) >= 1) { adjustEncoder(i, dy * 0.0055); startY = e.clientY; }
         });
-
         knob.addEventListener('pointerup', (e) => {
           if (state.draggingEncoder === i) {
             knob.releasePointerCapture(e.pointerId);
@@ -618,54 +1012,148 @@
             updateEncoderDOM();
           }
         });
-
-        // Wheel support
         knob.addEventListener('wheel', (e) => {
           e.preventDefault();
           state.touchedEncoder = i;
-          const step = e.deltaY < 0 ? 0.035 : -0.035;
-          adjustEncoder(i, step);
+          adjustEncoder(i, e.deltaY < 0 ? 0.035 : -0.035);
         }, { passive: false });
       }
 
-      // Build Track Selector (Tracks 1–8)
-      const trackSelector = document.getElementById('track-selector');
-      const trackButtons = [];
-      state.tracks.forEach((trk, idx) => {
+      // Smart Strip 25 LEDs
+      const smartLedContainer = document.getElementById('smart-leds');
+      const smartLeds = [];
+      for (let i = 0; i < 25; i++) {
+        const d = document.createElement('div');
+        d.className = 'smart-led';
+        smartLedContainer.appendChild(d);
+        smartLeds.push(d);
+      }
+
+      const smartRibbon = document.getElementById('smart-ribbon');
+      const smartCursor = document.getElementById('smart-cursor');
+      let smartDragging = false;
+      function updateSmartFromEvent(e) {
+        const r = smartRibbon.getBoundingClientRect();
+        const norm = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        state.smartPos = norm;
+        smartCursor.style.display = 'block';
+        smartCursor.style.left = `${norm * 100}%`;
+        const idx = Math.round(norm * 24);
+        smartLeds.forEach((led, i) => led.classList.toggle('on', i === idx));
+      }
+      smartRibbon.addEventListener('pointerdown', (e) => {
+        smartDragging = true;
+        smartRibbon.setPointerCapture(e.pointerId);
+        updateSmartFromEvent(e);
+      });
+      smartRibbon.addEventListener('pointermove', (e) => {
+        if (smartDragging) updateSmartFromEvent(e);
+      });
+      smartRibbon.addEventListener('pointerup', (e) => {
+        smartDragging = false;
+        smartRibbon.releasePointerCapture(e.pointerId);
+        state.smartPos = -1;
+        smartCursor.style.display = 'none';
+        smartLeds.forEach(led => led.classList.remove('on'));
+      });
+
+      // 8 Group Buttons (A-H = Tracks 1-8)
+      const groupContainer = document.getElementById('group-buttons');
+      const groupEls = [];
+      GROUP_LETTERS.forEach((letter, idx) => {
+        const col = GROUP_COLORS[idx];
         const btn = document.createElement('button');
-        btn.className = 'track-pill rounded-lg px-2 py-2 flex items-center justify-between gap-1.5 cursor-pointer';
+        btn.className = 'group-pad h-[46px] p-1.5 flex flex-col justify-between text-left';
+        btn.style.setProperty('--grp-col', col);
+        btn.style.background = `linear-gradient(135deg, ${col}ee 0%, ${col}99 100%)`;
         btn.innerHTML = `
-          <span class="w-2 h-2 rounded-full shrink-0" style="background:${trk.color}; box-shadow:0 0 6px ${trk.color}"></span>
-          <span class="text-[10px] font-mono-tech font-semibold text-slate-200 truncate">T${idx + 1}</span>
-          <span class="text-[9px] font-mono-tech text-slate-500 hidden sm:inline truncate">${ENGINES[trk.engineIdx].split(' ')[0]}</span>
+          <span class="text-[10px] font-bold text-slate-900 leading-none">${letter}</span>
+          <span class="text-[8px] font-mono-tech font-semibold text-slate-900/80 self-end leading-none">T${idx + 1}</span>
         `;
-        btn.addEventListener('click', () => {
-          state.activeTrack = idx;
-          markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
-          markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
-          updateHardwareDOM();
-        });
-        trackSelector.appendChild(btn);
-        trackButtons.push(btn);
+        btn.addEventListener('click', () => selectTrack(idx));
+        groupContainer.appendChild(btn);
+        groupEls.push(btn);
       });
 
-      // =========================================================================
-      // 6. HARDWARE TOP BUTTON HANDLERS
-      // =========================================================================
-      const viewButtons = document.querySelectorAll('.view-btn');
-      viewButtons.forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.view = Number(btn.dataset.view);
-          markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
-          markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
-          updateHardwareDOM();
-        });
-      });
+      // 16 Velocity-Sensitive RGB Pads (bottom-left pad 1 -> top-right pad 16)
+      const padContainer = document.getElementById('mk3-pads');
+      const padEls = [];
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          const padIdx = (3 - row) * 4 + col; // 0..15 (0 = bottom-left, 15 = top-right)
+          const btn = document.createElement('button');
+          btn.className = 'mk3-pad p-2 flex flex-col justify-between text-left';
+          btn.innerHTML = `
+            <div class="flex items-start justify-between w-full gap-1 pointer-events-none">
+              <span class="text-[10px] font-bold text-slate-900/90 leading-tight pad-num">${padIdx + 1}</span>
+              <span class="text-[8px] font-mono-tech text-slate-900/75 leading-tight truncate pad-shift">${PAD_SHIFT_LABELS[padIdx]}</span>
+            </div>
+            <span class="text-[9px] font-mono-tech font-bold text-slate-900/85 self-end leading-none pointer-events-none pad-sub"></span>
+          `;
+          btn.addEventListener('pointerdown', () => {
+            btn.classList.add('hit');
+            const trk = state.tracks[state.activeTrack];
+            if (state.padMode === 'step' || state.view === 1) {
+              trk.selectedStep = padIdx;
+              trk.steps[padIdx].active = !trk.steps[padIdx].active;
+              markDirty('left', 12 + padIdx * 28.5, 44, 28, 138);
+              updateEncoderDOM();
+              updatePadsDOM();
+            }
+          });
+          const clearHit = () => btn.classList.remove('hit');
+          btn.addEventListener('pointerup', clearHit);
+          btn.addEventListener('pointerleave', clearHit);
+          btn.addEventListener('pointercancel', clearHit);
+          padContainer.appendChild(btn);
+          padEls[padIdx] = {
+            el: btn,
+            sub: btn.querySelector('.pad-sub')
+          };
+        }
+      }
 
-      document.getElementById('btn-play').addEventListener('click', () => {
-        state.playing = !state.playing;
+      // 4D Push Encoder interactions
+      const navEncoder = document.getElementById('nav-encoder');
+      let navAngle = 0;
+      document.getElementById('nav-left').addEventListener('click', () => selectTrack((state.activeTrack + 7) % 8));
+      document.getElementById('nav-right').addEventListener('click', () => selectTrack((state.activeTrack + 1) % 8));
+      document.getElementById('nav-up').addEventListener('click', () => setView((state.view + 3) % 4));
+      document.getElementById('nav-down').addEventListener('click', () => setView((state.view + 1) % 4));
+      navEncoder.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const dir = e.deltaY < 0 ? 1 : -1;
+        navAngle += dir * 24;
+        navEncoder.style.transform = `rotate(${navAngle}deg)`;
+        selectTrack((state.activeTrack + dir + 8) % 8);
+      }, { passive: false });
+
+      // =========================================================================
+      // 6. HARDWARE BUTTON HANDLERS & DOM SYNC
+      // =========================================================================
+      function setView(v) {
+        state.view = v;
+        if (v === 1) state.padMode = 'step';
+        markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
+        markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
         updateHardwareDOM();
-      });
+      }
+
+      function selectTrack(idx) {
+        state.activeTrack = idx;
+        markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
+        markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
+        updateHardwareDOM();
+      }
+
+      const viewButtons = document.querySelectorAll('.view-btn');
+      viewButtons.forEach(btn => btn.addEventListener('click', () => setView(Number(btn.dataset.view))));
+
+      document.getElementById('btn-play').addEventListener('click', () => { state.playing = !state.playing; updateHardwareDOM(); });
+      document.getElementById('t-btn-play').addEventListener('click', () => { state.playing = !state.playing; updateHardwareDOM(); });
+      document.getElementById('t-btn-stop').addEventListener('click', () => { state.playing = false; state.playhead = 0; updateHardwareDOM(); });
+      document.getElementById('t-btn-rec').addEventListener('click', () => { state.recording = !state.recording; updateHardwareDOM(); });
+      document.getElementById('t-btn-shift').addEventListener('click', () => { state.shift = !state.shift; updateHardwareDOM(); });
 
       document.getElementById('btn-engine').addEventListener('click', () => {
         const trk = state.tracks[state.activeTrack];
@@ -674,24 +1162,59 @@
         updateHardwareDOM();
       });
 
-      document.getElementById('btn-mute').addEventListener('click', () => {
+      function toggleMute() {
         const trk = state.tracks[state.activeTrack];
         trk.muted = !trk.muted;
         markDirty('left', 0, 0, SCREEN_W, 34);
         markDirty('left', 8, 36, SCREEN_W - 16, 150);
         updateHardwareDOM();
+      }
+      document.getElementById('btn-mute').addEventListener('click', toggleMute);
+      document.getElementById('c-btn-mute').addEventListener('click', toggleMute);
+      document.getElementById('c-btn-solo').addEventListener('click', () => {
+        const trk = state.tracks[state.activeTrack];
+        trk.solo = !trk.solo;
+        updateHardwareDOM();
       });
 
       document.getElementById('btn-dirty').addEventListener('click', () => {
         state.dirtyRectEnabled = !state.dirtyRectEnabled;
-        if (!state.dirtyRectEnabled) {
-          state.dirtyLeft = [];
-          state.dirtyRight = [];
-        } else {
-          markDirty('left', 0, 0, SCREEN_W, SCREEN_H);
-          markDirty('right', 0, 0, SCREEN_W, SCREEN_H);
-        }
+        if (!state.dirtyRectEnabled) { state.dirtyLeft = []; state.dirtyRight = []; }
+        else { markDirty('left', 0, 0, SCREEN_W, SCREEN_H); markDirty('right', 0, 0, SCREEN_W, SCREEN_H); }
         updateHardwareDOM();
+      });
+
+      document.querySelectorAll('[data-smart]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.smartMode = btn.dataset.smart;
+          updateHardwareDOM();
+        });
+      });
+
+      document.querySelectorAll('[data-padmode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.padMode = btn.dataset.padmode;
+          updateHardwareDOM();
+        });
+      });
+
+      // Wire left/center/transport utility buttons
+      document.querySelectorAll('.side-btn').forEach(btn => {
+        const act = btn.dataset.action;
+        if (!act) return;
+        btn.addEventListener('click', () => {
+          if (act === 'plugin') setView(0);
+          else if (act === 'pattern' || act === 'events') setView(1);
+          else if (act === 'sampling') setView(2);
+          else if (act === 'mixer') setView(3);
+          else if (act === 'prev-track') selectTrack((state.activeTrack + 7) % 8);
+          else if (act === 'next-track') selectTrack((state.activeTrack + 1) % 8);
+          else if (act === 'restart') { state.playhead = 0; state.playing = true; updateHardwareDOM(); }
+          else if (act === 'fixed-vel') { state.fixedVel = !state.fixedVel; updateHardwareDOM(); }
+          else if (act === 'note-repeat') { state.noteRepeat = !state.noteRepeat; updateHardwareDOM(); }
+          else if (act === 'lock') { state.lock = !state.lock; updateHardwareDOM(); }
+          else if (act === 'follow') { state.follow = !state.follow; updateHardwareDOM(); }
+        });
       });
 
       function updateEncoderDOM() {
@@ -699,8 +1222,7 @@
         for (let i = 0; i < 8; i++) {
           const meta = getEncoderMeta(i);
           const { knob, lbl } = encoderElements[i];
-          const angle = -135 + meta.val * 270;
-          knob.style.transform = `rotate(${angle}deg)`;
+          knob.style.transform = `rotate(${-135 + meta.val * 270}deg)`;
           knob.style.setProperty('--active-accent', trk.color);
           knob.style.setProperty('--active-accent-glow', `${trk.color}66`);
           knob.classList.toggle('touched', state.touchedEncoder === i);
@@ -709,65 +1231,111 @@
         }
       }
 
+      function updatePadsDOM() {
+        const trk = state.tracks[state.activeTrack];
+        const isStep = state.padMode === 'step' || state.view === 1;
+        const ph = state.playing ? (state.playhead % trk.length) : -1;
+
+        for (let i = 0; i < 16; i++) {
+          const { el, sub } = padEls[i];
+          el.classList.remove('step-selected', 'playhead');
+          if (isStep) {
+            const on = trk.steps[i].active && i < trk.length;
+            const col = trk.color;
+            el.style.setProperty('--pad-glow', `${col}aa`);
+            if (on) {
+              el.style.background = `radial-gradient(circle at 50% 50%, #ffffff 0%, ${col} 55%, ${col}cc 100%)`;
+              el.style.opacity = '1';
+              sub.textContent = 'ON';
+            } else {
+              el.style.background = `linear-gradient(180deg, #2b2e38 0%, #1d1f26 100%)`;
+              el.style.opacity = i < trk.length ? '0.88' : '0.35';
+              sub.textContent = '';
+            }
+            if (i === trk.selectedStep) el.classList.add('step-selected');
+            if (i === ph) el.classList.add('playhead');
+            el.querySelector('.pad-num').style.color = on ? '#0f172a' : '#e2e8f0';
+            el.querySelector('.pad-shift').style.color = on ? 'rgba(15,23,42,0.72)' : '#64748b';
+            sub.style.color = on ? '#0f172a' : '#94a3b8';
+          } else {
+            const col = PAD_RAINBOW[i];
+            el.style.setProperty('--pad-glow', `${col}aa`);
+            el.style.background = `radial-gradient(circle at 50% 50%, #fffdf8 0%, ${col}dd 58%, ${col}aa 100%)`;
+            el.style.opacity = '1';
+            el.querySelector('.pad-num').style.color = '#1e1b4b';
+            el.querySelector('.pad-shift').style.color = 'rgba(30,27,75,0.72)';
+            sub.textContent = '';
+          }
+        }
+      }
+
       function updateHardwareDOM() {
         const trk = state.tracks[state.activeTrack];
+        document.documentElement.style.setProperty('--active-accent', trk.color);
+        document.documentElement.style.setProperty('--active-glow', `${trk.color}66`);
 
-        // View button LEDs
         viewButtons.forEach((btn, idx) => {
-          const led = btn.querySelector('.hw-btn-led');
-          if (idx === state.view) {
-            led.style.background = trk.color;
-            led.style.boxShadow = `0 0 10px ${trk.color}`;
-          } else {
-            led.style.background = '#2c313c';
-            led.style.boxShadow = 'none';
-          }
+          const led = btn.querySelector('.soft-btn-led');
+          const on = idx === state.view;
+          btn.classList.toggle('active', on);
+          btn.style.setProperty('--btn-accent', trk.color);
+          led.style.background = on ? trk.color : '#9ca3af';
+          led.style.boxShadow = on ? `0 0 8px ${trk.color}` : 'none';
         });
 
-        // Play LED
         const ledPlay = document.getElementById('led-play');
         const lblPlay = document.getElementById('lbl-play');
-        ledPlay.style.background = state.playing ? '#34d399' : '#2c313c';
-        ledPlay.style.boxShadow = state.playing ? '0 0 10px #34d399' : 'none';
-        lblPlay.textContent = state.playing ? 'PLAYING' : 'STOPPED';
+        ledPlay.style.background = state.playing ? '#22c55e' : '#9ca3af';
+        ledPlay.style.boxShadow = state.playing ? '0 0 8px #22c55e' : 'none';
+        lblPlay.textContent = state.playing ? 'PLAYING' : 'PLAY';
+        document.getElementById('t-btn-play').classList.toggle('play-on', state.playing);
+        document.getElementById('t-btn-rec').classList.toggle('rec-on', state.recording);
+        document.getElementById('t-btn-shift').classList.toggle('active-white', state.shift);
 
-        // Engine LED
         const ledEng = document.getElementById('led-engine');
         ledEng.style.background = trk.color;
         ledEng.style.boxShadow = `0 0 8px ${trk.color}`;
 
-        // Mute LED
         const ledMute = document.getElementById('led-mute');
-        ledMute.style.background = trk.muted ? '#fb7185' : '#2c313c';
-        ledMute.style.boxShadow = trk.muted ? '0 0 10px #fb7185' : 'none';
+        ledMute.style.background = trk.muted ? '#fb7185' : '#9ca3af';
+        ledMute.style.boxShadow = trk.muted ? '0 0 8px #fb7185' : 'none';
+        document.getElementById('c-btn-mute').classList.toggle('active', trk.muted);
+        document.getElementById('c-btn-solo').classList.toggle('active', trk.solo);
 
-        // Dirty-Rect LED
         const ledDirty = document.getElementById('led-dirty');
-        ledDirty.style.background = state.dirtyRectEnabled ? '#fbbf24' : '#2c313c';
-        ledDirty.style.boxShadow = state.dirtyRectEnabled ? '0 0 10px #fbbf24' : 'none';
+        ledDirty.style.background = state.dirtyRectEnabled ? '#f59e0b' : '#9ca3af';
+        ledDirty.style.boxShadow = state.dirtyRectEnabled ? '0 0 8px #f59e0b' : 'none';
 
-        // Track pills
-        trackButtons.forEach((btn, idx) => {
+        document.querySelector('[data-action="fixed-vel"]').classList.toggle('active', state.fixedVel);
+        document.querySelector('[data-action="note-repeat"]').classList.toggle('active', state.noteRepeat);
+        document.querySelector('[data-action="lock"]').classList.toggle('active', state.lock);
+        document.querySelector('[data-action="follow"]').classList.toggle('active', state.follow);
+
+        document.querySelectorAll('#smart-mode-btns .strip-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.smart === state.smartMode);
+        });
+        document.querySelectorAll('#pad-mode-btns .strip-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.padmode === state.padMode);
+        });
+
+        groupEls.forEach((btn, idx) => {
           const t = state.tracks[idx];
           btn.classList.toggle('active', idx === state.activeTrack);
-          btn.style.borderColor = idx === state.activeTrack ? t.color : '#0b0d11';
-          btn.style.opacity = t.muted ? '0.45' : '1';
-          const engSpan = btn.querySelectorAll('span')[2];
-          if (engSpan) engSpan.textContent = ENGINES[t.engineIdx].split(' ')[0];
+          btn.style.opacity = t.muted ? '0.35' : '1';
         });
 
         document.getElementById('active-track-summary').textContent =
-          `TRK ${trk.id + 1} • ${ENGINES[trk.engineIdx]} • ${trk.muted ? 'MUTED' : 'ACTIVE'}`;
+          `TRK ${trk.id + 1} • ${ENGINES[trk.engineIdx]} • ${trk.muted ? 'MUTED' : (trk.solo ? 'SOLO' : 'ACTIVE')}`;
 
-        // Update RAM telemetry
         const totalRam = SAMPLE_FILES.reduce((sum, f) => sum + f.sizeMb, 0);
         document.getElementById('tel-ram').textContent = `${totalRam.toFixed(1)} / 28.0 MB`;
 
         updateEncoderDOM();
+        updatePadsDOM();
       }
 
       // =========================================================================
-      // 7. DIRECT ON-SCREEN INTERACTIONS (CLICK STEPS, ENGINE STRIP, FILES)
+      // 7. DIRECT ON-SCREEN INTERACTIONS
       // =========================================================================
       const canvasLeft = document.getElementById('canvas-left');
       const canvasRight = document.getElementById('canvas-right');
@@ -786,7 +1354,6 @@
         const { x, y } = getCanvasCoords(canvasLeft, e);
         const trk = state.tracks[state.activeTrack];
 
-        // View 0: Clickable engine strip (y: 34..56)
         if (state.view === 0 && y >= 34 && y <= 58) {
           const idx = Math.floor((x - 10) / ((SCREEN_W - 20) / 4));
           if (idx >= 0 && idx < 4) {
@@ -796,8 +1363,6 @@
             updateHardwareDOM();
           }
         }
-
-        // View 1: Clickable 16-step grid (y: 44..180)
         if (state.view === 1 && y >= 44 && y <= 182) {
           const stepIdx = Math.floor((x - 12) / ((SCREEN_W - 24) / 16));
           if (stepIdx >= 0 && stepIdx < 16) {
@@ -805,6 +1370,7 @@
             trk.steps[stepIdx].active = !trk.steps[stepIdx].active;
             markDirty('left', 12 + stepIdx * 28.5, 44, 28, 138);
             updateEncoderDOM();
+            updatePadsDOM();
           }
         }
       });
@@ -812,8 +1378,6 @@
       canvasRight.addEventListener('click', (e) => {
         const { x, y } = getCanvasCoords(canvasRight, e);
         const trk = state.tracks[state.activeTrack];
-
-        // View 2: Clickable sample browser list (y: 40..154)
         if (state.view === 2 && y >= 40 && y <= 154) {
           const row = Math.floor((y - 40) / 19);
           if (row >= 0 && row < SAMPLE_FILES.length) {
@@ -825,7 +1389,7 @@
       });
 
       // =========================================================================
-      // 8. CANVAS DRAWING PRIMITIVES (480x272 EMBEDDED LCD STYLE)
+      // 8. CANVAS DRAWING PRIMITIVES (480x272)
       // =========================================================================
       function clearScreen(ctx) {
         ctx.fillStyle = '#090A0F';
@@ -849,7 +1413,6 @@
         ctx.fillText(rightText, SCREEN_W - 12, 18);
       }
 
-      // Draw 4 bottom rotary arc parameter slots aligned to the 4 encoders below
       function drawBottomEncoders(ctx, offsetIdx, accent) {
         ctx.fillStyle = '#0D0F16';
         ctx.fillRect(0, 192, SCREEN_W, 80);
@@ -864,13 +1427,10 @@
           const cy = 228;
           const r = 18;
 
-          // Subtle column divider
           if (col > 0) {
             ctx.fillStyle = '#181C28';
             ctx.fillRect(col * COL_W, 196, 1, 72);
           }
-
-          // Capacitive touch highlight box
           if (isTouched) {
             ctx.fillStyle = `${accent}18`;
             ctx.fillRect(col * COL_W + 3, 195, COL_W - 6, 74);
@@ -879,7 +1439,6 @@
             ctx.strokeRect(col * COL_W + 3.5, 195.5, COL_W - 7, 73);
           }
 
-          // Track arc background
           const startA = Math.PI * 0.75;
           const endA = Math.PI * 2.25;
           const valA = startA + meta.val * (endA - startA);
@@ -891,7 +1450,6 @@
           ctx.lineCap = 'round';
           ctx.stroke();
 
-          // Active value arc
           ctx.beginPath();
           ctx.arc(cx, cy, r, startA, valA);
           ctx.strokeStyle = isTouched ? '#FFFFFF' : accent;
@@ -899,20 +1457,17 @@
           ctx.lineCap = 'round';
           ctx.stroke();
 
-          // Value readout inside/below arc
           ctx.font = isTouched ? '700 10px "JetBrains Mono", monospace' : '600 9px "JetBrains Mono", monospace';
           ctx.fillStyle = isTouched ? '#FFFFFF' : '#CBD5E1';
           ctx.textAlign = 'center';
           ctx.fillText(meta.display, cx, cy + 4);
 
-          // Label at bottom
           ctx.font = '700 9px "JetBrains Mono", monospace';
           ctx.fillStyle = isTouched ? accent : '#64748B';
           ctx.fillText(meta.label, cx, 261);
         }
       }
 
-      // Draw Dirty-Rect Overlay (dashed rectangles fading out)
       function drawDirtyRects(ctx, list) {
         if (!state.dirtyRectEnabled || list.length === 0) return;
         for (let i = list.length - 1; i >= 0; i--) {
@@ -925,7 +1480,6 @@
           ctx.fillRect(r.x, r.y, r.w, r.h);
           ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
 
-          // Tiny RGB565 byte badge
           const kb = ((r.w * r.h * 2) / 1024).toFixed(1);
           ctx.font = '600 8px "JetBrains Mono", monospace';
           ctx.fillStyle = `rgba(251, 191, 36, ${r.alpha})`;
@@ -946,11 +1500,9 @@
         const eng = ENGINES[trk.engineIdx];
         const acc = trk.color;
 
-        // --- LEFT SCREEN: ENGINE + WAVEFORM ---
         clearScreen(ctxL);
         drawHeader(ctxL, `TRK ${trk.id + 1} • ${eng}`, trk.muted ? 'MUTED' : 'VOICE ACTIVE', acc);
 
-        // Engine selector strip
         const stripW = (SCREEN_W - 20) / 4;
         ENGINES.forEach((name, idx) => {
           const x = 10 + idx * stripW;
@@ -966,22 +1518,18 @@
           ctxL.fillText(name, x + stripW / 2, 48);
         });
 
-        // Live animated waveform / harmonic visualizer
         const [p0, p1, p2, p3] = trk.engParams;
         ctxL.fillStyle = '#0C0E15';
         ctxL.fillRect(12, 62, SCREEN_W - 24, 120);
         ctxL.strokeStyle = '#1B2030';
-        ctxL.lineWidth = 1;
         ctxL.strokeRect(12.5, 62.5, SCREEN_W - 25, 119);
 
-        // Center zero-crossing grid line
         ctxL.beginPath();
         ctxL.moveTo(12, 122);
         ctxL.lineTo(SCREEN_W - 12, 122);
         ctxL.strokeStyle = '#1B2030';
         ctxL.stroke();
 
-        // Waveform curve reacting to encoders
         ctxL.beginPath();
         const freq = 2 + p0 * 8;
         const harm = 1 + p1 * 7;
@@ -1003,13 +1551,11 @@
 
         drawBottomEncoders(ctxL, 0, acc);
 
-        // --- RIGHT SCREEN: SVF FILTER + ADSR ---
         clearScreen(ctxR);
         drawHeader(ctxR, 'SVF FILTER & ENVELOPE', 'LFO 1 → CUTOFF', acc);
 
         const [cutoff, reso, decay, fxSend] = trk.filterParams;
 
-        // Filter response box (left half of right screen)
         ctxR.fillStyle = '#0C0E15';
         ctxR.fillRect(12, 38, 222, 144);
         ctxR.strokeStyle = '#1B2030';
@@ -1035,7 +1581,6 @@
         ctxR.lineWidth = 2;
         ctxR.stroke();
 
-        // ADSR envelope box (right half of right screen)
         ctxR.fillStyle = '#0C0E15';
         ctxR.fillRect(246, 38, 222, 144);
         ctxR.strokeStyle = '#1B2030';
@@ -1044,7 +1589,6 @@
         ctxR.fillStyle = '#64748B';
         ctxR.fillText('AMP ENV', 254, 52);
 
-        // LFO badge
         ctxR.fillStyle = `${acc}22`;
         ctxR.fillRect(398, 42, 62, 16);
         ctxR.fillStyle = acc;
@@ -1070,7 +1614,6 @@
         const trk = state.tracks[state.activeTrack];
         const acc = trk.color;
 
-        // --- LEFT SCREEN: 16-STEP PATTERN EDITOR ---
         clearScreen(ctxL);
         drawHeader(ctxL, `SEQ • TRK ${trk.id + 1} (${trk.length} STEPS)`, state.playing ? `STEP ${state.playhead + 1}` : 'STOPPED', acc);
 
@@ -1082,7 +1625,6 @@
           const isPlayhead = state.playing && (state.playhead % trk.length) === i;
           const inLen = i < trk.length;
 
-          // Column background
           ctxL.fillStyle = isPlayhead ? `${acc}28` : (i % 4 === 0 ? '#121520' : '#0D0F17');
           ctxL.fillRect(x + 1, 44, stepW - 2, 134);
 
@@ -1092,18 +1634,15 @@
             ctxL.strokeRect(x + 1.5, 44.5, stepW - 3, 133);
           }
 
-          // Velocity bar
           if (st.active && inLen) {
             const barH = Math.round(st.vel * 84);
             ctxL.fillStyle = isPlayhead ? '#FFFFFF' : acc;
             ctxL.fillRect(x + 4, 152 - barH, stepW - 8, barH);
           }
 
-          // Probability pip at top
           ctxL.fillStyle = st.prob < 0.99 ? '#FBBF24' : '#262C3D';
           ctxL.fillRect(x + 6, 50, stepW - 12, 3);
 
-          // P-Lock dot
           if (st.plock && st.active) {
             ctxL.beginPath();
             ctxL.arc(x + stepW / 2, 60, 2.5, 0, Math.PI * 2);
@@ -1111,7 +1650,6 @@
             ctxL.fill();
           }
 
-          // Step number
           ctxL.font = '600 8px "JetBrains Mono", monospace';
           ctxL.fillStyle = inLen ? (isPlayhead ? '#FFFFFF' : '#64748B') : '#282E3E';
           ctxL.textAlign = 'center';
@@ -1120,15 +1658,10 @@
 
         drawBottomEncoders(ctxL, 0, acc);
 
-        // --- RIGHT SCREEN: 8-TRACK OVERVIEW + EUCLIDEAN RING ---
         clearScreen(ctxR);
         drawHeader(ctxR, `8-TRACK MATRIX`, `${Math.round(state.bpm)} BPM • SWG ${Math.round(state.swing * 100)}%`, acc);
 
-        // 8-track mini grid (left side of right screen)
-        const gridX = 12;
-        const gridY = 40;
-        const cellW = 16;
-        const cellH = 15;
+        const gridX = 12, gridY = 40, cellW = 16, cellH = 15;
         state.tracks.forEach((tRow, rIdx) => {
           const y = gridY + rIdx * (cellH + 2);
           ctxR.font = '700 8px "JetBrains Mono", monospace';
@@ -1145,17 +1678,13 @@
           }
         });
 
-        // Euclidean rhythm ring visualizer (right side of right screen)
-        const ecx = 394;
-        const ecy = 112;
-        const er = 54;
+        const ecx = 394, ecy = 112, er = 54;
         ctxR.beginPath();
         ctxR.arc(ecx, ecy, er, 0, Math.PI * 2);
         ctxR.strokeStyle = '#1E2333';
         ctxR.lineWidth = 1.5;
         ctxR.stroke();
 
-        // Polygon connecting active steps
         const pts = [];
         for (let i = 0; i < trk.length; i++) {
           const a = -Math.PI / 2 + (i / trk.length) * Math.PI * 2;
@@ -1194,7 +1723,6 @@
         const [start, end, slicesNorm] = trk.samplerLeft;
         const numSlices = 1 + Math.floor(slicesNorm * 15);
 
-        // --- LEFT SCREEN: WAVEFORM & SLICES ---
         clearScreen(ctxL);
         drawHeader(ctxL, `SAMPLER • ${file.name}`, `${file.type} • ${numSlices} SLICES`, acc);
 
@@ -1203,17 +1731,12 @@
         ctxL.strokeStyle = '#1B2030';
         ctxL.strokeRect(12.5, 38.5, SCREEN_W - 25, 143);
 
-        const wfX = 16;
-        const wfW = SCREEN_W - 32;
-        const wfMid = 110;
-
-        // Dimmed outside Start/End
+        const wfX = 16, wfW = SCREEN_W - 32, wfMid = 110;
         const sX = wfX + start * wfW;
         const eX = wfX + end * wfW;
         ctxL.fillStyle = `${acc}12`;
         ctxL.fillRect(sX, 40, eX - sX, 140);
 
-        // Waveform bars
         for (let i = 0; i < sampleWave.length; i++) {
           const bx = wfX + (i / sampleWave.length) * wfW;
           const inRegion = bx >= sX && bx <= eX;
@@ -1222,15 +1745,11 @@
           ctxL.fillRect(bx, wfMid - h, 1.5, h * 2);
         }
 
-        // Slice markers (S1..S16)
         for (let s = 0; s < numSlices; s++) {
           const sx = sX + (s / numSlices) * (eX - sX);
           ctxL.strokeStyle = '#FBBF2488';
           ctxL.lineWidth = 1;
-          ctxL.beginPath();
-          ctxL.moveTo(sx, 40);
-          ctxL.lineTo(sx, 180);
-          ctxL.stroke();
+          ctxL.beginPath(); ctxL.moveTo(sx, 40); ctxL.lineTo(sx, 180); ctxL.stroke();
           if (numSlices <= 8 || s % 2 === 0) {
             ctxL.font = '600 8px "JetBrains Mono", monospace';
             ctxL.fillStyle = '#FBBF24';
@@ -1239,17 +1758,13 @@
           }
         }
 
-        // Start & End handles
-        ctxL.strokeStyle = '#34D399';
-        ctxL.lineWidth = 2;
+        ctxL.strokeStyle = '#34D399'; ctxL.lineWidth = 2;
         ctxL.beginPath(); ctxL.moveTo(sX, 38); ctxL.lineTo(sX, 182); ctxL.stroke();
-
         ctxL.strokeStyle = '#FB7185';
         ctxL.beginPath(); ctxL.moveTo(eX, 38); ctxL.lineTo(eX, 182); ctxL.stroke();
 
         drawBottomEncoders(ctxL, 0, acc);
 
-        // --- RIGHT SCREEN: BROWSER + 28 MB RAM POOL METER ---
         clearScreen(ctxR);
         drawHeader(ctxR, '/mnt/sd/SAMPLES (tsf.h / WAV)', 'CLICK TO LOAD', acc);
 
@@ -1258,10 +1773,7 @@
           const sel = idx === trk.sampleIdx;
           ctxR.fillStyle = sel ? `${acc}26` : (idx % 2 === 0 ? '#0E1018' : '#0B0D14');
           ctxR.fillRect(12, y, SCREEN_W - 24, 17);
-          if (sel) {
-            ctxR.fillStyle = acc;
-            ctxR.fillRect(12, y, 3, 17);
-          }
+          if (sel) { ctxR.fillStyle = acc; ctxR.fillRect(12, y, 3, 17); }
           ctxR.font = sel ? '700 10px "JetBrains Mono", monospace' : '500 10px "JetBrains Mono", monospace';
           ctxR.fillStyle = sel ? '#FFFFFF' : '#94A3B8';
           ctxR.textAlign = 'left';
@@ -1272,7 +1784,6 @@
           ctxR.fillText(`${f.sizeMb.toFixed(1)} MB`, SCREEN_W - 18, y + 12);
         });
 
-        // 28 MB Sample Pool RAM Meter Bar
         const usedMb = SAMPLE_FILES.reduce((s, f) => s + f.sizeMb, 0);
         const pct = Math.min(1, usedMb / 28.0);
         ctxR.font = '600 9px "JetBrains Mono", monospace';
@@ -1292,7 +1803,6 @@
         const trk = state.tracks[state.activeTrack];
         const acc = trk.color;
 
-        // --- LEFT SCREEN: 8-CHANNEL VERTICAL VU METERS ---
         clearScreen(ctxL);
         drawHeader(ctxL, '8-CH MIXER', `TRK ${trk.id + 1} SELECTED`, acc);
 
@@ -1300,17 +1810,14 @@
         state.tracks.forEach((ch, idx) => {
           const x = 12 + idx * chW;
           const isSel = idx === state.activeTrack;
-
           if (isSel) {
             ctxL.fillStyle = `${ch.color}16`;
             ctxL.fillRect(x + 2, 34, chW - 4, 152);
           }
 
-          // Meter background
           ctxL.fillStyle = '#121520';
           ctxL.fillRect(x + 14, 42, chW - 28, 108);
 
-          // Animated VU level
           const targetVu = (state.playing && !ch.muted)
             ? ch.level * (0.45 + 0.55 * Math.abs(Math.sin(t * 0.008 + idx * 1.3)))
             : 0.04;
@@ -1320,14 +1827,12 @@
           ctxL.fillStyle = ch.muted ? '#334155' : ch.color;
           ctxL.fillRect(x + 16, 148 - vuH, chW - 32, vuH);
 
-          // Pan bar
           ctxL.fillStyle = '#1E2333';
           ctxL.fillRect(x + 8, 156, chW - 16, 4);
           const panX = x + 8 + ch.pan * (chW - 20);
           ctxL.fillStyle = '#E2E8F0';
           ctxL.fillRect(panX, 155, 4, 6);
 
-          // Track label + Mute badge
           ctxL.font = '700 9px "JetBrains Mono", monospace';
           ctxL.fillStyle = ch.muted ? '#FB7185' : (isSel ? '#FFFFFF' : '#94A3B8');
           ctxL.textAlign = 'center';
@@ -1336,7 +1841,6 @@
 
         drawBottomEncoders(ctxL, 0, acc);
 
-        // --- RIGHT SCREEN: CLOUDS / BEADS GRANULAR FX + DAISY DELAY ---
         clearScreen(ctxR);
         drawHeader(ctxR, 'MASTER FX • CLOUDS / BEADS', 'DAISYSP DELAY + LIM', acc);
 
@@ -1346,16 +1850,11 @@
         ctxR.strokeStyle = '#1B2030';
         ctxR.strokeRect(12.5, 38.5, SCREEN_W - 25, 143);
 
-        // Position playhead bar
         const posX = 20 + pos * (SCREEN_W - 40);
         ctxR.strokeStyle = `${acc}66`;
         ctxR.lineWidth = 1.5;
-        ctxR.beginPath();
-        ctxR.moveTo(posX, 40);
-        ctxR.lineTo(posX, 180);
-        ctxR.stroke();
+        ctxR.beginPath(); ctxR.moveTo(posX, 40); ctxR.lineTo(posX, 180); ctxR.stroke();
 
-        // Granular cloud particles reacting to Position, Size, Density, Texture
         const activeCount = Math.max(6, Math.floor(density * grains.length));
         for (let i = 0; i < activeCount; i++) {
           const g = grains[i];
@@ -1368,7 +1867,6 @@
           ctxR.fill();
         }
 
-        // DaisySP Limiter badge
         ctxR.fillStyle = '#141824';
         ctxR.fillRect(20, 46, 134, 18);
         ctxR.font = '600 9px "JetBrains Mono", monospace';
@@ -1383,35 +1881,28 @@
       // 10. MAIN ANIMATION LOOP
       // =========================================================================
       function loop(now) {
-        // Advance sequencer playhead
         if (state.playing) {
-          const stepMs = (60000 / state.bpm) / 4; // 16th note
+          const stepMs = (60000 / state.bpm) / 4;
           if (now - state.lastStepTime >= stepMs) {
             state.lastStepTime = now;
             state.playhead = (state.playhead + 1) % 16;
-            if (state.view === 1) {
-              markDirty('left', 12, 44, SCREEN_W - 24, 134);
-            }
+            if (state.view === 1) markDirty('left', 12, 44, SCREEN_W - 24, 134);
+            if (state.padMode === 'step' || state.view === 1) updatePadsDOM();
           }
         }
 
-        // Render active dual-screen view
         if (state.view === 0) renderSoundView(now);
         else if (state.view === 1) renderSequencerView();
         else if (state.view === 2) renderSamplerView();
         else renderMixerView(now);
 
-        // Render Dirty-Rect debug overlays on top
         drawDirtyRects(ctxL, state.dirtyLeft);
         drawDirtyRects(ctxR, state.dirtyRight);
 
-        // Update simulated USB Bulk FPS telemetry
         document.getElementById('tel-fps').textContent = `${state.usbFps} FPS`;
-
         requestAnimationFrame(loop);
       }
 
-      // Initialize UI & start animation loop on load
       window.onload = () => {
         updateHardwareDOM();
         requestAnimationFrame(loop);

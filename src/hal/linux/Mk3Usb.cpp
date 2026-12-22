@@ -1,0 +1,323 @@
+#include "hal/linux/Mk3Usb.h"
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <linux/hidraw.h>
+#include <linux/usbdevice_fs.h>
+#include <poll.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace monad {
+
+namespace {
+
+constexpr size_t kUsbBulkChunkBytes = 16384u;
+constexpr unsigned int kUsbBulkTimeoutMs = 2000u;
+
+std::string ReadTrimmed(const std::string& path) {
+    std::FILE* f = std::fopen(path.c_str(), "r");
+    if (!f) {
+        return {};
+    }
+    char buf[128];
+    const bool ok = std::fgets(buf, sizeof(buf), f) != nullptr;
+    std::fclose(f);
+    if (!ok) {
+        return {};
+    }
+    std::string out(buf);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' ||
+                            out.back() == ' ' || out.back() == '\t')) {
+        out.pop_back();
+    }
+    return out;
+}
+
+bool EqualsIgnoreCase(const std::string& a, const char* b) {
+    size_t i = 0;
+    for (; i < a.size() && b[i] != '\0'; ++i) {
+        auto ca = static_cast<unsigned char>(a[i]);
+        auto cb = static_cast<unsigned char>(b[i]);
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = static_cast<unsigned char>(ca + ('a' - 'A'));
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = static_cast<unsigned char>(cb + ('a' - 'A'));
+        }
+        if (ca != cb) {
+            return false;
+        }
+    }
+    return i == a.size() && b[i] == '\0';
+}
+
+bool ParsePositiveInt(const std::string& s, int& out) {
+    if (s.empty()) {
+        return false;
+    }
+    char* end = nullptr;
+    const long val = std::strtol(s.c_str(), &end, 10);
+    if (end == s.c_str() || *end != '\0' || val <= 0 || val > 255) {
+        return false;
+    }
+    out = static_cast<int>(val);
+    return true;
+}
+
+bool FindUsbDevPath(std::string& outPath) {
+    DIR* dir = ::opendir("/sys/bus/usb/devices");
+    if (!dir) {
+        return false;
+    }
+    while (const dirent* ent = ::readdir(dir)) {
+        const char* name = ent->d_name;
+        if (name[0] == '.' || std::strchr(name, ':') != nullptr ||
+            std::strncmp(name, "usb", 3) == 0) {
+            continue;
+        }
+        const std::string base = std::string("/sys/bus/usb/devices/") + name;
+        const std::string vendor = ReadTrimmed(base + "/idVendor");
+        const std::string product = ReadTrimmed(base + "/idProduct");
+        if (!EqualsIgnoreCase(vendor, "17cc") || !EqualsIgnoreCase(product, "1600")) {
+            continue;
+        }
+        int busnum = 0;
+        int devnum = 0;
+        if (!ParsePositiveInt(ReadTrimmed(base + "/busnum"), busnum) ||
+            !ParsePositiveInt(ReadTrimmed(base + "/devnum"), devnum)) {
+            continue;
+        }
+        char path[64];
+        std::snprintf(path, sizeof(path), "/dev/bus/usb/%03d/%03d", busnum, devnum);
+        outPath = path;
+        ::closedir(dir);
+        return true;
+    }
+    ::closedir(dir);
+    return false;
+}
+
+bool FindHidrawPath(std::string& outPath) {
+    DIR* dir = ::opendir("/dev");
+    if (!dir) {
+        return false;
+    }
+    while (const dirent* ent = ::readdir(dir)) {
+        const char* name = ent->d_name;
+        if (std::strncmp(name, "hidraw", 6) != 0) {
+            continue;
+        }
+        const std::string path = std::string("/dev/") + name;
+        const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK);
+        if (fd < 0) {
+            continue;
+        }
+        hidraw_devinfo info{};
+        const int rc = ::ioctl(fd, HIDIOCGRAWINFO, &info);
+        ::close(fd);
+        if (rc >= 0 &&
+            static_cast<uint16_t>(info.vendor) == kMk3VendorId &&
+            static_cast<uint16_t>(info.product) == kMk3ProductId) {
+            outPath = path;
+            ::closedir(dir);
+            return true;
+        }
+    }
+    ::closedir(dir);
+    return false;
+}
+
+}  // namespace
+
+Mk3Usb::Mk3Usb() = default;
+
+Mk3Usb::Mk3Usb(const Options& options) : options_(options) {}
+
+Mk3Usb::~Mk3Usb() {
+    Close();
+}
+
+bool Mk3Usb::IsConnected() {
+    std::string path;
+    return FindUsbDevPath(path);
+}
+
+bool Mk3Usb::Open(std::string& error) {
+    Close();
+
+    std::string hidPath;
+    if (!FindHidrawPath(hidPath)) {
+        error = "Maschine MK3 hidraw device not found";
+        return false;
+    }
+    hidFd_ = ::open(hidPath.c_str(), O_RDWR | O_NONBLOCK);
+    if (hidFd_ < 0) {
+        error = "Failed to open " + hidPath + ": " + std::strerror(errno);
+        return false;
+    }
+
+    std::string usbPath;
+    if (!FindUsbDevPath(usbPath)) {
+        error = "Maschine MK3 USB device not found";
+        Close();
+        return false;
+    }
+    usbFd_ = ::open(usbPath.c_str(), O_RDWR);
+    if (usbFd_ < 0) {
+        error = "Failed to open " + usbPath + ": " + std::strerror(errno);
+        Close();
+        return false;
+    }
+
+    // Claim only the screen bulk interface; never touch interface 6 (DFU).
+    int iface = kMk3ScreenInterface;
+    if (::ioctl(usbFd_, USBDEVFS_CLAIMINTERFACE, &iface) < 0) {
+        error = "Failed to claim MK3 screen interface " + std::to_string(iface) +
+                ": " + std::strerror(errno);
+        Close();
+        return false;
+    }
+    ifaceClaimed_ = true;
+
+    decoder_ = Mk3HidDecoder{};
+    pending_.clear();
+    std::memset(lastLed_, 0, sizeof(lastLed_));
+    hasLastLed_ = false;
+    return true;
+}
+
+void Mk3Usb::Close() {
+    std::lock_guard<std::mutex> lock(usbMutex_);
+    if (usbFd_ >= 0) {
+        if (ifaceClaimed_) {
+            int iface = kMk3ScreenInterface;
+            ::ioctl(usbFd_, USBDEVFS_RELEASEINTERFACE, &iface);
+            ifaceClaimed_ = false;
+        }
+        ::close(usbFd_);
+        usbFd_ = -1;
+    }
+    if (hidFd_ >= 0) {
+        ::close(hidFd_);
+        hidFd_ = -1;
+    }
+}
+
+bool Mk3Usb::ReadInput(InputEvent& event, int timeoutMs) {
+    if (!pending_.empty()) {
+        event = pending_.front();
+        pending_.pop_front();
+        return true;
+    }
+    if (hidFd_ < 0) {
+        return false;
+    }
+
+    pollfd pfd{};
+    pfd.fd = hidFd_;
+    pfd.events = POLLIN;
+    const int ready = ::poll(&pfd, 1, timeoutMs);
+    if (ready <= 0 || (pfd.revents & POLLIN) == 0) {
+        return false;
+    }
+
+    uint8_t buf[128];
+    const ssize_t n = ::read(hidFd_, buf, sizeof(buf));
+    if (n <= 0) {
+        return false;
+    }
+
+    if (options_.dumpHid) {
+        std::printf("MK3 HID (%zd B):", n);
+        for (ssize_t i = 0; i < n; ++i) {
+            std::printf(" %02x", buf[i]);
+        }
+        std::printf("\n");
+        std::fflush(stdout);
+    }
+
+    std::vector<InputEvent> events;
+    decoder_.Feed(buf, static_cast<size_t>(n),
+                  seqView_.load(std::memory_order_relaxed), events);
+    for (const InputEvent& ev : events) {
+        pending_.push_back(ev);
+    }
+    if (!pending_.empty()) {
+        event = pending_.front();
+        pending_.pop_front();
+        return true;
+    }
+    return false;
+}
+
+bool Mk3Usb::Blit(int screen, const Rect& area, const uint16_t* pixels, int stride) {
+    if ((screen != 0 && screen != 1) || pixels == nullptr || stride <= 0 || area.Empty()) {
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(usbMutex_);
+    if (usbFd_ < 0 || !ifaceClaimed_) {
+        return false;
+    }
+
+    EncodeMk3ScreenPacket(screen, area, pixels, stride,
+                          options_.useRle, options_.bgr565, packet_);
+    if (packet_.empty()) {
+        return false;
+    }
+
+    // Transmit the complete packet without cutting it short; partial transfers lock the MK3 screens.
+    size_t offset = 0;
+    while (offset < packet_.size()) {
+        const size_t chunk = std::min<size_t>(kUsbBulkChunkBytes, packet_.size() - offset);
+        usbdevfs_bulktransfer bt{};
+        bt.ep = kMk3ScreenEndpointOut;
+        bt.len = static_cast<unsigned int>(chunk);
+        bt.timeout = kUsbBulkTimeoutMs;
+        bt.data = packet_.data() + offset;
+
+        const int sent = ::ioctl(usbFd_, USBDEVFS_BULK, &bt);
+        if (sent < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        if (sent == 0) {
+            return false;
+        }
+        offset += static_cast<size_t>(sent);
+    }
+    return true;
+}
+
+void Mk3Usb::ShowPanel(const PanelState& state) {
+    seqView_.store(state.view == 1, std::memory_order_relaxed);
+
+    uint8_t report[42];
+    BuildMk3PadLedReport(state, report);
+
+    if (hidFd_ < 0) {
+        return;
+    }
+    if (hasLastLed_ && std::memcmp(lastLed_, report, sizeof(report)) == 0) {
+        return;
+    }
+
+    const ssize_t written = ::write(hidFd_, report, sizeof(report));
+    if (written == static_cast<ssize_t>(sizeof(report))) {
+        std::memcpy(lastLed_, report, sizeof(report));
+        hasLastLed_ = true;
+    } else if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+        return;
+    }
+}
+
+}  // namespace monad

@@ -9,6 +9,7 @@
 
 #include "app/App.h"
 #include "hal/linux/AlsaBackend.h"
+#include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
 using namespace monad;
@@ -63,6 +64,12 @@ private:
 int Usage(FILE* out) {
     std::fprintf(out,
                  "monad-pico (Linux)\n"
+                 "  --auto        use MK3 USB if connected, else web UI (default)\n"
+                 "  --mk3         force Maschine MK3 USB (hidraw + usbdevfs)\n"
+                 "  --web         force web UI bridge\n"
+                 "  --bgr565      swap R/B channels on MK3 screen packets\n"
+                 "  --no-rle      disable run-length encoding on MK3 screens\n"
+                 "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -70,17 +77,33 @@ int Usage(FILE* out) {
     return out == stdout ? 0 : 1;
 }
 
+enum class Mode { Auto, Mk3, Web };
+
 }  // namespace
 
 int main(int argc, char** argv) {
     int port = 8080;
     int card = -1;
     bool noAudio = false;
+    Mode mode = Mode::Auto;
+    Mk3Usb::Options mk3Options;
 
     for (int i = 1; i < argc; ++i) {
         const auto is = [&](const char* flag) { return std::strcmp(argv[i], flag) == 0; };
         if (is("--help") || is("-h")) {
             return Usage(stdout);
+        } else if (is("--auto")) {
+            mode = Mode::Auto;
+        } else if (is("--mk3")) {
+            mode = Mode::Mk3;
+        } else if (is("--web")) {
+            mode = Mode::Web;
+        } else if (is("--bgr565")) {
+            mk3Options.bgr565 = true;
+        } else if (is("--no-rle")) {
+            mk3Options.useRle = false;
+        } else if (is("--dump-hid")) {
+            mk3Options.dumpHid = true;
         } else if (is("--port") && i + 1 < argc) {
             port = std::atoi(argv[++i]);
             if (port <= 0 || port > 65535) return Usage(stderr);
@@ -100,15 +123,36 @@ int main(int argc, char** argv) {
 
     CpuGovernorGuard governor;
 
-    WebMk3 web(port);
-    std::string webError;
-    if (!web.Start(webError)) {
-        std::fprintf(stderr, "Cannot start WebMk3 on port %d: %s\n", port, webError.c_str());
-        std::fflush(stderr);
-        return 1;
+    const bool wantMk3 = mode == Mode::Mk3 || (mode == Mode::Auto && Mk3Usb::IsConnected());
+    std::unique_ptr<Mk3Usb> mk3Usb;
+    std::unique_ptr<WebMk3> web;
+    Mk3Backend* backend = nullptr;
+
+    if (wantMk3) {
+        mk3Usb = std::make_unique<Mk3Usb>(mk3Options);
+        std::string err;
+        if (mk3Usb->Open(err)) {
+            backend = mk3Usb.get();
+        } else {
+            std::fprintf(stderr, "Cannot open Maschine MK3 USB: %s\n", err.c_str());
+            std::fflush(stderr);
+            if (mode == Mode::Mk3) return 1;
+            mk3Usb.reset();
+        }
     }
 
-    auto app = std::make_unique<App>(web);
+    if (!backend) {
+        web = std::make_unique<WebMk3>(port);
+        std::string webError;
+        if (!web->Start(webError)) {
+            std::fprintf(stderr, "Cannot start WebMk3 on port %d: %s\n", port, webError.c_str());
+            std::fflush(stderr);
+            return 1;
+        }
+        backend = web.get();
+    }
+
+    auto app = std::make_unique<App>(*backend);
 
     std::unique_ptr<AudioBackend> audio;
     if (!noAudio) {
@@ -125,7 +169,8 @@ int main(int argc, char** argv) {
         if (!nullAudio->Start(App::AudioCallback, app.get())) {
             std::fprintf(stderr, "Null audio failed: %s\n", nullAudio->Error());
             std::fflush(stderr);
-            web.Stop();
+            if (web) web->Stop();
+            if (mk3Usb) mk3Usb->Close();
             return 1;
         }
         audio = std::move(nullAudio);
@@ -133,17 +178,23 @@ int main(int argc, char** argv) {
 
     app->Start();
 
-    std::printf("MONAD-PICO listening on http://0.0.0.0:%d/\n", port);
+    if (mk3Usb) {
+        std::printf("MONAD-PICO connected to Maschine MK3 USB (hidraw + usbdevfs%s%s)\n",
+                    mk3Options.useRle ? ", RLE" : "", mk3Options.bgr565 ? ", BGR565" : "");
+    } else {
+        std::printf("MONAD-PICO listening on http://0.0.0.0:%d/\n", port);
+    }
     std::printf("Audio: %s\n", audio->Description());
     std::fflush(stdout);
 
     while (!g_stop) {
-        web.SetStatus(app->AudioLoad(), audio->Description());
+        if (web) web->SetStatus(app->AudioLoad(), audio->Description());
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
     app->Stop();
     audio->Stop();
-    web.Stop();
+    if (web) web->Stop();
+    if (mk3Usb) mk3Usb->Close();
     return 0;
 }

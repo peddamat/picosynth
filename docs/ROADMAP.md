@@ -10,9 +10,12 @@ plan changes.
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
 | 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
-| 4. Sampler | WAV slicing, SoundFonts, loader thread, `SAMPLER` view | Milestone 3 | Not started |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view | 6a verified | Not started |
-| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, final flash layout | 2b + Milestones 3-5 | Not started |
+| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Next** |
+| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | Not started |
+| 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | Not started |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | Not started |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Not started |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
 ## Milestone 1: what exists
 
@@ -64,14 +67,96 @@ In recommended order. Each one should keep all tests passing and add tests of it
 6. **DX7 engine (MSFA).** **Done.** 4-voice polyphonic MSFA wrapper using the built-in `epiano`
    bank, knobs `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`, isolated inline storage (no MSFA macro leakage
    or heap allocations), and configure-time patches for modern GCC/Clang/MSVC.
-7. **Linux backends**, built only on Linux, under `src/hal/linux/`:
-   - `AlsaBackend` with TinyALSA (**Done**): fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
-   - `WebMk3` (**Done**): pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens
-     and interactive mockup UI until the MK3 arrives.
-   - `Mk3Usb`: HID input/LEDs via `hidraw` on interface 4, screens via `usbdevfs` on interface 5
-     (no `libusb`). Unit-test report decoding and screen packet encoding with byte fixtures.
+7. **Linux backends** (**Done**, pending Milestone 2b hardware check), under `src/hal/linux/`:
+   - `AlsaBackend` with TinyALSA: fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
+   - `WebMk3`: pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens and
+     interactive mockup UI until the MK3 arrives.
+   - `Mk3Usb`: direct Linux kernel `hidraw` (controls + pad LEDs, interface 4) and `usbdevfs`
+     bulk transfers (screens, interface 5, RLE + BGR565 switch, never touches DFU interface 6),
+     no `libusb`, with byte-fixture tests in `tests/mk3_test.cpp`.
+   - `main.cpp` auto-selects `Mk3Usb` when `17cc:1600` is connected, else `WebMk3` (`--auto`,
+     `--mk3`, `--web`, `--bgr565`, `--no-rle`, `--dump-hid`).
 
-Later milestones (4 to 6) are described in `docs/DECISIONS.md` and need the 2a results first.
+Later milestones (3b-3d, 4 to 6b) build on the shared `Button` / `InputEvent` contract in
+`src/core/Events.h` so every wired control works identically across `Mk3Usb`, `WebMk3`, and `SdlMk3`.
+Subscreen mockups live in `docs/design/mk3_subscreens.html`.
+
+### Milestone 3b: Core MK3 ergonomics & full Web UI
+
+- **Pad Mode row (`PAD MODE`, `KEYBOARD`, `CHORDS`, `STEP`):**
+  - `PAD MODE`: chromatic / drum hits.
+  - `KEYBOARD`: scale-quantized pads (root + scale).
+  - `CHORDS`: one-pad triads / 7ths (pairs with 4-voice DX7 and future SoundFont).
+  - `STEP`: 16-step toggle mode in `SEQ` view.
+- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with `SHIFT`).
+- **`SOLO`:** per-track solo bitmask alongside `MUTE` in `App` / `AudioCore`.
+- **Left mode column shortcuts:** `CHANNEL`/`PLUGIN` -> `SOUND`, `MIXER` -> `MIX / FX`,
+  `SAMPLING` -> `SAMPLER`, `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
+  (`SHIFT + </>` -> octave).
+- **4D Push Encoder:** turn = `MODEL` / `ALGO` / selected step / file; tilt L/R = track;
+  tilt U/D = octave; push = cycle engine or toggle selected step.
+- **Button LED report `0x80`:** safe encoder alongside `0x81` pad LEDs in `Mk3Protocol`
+  (verified on hardware in Milestone 2b).
+- **Full offline Web UI:** mirror the updated `docs/design/mk3_pico_groovebox.html` hardware layout
+  into `src/hal/linux/WebUiHtml.h` (zero CDN dependencies).
+- **`Brain` / Conductor base state (OP-XY / LOOM-8):** global `root`, `scale`, and opt-in
+  `followBrain` flag per track (drums opt out) plus chord strum / basic arpeggiator pairing with
+  `KEYBOARD` and `CHORDS` modes.
+
+### Milestone 3c: Live transport & Smart Strip
+
+- **`RESTART`:** reset `globalStep_` to `0` on next block.
+- **`STOP`:** dedicated stop; double-tap = panic all notes off.
+- **`REC`:** live step recording quantized to current playhead.
+- **`ERASE`:** hold `ERASE` + tap pad to clear step; `SHIFT + ERASE` clears track pattern.
+- **`TAP`:** 4-press average tap tempo updating `pattern_.bpm`.
+- **`FOLLOW`:** auto-follow playhead (ready for multi-bar patterns).
+- **`TEMPO` / `SWING` / `VOLUME`:** temporary overlay remapping 4D encoder (or knob 8) to global
+  BPM, swing, or master volume without leaving the current view.
+- **`NOTE REPEAT`:** clock-synced ratchet (`1/4`..`1/32T`) while holding a pad.
+- **Smart Strip (`PITCH`, `MOD`, `PERFORM`, `NOTES`):** pitch bend, filter/mod macro, chord strum,
+  and master FX macro (completed in Milestone 5).
+- **Step conditions & ratchets (OP-XY / LOOM-8):** compact per-step modifier (`A:B` cycle
+  conditions like `1:2` / `2:4` / `4:4`, and `×2`/`×3`/`×4` sub-step ratchets sharing the
+  `NOTE REPEAT` clock math).
+
+### Milestone 3d: Pattern management & edit workflow
+
+- **Multi-pattern storage:** 4-8 pattern slots per track plus full-kit `SCENE` snapshots.
+- **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally.
+- **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track).
+- **`VARIATION`:** mutate active pattern (Euclidean or velocity/prob humanize); `SHIFT + VARIATION`
+  undoes the last mutation.
+- **`LOCK`:** snapshot active track params; toggle off to snap back.
+- **`EVENTS`:** step parameter-lock mode (hold step pad + turn knob to lock param for that step).
+- **`Weave` (LOOM-8):** cross-pollinate two patterns into a third (rhythm-swap: pattern A's
+  triggers/velocities with pattern B's notes, triggered via `DUPLICATE` + `VARIATION` or `PATTERN`
+  subscreen).
+- **Song chain of mute scenes (LOOM-8):** 16 lightweight scenes (`uint8_t mutedMask +
+  uint8_t patternIdx[8]`, ~144 bytes total) chainable into full song structures.
+
+### Milestones 4, 5 & 6b (additional MK3 buttons)
+
+- **Milestone 4 (Sampler):** `BROWSER`, `SAMPLING`, `FILE` (load/save `.wav`, `.sf2`, `.syx`, projects).
+- **Milestone 5 (Mix & FX):** `MIXER`, `PERFORM` smart strip FX, `AUTO` (per-step automation), `MACRO`,
+  Punch-in `Throws` (OP-XY / LOOM-8 momentary FX on pads/strip: beat stutter, filter sweep, octave
+  drop/lift, mute/solo break, delay throw, bitcrush), and zero-latency per-track `Pump` sidechain
+  ducker in `TrackStrip` triggered by the drum track.
+- **Milestone 6b (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
+  `BGR565`/RLE options, clean shutdown).
+
+## Backlog: saved OP-XY & LOOM-8 workflow ideas
+
+Saved here for later evaluation once Milestones 3b-5 are running on the MK3:
+
+- **Extra step components / Tricks:** random octave jump (±12 st), random in-scale note, velocity
+  humanize spark, and step-level skip / jump / reverse playhead modifiers.
+- **Additional `Weave` modes:** step-by-step / bar-by-bar interleave, merge, and XOR trigger
+  cancellation.
+- **Live `Brain` progression cues:** next-bar quantized chord/key-change triggering from the
+  `CHORDS` / `KEYBOARD` subscreen across all opted-in melodic tracks.
+- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze, tape stop pitch ramp, reverse
+  gate chop, synth/drum split across top/bottom pad rows, and a dedicated recordable FX lane.
 
 ## Open questions (resolved)
 

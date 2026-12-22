@@ -1,0 +1,47 @@
+// Pure C++17 Maschine MK3 USB/HID protocol codec (no kernel or libusb headers).
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "core/Events.h"
+#include "hal/Mk3Backend.h"
+#include "ui/Rect.h"
+
+namespace monad {
+
+constexpr uint16_t kMk3VendorId = 0x17CC;
+constexpr uint16_t kMk3ProductId = 0x1600;
+constexpr int kMk3ScreenInterface = 5;
+constexpr uint8_t kMk3ScreenEndpointOut = 0x04;
+
+class Mk3HidDecoder {
+public:
+    Mk3HidDecoder() { Reset(); }
+
+    void Reset();
+    void Feed(const uint8_t* data, size_t len, bool seqView, std::vector<InputEvent>& out);
+    int Octave() const { return octave_; }
+
+private:
+    void DecodeControls(const uint8_t* data, std::vector<InputEvent>& out);
+    void DecodePads(const uint8_t* half, bool seqView, std::vector<InputEvent>& out);
+
+    bool hasBaseline_ = false;
+    std::array<uint8_t, 10> prevButtons_{};
+    uint8_t prevTouch_ = 0;
+    std::array<uint16_t, 8> prevEnc_{};
+    int octave_ = 2;
+    std::array<int, 16> heldPadNote_{};
+};
+
+uint16_t SwapRgbBgr565(uint16_t p);
+
+void EncodeMk3ScreenPacket(int screen, const Rect& area, const uint16_t* pixels, int stride, bool useRle, bool bgr565,
+                           std::vector<uint8_t>& out);
+
+void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]);
+
+}  // namespace monad
