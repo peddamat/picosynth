@@ -222,6 +222,10 @@ int main() {
     SendMaskedTextFrame(wsFd, "st:3");
     SendMaskedTextFrame(wsFd, "ph:4:0.8");
     SendMaskedTextFrame(wsFd, "nt:1");
+    SendMaskedTextFrame(wsFd, "b:30:1");
+    SendMaskedTextFrame(wsFd, "b:30:0");
+    SendMaskedTextFrame(wsFd, "sr:0.5");
+    SendMaskedTextFrame(wsFd, "sr:-1");
 
     InputEvent ev{};
     CHECK(mk3.ReadInput(ev, 2000));
@@ -251,6 +255,15 @@ int main() {
     CHECK(mk3.ReadInput(ev, 2000));
     CHECK(ev.type == InputEvent::Type::NavTurn);
     CHECK(std::fabs(ev.value - 1.0f) < 1e-5f);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::Button && ev.index == 30 && std::fabs(ev.value - 1.0f) < 1e-5f);
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::Button && ev.index == 30 && std::fabs(ev.value - 0.0f) < 1e-5f);
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::StripTouch && std::fabs(ev.value - 0.5f) < 1e-5f);
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::StripTouch && std::fabs(ev.value + 1.0f) < 1e-5f);
 
     // 7. Stop and finish.
     ::close(wsFd);

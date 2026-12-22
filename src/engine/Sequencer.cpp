@@ -20,13 +20,27 @@ void Sequencer::Reset() {
     wasPlaying_ = false;
     globalStep_ = 0;
     stepDisplay_ = 0;
+    lastRestartCounter_ = 0;
     sampleCursor_ = 0.0;
     nextStepSample_ = 0.0;
     rngState_ = 0x9E3779B9u;
     for (int t = 0; t < kNumTracks; ++t) {
         gateRemaining_[t] = 0;
         activeNote_[t] = 255;
+        ratchetLeft_[t] = 0;
+        ratchetCountdown_[t] = 0.0;
+        ratchetPeriod_[t] = 0.0;
+        ratchetGate_[t] = 0;
+        ratchetNote_[t] = 0;
+        ratchetVel_[t] = 0.0f;
     }
+    repeatWasActive_ = false;
+    repeatCursor_ = 0.0;
+    repeatNextSample_ = 0.0;
+    repeatGateRemaining_ = 0;
+    repeatActiveTrack_ = 0;
+    repeatActiveCount_ = 0;
+    for (int i = 0; i < 4; ++i) repeatActiveNotes_[i] = 0;
 }
 
 void InitDefaultPatterns(PatternState& state) {
@@ -34,6 +48,8 @@ void InitDefaultPatterns(PatternState& state) {
     state.bpm = 124.0f;
     state.swing = 0.0f;
     state.revision = 0;
+    state.restartCounter = 0;
+    state.repeat = NoteRepeatState{};
 
     for (int t = 0; t < kNumTracks; ++t) {
         SeqTrackPattern& trk = state.tracks[t];
@@ -234,6 +250,99 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
             return Clamp01(float(trk.euclidRotate) / float(kSeqSteps - 1));
         default:
             return 0.0f;
+    }
+}
+
+const char* RepeatRateName(RepeatRate rate) {
+    static constexpr const char* const kNames[int(RepeatRate::Count)] = {
+        "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32",
+    };
+    const int idx = ClampInt(int(rate), 0, int(RepeatRate::Count) - 1);
+    return kNames[idx];
+}
+
+double RepeatRateSteps(RepeatRate rate) {
+    static constexpr double kSteps[int(RepeatRate::Count)] = {
+        4.0, 2.0, 4.0 / 3.0, 1.0, 2.0 / 3.0, 0.5,
+    };
+    const int idx = ClampInt(int(rate), 0, int(RepeatRate::Count) - 1);
+    return kSteps[idx];
+}
+
+const char* StripModeName(StripMode mode) {
+    static constexpr const char* const kNames[int(StripMode::Count)] = {
+        "PITCH", "MOD", "PERFORM", "NOTES",
+    };
+    const int idx = ClampInt(int(mode), 0, int(StripMode::Count) - 1);
+    return kNames[idx];
+}
+
+const char* TransportOverlayParamName(int slot) {
+    static constexpr const char* const kNames[kNumEncoders] = {
+        "BPM", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "RPT VEL", "STRIP",
+    };
+    return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
+}
+
+float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float masterVolume, bool follow,
+                                   StripMode stripMode) {
+    switch (slot) {
+        case 0:
+            return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
+        case 1:
+            return Clamp01(pattern.swing / kSeqMaxSwing);
+        case 2:
+            return Clamp01(masterVolume);
+        case 3:
+            return follow ? 1.0f : 0.0f;
+        case 4:
+            return Clamp01(float(int(pattern.repeat.rate)) / float(int(RepeatRate::Count) - 1));
+        case 5:
+            return Clamp01(pattern.repeat.gate);
+        case 6:
+            return Clamp01(pattern.repeat.velocity);
+        case 7:
+            return Clamp01(float(int(stripMode)) / float(int(StripMode::Count) - 1));
+        default:
+            return 0.0f;
+    }
+}
+
+void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
+                                 StripMode stripMode, char* text, size_t size) {
+    if (!text || size == 0) return;
+    switch (slot) {
+        case 0: {
+            const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
+            std::snprintf(text, size, "%.1f", double(bpm));
+            break;
+        }
+        case 1: {
+            const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
+            std::snprintf(text, size, "%d%%", int(swing * 100.0f + 0.5f));
+            break;
+        }
+        case 2:
+            std::snprintf(text, size, "%d%%", int(Clamp01(masterVolume) * 100.0f + 0.5f));
+            break;
+        case 3:
+            std::snprintf(text, size, "%s", follow ? "ON" : "OFF");
+            break;
+        case 4:
+            std::snprintf(text, size, "%s", RepeatRateName(pattern.repeat.rate));
+            break;
+        case 5:
+            std::snprintf(text, size, "%d%%", int(Clamp01(pattern.repeat.gate) * 100.0f + 0.5f));
+            break;
+        case 6:
+            std::snprintf(text, size, "%d", int(Clamp01(pattern.repeat.velocity) * 127.0f + 0.5f));
+            break;
+        case 7:
+            std::snprintf(text, size, "%s", StripModeName(stripMode));
+            break;
+        default:
+            text[0] = '\0';
+            break;
     }
 }
 

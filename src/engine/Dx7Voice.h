@@ -21,6 +21,7 @@ public:
     void NoteOn(uint8_t note, float velocity) override;
     void NoteOff(uint8_t note) override;
     void SetParam(int slot, float value01) override;
+    void SetPitchBend(float semitones) override;
     void Process(float* out, size_t frames) override;
 
     bool HasOwnEnvelope() const override { return true; }
@@ -41,6 +42,7 @@ private:
     float index_ = 0.50f;
     float feedback_ = 6.0f / 7.0f;
     float decay_ = 0.55f;
+    float pitchBend_ = 0.0f;
 };
 
 }  // namespace monad

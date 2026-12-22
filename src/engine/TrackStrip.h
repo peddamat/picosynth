@@ -17,6 +17,7 @@ public:
     void NoteOff();
     void SetParam(int slot, float value01);  // slots kCutoff..kFxSend
     void SetMuted(bool muted);
+    void SetModOffset(float offset01);  // Smart Strip cutoff offset, clamped to [-0.5, 0.5]
     void Process(float* buffer, size_t frames);  // in place
 
     bool Active() const { return !bypassEnvelope_ && stage_ != Stage::Idle; }
@@ -35,6 +36,7 @@ private:
     float decayCoef_ = 0.0f, releaseCoef_ = 0.0f;
     bool released_ = false;
     float gain_ = 1.0f;
+    float modOffset_ = 0.0f;
     float fxSend_ = 0.0f;
 };
 

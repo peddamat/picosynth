@@ -92,6 +92,10 @@ h1 span{color:#64748b}
   border-color:#fb7185;color:#ffe4e6;
   box-shadow:0 0 10px rgba(251,113,133,.55),0 1px 0 rgba(255,255,255,.18) inset;
 }
+.hw-btn.lit-green{
+  border-color:#34d399;color:#d1fae5;
+  box-shadow:0 0 10px rgba(52,211,153,.52),0 1px 0 rgba(255,255,255,.18) inset;
+}
 .hw-btn.play-on{
   border-color:#22c55e;color:#dcfce7;
   box-shadow:0 0 11px rgba(34,197,94,.55),0 1px 0 rgba(255,255,255,.18) inset;
@@ -215,14 +219,20 @@ h1 span{color:#64748b}
 .strip-btn.overlay-ring{
   outline:1.5px solid var(--active-accent);outline-offset:1px;
 }
-.smart-wrap{display:flex;flex-direction:column;gap:6px;opacity:.55}
+.smart-wrap{display:flex;flex-direction:column;gap:6px}
 .smart-leds{display:flex;align-items:center;justify-content:space-between;padding:0 5px}
-.smart-dot{width:4px;height:4px;border-radius:999px;background-color:#2c303a}
+.smart-dot{width:4px;height:4px;border-radius:999px;background-color:#2c303a;transition:background-color .06s,box-shadow .06s}
+.smart-dot.lit{background-color:var(--active-accent);box-shadow:0 0 6px var(--active-accent)}
 .smart-ribbon{
-  height:20px;border-radius:3px;border:1px solid #08090c;
+  position:relative;height:20px;border-radius:3px;border:1px solid #08090c;
   background-color:#101218;
   background-image:linear-gradient(180deg,#0b0c10 0%,#16181e 50%,#0d0e12 100%);
   box-shadow:0 2px 6px rgba(0,0,0,.85) inset,0 1px 0 rgba(255,255,255,.06);
+  cursor:ew-resize;touch-action:none;overflow:hidden;
+}
+.smart-cursor{
+  position:absolute;top:1px;bottom:1px;width:4px;margin-left:-2px;border-radius:1px;
+  background-color:#ffffff;box-shadow:0 0 8px #ffffff;display:none;pointer-events:none;
 }
 .grp-hdr{
   display:flex;justify-content:space-between;align-items:center;
@@ -423,25 +433,25 @@ h1 span{color:#64748b}
             <div></div>
           </div>
           <div class="stack-col">
-            <button class="hw-btn h36 dim"><span class="btn-t">VOLUME</span><span class="btn-s">[Velocity]</span></button>
-            <button class="hw-btn h36 dim"><span class="btn-t">SWING</span><span class="btn-s">[Position]</span></button>
-            <button class="hw-btn h36 dim"><span class="btn-t">TEMPO</span><span class="btn-s">[Tune]</span></button>
+            <button class="hw-btn h36" id="b-vol" data-btn="35"><span class="btn-t">VOLUME</span><span class="btn-s">[Master]</span></button>
+            <button class="hw-btn h36" id="b-swing" data-btn="34"><span class="btn-t">SWING</span><span class="btn-s">[Groove]</span></button>
+            <button class="hw-btn h36" id="b-tempo" data-btn="33"><span class="btn-t">TEMPO</span><span class="btn-s">[BPM]</span></button>
           </div>
           <div class="stack-col">
-            <button class="hw-btn h74 dim"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Arp</span></button>
+            <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Ratchet</span></button>
             <button class="hw-btn h36 dim"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
           </div>
         </div>
 
-        <div class="smart-wrap" title="Smart Strip (hardware placeholder)">
+        <div class="smart-wrap" title="Smart Strip: drag or tap">
           <div class="grid4">
-            <button class="strip-btn dim"><span class="btn-t">PITCH</span></button>
-            <button class="strip-btn dim"><span class="btn-t">MOD</span></button>
-            <button class="strip-btn dim"><span class="btn-t">PERFORM</span><span class="btn-s">FX Select</span></button>
-            <button class="strip-btn dim"><span class="btn-t">NOTES</span></button>
+            <button class="strip-btn" data-btn="37" data-sm="0"><span class="btn-t">PITCH</span></button>
+            <button class="strip-btn" data-btn="38" data-sm="1"><span class="btn-t">MOD</span></button>
+            <button class="strip-btn" data-btn="39" data-sm="2"><span class="btn-t">PERFORM</span><span class="btn-s">All Trks</span></button>
+            <button class="strip-btn" data-btn="40" data-sm="3"><span class="btn-t">NOTES</span></button>
           </div>
           <div class="smart-leds" id="smart-leds"></div>
-          <div class="smart-ribbon"></div>
+          <div class="smart-ribbon" id="smart-ribbon"><div class="smart-cursor" id="smart-cursor"></div></div>
         </div>
 
         <div>
@@ -453,14 +463,14 @@ h1 span{color:#64748b}
         </div>
 
         <div class="t-grid">
-          <button class="hw-btn h36 dim"><span class="btn-t">RESTART</span><span class="btn-s">Loop</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">ERASE</span><span class="btn-s">Replace</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">TAP</span><span class="btn-s">Metro</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">FOLLOW</span><span class="btn-s">Grid</span></button>
+          <button class="hw-btn h36" id="t-restart" data-btn="27"><span class="btn-t">RESTART</span><span class="btn-s">Loop</span></button>
+          <button class="hw-btn h36" id="t-erase" data-hold-btn="30"><span class="btn-t">ERASE</span><span class="btn-s">Hold+Pad</span></button>
+          <button class="hw-btn h36" id="t-tap" data-btn="31"><span class="btn-t">TAP</span><span class="btn-s">Tempo</span></button>
+          <button class="hw-btn h36" id="t-follow" data-btn="32"><span class="btn-t">FOLLOW</span><span class="btn-s">Grid</span></button>
           <button class="hw-btn h44" id="t-play" data-btn="14"><span class="btn-t t-play">&#9658; PLAY</span></button>
-          <button class="hw-btn h44 dim"><span class="btn-t t-rec">&#9679; REC</span><span class="btn-s">Count-In</span></button>
-          <button class="hw-btn h44 dim"><span class="btn-t t-stop">&#9632; STOP</span></button>
-          <button class="hw-btn h44 dim" id="t-shift" title="Hold Shift key for 0.2x fine encoder turn (or click to toggle)"><span class="shift-badge">SHIFT</span><span class="btn-s">Fine 0.2x</span></button>
+          <button class="hw-btn h44" id="t-rec" data-btn="29"><span class="btn-t t-rec">&#9679; REC</span><span class="btn-s">Quant</span></button>
+          <button class="hw-btn h44" id="t-stop" data-btn="28"><span class="btn-t t-stop">&#9632; STOP</span><span class="btn-s">x2 Panic</span></button>
+          <button class="hw-btn h44" id="t-shift" title="Hold Shift for fine 0.2x / Erase Track / Cond & Ratchet"><span class="shift-badge">SHIFT</span><span class="btn-s">Hold / 0.2x</span></button>
         </div>
       </div>
 
@@ -504,6 +514,9 @@ const KEYS = 'awsedftgyhujk';
 const panel = {
   view: 0, track: 0, engine: 0, engineName: '---', touched: -1,
   muted: 0, solo: 0, playing: false,
+  rec: false, follow: true, eraseHeld: false, noteRepeat: false,
+  repeatRate: 3, stripMode: 0, stripPos: -1, masterVolume: 1.0,
+  overlay: 0, transportFocus: 0,
   padMode: 0, padOverlay: false, fixedVel: false,
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
   seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
@@ -514,7 +527,7 @@ const panel = {
 };
 
 let dirtyOn = false, dirtyRects = [], rafId = 0, ws = null;
-let dragEnc = -1, hoverEnc = -1, lastY = 0, fineLock = false;
+let dragEnc = -1, hoverEnc = -1, lastY = 0, fineLock = false, stripDrag = false;
 const heldKeyNotes = new Map();
 const heldPads = new Map();
 const litPads = new Set();
@@ -529,6 +542,9 @@ function releaseAll() {
   for (const idx of heldPads.values()) send('ph:' + idx + ':0');
   heldPads.clear();
   litPads.clear();
+  if (stripDrag) { stripDrag = false; send('sr:-1'); }
+  send('b:26:0');
+  send('b:30:0');
   syncPadLit();
 }
 
@@ -671,12 +687,64 @@ navEnc.addEventListener('wheel', e => {
   if (e.deltaY !== 0) send('nt:' + (e.deltaY < 0 ? 1 : -1));
 }, { passive: false });
 
-// --- Smart Strip 25 placeholder LEDs ---
+// --- Smart Strip 25 live LEDs & touch ribbon ---
 const smartLeds = document.getElementById('smart-leds');
+const smartDots = [];
 for (let i = 0; i < 25; i++) {
   const d = document.createElement('span');
   d.className = 'smart-dot';
   smartLeds.appendChild(d);
+  smartDots.push(d);
+}
+const smartRibbon = document.getElementById('smart-ribbon');
+const smartCursor = document.getElementById('smart-cursor');
+function sendStripPos(e) {
+  const r = smartRibbon.getBoundingClientRect();
+  const p = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+  panel.stripPos = p;
+  send('sr:' + p.toFixed(3));
+  renderStrip();
+}
+smartRibbon.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  smartRibbon.setPointerCapture(e.pointerId);
+  stripDrag = true;
+  sendStripPos(e);
+});
+smartRibbon.addEventListener('pointermove', e => {
+  if (stripDrag) sendStripPos(e);
+});
+const endStrip = e => {
+  if (!stripDrag) return;
+  if (smartRibbon.hasPointerCapture(e.pointerId)) smartRibbon.releasePointerCapture(e.pointerId);
+  stripDrag = false;
+  panel.stripPos = -1;
+  send('sr:-1');
+  renderStrip();
+};
+smartRibbon.addEventListener('pointerup', endStrip);
+smartRibbon.addEventListener('pointercancel', endStrip);
+
+function renderStrip() {
+  const touched = panel.stripPos >= 0;
+  const pos = touched ? Math.max(0, Math.min(1, panel.stripPos)) : 0.5;
+  const aLed = Math.round(pos * 24);
+  for (let i = 0; i < 25; i++) {
+    let lit = false;
+    if (touched) {
+      if (panel.stripMode === 0) lit = i >= Math.min(12, aLed) && i <= Math.max(12, aLed);
+      else if (panel.stripMode === 1 || panel.stripMode === 2) lit = i <= aLed;
+      else lit = Math.abs(i - aLed) <= 1;
+    } else if (panel.stripMode === 0 && i === 12) {
+      lit = true;
+    }
+    smartDots[i].classList.toggle('lit', lit);
+  }
+  smartCursor.style.display = touched ? 'block' : 'none';
+  if (touched) smartCursor.style.left = (pos * 100).toFixed(1) + '%';
+  document.querySelectorAll('[data-sm]').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.sm) === panel.stripMode);
+  });
 }
 
 // --- Group Buttons A-H (Tracks 1-8) ---
@@ -734,6 +802,20 @@ for (let row = 0; row < 4; row++) {
 document.querySelectorAll('[data-btn]').forEach(btn => {
   btn.addEventListener('click', () => send('b:' + btn.dataset.btn + ':1'));
 });
+document.querySelectorAll('[data-hold-btn]').forEach(btn => {
+  const id = btn.dataset.holdBtn;
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    send('b:' + id + ':1');
+  });
+  const rel = e => {
+    if (btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId);
+    send('b:' + id + ':0');
+  };
+  btn.addEventListener('pointerup', rel);
+  btn.addEventListener('pointercancel', rel);
+});
 
 function toggleDirty() {
   dirtyOn = !dirtyOn;
@@ -748,6 +830,7 @@ document.getElementById('btn-dirty').addEventListener('click', toggleDirty);
 
 document.getElementById('t-shift').addEventListener('click', () => {
   fineLock = !fineLock;
+  send('b:26:' + (fineLock ? '1' : '0'));
   renderPanel();
 });
 
@@ -827,6 +910,15 @@ function renderPanel() {
   setSoftLed(document.getElementById('btn-dirty'), dirtyOn, '#FBBF24');
 
   document.getElementById('t-play').classList.toggle('play-on', !!panel.playing);
+  document.getElementById('t-rec').classList.toggle('lit-red', !!panel.rec);
+  document.getElementById('t-follow').classList.toggle('lit-green', !!panel.follow);
+  document.getElementById('t-erase').classList.toggle('lit-amber', !!panel.eraseHeld);
+  document.getElementById('t-stop').classList.toggle('lit-amber', !panel.playing);
+  document.getElementById('b-rpt').classList.toggle('lit-cyan', !!panel.noteRepeat);
+  const trOv = panel.overlay === 2;
+  document.getElementById('b-tempo').classList.toggle('active', trOv && panel.transportFocus === 0);
+  document.getElementById('b-swing').classList.toggle('active', trOv && panel.transportFocus === 1);
+  document.getElementById('b-vol').classList.toggle('active', trOv && panel.transportFocus === 2);
   document.getElementById('t-shift').classList.toggle('active', fineLock);
   document.getElementById('c-fvel').classList.toggle('lit-amber', !!panel.fixedVel);
   document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
@@ -835,7 +927,7 @@ function renderPanel() {
   document.querySelectorAll('[data-pm]').forEach(b => {
     const active = Number(b.dataset.pm) === panel.padMode;
     b.classList.toggle('active', active);
-    b.classList.toggle('overlay-ring', active && !!panel.padOverlay);
+    b.classList.toggle('overlay-ring', active && (panel.overlay === 1 || !!panel.padOverlay));
   });
 
   grpEls.forEach((b, i) => {
@@ -855,6 +947,7 @@ function renderPanel() {
     'TRK ' + (panel.track + 1) + ' (' + GROUPS[panel.track] + ') | ' + (panel.engineName || '---') +
     (isMuted ? ' | M' : '') + (isSolo ? ' | S' : '');
 
+  renderStrip();
   renderEncoders();
   renderPads();
 }
@@ -862,6 +955,7 @@ function renderPanel() {
 // --- Keyboard Shortcuts ---
 window.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'Shift') { if (!e.repeat) send('b:26:1'); return; }
   if (e.key === 'Tab') { e.preventDefault(); toggleDirty(); return; }
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) send('b:14:1'); return; }
   if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3' || e.key === 'F4') {
@@ -886,6 +980,7 @@ window.addEventListener('keydown', e => {
 });
 
 window.addEventListener('keyup', e => {
+  if (e.key === 'Shift' && !fineLock) { send('b:26:0'); return; }
   const k = e.key.toLowerCase();
   const note = heldKeyNotes.get(k);
   if (note !== undefined) {

@@ -86,6 +86,63 @@ if(NOT _patched MATCHES "define __attribute__\\(x\\)")
     message(FATAL_ERROR "The stmlib MSVC __attribute__ patch no longer applies")
 endif()
 
+# MSVC rejects non-extern explicit specialization declarations in algorithms.h (GCC rejects extern).
+set(_plaits_algos_h ${eurorack_SOURCE_DIR}/plaits/dsp/fm/algorithms.h)
+file(READ ${_plaits_algos_h} _text)
+if(NOT _text MATCHES "_MSC_VER")
+    string(REPLACE
+"/* static */
+template<> const uint8_t Algorithms<4>::opcodes_[][4];  // From DX100
+
+/* static */
+template<> const Algorithms<4>::RendererSpecs Algorithms<4>::renderers_[];
+
+/* static */
+template<> const uint8_t Algorithms<6>::opcodes_[][6];  // From DX7
+
+/* static */
+template<> const Algorithms<6>::RendererSpecs Algorithms<6>::renderers_[];"
+"#ifndef _MSC_VER
+/* static */
+template<> const uint8_t Algorithms<4>::opcodes_[][4];  // From DX100
+
+/* static */
+template<> const Algorithms<4>::RendererSpecs Algorithms<4>::renderers_[];
+
+/* static */
+template<> const uint8_t Algorithms<6>::opcodes_[][6];  // From DX7
+
+/* static */
+template<> const Algorithms<6>::RendererSpecs Algorithms<6>::renderers_[];
+#endif"
+        _patched "${_text}")
+    if(NOT _patched STREQUAL _text)
+        file(WRITE ${_plaits_algos_h} "${_patched}")
+    endif()
+else()
+    set(_patched "${_text}")
+endif()
+if(NOT _patched MATCHES "_MSC_VER")
+    message(FATAL_ERROR "The Plaits algorithms.h MSVC patch no longer applies")
+endif()
+
+# MSVC rejects zero-length array lookup_table_i32_table[] = {}.
+set(_plaits_res_cc ${eurorack_SOURCE_DIR}/plaits/resources.cc)
+file(READ ${_plaits_res_cc} _text)
+string(REPLACE
+"const int32_t* const lookup_table_i32_table[] = {
+};"
+"const int32_t* const lookup_table_i32_table[] = {
+  nullptr,
+};"
+    _patched "${_text}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_plaits_res_cc} "${_patched}")
+endif()
+if(_patched MATCHES "lookup_table_i32_table\\[\\] = \\{\\n\\};")
+    message(FATAL_ERROR "The Plaits resources.cc MSVC patch no longer applies")
+endif()
+
 file(GLOB_RECURSE _plaits_dsp_sources ${eurorack_SOURCE_DIR}/plaits/dsp/*.cc)
 add_library(plaits_used STATIC
     ${_plaits_dsp_sources}

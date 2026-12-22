@@ -34,6 +34,7 @@ private:
     std::array<uint8_t, 10> prevButtons_{};
     uint8_t prevTouch_ = 0;
     uint8_t prevNav_ = 0;
+    uint16_t prevStrip_ = 0;
     std::array<uint16_t, 8> prevEnc_{};
     int octave_ = 2;
     std::array<int, 16> heldPadNote_{};

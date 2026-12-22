@@ -185,13 +185,16 @@ void TestControlReports() {
               ev[0].index == uint8_t(monad::Button::NextTrack));
         r[7] = 0x00;
 
-        // Arrow Left/Right with Shift (byte 1 0x40).
+        // Arrow Left/Right with Shift (byte 1 0x40). Shift itself emits press/release.
         r[1] = 0x40;
         r[8] = 0x08;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
-              ev[0].index == uint8_t(monad::Button::OctaveDown));
+        CHECK(ev.size() == 2);
+        CHECK(ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::Shift) && Near(ev[0].value, 1.0f));
+        CHECK(ev[1].type == monad::InputEvent::Type::Button &&
+              ev[1].index == uint8_t(monad::Button::OctaveDown));
         r[8] = 0x00;
         r[7] = 0x04;
         ev.clear();
@@ -200,6 +203,10 @@ void TestControlReports() {
               ev[0].index == uint8_t(monad::Button::OctaveUp));
         r[1] = 0x00;
         r[7] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
+              ev[0].index == uint8_t(monad::Button::Shift) && Near(ev[0].value, 0.0f));
 
         // Solo, PadMode..FixedVel, and 4D push.
         r[5] = 0x10;  // Solo
@@ -283,14 +290,68 @@ void TestControlReports() {
         CHECK(ev[2].type == monad::InputEvent::Type::EncoderTurn && ev[2].index == 2 &&
               Near(ev[2].value, 10.0f * 0.0025f));
 
-        // Shift held (byte 1 0x40) scales delta by 0.2x (0.0005f per count).
+        // Shift held (byte 1 0x40) scales delta by 0.2x (0.0005f per count) and emits Shift press.
         r[1] = 0x40;
         SetEncoder(r, 2, 520);
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 1);
-        CHECK(ev[0].type == monad::InputEvent::Type::EncoderTurn && ev[0].index == 2 &&
-              Near(ev[0].value, 10.0f * 0.0005f));
+        CHECK(ev.size() == 2);
+        CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(monad::Button::Shift) &&
+              Near(ev[0].value, 1.0f));
+        CHECK(ev[1].type == monad::InputEvent::Type::EncoderTurn && ev[1].index == 2 &&
+              Near(ev[1].value, 10.0f * 0.0005f));
+    }
+
+    // 5b. Milestone 3c transport, repeat, strip mode buttons, ERASE release, and touch strip bytes 30-31.
+    {
+        dec.Reset();
+        auto r = MakeControlReport();
+        dec.Feed(r.data(), r.size(), false, ev);
+
+        // Byte 6: PERFORM, RESTART, ERASE, TAP, FOLLOW, REC, STOP.
+        r[6] = 0x02 | 0x08 | 0x10 | 0x40 | 0x80 | 0x01;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 6);
+        r[6] = 0x04;  // ERASE pressed
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Erase) && Near(ev[0].value, 1.0f));
+        r[6] = 0x00;  // ERASE released
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Erase) && Near(ev[0].value, 0.0f));
+
+        // Byte 3: NOTES, VOLUME, SWING, TEMPO, NOTE REPEAT.
+        r[3] = 0x01 | 0x02 | 0x04 | 0x08 | 0x10;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 5);
+        r[3] = 0x00;
+
+        // Byte 5: PITCH, MOD.
+        r[5] = 0x40 | 0x80;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 2);
+        r[5] = 0x00;
+
+        // Touch strip bytes 30-31: touch at 513 (~0.5), small move ignored, lift emits -1.0f.
+        r[30] = uint8_t(513 & 0xFFu);
+        r[31] = uint8_t((513 >> 8) & 0xFFu);
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::StripTouch &&
+              std::fabs(ev[0].value - 0.5f) < 0.01f);
+        r[30] = uint8_t(515 & 0xFFu);  // delta 2 < 4 hysteresis
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.empty());
+        r[30] = 0;
+        r[31] = 0;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::StripTouch && Near(ev[0].value, -1.0f));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -463,7 +524,12 @@ void TestScreenEncoder() {
 void TestPadLedReport() {
     auto checkValidPalette = [](const uint8_t report[42]) {
         CHECK(report[0] == 0x81);
-        for (int i = 1; i <= 25; ++i) CHECK(report[i] == 0);
+        for (int i = 1; i <= 25; ++i) {
+            const uint8_t col = uint8_t(report[i] >> 2);
+            const uint8_t intensity = uint8_t(report[i] & 3u);
+            CHECK(col >= 1 && col <= 17);
+            CHECK(intensity <= 3);
+        }
         for (int pad = 0; pad < 16; ++pad) {
             const uint8_t b = report[26 + pad];
             const uint8_t col = uint8_t(b >> 2);
@@ -473,7 +539,7 @@ void TestPadLedReport() {
         }
     };
 
-    // SOUND view: all pads dimly lit (intensity == 1) in track palette colour.
+    // SOUND view: all pads dimly lit (intensity == 1) in track palette colour; pitch strip idle center LED lit.
     {
         monad::PanelState st{};
         st.view = 0;
@@ -481,9 +547,22 @@ void TestPadLedReport() {
         uint8_t report[42];
         monad::BuildMk3PadLedReport(st, report);
         checkValidPalette(report);
+        CHECK((report[1 + 12] & 3u) == 1u);
         for (int pad = 0; pad < 16; ++pad) {
             CHECK(report[26 + pad] == uint8_t((13 << 2) | 1));
         }
+    }
+
+    // Smart Strip touched in MOD mode lights LEDs 0..pos.
+    {
+        monad::PanelState st{};
+        st.track = 0;
+        st.stripMode = monad::StripMode::Mod;
+        st.stripPos = 0.5f;
+        uint8_t report[42];
+        monad::BuildMk3PadLedReport(st, report);
+        checkValidPalette(report);
+        CHECK((report[1 + 0] & 3u) == 3u && (report[1 + 12] & 3u) == 3u && (report[1 + 24] & 3u) == 0u);
     }
 
     // SEQ / STEP pad mode: playhead white flash (17, 3), active steps (trackCol, 2), selected step (trackCol, 1), others (trackCol, 0).

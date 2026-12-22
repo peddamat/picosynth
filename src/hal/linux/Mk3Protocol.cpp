@@ -1,6 +1,7 @@
 #include "hal/linux/Mk3Protocol.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace monad {
@@ -20,8 +21,8 @@ constexpr uint8_t kTrackPalette[8] = {
 
 constexpr uint8_t kWhitePalette = 17;
 
-void PushButton(Button button, std::vector<InputEvent>& out) {
-    out.push_back({InputEvent::Type::Button, uint8_t(button), 1.0f});
+void PushButton(Button button, std::vector<InputEvent>& out, float value = 1.0f) {
+    out.push_back({InputEvent::Type::Button, uint8_t(button), value});
 }
 
 void PushBe16(std::vector<uint8_t>& out, uint16_t value) {
@@ -62,6 +63,7 @@ void Mk3HidDecoder::Reset() {
     prevButtons_.fill(0);
     prevTouch_ = 0;
     prevNav_ = 0;
+    prevStrip_ = 0;
     prevEnc_.fill(0);
     octave_ = 2;
     heldPadNote_.fill(-1);
@@ -87,16 +89,25 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     auto rising = [&](int byteIdx) -> uint8_t {
         return uint8_t(data[byteIdx] & uint8_t(~prevButtons_[size_t(byteIdx - 1)]));
     };
+    auto falling = [&](int byteIdx) -> uint8_t {
+        return uint8_t(prevButtons_[size_t(byteIdx - 1)] & uint8_t(~data[byteIdx]));
+    };
 
     const uint8_t r1 = rising(1);
+    const uint8_t f1 = falling(1);
     const uint8_t r2 = rising(2);
+    const uint8_t r3 = rising(3);
     const uint8_t r4 = rising(4);
     const uint8_t r5 = rising(5);
     const uint8_t r6 = rising(6);
+    const uint8_t f6 = falling(6);
     const uint8_t r7 = rising(7);
     const uint8_t r8 = rising(8);
     const uint8_t r9 = rising(9);
     const bool shift = (data[1] & 0x40u) != 0;
+
+    if ((r1 & 0x40u) != 0) PushButton(Button::Shift, out, 1.0f);
+    if ((f1 & 0x40u) != 0) PushButton(Button::Shift, out, 0.0f);
 
     if ((r9 & 0x01u) != 0) PushButton(Button::ViewSound, out);
     if ((r9 & 0x02u) != 0) PushButton(Button::ViewSeq, out);
@@ -107,7 +118,25 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r9 & 0x40u) != 0) PushButton(Button::Mute, out);
 
     // Transport / Mix / Mode column shortcuts.
+    if ((r6 & 0x01u) != 0) PushButton(Button::StripPerform, out);
+    if ((r6 & 0x02u) != 0) PushButton(Button::Restart, out);
+    if ((r6 & 0x04u) != 0) PushButton(Button::Erase, out, 1.0f);
+    if ((f6 & 0x04u) != 0) PushButton(Button::Erase, out, 0.0f);
+    if ((r6 & 0x08u) != 0) PushButton(Button::Tap, out);
+    if ((r6 & 0x10u) != 0) PushButton(Button::Follow, out);
     if ((r6 & 0x20u) != 0) PushButton(Button::Play, out);
+    if ((r6 & 0x40u) != 0) PushButton(Button::Rec, out);
+    if ((r6 & 0x80u) != 0) PushButton(Button::Stop, out);
+
+    if ((r3 & 0x01u) != 0) PushButton(Button::StripNotes, out);
+    if ((r3 & 0x02u) != 0) PushButton(Button::Volume, out);
+    if ((r3 & 0x04u) != 0) PushButton(Button::Swing, out);
+    if ((r3 & 0x08u) != 0) PushButton(Button::Tempo, out);
+    if ((r3 & 0x10u) != 0) PushButton(Button::NoteRepeat, out);
+
+    if ((r5 & 0x40u) != 0) PushButton(Button::StripPitch, out);
+    if ((r5 & 0x80u) != 0) PushButton(Button::StripMod, out);
+
     if ((r7 & 0x20u) != 0) PushButton(Button::Engine, out);
     if ((r5 & 0x20u) != 0) PushButton(Button::Mute, out);
     if ((r5 & 0x10u) != 0) PushButton(Button::Solo, out);
@@ -159,14 +188,26 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     }
 
     const uint8_t nav = uint8_t(data[11] & 0x0Fu);
+    const uint16_t strip = uint16_t(data[30]) | uint16_t(uint16_t(data[31]) << 8);
     if (!hasBaseline_) {
         prevNav_ = nav;
+        prevStrip_ = strip > 1024u ? 1024u : strip;
         for (int i = 0; i < 8; ++i) {
             const size_t off = 12 + size_t(i) * 2;
             prevEnc_[size_t(i)] = uint16_t(data[off]) | uint16_t(uint16_t(data[off + 1]) << 8);
         }
         hasBaseline_ = true;
         return;
+    }
+
+    const uint16_t clampedStrip = strip > 1024u ? 1024u : strip;
+    if (clampedStrip == 0 && prevStrip_ != 0) {
+        prevStrip_ = 0;
+        out.push_back({InputEvent::Type::StripTouch, 0, -1.0f});
+    } else if (clampedStrip > 0 && (prevStrip_ == 0 || std::abs(int(clampedStrip) - int(prevStrip_)) >= 4)) {
+        prevStrip_ = clampedStrip;
+        const float pos = std::min(1.0f, std::max(0.0f, float(clampedStrip - 1) / 1023.0f));
+        out.push_back({InputEvent::Type::StripTouch, 0, pos});
     }
 
     int navDelta = int(nav) - int(prevNav_);
@@ -291,6 +332,26 @@ void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]) {
     out[0] = 0x81;
 
     const uint8_t trackCol = kTrackPalette[state.track & 7];
+    const bool stripTouched = state.stripPos >= 0.0f;
+    const float stripNorm = stripTouched ? std::min(1.0f, std::max(0.0f, state.stripPos)) : 0.5f;
+    const int stripLed = int(stripNorm * 24.0f + 0.5f);
+    for (int i = 0; i < 25; ++i) {
+        uint8_t intensity = 0;
+        if (stripTouched) {
+            bool lit = false;
+            if (state.stripMode == StripMode::Pitch)
+                lit = i >= std::min(12, stripLed) && i <= std::max(12, stripLed);
+            else if (state.stripMode == StripMode::Mod || state.stripMode == StripMode::Perform)
+                lit = i <= stripLed;
+            else
+                lit = std::abs(i - stripLed) <= 1;
+            intensity = lit ? 3u : 0u;
+        } else if (state.stripMode == StripMode::Pitch && i == 12) {
+            intensity = 1u;
+        }
+        out[1 + i] = uint8_t((trackCol << 2) | intensity);
+    }
+
     const int len = state.seqLength > 0 ? int(state.seqLength) : 16;
     const int ph = (state.view == 1 && state.playing) ? int(state.seqStep % uint32_t(len)) : -1;
 
@@ -336,6 +397,18 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[32] = state.padMode == PadMode::Chords ? 127 : 16;
     out[33] = state.padMode == PadMode::Step ? 127 : 16;
     out[34] = state.fixedVel ? 127 : 16;
+    const bool trOverlay = state.overlay == Overlay::Transport;
+    out[50] = state.rec ? 127 : 16;
+    out[51] = state.follow ? 127 : 16;
+    out[52] = state.noteRepeat ? 127 : 16;
+    out[53] = state.eraseHeld ? 127 : 16;
+    out[54] = (trOverlay && state.transportFocus == 0) ? 127 : 16;  // TEMPO
+    out[55] = (trOverlay && state.transportFocus == 1) ? 127 : 16;  // SWING
+    out[56] = (trOverlay && state.transportFocus == 2) ? 127 : 16;  // VOLUME
+    out[57] = state.stripMode == StripMode::Pitch ? 127 : 16;
+    out[58] = state.stripMode == StripMode::Mod ? 127 : 16;
+    out[59] = state.stripMode == StripMode::Perform ? 127 : 16;
+    out[60] = state.stripMode == StripMode::Notes ? 127 : 16;
     for (int t = 0; t < 8; ++t) {
         const uint8_t col = kTrackPalette[t];
         const uint8_t br = (t == state.track) ? 3u : (((state.mutedTracks >> t) & 1u) ? 0u : 1u);
