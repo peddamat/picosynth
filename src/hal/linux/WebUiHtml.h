@@ -129,11 +129,13 @@ h1 span{color:#64748b}
 .pad.drum-s{--pad-col:#FBBF24}
 .pad.drum-ch{--pad-col:#38BDF8}
 .pad.drum-oh{--pad-col:#A78BFA}
+.pad.step-off{border-bottom-color:#262b36}
 .pad.step-on{
-  background:linear-gradient(180deg,var(--active-pad-hi,#38BDF85A) 0%,var(--active-pad-lo,#38BDF82E) 100%),#14171f;
+  background-color:#14171f;
+  background-image:linear-gradient(180deg,var(--active-pad-hi,#38BDF888) 0%,var(--active-pad-lo,#38BDF844) 100%);
   border-color:var(--active-accent);
   color:#ffffff;
-  box-shadow:0 0 12px var(--active-glow,rgba(56,189,248,.40)),0 0 14px var(--active-pad-lo,#38BDF82E) inset;
+  box-shadow:0 0 14px var(--active-glow,rgba(56,189,248,.53)),0 0 18px var(--active-pad-lo,#38BDF844) inset;
 }
 .pad.step-on .pad-sub{color:rgba(255,255,255,.85)}
 .pad.step-ph{
@@ -142,7 +144,7 @@ h1 span{color:#64748b}
   box-shadow:0 0 14px rgba(255,255,255,.65);
 }
 .pad.step-sel{box-shadow:0 0 0 1.5px #ffffff inset}
-.pad.step-on.step-sel{box-shadow:0 0 0 1.5px #ffffff inset,0 0 14px var(--active-glow,rgba(56,189,248,.40))}
+.pad.step-on.step-sel{box-shadow:0 0 0 1.5px #ffffff inset,0 0 16px var(--active-glow,rgba(56,189,248,.53)),0 0 18px var(--active-pad-lo,#38BDF844) inset}
 .pad.step-dim{opacity:.42}
 .pad.lit{
   transform:translateY(1px);
@@ -549,12 +551,12 @@ function renderPads() {
   const ph = panel.playing ? (panel.seqStep % len) : -1;
   for (let i = 0; i < 16; i++) {
     const pe = padEls[i];
-    pe.el.classList.remove('black', 'drum-k', 'drum-s', 'drum-ch', 'drum-oh', 'step-on', 'step-ph', 'step-sel', 'step-dim');
+    pe.el.classList.remove('black', 'drum-k', 'drum-s', 'drum-ch', 'drum-oh', 'step-off', 'step-on', 'step-ph', 'step-sel', 'step-dim');
     if (padMode === 'steps') {
       const on = ((panel.seqMask >> i) & 1) === 1 && i < len;
       pe.main.textContent = 'S' + (i + 1);
       pe.sub.textContent = i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
-      if (on) pe.el.classList.add('step-on');
+      pe.el.classList.add(on ? 'step-on' : 'step-off');
       if (i === ph) pe.el.classList.add('step-ph');
       if (i === panel.seqSel) pe.el.classList.add('step-sel');
       if (i >= len) pe.el.classList.add('step-dim');
@@ -588,9 +590,9 @@ function syncPadLit() {
 function renderPanel() {
   const accent = COLORS[panel.track] || COLORS[0];
   document.documentElement.style.setProperty('--active-accent', accent);
-  document.documentElement.style.setProperty('--active-glow', accent + '66');
-  document.documentElement.style.setProperty('--active-pad-hi', accent + '5A');
-  document.documentElement.style.setProperty('--active-pad-lo', accent + '2E');
+  document.documentElement.style.setProperty('--active-glow', accent + '88');
+  document.documentElement.style.setProperty('--active-pad-hi', accent + '88');
+  document.documentElement.style.setProperty('--active-pad-lo', accent + '44');
 
   document.querySelectorAll('#btns-l .hw-btn').forEach((b, i) => {
     const led = b.querySelector('.hw-led');
