@@ -129,9 +129,20 @@ h1 span{color:#64748b}
 .pad.drum-s{--pad-col:#FBBF24}
 .pad.drum-ch{--pad-col:#38BDF8}
 .pad.drum-oh{--pad-col:#A78BFA}
-.pad.step-on{background:linear-gradient(180deg,#263448 0%,#16202e 100%);border-color:var(--active-accent)}
-.pad.step-ph{background:linear-gradient(180deg,#f8fafc 0%,#cbd5e1 100%);color:#0f172a}
+.pad.step-on{
+  background:linear-gradient(180deg,var(--active-pad-hi,#38BDF85A) 0%,var(--active-pad-lo,#38BDF82E) 100%),#14171f;
+  border-color:var(--active-accent);
+  color:#ffffff;
+  box-shadow:0 0 12px var(--active-glow,rgba(56,189,248,.40)),0 0 14px var(--active-pad-lo,#38BDF82E) inset;
+}
+.pad.step-on .pad-sub{color:rgba(255,255,255,.85)}
+.pad.step-ph{
+  background:linear-gradient(180deg,#f8fafc 0%,#cbd5e1 100%);
+  color:#0f172a;
+  box-shadow:0 0 14px rgba(255,255,255,.65);
+}
 .pad.step-sel{box-shadow:0 0 0 1.5px #ffffff inset}
+.pad.step-on.step-sel{box-shadow:0 0 0 1.5px #ffffff inset,0 0 14px var(--active-glow,rgba(56,189,248,.40))}
 .pad.step-dim{opacity:.42}
 .pad.lit{
   transform:translateY(1px);
@@ -577,7 +588,9 @@ function syncPadLit() {
 function renderPanel() {
   const accent = COLORS[panel.track] || COLORS[0];
   document.documentElement.style.setProperty('--active-accent', accent);
-  document.documentElement.style.setProperty('--active-glow', accent + '70');
+  document.documentElement.style.setProperty('--active-glow', accent + '66');
+  document.documentElement.style.setProperty('--active-pad-hi', accent + '5A');
+  document.documentElement.style.setProperty('--active-pad-lo', accent + '2E');
 
   document.querySelectorAll('#btns-l .hw-btn').forEach((b, i) => {
     const led = b.querySelector('.hw-led');
