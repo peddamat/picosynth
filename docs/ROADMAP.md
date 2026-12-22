@@ -99,6 +99,9 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   (verified on hardware in Milestone 2b).
 - **Full offline Web UI:** mirror the updated `docs/design/mk3_pico_groovebox.html` hardware layout
   into `src/hal/linux/WebUiHtml.h` (zero CDN dependencies).
+- **`Brain` / Conductor base state (OP-XY / LOOM-8):** global `root`, `scale`, and opt-in
+  `followBrain` flag per track (drums opt out) plus chord strum / basic arpeggiator pairing with
+  `KEYBOARD` and `CHORDS` modes.
 
 ### Milestone 3c: Live transport & Smart Strip
 
@@ -113,6 +116,9 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 - **`NOTE REPEAT`:** clock-synced ratchet (`1/4`..`1/32T`) while holding a pad.
 - **Smart Strip (`PITCH`, `MOD`, `PERFORM`, `NOTES`):** pitch bend, filter/mod macro, chord strum,
   and master FX macro (completed in Milestone 5).
+- **Step conditions & ratchets (OP-XY / LOOM-8):** compact per-step modifier (`A:B` cycle
+  conditions like `1:2` / `2:4` / `4:4`, and `×2`/`×3`/`×4` sub-step ratchets sharing the
+  `NOTE REPEAT` clock math).
 
 ### Milestone 3d: Pattern management & edit workflow
 
@@ -123,13 +129,34 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   undoes the last mutation.
 - **`LOCK`:** snapshot active track params; toggle off to snap back.
 - **`EVENTS`:** step parameter-lock mode (hold step pad + turn knob to lock param for that step).
+- **`Weave` (LOOM-8):** cross-pollinate two patterns into a third (rhythm-swap: pattern A's
+  triggers/velocities with pattern B's notes, triggered via `DUPLICATE` + `VARIATION` or `PATTERN`
+  subscreen).
+- **Song chain of mute scenes (LOOM-8):** 16 lightweight scenes (`uint8_t mutedMask +
+  uint8_t patternIdx[8]`, ~144 bytes total) chainable into full song structures.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)
 
 - **Milestone 4 (Sampler):** `BROWSER`, `SAMPLING`, `FILE` (load/save `.wav`, `.sf2`, `.syx`, projects).
-- **Milestone 5 (Mix & FX):** `MIXER`, `PERFORM` smart strip FX, `AUTO` (per-step automation), `MACRO`.
+- **Milestone 5 (Mix & FX):** `MIXER`, `PERFORM` smart strip FX, `AUTO` (per-step automation), `MACRO`,
+  Punch-in `Throws` (OP-XY / LOOM-8 momentary FX on pads/strip: beat stutter, filter sweep, octave
+  drop/lift, mute/solo break, delay throw, bitcrush), and zero-latency per-track `Pump` sidechain
+  ducker in `TrackStrip` triggered by the drum track.
 - **Milestone 6b (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown).
+
+## Backlog: saved OP-XY & LOOM-8 workflow ideas
+
+Saved here for later evaluation once Milestones 3b-5 are running on the MK3:
+
+- **Extra step components / Tricks:** random octave jump (±12 st), random in-scale note, velocity
+  humanize spark, and step-level skip / jump / reverse playhead modifiers.
+- **Additional `Weave` modes:** step-by-step / bar-by-bar interleave, merge, and XOR trigger
+  cancellation.
+- **Live `Brain` progression cues:** next-bar quantized chord/key-change triggering from the
+  `CHORDS` / `KEYBOARD` subscreen across all opted-in melodic tracks.
+- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze, tape stop pitch ramp, reverse
+  gate chop, synth/drum split across top/bottom pad rows, and a dedicated recordable FX lane.
 
 ## Open questions (resolved)
 
