@@ -1,0 +1,244 @@
+#include "check.h"
+#include "hal/linux/WebMk3.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+
+int ConnectLoopback(int port) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(fd >= 0);
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(uint16_t(port));
+    CHECK(::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) == 1);
+    CHECK(::connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0);
+    return fd;
+}
+
+void SendAll(int fd, const void* data, size_t len) {
+    const uint8_t* ptr = static_cast<const uint8_t*>(data);
+    size_t sent = 0;
+    while (sent < len) {
+        const ssize_t n = ::send(fd, ptr + sent, len - sent, 0);
+        CHECK(n > 0);
+        sent += size_t(n);
+    }
+}
+
+void SendText(int fd, const std::string& text) {
+    SendAll(fd, text.data(), text.size());
+}
+
+bool RecvMore(int fd, std::vector<uint8_t>& buf, int timeoutMs = 2000) {
+    pollfd pfd{fd, POLLIN, 0};
+    const int pr = ::poll(&pfd, 1, timeoutMs);
+    if (pr <= 0 || (pfd.revents & POLLIN) == 0) return false;
+    uint8_t tmp[4096];
+    const ssize_t n = ::recv(fd, tmp, sizeof(tmp), 0);
+    if (n <= 0) return false;
+    buf.insert(buf.end(), tmp, tmp + n);
+    return true;
+}
+
+bool ReadWsFrame(int fd, std::vector<uint8_t>& rxBuf, uint8_t& opcodeOut, std::vector<uint8_t>& payloadOut) {
+    for (;;) {
+        if (rxBuf.size() >= 2u) {
+            const uint8_t b0 = rxBuf[0];
+            const uint8_t b1 = rxBuf[1];
+            uint64_t len = b1 & 0x7Fu;
+            size_t pos = 2u;
+            bool haveHeader = true;
+
+            if (len == 126u) {
+                if (rxBuf.size() < pos + 2u) {
+                    haveHeader = false;
+                } else {
+                    len = (uint64_t(rxBuf[pos]) << 8) | uint64_t(rxBuf[pos + 1u]);
+                    pos += 2u;
+                }
+            } else if (len == 127u) {
+                if (rxBuf.size() < pos + 8u) {
+                    haveHeader = false;
+                } else {
+                    len = 0u;
+                    for (int i = 0; i < 8; ++i) {
+                        len = (len << 8) | uint64_t(rxBuf[pos + size_t(i)]);
+                    }
+                    pos += 8u;
+                }
+            }
+
+            if (haveHeader && rxBuf.size() >= pos + size_t(len)) {
+                opcodeOut = b0 & 0x0Fu;
+                payloadOut.assign(rxBuf.begin() + ptrdiff_t(pos),
+                                  rxBuf.begin() + ptrdiff_t(pos + size_t(len)));
+                rxBuf.erase(rxBuf.begin(), rxBuf.begin() + ptrdiff_t(pos + size_t(len)));
+                return true;
+            }
+        }
+        if (!RecvMore(fd, rxBuf, 2000)) return false;
+    }
+}
+
+void SendMaskedTextFrame(int fd, const std::string& text) {
+    static constexpr uint8_t kMask[4] = {0x12u, 0x34u, 0x56u, 0x78u};
+    std::vector<uint8_t> frame;
+    frame.push_back(0x81u);
+    CHECK(text.size() <= 125u);
+    frame.push_back(uint8_t(0x80u | text.size()));
+    frame.insert(frame.end(), kMask, kMask + 4);
+    for (size_t i = 0; i < text.size(); ++i) {
+        frame.push_back(uint8_t(text[i]) ^ kMask[i & 3u]);
+    }
+    SendAll(fd, frame.data(), frame.size());
+}
+
+uint16_t ReadLe16(const uint8_t* p) {
+    return uint16_t(uint16_t(p[0]) | (uint16_t(p[1]) << 8));
+}
+
+}  // namespace
+
+int main() {
+    using namespace monad;
+
+    // 1. RFC 6455 test vector.
+    CHECK(WebSocketAcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+
+    // 2. Start on ephemeral port.
+    WebMk3 mk3(0);
+    std::string error;
+    CHECK(mk3.Start(error), "%s", error.c_str());
+    const int port = mk3.BoundPort();
+    CHECK(port > 0);
+
+    // 3. HTTP GET / returns WebUI HTML.
+    {
+        const int httpFd = ConnectLoopback(port);
+        SendText(httpFd, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+
+        std::string httpResp;
+        std::vector<uint8_t> buf;
+        while (RecvMore(httpFd, buf, 2000)) {
+            httpResp.append(reinterpret_cast<const char*>(buf.data()), buf.size());
+            buf.clear();
+        }
+        ::close(httpFd);
+
+        CHECK(httpResp.find("200 OK") != std::string::npos);
+        CHECK(httpResp.find("MONAD-PICO") != std::string::npos);
+        CHECK(httpResp.find("canvas-left") != std::string::npos);
+    }
+
+    // 4. WebSocket upgrade handshake.
+    const int wsFd = ConnectLoopback(port);
+    SendText(wsFd,
+             "GET /ws HTTP/1.1\r\n"
+             "Host: localhost\r\n"
+             "Upgrade: websocket\r\n"
+             "Connection: Upgrade\r\n"
+             "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+             "Sec-WebSocket-Version: 13\r\n\r\n");
+
+    std::vector<uint8_t> wsRxBuf;
+    size_t hdrEnd = std::string::npos;
+    for (;;) {
+        const std::string asText(reinterpret_cast<const char*>(wsRxBuf.data()), wsRxBuf.size());
+        const size_t pos = asText.find("\r\n\r\n");
+        if (pos != std::string::npos) {
+            hdrEnd = pos + 4u;
+            break;
+        }
+        CHECK(RecvMore(wsFd, wsRxBuf, 2000));
+    }
+    const std::string wsHdr(reinterpret_cast<const char*>(wsRxBuf.data()), hdrEnd);
+    wsRxBuf.erase(wsRxBuf.begin(), wsRxBuf.begin() + ptrdiff_t(hdrEnd));
+    CHECK(wsHdr.find("101") != std::string::npos);
+    CHECK(wsHdr.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+
+    // 5. Blit 8x4 test rect on screen 1 + ShowPanel, verify both WS frames arrive.
+    uint16_t pixels[8 * 4];
+    for (int i = 0; i < 8 * 4; ++i) {
+        pixels[i] = uint16_t(0x1000u + i * 0x0111u);
+    }
+    const Rect testRect{12, 24, 8, 4};
+    CHECK(mk3.Blit(1, testRect, pixels, 8));
+
+    mk3.SetStatus(12.5f, "48kHz / 128");
+    PanelState panel{};
+    panel.view = 1;
+    panel.track = 2;
+    panel.engine = EngineId::Plaits;
+    panel.touchedEncoder = 3;
+    panel.mutedTracks = 0x05u;
+    panel.encoders[0] = 0.75f;
+    mk3.ShowPanel(panel);
+
+    bool gotRect = false;
+    bool gotPanel = false;
+    for (int iter = 0; iter < 32 && !(gotRect && gotPanel); ++iter) {
+        uint8_t opcode = 0;
+        std::vector<uint8_t> payload;
+        CHECK(ReadWsFrame(wsFd, wsRxBuf, opcode, payload));
+
+        if (opcode == 0x02u && payload.size() == 10u + 8u * 4u * 2u) {
+            if (payload[0] == 1u && payload[1] == 1u &&
+                ReadLe16(&payload[2]) == 12u && ReadLe16(&payload[4]) == 24u &&
+                ReadLe16(&payload[6]) == 8u && ReadLe16(&payload[8]) == 4u) {
+                for (int i = 0; i < 8 * 4; ++i) {
+                    CHECK(ReadLe16(&payload[10u + size_t(i) * 2u]) == pixels[i]);
+                }
+                gotRect = true;
+            }
+        } else if (opcode == 0x01u) {
+            const std::string json(reinterpret_cast<const char*>(payload.data()), payload.size());
+            if (json.find("\"type\":\"panel\"") != std::string::npos &&
+                json.find("\"engineName\"") != std::string::npos &&
+                json.find("\"PLAITS\"") != std::string::npos) {
+                gotPanel = true;
+            }
+        }
+    }
+    CHECK(gotRect);
+    CHECK(gotPanel);
+
+    // 6. Send masked client->server text frames and verify InputEvents.
+    SendMaskedTextFrame(wsFd, "b:5:1");
+    SendMaskedTextFrame(wsFd, "on:36:0.9");
+    SendMaskedTextFrame(wsFd, "et:0:0.05");
+
+    InputEvent ev{};
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::Button);
+    CHECK(ev.index == 5);
+    CHECK(std::fabs(ev.value - 1.0f) < 1e-5f);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::NoteOn);
+    CHECK(ev.index == 36);
+    CHECK(std::fabs(ev.value - 0.9f) < 1e-5f);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::EncoderTurn);
+    CHECK(ev.index == 0);
+    CHECK(std::fabs(ev.value - 0.05f) < 1e-5f);
+
+    // 7. Stop and finish.
+    ::close(wsFd);
+    mk3.Stop();
+    std::printf("web_test ok\n");
+    return 0;
+}
