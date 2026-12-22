@@ -5,10 +5,34 @@
 
 namespace monad {
 
-const char* ParamName(int slot) {
-    static const char* const names[kNumParams] = {"SHAPE",  "DETUNE", "FOLD",  "SUB",
-                                                  "CUTOFF", "RESO",   "DECAY", "FX SEND"};
-    return names[slot];
+const char* EngineName(EngineId engine) {
+    static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM", "MSFA DX7", "TSF/WAV"};
+    const int i = int(engine);
+    return i >= 0 && i < kNumEngines ? names[i] : names[0];
+}
+
+bool EngineAvailable(EngineId engine) { return engine == EngineId::DaisyVa; }
+
+EngineId NextAvailableEngine(EngineId current) {
+    for (int step = 1; step <= kNumEngines; ++step) {
+        const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
+        if (EngineAvailable(candidate)) return candidate;
+    }
+    return EngineId::DaisyVa;
+}
+
+const char* ParamName(EngineId engine, int slot) {
+    static const char* const common[4] = {"CUTOFF", "RESO", "DECAY", "FX SEND"};
+    if (slot >= 4 && slot < kNumParams) return common[slot - 4];
+    static const char* const engineNames[kNumEngines][4] = {
+        {"SHAPE", "DETUNE", "FOLD", "SUB"},
+        {"MODEL", "HARMONICS", "TIMBRE", "MORPH"},
+        {"TUNE", "DECAY", "PUNCH", "NOISE"},
+        {"ALGO", "RATIO", "INDEX", "FEEDBACK"},
+        {"BANK", "PRESET", "DETUNE", "STEREO"},
+    };
+    const int e = int(engine);
+    return engineNames[e >= 0 && e < kNumEngines ? e : 0][slot & 3];
 }
 
 float CutoffHz(float v) { return 60.0f * std::pow(16000.0f / 60.0f, v); }
@@ -17,33 +41,37 @@ float DecaySeconds(float v) { return 0.020f + 1.8f * v; }
 bool DecayHolds(float v) { return v >= 0.999f; }
 float DetuneCents(float v) { return 50.0f * v * v; }
 
-void FormatParam(int slot, float v, char* text, size_t size) {
-    switch (slot) {
-        case kShape: {
+void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
+    if (slot == kCutoff) {
+        const float hz = CutoffHz(v);
+        if (hz >= 1000.0f)
+            std::snprintf(text, size, "%.1fkHz", double(hz / 1000.0f));
+        else
+            std::snprintf(text, size, "%dHz", int(hz + 0.5f));
+        return;
+    }
+    if (slot == kDecay) {
+        if (DecayHolds(v))
+            std::snprintf(text, size, "HOLD");
+        else
+            std::snprintf(text, size, "%dms", int(DecaySeconds(v) * 1000.0f + 0.5f));
+        return;
+    }
+    if (engine == EngineId::DaisyVa) {
+        if (slot == kShape) {
             static const char* const shapes[4] = {"TRI", "SAW", "SQR", "PULSE"};
             std::snprintf(text, size, "%s", shapes[int(v * 3.0f + 0.5f)]);
-            break;
+            return;
         }
-        case kDetune: std::snprintf(text, size, "%.1fct", double(DetuneCents(v))); break;
-        case kCutoff: {
-            const float hz = CutoffHz(v);
-            if (hz >= 1000.0f)
-                std::snprintf(text, size, "%.1fkHz", double(hz / 1000.0f));
-            else
-                std::snprintf(text, size, "%dHz", int(hz + 0.5f));
-            break;
+        if (slot == kDetune) {
+            std::snprintf(text, size, "%.1fct", double(DetuneCents(v)));
+            return;
         }
-        case kDecay:
-            if (DecayHolds(v))
-                std::snprintf(text, size, "HOLD");
-            else
-                std::snprintf(text, size, "%dms", int(DecaySeconds(v) * 1000.0f + 0.5f));
-            break;
-        default: std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f)); break;
     }
+    std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f));
 }
 
-float DefaultParam(int track, int slot) {
+float DefaultParam(EngineId, int track, int slot) {
     const float t = float(track);
     const float values[kNumParams] = {0.33f + t * 0.06f, 0.35f, 0.12f, 0.30f,
                                       0.68f - t * 0.04f, 0.28f, 0.55f, 0.25f};

@@ -37,50 +37,136 @@ float SoftClip(float x) {
 
 AudioCore::AudioCore() {
     for (int t = 0; t < kNumTracks; ++t) {
-        tracks_[t].engine.Init(float(kSampleRate));
+        tracks_[t].activeBank = 0;
+        spareBank_[t] = 1;
+        swapInFlight_[t] = false;
+        VoiceEngine* voice = new (tracks_[t].storage[0].data) DaisyVoice();
+        tracks_[t].slotPtr[0] = voice;
+        voice->Init(float(kSampleRate));
         tracks_[t].strip.Init(float(kSampleRate));
         for (int p = 0; p < kNumParams; ++p)
-            Apply({AudioEvent::Type::Param, uint8_t(t), uint8_t(p), DefaultParam(t, p)});
+            Apply({AudioEvent::Type::Param, uint8_t(t), uint8_t(p), DefaultParam(EngineId::DaisyVa, t, p)});
+    }
+}
+
+AudioCore::~AudioCore() {
+    for (int t = 0; t < kNumTracks; ++t) {
+        for (int b = 0; b < 2; ++b) {
+            if (tracks_[t].slotPtr[b]) {
+                tracks_[t].slotPtr[b]->~VoiceEngine();
+                tracks_[t].slotPtr[b] = nullptr;
+            }
+        }
+    }
+}
+
+bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumParams]) {
+    switch (engine) {
+        case EngineId::DaisyVa: return BeginSwap<DaisyVoice>(track, params);
+        default: return false;
+    }
+}
+
+int AudioCore::DrainRetired() {
+    int count = 0;
+    RetireEvent e{};
+    while (retired_.Pop(e)) {
+        const int t = e.track & 7;
+        const int b = e.bank & 1;
+        if (tracks_[t].slotPtr[b]) {
+            tracks_[t].slotPtr[b]->~VoiceEngine();
+            tracks_[t].slotPtr[b] = nullptr;
+        }
+        spareBank_[t] = uint8_t(b);
+        swapInFlight_[t] = false;
+        ++count;
+    }
+    return count;
+}
+
+void AudioCore::CompleteSwap(int trackIndex) {
+    Track& t = tracks_[trackIndex];
+    const uint8_t oldBank = t.activeBank;
+    t.activeBank = uint8_t(t.pendingBank);
+    t.pendingBank = -1;
+    t.swapFadeRemaining = 0;
+    t.swapFadeTotal = 0;
+    t.heldCount = 0;
+    t.strip.Reset();
+    if (!retired_.Push({uint8_t(trackIndex), oldBank})) t.retirePending = int8_t(oldBank);
+
+    if (t.hasDeferredNote) {
+        const uint8_t note = t.deferredNote;
+        const float vel = t.deferredVel;
+        t.hasDeferredNote = false;
+        t.held[t.heldCount++] = note;
+        t.note = note;
+        t.slotPtr[t.activeBank]->NoteOn(note, vel);
+        t.strip.NoteOn(vel);
     }
 }
 
 void AudioCore::Apply(const AudioEvent& e) {
-    Track& t = tracks_[e.track & 7];
+    const int ti = e.track & 7;
+    Track& t = tracks_[ti];
     switch (e.type) {
         case AudioEvent::Type::NoteOn:
+            if (t.pendingBank >= 0) {
+                t.hasDeferredNote = true;
+                t.deferredNote = e.index;
+                t.deferredVel = e.value;
+                break;
+            }
             if (t.heldCount == 8) {
                 std::memmove(t.held, t.held + 1, 7);
                 t.heldCount = 7;
             }
             t.held[t.heldCount++] = e.index;
             t.note = e.index;
-            t.engine.NoteOn(e.index, e.value);
+            t.slotPtr[t.activeBank]->NoteOn(e.index, e.value);
             t.strip.NoteOn(e.value);
             break;
         case AudioEvent::Type::NoteOff: {
+            if (t.pendingBank >= 0) {
+                if (t.hasDeferredNote && t.deferredNote == e.index) t.hasDeferredNote = false;
+                break;
+            }
             int kept = 0;
             for (int i = 0; i < t.heldCount; ++i)
                 if (t.held[i] != e.index) t.held[kept++] = t.held[i];
             t.heldCount = kept;
-            t.engine.NoteOff(e.index);
+            t.slotPtr[t.activeBank]->NoteOff(e.index);
             if (kept == 0) {
                 t.strip.NoteOff();
             } else if (t.note == e.index) {  // fall back to the note still held
                 t.note = t.held[kept - 1];
-                t.engine.NoteOn(t.note, 1.0f);
+                t.slotPtr[t.activeBank]->NoteOn(t.note, 1.0f);
             }
             break;
         }
         case AudioEvent::Type::Param:
-            t.engine.SetParam(e.index, e.value);
+            if (t.pendingBank >= 0)
+                t.slotPtr[t.pendingBank]->SetParam(e.index, e.value);
+            else
+                t.slotPtr[t.activeBank]->SetParam(e.index, e.value);
             t.strip.SetParam(e.index, e.value);
             break;
         case AudioEvent::Type::Mute: t.strip.SetMuted(e.value > 0.5f); break;
         case AudioEvent::Type::ScopeTrack:
-            scopeTrack_ = e.track & 7;
+            scopeTrack_ = ti;
             scopeFill_ = -1;
             scopeWait_ = 0;
             scopeWasSilent_ = false;
+            break;
+        case AudioEvent::Type::SwapEngine:
+            t.pendingBank = int8_t(e.index & 1);
+            t.hasDeferredNote = false;
+            if (!t.strip.Active()) {
+                CompleteSwap(ti);
+            } else {
+                t.swapFadeRemaining = kSwapFadeFrames;
+                t.swapFadeTotal = kSwapFadeFrames;
+            }
             break;
     }
 }
@@ -93,10 +179,26 @@ void AudioCore::Process(float* stereo, size_t frames) {
 
             std::memset(mix_, 0, sizeof mix_);
             for (int t = 0; t < kNumTracks; ++t) {
+                Track& tr = tracks_[t];
+                if (tr.retirePending >= 0 && retired_.Push({uint8_t(t), uint8_t(tr.retirePending)}))
+                    tr.retirePending = -1;
+
                 float block[kControlFrames] = {};
-                if (tracks_[t].strip.Active()) {
-                    tracks_[t].engine.Process(block, kControlFrames);
-                    tracks_[t].strip.Process(block, kControlFrames);
+                if (tr.strip.Active()) {
+                    tr.slotPtr[tr.activeBank]->Process(block, kControlFrames);
+                    tr.strip.Process(block, kControlFrames);
+                    if (tr.pendingBank >= 0) {
+                        const float invTotal = 1.0f / float(tr.swapFadeTotal);
+                        for (size_t n = 0; n < kControlFrames; ++n) {
+                            const int rem = tr.swapFadeRemaining - 1 - int(n);
+                            const float gain = rem > 0 ? float(rem) * invTotal : 0.0f;
+                            block[n] *= gain;
+                        }
+                        tr.swapFadeRemaining -= int(kControlFrames);
+                        if (tr.swapFadeRemaining <= 0) CompleteSwap(t);
+                    }
+                } else if (tr.pendingBank >= 0) {
+                    CompleteSwap(t);
                 }
                 for (size_t n = 0; n < kControlFrames; ++n) mix_[n] += block[n];
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);

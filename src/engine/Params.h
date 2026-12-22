@@ -2,14 +2,28 @@
 // so what the screen shows is what the engine does.
 #pragma once
 #include <cstddef>
+#include <cstdint>
 
 namespace monad {
 
+enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, TsfWav, Count };
+constexpr int kNumEngines = int(EngineId::Count);
+
 enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kNumParams };
 
-const char* ParamName(int slot);
-void FormatParam(int slot, float value01, char* text, size_t size);
-float DefaultParam(int track, int slot);
+const char* EngineName(EngineId engine);
+bool EngineAvailable(EngineId engine);
+EngineId NextAvailableEngine(EngineId current);
+
+const char* ParamName(EngineId engine, int slot);
+void FormatParam(EngineId engine, int slot, float value01, char* text, size_t size);
+float DefaultParam(EngineId engine, int track, int slot);
+
+inline const char* ParamName(int slot) { return ParamName(EngineId::DaisyVa, slot); }
+inline void FormatParam(int slot, float value01, char* text, size_t size) {
+    FormatParam(EngineId::DaisyVa, slot, value01, text, size);
+}
+inline float DefaultParam(int track, int slot) { return DefaultParam(EngineId::DaisyVa, track, slot); }
 
 float CutoffHz(float value01);      // 60 Hz .. 16 kHz
 float Resonance(float value01);     // 0 .. 0.93

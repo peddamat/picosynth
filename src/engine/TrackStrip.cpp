@@ -25,6 +25,17 @@ void TrackStrip::Init(float sampleRate) {
     SetParam(kDecay, 0.5f);
 }
 
+void TrackStrip::Reset() {
+    filter_.Init(sampleRate_);
+    filter_.SetDrive(0.3f);
+    envelope_ = 0.0f;
+    peak_ = 0.0f;
+    attackStep_ = 0.0f;
+    released_ = false;
+    stage_ = Stage::Idle;
+    JumpToTargets();
+}
+
 void TrackStrip::NoteOn(float velocity) {
     // Rises from the current level, so a retrigger does not click.
     peak_ = 0.15f + 0.85f * velocity;

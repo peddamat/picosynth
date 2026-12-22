@@ -1,9 +1,11 @@
 // Offline checks of the sound engine: pitch, knobs, levels, clicks and memory use.
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <memory>
 #include <new>
+#include <thread>
 #include <vector>
 
 #include "check.h"
@@ -188,9 +190,102 @@ static void TestPeriodSizes() {
     CHECK(x == y, "the sound must not depend on the sound card's buffer size");
 }
 
+// Lightweight test engine for verifying lock-free engine swaps without waiting for Plaits.
+class TestToneVoice final : public VoiceEngine {
+public:
+    explicit TestToneVoice(int* destroyed = nullptr, float hz = 880.0f)
+        : destroyed_(destroyed), hz_(hz) {}
+    ~TestToneVoice() override {
+        if (destroyed_) ++(*destroyed_);
+    }
+    void Init(float sampleRate) override {
+        sampleRate_ = sampleRate;
+        phase_ = 0.0f;
+    }
+    void NoteOn(uint8_t, float) override {}
+    void NoteOff(uint8_t) override {}
+    void SetParam(int slot, float value01) override {
+        if (slot == 0) level_ = value01;
+    }
+    void Process(float* out, size_t frames) override {
+        const float step = 6.2831853f * hz_ / sampleRate_;
+        for (size_t i = 0; i < frames; ++i) {
+            out[i] = std::sin(phase_) * (0.25f + 0.5f * level_);
+            phase_ += step;
+            if (phase_ >= 6.2831853f) phase_ -= 6.2831853f;
+        }
+    }
+
+private:
+    int* destroyed_ = nullptr;
+    float hz_ = 880.0f;
+    float sampleRate_ = 48000.0f;
+    float phase_ = 0.0f;
+    float level_ = 0.5f;
+};
+
+static void TestEngineSwap() {
+    Core c = std::make_unique<AudioCore>();
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::DaisyVa, 0, p);
+    params[kCutoff] = 0.95f;
+    params[kDecay] = 1.0f;
+
+    int destroyed = 0;
+    // Swap while silent: completes immediately on the next control block.
+    CHECK(c->BeginSwap<TestToneVoice>(0, params, &destroyed, 880.0f));
+    CHECK(c->SwapInFlight(0));
+    CHECK(!c->BeginSwap<DaisyVoice>(0, params), "must refuse second swap while first is in flight");
+    Render(*c, kAudioFrames);
+    CHECK(c->DrainRetired() == 1);
+    CHECK(!c->SwapInFlight(0));
+    CHECK(destroyed == 0, "DaisyVoice was retired, not TestToneVoice");
+
+    // Verify the new engine produces its 880 Hz tone.
+    Param(*c, 0, kCutoff, 0.95f);
+    Param(*c, 0, kDecay, 1.0f);
+    Note(*c, 0, 45, true);
+    const auto tone = Render(*c, 24000);
+    const double cents = 1200.0 * std::log2(MeasureHz(tone, 880.0) / 880.0);
+    CHECK(std::fabs(cents) < 3.0, "swapped tone is %.2f cents off", cents);
+
+    // Swap back to DaisyVoice while sounding: destructor must wait for DrainRetired.
+    CHECK(c->BeginSwap<DaisyVoice>(0, params));
+    // Deferred note arriving mid-fade must trigger on the new DaisyVoice after the fade ends.
+    Note(*c, 0, 57, true);
+    Render(*c, kSwapFadeFrames + kAudioFrames * 2);
+    CHECK(destroyed == 0, "old engine must not be destroyed on the audio thread");
+    CHECK(c->DrainRetired() == 1);
+    CHECK(destroyed == 1, "old engine must be destroyed once DrainRetired runs");
+    CHECK(Peak(Render(*c, 4800)) > 0.05f, "deferred note after swap must sound");
+}
+
+static void TestEngineSwapClicks() {
+    Core c = std::make_unique<AudioCore>();
+    const float smooth[kNumParams] = {0.0f, 0.0f, 0.0f, 0.0f, 0.45f, 0.0f, 1.0f, 0.0f};
+    for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, smooth[p]);
+    Note(*c, 0, 33, true);
+    const auto steady = Render(*c, 9600);
+    const auto maxStep = [](const std::vector<float>& x) {
+        float s = 0;
+        for (size_t i = 1; i < x.size(); ++i) s = std::max(s, std::fabs(x[i] - x[i - 1]));
+        return s;
+    };
+    const float baseline = maxStep(std::vector<float>(steady.end() - 4800, steady.end()));
+    CHECK(c->BeginSwap<TestToneVoice>(0, smooth, nullptr, 440.0f));
+    const auto duringSwap = Render(*c, 1200);
+    const float swapStep = maxStep(duringSwap);
+    CHECK(swapStep < baseline * 1.5f + 0.01f, "engine swap clicks: %f against %f",
+          double(swapStep), double(baseline));
+    CHECK(c->DrainRetired() == 1);
+    CHECK(Peak(Render(*c, 1200)) == 0.0f, "track must be silent after swap fade-out");
+}
+
 static void TestNoHeap() {
     Core c = std::make_unique<AudioCore>();
     float out[kAudioFrames * 2];
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::DaisyVa, 0, p);
     void* volatile probe;
     guard = true;
     probe = std::malloc(1);
@@ -201,6 +296,16 @@ static void TestNoHeap() {
 #endif
     heapCalls = 0;
     for (int i = 0; i < 4000; ++i) {
+        c->DrainRetired();
+        if (i % 16 == 0) {
+            const int t = (i / 16) % kNumTracks;
+            if (!c->SwapInFlight(t)) {
+                if ((i / 16) & 1)
+                    c->BeginSwap<DaisyVoice>(t, params);
+                else
+                    c->BeginSwap<TestToneVoice>(t, params);
+            }
+        }
         for (int t = 0; t < kNumTracks; ++t) {
             c->Send({AudioEvent::Type::Param, uint8_t(t), uint8_t(i & 7), float(i % 100) / 99.0f});
             c->Send({i & 1 ? AudioEvent::Type::NoteOff : AudioEvent::Type::NoteOn, uint8_t(t), uint8_t(30 + i % 60), 1.0f});
@@ -211,7 +316,52 @@ static void TestNoHeap() {
         c->Process(out, kAudioFrames);
         guard = false;
     }
+    c->DrainRetired();
     CHECK(heapCalls == 0, "%d heap calls on the audio thread", heapCalls);
+}
+
+static void TestEngineSwapThreaded() {
+    Core c = std::make_unique<AudioCore>();
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::DaisyVa, 0, p);
+    params[kDecay] = 1.0f;
+
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        EnableFlushToZero();
+        float out[kAudioFrames * 2];
+        while (running.load(std::memory_order_relaxed)) {
+            c->Process(out, kAudioFrames);
+            for (float v : out) CHECK(std::isfinite(v) && std::fabs(v) <= 1.0f);
+        }
+    });
+
+    int destroyed = 0;
+    int swapsStarted = 0;
+    for (int i = 0; i < 400; ++i) {
+        const int t = i % kNumTracks;
+        c->Send({AudioEvent::Type::NoteOn, uint8_t(t), uint8_t(45 + t * 3), 0.8f});
+        while (c->SwapInFlight(t)) {
+            c->DrainRetired();
+            std::this_thread::yield();
+        }
+        const bool ok = (i / kNumTracks) & 1 ? c->BeginSwap<DaisyVoice>(t, params)
+                                             : c->BeginSwap<TestToneVoice>(t, params, &destroyed, 660.0f);
+        if (ok) ++swapsStarted;
+        c->DrainRetired();
+    }
+    while (true) {
+        c->DrainRetired();
+        bool any = false;
+        for (int t = 0; t < kNumTracks; ++t) any |= c->SwapInFlight(t);
+        if (!any) break;
+        std::this_thread::yield();
+    }
+    running.store(false, std::memory_order_relaxed);
+    audio.join();
+    c->DrainRetired();
+    CHECK(swapsStarted == 400);
+    CHECK(destroyed == 200, "expected 200 TestToneVoice destructions, got %d", destroyed);
 }
 
 int main() {
@@ -221,6 +371,9 @@ int main() {
     TestLevels();
     TestClicks();
     TestPeriodSizes();
+    TestEngineSwap();
+    TestEngineSwapClicks();
+    TestEngineSwapThreaded();
     TestNoHeap();
     std::puts("audio_test ok");
 }

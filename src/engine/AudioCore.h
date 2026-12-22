@@ -3,17 +3,24 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <new>
+#include <type_traits>
+#include <utility>
 
 #include "core/Config.h"
 #include "core/Events.h"
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
-#include "engine/DaisyVoice.h"
+#include "engine/EngineSlot.h"
+#include "engine/Params.h"
 #include "engine/TrackStrip.h"
 
 namespace monad {
 
 constexpr int kScopePoints = 448;
+// 2 ms linear fade-out (6 control blocks = 96 samples) matches kAttackSeconds and completes within
+// one 128-frame audio period while keeping low-frequency swap steps well below the click bound.
+constexpr int kSwapFadeFrames = int(kControlFrames) * 6;
 
 // What the UI may know about the audio thread.
 struct AudioSnapshot {
@@ -26,9 +33,48 @@ struct AudioSnapshot {
 class AudioCore {
 public:
     AudioCore();
+    ~AudioCore();
+
+    AudioCore(const AudioCore&) = delete;
+    AudioCore& operator=(const AudioCore&) = delete;
 
     // Input thread only. False means the queue is full: wait and retry.
     bool Send(const AudioEvent& event) { return events_.Push(event); }
+
+    // Input thread only. Constructs EngineT in the track's spare buffer and queues a lock-free
+    // swap. Returns false if a previous swap on this track has not retired yet or the queue is full.
+    template <typename EngineT, typename... Args>
+    bool BeginSwap(int track, const float params[kNumParams], Args&&... args) {
+        static_assert(std::is_base_of<VoiceEngine, EngineT>::value, "EngineT must inherit VoiceEngine");
+        static_assert(sizeof(EngineT) <= kEngineStorageSize, "EngineStorage too small for EngineT");
+        static_assert(alignof(EngineT) <= kEngineStorageAlign, "EngineT alignment exceeds EngineStorage");
+        if (track < 0 || track >= kNumTracks || swapInFlight_[track]) return false;
+
+        const uint8_t bank = spareBank_[track];
+        VoiceEngine* next = new (tracks_[track].storage[bank].data) EngineT(std::forward<Args>(args)...);
+        next->Init(float(kSampleRate));
+        for (int p = 0; p < kNumParams; ++p) next->SetParam(p, params[p]);
+        tracks_[track].slotPtr[bank] = next;
+        if (!events_.Push({AudioEvent::Type::SwapEngine, uint8_t(track), bank, 0.0f})) {
+            next->~VoiceEngine();
+            tracks_[track].slotPtr[bank] = nullptr;
+            return false;
+        }
+        swapInFlight_[track] = true;
+        return true;
+    }
+
+    // Input thread only. Constructs the selected shipping engine and queues a swap.
+    bool SwapEngine(int track, EngineId engine, const float params[kNumParams]);
+
+    // Input thread only. Destroys any old engines the audio thread has retired and frees their
+    // spare buffers for future swaps. Returns the number of retired engines destroyed.
+    int DrainRetired();
+
+    // Input thread only.
+    bool SwapInFlight(int track) const {
+        return track >= 0 && track < kNumTracks && swapInFlight_[track];
+    }
 
     // Audio thread only. Interleaved stereo, any number of frames.
     void Process(float* stereo, size_t frames);
@@ -38,20 +84,35 @@ public:
 
 private:
     void Apply(const AudioEvent& event);
+    void CompleteSwap(int trackIndex);
     void CaptureScope(const float* block, size_t frames);
     void PublishScope();
 
     struct Track {
-        DaisyVoice engine;  // replaced by a slot for any VoiceEngine in Milestone 3
+        EngineStorage storage[2];
+        VoiceEngine* slotPtr[2] = {};
         TrackStrip strip;
+        uint8_t activeBank = 0;
+        int8_t pendingBank = -1;     // >= 0 while fading out old engine before switching
+        int swapFadeRemaining = 0;   // samples left in linear fade-out
+        int swapFadeTotal = 0;
+        int8_t retirePending = -1;   // defensive retry if retired_ ring were ever full
+        bool hasDeferredNote = false;
+        uint8_t deferredNote = 0;
+        float deferredVel = 0.0f;
         uint8_t held[8] = {};  // held notes, newest last
         int heldCount = 0;
         uint8_t note = 45;
     };
 
     SpscRing<AudioEvent, 1024> events_;
+    SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
     Track tracks_[kNumTracks];
+
+    // Input thread only: tracks which buffer is free and whether a swap is awaiting retirement.
+    uint8_t spareBank_[kNumTracks] = {};
+    bool swapInFlight_[kNumTracks] = {};
 
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
     float mix_[kControlFrames] = {};

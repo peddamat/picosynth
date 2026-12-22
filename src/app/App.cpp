@@ -9,8 +9,11 @@ using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 
 App::App(Mk3Backend& mk3) : mk3_(mk3) {
-    for (int t = 0; t < kNumTracks; ++t)
-        for (int p = 0; p < kNumParams; ++p) model_.params[t][p] = DefaultParam(t, p);
+    for (int t = 0; t < kNumTracks; ++t) {
+        model_.engine[t] = uint8_t(EngineId::DaisyVa);
+        pendingEngine_[t] = -1;
+        for (int p = 0; p < kNumParams; ++p) model_.params[t][p] = DefaultParam(EngineId::DaisyVa, t, p);
+    }
 }
 
 void App::Start() {
@@ -44,10 +47,35 @@ void App::SendToAudio(const AudioEvent& event) {
     while (!core_.Send(event) && running_) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
+void App::ServiceEngineSwaps() {
+    core_.DrainRetired();
+    const auto relaxed = std::memory_order_relaxed;
+    for (int t = 0; t < kNumTracks; ++t) {
+        if (pendingEngine_[t] < 0 || core_.SwapInFlight(t)) continue;
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[t][p].load(relaxed);
+        if (core_.SwapEngine(t, EngineId(pendingEngine_[t]), params)) pendingEngine_[t] = -1;
+    }
+}
+
+void App::RequestEngineSwap(int track, EngineId engine) {
+    core_.DrainRetired();
+    if (core_.SwapInFlight(track)) {
+        pendingEngine_[track] = int(engine);
+        return;
+    }
+    const auto relaxed = std::memory_order_relaxed;
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[track][p].load(relaxed);
+    if (!core_.SwapEngine(track, engine, params)) pendingEngine_[track] = int(engine);
+}
+
 void App::InputLoop() {
     InputEvent event;
-    while (running_)
+    while (running_) {
         if (mk3_.ReadInput(event, 20)) Handle(event);
+        ServiceEngineSwaps();
+    }
 }
 
 void App::Handle(const InputEvent& e) {
@@ -78,6 +106,14 @@ void App::Handle(const InputEvent& e) {
                 const uint8_t muted = model_.muted.load(relaxed) ^ uint8_t(1u << track);
                 model_.muted.store(muted, relaxed);
                 SendToAudio({AudioEvent::Type::Mute, uint8_t(track), 0, float(muted >> track & 1)});
+            } else if (e.index == uint8_t(Button::Engine)) {
+                const EngineId current = EngineId(model_.engine[track].load(relaxed));
+                const EngineId next = NextAvailableEngine(current);
+                if (next != current) {
+                    model_.engine[track].store(uint8_t(next), relaxed);
+                    for (int p = 0; p < 4; ++p) model_.params[track][p].store(DefaultParam(next, track, p), relaxed);
+                    RequestEngineSwap(track, next);
+                }
             } else {
                 const int selected = e.index - int(Button::Track1);
                 if (selected < 0 || selected >= kNumTracks) break;
@@ -95,6 +131,7 @@ void App::UiLoop() {
         UiState s;
         s.view = View(model_.view.load(relaxed));
         s.track = model_.track.load(relaxed);
+        s.engine = EngineId(model_.engine[s.track].load(relaxed));
         s.touchedEncoder = model_.touched.load(relaxed);
         const uint8_t muted = model_.muted.load(relaxed);
         s.muted = muted >> s.track & 1;
@@ -105,6 +142,7 @@ void App::UiLoop() {
         PanelState panel;
         panel.view = int(s.view);
         panel.track = s.track;
+        panel.engine = s.engine;
         panel.touchedEncoder = s.touchedEncoder;
         panel.mutedTracks = muted;
         std::copy(s.params, s.params + kNumEncoders, panel.encoders);

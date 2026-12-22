@@ -13,6 +13,7 @@ enum class View : int { Sound, Seq, Sampler, Mix };
 struct UiState {
     View view = View::Sound;
     int track = 0;
+    EngineId engine = EngineId::DaisyVa;
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;

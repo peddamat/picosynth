@@ -1,0 +1,57 @@
+// Fixed, aligned double-buffer storage for any VoiceEngine, plus retirement notification.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+
+#include "engine/DaisyVoice.h"
+#include "engine/VoiceEngine.h"
+
+namespace monad {
+
+namespace detail {
+template <typename... Ts>
+struct MaxLayout;
+
+template <typename T>
+struct MaxLayout<T> {
+    static constexpr size_t kSize = sizeof(T);
+    static constexpr size_t kAlign = alignof(T);
+};
+
+template <typename T, typename... Rest>
+struct MaxLayout<T, Rest...> {
+    static constexpr size_t kSize =
+        sizeof(T) > MaxLayout<Rest...>::kSize ? sizeof(T) : MaxLayout<Rest...>::kSize;
+    static constexpr size_t kAlign =
+        alignof(T) > MaxLayout<Rest...>::kAlign ? alignof(T) : MaxLayout<Rest...>::kAlign;
+};
+
+constexpr size_t MaxSize(size_t a, size_t b) { return a > b ? a : b; }
+}  // namespace detail
+
+// List every shipping VoiceEngine here as new engines land (Plaits, Drum, DX7, Sampler).
+using AllEngines = detail::MaxLayout<DaisyVoice>;
+
+// At least 16-byte aligned for NEON/SSE and future Plaits/MSFA scratch buffers.
+constexpr size_t kEngineStorageAlign =
+    detail::MaxSize(16, detail::MaxSize(alignof(std::max_align_t), AllEngines::kAlign));
+constexpr size_t kEngineStorageSize =
+    (detail::MaxSize(512, AllEngines::kSize) + kEngineStorageAlign - 1) / kEngineStorageAlign *
+    kEngineStorageAlign;
+
+static_assert(std::is_base_of<VoiceEngine, DaisyVoice>::value, "DaisyVoice must inherit VoiceEngine");
+static_assert(sizeof(DaisyVoice) <= kEngineStorageSize, "EngineStorage is too small for DaisyVoice");
+static_assert(alignof(DaisyVoice) <= kEngineStorageAlign, "DaisyVoice alignment exceeds EngineStorage");
+
+struct EngineStorage {
+    alignas(kEngineStorageAlign) std::byte data[kEngineStorageSize];
+};
+
+// Audio thread -> input thread confirmation that an old engine buffer is no longer in use.
+struct RetireEvent {
+    uint8_t track;
+    uint8_t bank;
+};
+
+}  // namespace monad

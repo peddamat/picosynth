@@ -6,6 +6,7 @@
 
 #include "core/Config.h"
 #include "core/Events.h"
+#include "engine/Params.h"
 #include "ui/Rect.h"
 
 namespace monad {
@@ -14,6 +15,7 @@ namespace monad {
 struct PanelState {
     int view = 0;
     int track = 0;
+    EngineId engine = EngineId::DaisyVa;
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
     float encoders[kNumEncoders] = {};
