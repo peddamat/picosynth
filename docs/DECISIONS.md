@@ -73,3 +73,17 @@ changed, and the owner approved the plan with them on 20 December 2026.
   because `dlopen` does not work in a static program.
 - **The device binary is statically linked with glibc** (`arm-linux-gnueabihf`), so it runs on the
   SDK's uClibc system without matching its libraries.
+
+## Milestone 3 choices (22 December 2026)
+
+- **All 24 Plaits models** are exposed on `MODEL`, with `TrackStrip`'s amp envelope bypassed via
+  `VoiceEngine::HasOwnEnvelope()`. `DAISY VA` is kept alongside `PLAITS`.
+- **`DAISY DRUM` selects kit voices by MIDI pitch class** (`C/C#` kick, `D/D#/E` snare, `F..G#`
+  closed hat choking open hat, `A..B` open hat) to keep all four mockup knobs (`TUNE`, `DECAY`,
+  `PUNCH`, `NOISE`). Idle sub-voices are skipped after ~50 ms below -80 dB to save CPU.
+- **Polyphony target for DX7 and SoundFont:** 4 voices per polyphonic track.
+- **MK3 USB backend:** direct Linux kernel `hidraw` + `usbdevfs` ioctls instead of `libusb`
+  (avoids LGPL-2.1 static-linking relinking obligations).
+- **Sequencer runs inside `AudioCore::Process` on the 16-frame control-block grid**, receiving
+  patterns through a lock-free triple buffer (`Snapshot<PatternState>`). Onsets never depend on the
+  sound card's period size, and zero-drift beat math keeps polymetric tracks locked.

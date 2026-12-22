@@ -5,13 +5,22 @@ namespace monad {
 
 // Hardware -> input thread.
 struct InputEvent {
-    enum class Type : uint8_t { EncoderTurn, EncoderTouch, Button, NoteOn, NoteOff };
+    enum class Type : uint8_t { EncoderTurn, EncoderTouch, Button, NoteOn, NoteOff, StepToggle };
     Type type;
-    uint8_t index;  // encoder 0..7, Button value or MIDI note
+    uint8_t index;  // encoder 0..7, Button value, MIDI note, or step 0..15
     float value;    // turn: change in 0..1 units. touch: 1 or 0. note: velocity 0..1
 };
 
-enum class Button : uint8_t { ViewSound, ViewSeq, ViewSampler, ViewMix, Mute, Engine, Track1 /* ..Track8 = Track1 + 7 */ };
+enum class Button : uint8_t {
+    ViewSound,
+    ViewSeq,
+    ViewSampler,
+    ViewMix,
+    Mute,
+    Engine,
+    Track1, /* ..Track8 = Track1 + 7 */
+    Play = 14
+};
 
 // Input thread -> audio thread.
 struct AudioEvent {

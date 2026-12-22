@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "engine/Params.h"
+#include "engine/Sequencer.h"
 #include "hal/linux/WebUiHtml.h"
 
 namespace monad {
@@ -486,6 +487,12 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.engine != lastSentPanel_.engine ||
                        state.touchedEncoder != lastSentPanel_.touchedEncoder ||
                        state.mutedTracks != lastSentPanel_.mutedTracks ||
+                       state.playing != lastSentPanel_.playing ||
+                       state.seqActiveMask != lastSentPanel_.seqActiveMask ||
+                       state.seqLength != lastSentPanel_.seqLength ||
+                       state.seqSelectedStep != lastSentPanel_.seqSelectedStep ||
+                       state.seqStepNote != lastSentPanel_.seqStepNote ||
+                       state.seqStep != lastSentPanel_.seqStep ||
                        std::fabs(audioLoad_ - lastSentLoad_) > 1e-4f ||
                        std::fabs(kbPerSec_ - lastSentKbPerSec_) >= 0.1f ||
                        audioDesc_ != lastSentDesc_;
@@ -969,6 +976,15 @@ void WebMk3::HandleTextCommandLocked(Client& client, const std::string& msg, std
         return;
     }
 
+    if (cmd == "st") {
+        if (c2 != std::string::npos) return;
+        int step = -1;
+        if (ParseIntStrict(msg.substr(c1 + 1u), step) && step >= 0 && step < kSeqSteps) {
+            parsedEvents.push_back({InputEvent::Type::StepToggle, uint8_t(step), 1.0f});
+        }
+        return;
+    }
+
     if (c2 == std::string::npos) return;
     if (msg.find(':', c2 + 1u) != std::string::npos) return;
 
@@ -1059,10 +1075,19 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     out += head;
     AppendJsonEscaped(out, engName);
 
-    char mid[128];
-    std::snprintf(mid, sizeof(mid), "\",\"touched\":%d,\"muted\":%u,\"encoders\":[",
-                  panel_.touchedEncoder, unsigned(panel_.mutedTracks));
+    char seqNote[16];
+    FormatNoteName(panel_.seqStepNote, panel_.engine, seqNote, sizeof(seqNote));
+
+    char mid[256];
+    std::snprintf(mid, sizeof(mid),
+                  "\",\"touched\":%d,\"muted\":%u,\"playing\":%s,\"seqMask\":%u,\"seqLen\":%u,"
+                  "\"seqSel\":%u,\"seqStep\":%u,\"seqNote\":\"",
+                  panel_.touchedEncoder, unsigned(panel_.mutedTracks), panel_.playing ? "true" : "false",
+                  unsigned(panel_.seqActiveMask), unsigned(panel_.seqLength), unsigned(panel_.seqSelectedStep),
+                  unsigned(panel_.seqStep));
     out += mid;
+    AppendJsonEscaped(out, seqNote);
+    out += "\",\"encoders\":[";
 
     for (int i = 0; i < kNumEncoders; ++i) {
         const float v = std::isfinite(panel_.encoders[i]) ? panel_.encoders[i] : 0.0f;
@@ -1075,7 +1100,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     for (int i = 0; i < kNumEncoders; ++i) {
         if (i > 0) out.push_back(',');
         out.push_back('"');
-        AppendJsonEscaped(out, ParamName(panel_.engine, i));
+        AppendJsonEscaped(out, panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i));
         out.push_back('"');
     }
 

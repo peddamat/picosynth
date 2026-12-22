@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "hal/Mk3Backend.h"
+#include "ui/SeqView.h"
 #include "ui/SoundView.h"
 
 namespace monad {
@@ -67,33 +68,140 @@ Rect EncoderRect(int column) {
     return {column * sound::kEncoderW, sound::kEncoderTop, sound::kEncoderW, sound::kEncoderH};
 }
 
+const PatternState& SeqPat(const UiState& s) {
+    static PatternState fallback;
+    static bool initialized = false;
+    if (!initialized) {
+        InitDefaultPatterns(fallback);
+        initialized = true;
+    }
+    return s.pattern ? *s.pattern : fallback;
+}
+
+uint32_t SeqStepOf(const UiState& s) { return s.audio ? s.audio->seqStep : 0u; }
+bool SeqPlayingOf(const UiState& s) { return s.audio ? s.audio->seqPlaying : false; }
+
+uint64_t SeqHeaderLeftKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    const SeqTrackPattern& trk = p.tracks[s.track];
+    const int sel = s.selectedStep & (kSeqSteps - 1);
+    const int len = trk.length > 0 ? int(trk.length) : 1;
+    return Key()
+        .Add(s.track)
+        .Add(uint8_t(s.engine))
+        .Add(trk.length)
+        .Add(sel)
+        .Add(trk.steps[sel].note)
+        .Add(SeqPlayingOf(s))
+        .Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
+}
+
+uint64_t SeqStepGridKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    const SeqTrackPattern& trk = p.tracks[s.track];
+    const int len = trk.length > 0 ? int(trk.length) : 1;
+    Key k;
+    k.Add(s.track).Add(trk.length).Add(s.selectedStep).Add(SeqPlayingOf(s));
+    k.Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
+    for (int i = 0; i < kSeqSteps; ++i)
+        k.Add(trk.steps[i].active).Add(trk.steps[i].velocity).Add(trk.steps[i].prob);
+    return k;
+}
+
+uint64_t SeqHeaderRightKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    return Key().Add(s.track).Add(int(p.bpm + 0.5f)).Add(int(p.swing * 100.0f + 0.5f));
+}
+
+uint64_t SeqMatrixKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    const bool playing = SeqPlayingOf(s);
+    const uint32_t step = SeqStepOf(s);
+    Key k;
+    k.Add(s.track).Add(playing);
+    for (int t = 0; t < kNumTracks; ++t) {
+        const SeqTrackPattern& trk = p.tracks[t];
+        const int len = trk.length > 0 ? int(trk.length) : 1;
+        k.Add(trk.length).Add(playing ? (step % uint32_t(len)) : 0u);
+        for (int i = 0; i < kSeqSteps; ++i) k.Add(trk.steps[i].active);
+    }
+    return k;
+}
+
+uint64_t SeqEuclidKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    const SeqTrackPattern& trk = p.tracks[s.track];
+    const int len = trk.length > 0 ? int(trk.length) : 1;
+    const bool playing = SeqPlayingOf(s);
+    Key k;
+    k.Add(s.track).Add(trk.length).Add(trk.euclidK).Add(playing);
+    k.Add(playing ? (SeqStepOf(s) % uint32_t(len)) : 0u);
+    for (int i = 0; i < kSeqSteps; ++i) k.Add(trk.steps[i].active);
+    return k;
+}
+
+uint64_t SeqEncoderKey(const UiState& s, int slot) {
+    const PatternState& p = SeqPat(s);
+    const SeqTrackPattern& trk = p.tracks[s.track];
+    const int sel = s.selectedStep & (kSeqSteps - 1);
+    Key k;
+    k.Add(s.track).Add(s.touchedEncoder == slot);
+    if (slot == 0) k.Add(sel);
+    else if (slot == 1) k.Add(trk.steps[sel].velocity);
+    else if (slot == 2) k.Add(trk.steps[sel].prob);
+    else if (slot == 3) k.Add(trk.length);
+    else if (slot == 4) k.Add(p.bpm);
+    else if (slot == 5) k.Add(p.swing);
+    else if (slot == 6) k.Add(trk.euclidK).Add(trk.length);
+    else k.Add(trk.euclidRotate);
+    return k;
+}
+
 }  // namespace
 
 const Ui::Page& Ui::PageFor(View view, int screen) {
-    using namespace sound;
     static const Page soundPages[2] = {
-        {{{kHeader, DrawHeaderLeft, HeaderLeftKey, 0},
-          {kEngineStrip, DrawEngineStrip, EngineStripKey, 0},
-          {kScope, DrawScope, ScopeKey, 0},
-          {EncoderRect(0), DrawEncoder, EncoderKey, 0},
-          {EncoderRect(1), DrawEncoder, EncoderKey, 1},
-          {EncoderRect(2), DrawEncoder, EncoderKey, 2},
-          {EncoderRect(3), DrawEncoder, EncoderKey, 3}},
+        {{{sound::kHeader, sound::DrawHeaderLeft, HeaderLeftKey, 0},
+          {sound::kEngineStrip, sound::DrawEngineStrip, EngineStripKey, 0},
+          {sound::kScope, sound::DrawScope, ScopeKey, 0},
+          {EncoderRect(0), sound::DrawEncoder, EncoderKey, 0},
+          {EncoderRect(1), sound::DrawEncoder, EncoderKey, 1},
+          {EncoderRect(2), sound::DrawEncoder, EncoderKey, 2},
+          {EncoderRect(3), sound::DrawEncoder, EncoderKey, 3}},
          7},
-        {{{kHeader, DrawHeaderRight, TrackKey, 0},
-          {kFilter, DrawFilter, FilterKey, 0},
-          {kEnvelope, DrawEnvelope, EnvelopeKey, 0},
-          {EncoderRect(0), DrawEncoder, EncoderKey, 4},
-          {EncoderRect(1), DrawEncoder, EncoderKey, 5},
-          {EncoderRect(2), DrawEncoder, EncoderKey, 6},
-          {EncoderRect(3), DrawEncoder, EncoderKey, 7}},
+        {{{sound::kHeader, sound::DrawHeaderRight, TrackKey, 0},
+          {sound::kFilter, sound::DrawFilter, FilterKey, 0},
+          {sound::kEnvelope, sound::DrawEnvelope, EnvelopeKey, 0},
+          {EncoderRect(0), sound::DrawEncoder, EncoderKey, 4},
+          {EncoderRect(1), sound::DrawEncoder, EncoderKey, 5},
+          {EncoderRect(2), sound::DrawEncoder, EncoderKey, 6},
+          {EncoderRect(3), sound::DrawEncoder, EncoderKey, 7}},
+         7},
+    };
+    static const Page seqPages[2] = {
+        {{{seq::kHeader, seq::DrawHeaderLeft, SeqHeaderLeftKey, 0},
+          {seq::kStepGrid, seq::DrawStepGrid, SeqStepGridKey, 0},
+          {EncoderRect(0), seq::DrawEncoder, SeqEncoderKey, 0},
+          {EncoderRect(1), seq::DrawEncoder, SeqEncoderKey, 1},
+          {EncoderRect(2), seq::DrawEncoder, SeqEncoderKey, 2},
+          {EncoderRect(3), seq::DrawEncoder, SeqEncoderKey, 3}},
+         6},
+        {{{seq::kHeader, seq::DrawHeaderRight, SeqHeaderRightKey, 0},
+          {seq::kMatrix, seq::DrawMatrix, SeqMatrixKey, 0},
+          {seq::kEuclidRing, seq::DrawEuclidRing, SeqEuclidKey, 0},
+          {EncoderRect(0), seq::DrawEncoder, SeqEncoderKey, 4},
+          {EncoderRect(1), seq::DrawEncoder, SeqEncoderKey, 5},
+          {EncoderRect(2), seq::DrawEncoder, SeqEncoderKey, 6},
+          {EncoderRect(3), seq::DrawEncoder, SeqEncoderKey, 7}},
          7},
     };
     static const Page placeholders[2] = {
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 0}}, 1},
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 1}}, 1},
     };
-    return view == View::Sound ? soundPages[screen] : placeholders[screen];
+    if (view == View::Sound) return soundPages[screen];
+    if (view == View::Seq) return seqPages[screen];
+    return placeholders[screen];
 }
 
 Ui::Ui()

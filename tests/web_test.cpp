@@ -219,6 +219,7 @@ int main() {
     SendMaskedTextFrame(wsFd, "b:5:1");
     SendMaskedTextFrame(wsFd, "on:36:0.9");
     SendMaskedTextFrame(wsFd, "et:0:0.05");
+    SendMaskedTextFrame(wsFd, "st:3");
 
     InputEvent ev{};
     CHECK(mk3.ReadInput(ev, 2000));
@@ -235,6 +236,10 @@ int main() {
     CHECK(ev.type == InputEvent::Type::EncoderTurn);
     CHECK(ev.index == 0);
     CHECK(std::fabs(ev.value - 0.05f) < 1e-5f);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::StepToggle);
+    CHECK(ev.index == 3);
 
     // 7. Stop and finish.
     ::close(wsFd);

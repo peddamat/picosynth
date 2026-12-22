@@ -34,6 +34,7 @@ private:
         std::atomic<int> view{0}, track{0}, touched{-1};
         std::atomic<uint8_t> muted{0};
         std::atomic<uint8_t> engine[kNumTracks];
+        std::atomic<int> selectedStep[kNumTracks];
         std::atomic<float> params[kNumTracks][kNumParams];
     };
 
@@ -41,6 +42,7 @@ private:
     void UiLoop();
     void Handle(const InputEvent& event);
     void SendToAudio(const AudioEvent& event);
+    void PublishPattern();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
 
@@ -48,6 +50,10 @@ private:
     AudioCore core_;
     Ui ui_;
     Model model_;
+    PatternState pattern_;
+    Snapshot<PatternState> uiPattern_;
+    float seqEnc_[kNumTracks][4] = {};
+    float seqGlobalEnc_[4] = {};
     uint8_t noteTrack_[128] = {};  // input thread: the track each held note was started on
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer
     std::atomic<bool> running_{false};

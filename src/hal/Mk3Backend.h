@@ -18,6 +18,12 @@ struct PanelState {
     EngineId engine = EngineId::DaisyVa;
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
+    bool playing = false;
+    uint16_t seqActiveMask = 0;
+    uint8_t seqLength = 16;
+    uint8_t seqSelectedStep = 0;
+    uint8_t seqStepNote = 48;
+    uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
 };
 

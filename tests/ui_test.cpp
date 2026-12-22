@@ -47,11 +47,14 @@ static void WritePpm(const std::string& path, const Framebuffer& fb) {
 }
 
 static AudioSnapshot g_audio;
+static PatternState g_pattern;
 
 static UiState Default(int track) {
     UiState s;
     s.track = track;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(track, p);
+    InitDefaultPatterns(g_pattern);
+    s.pattern = &g_pattern;
     s.audio = &g_audio;
     return s;
 }
@@ -64,10 +67,10 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(13)) {
+            switch (random(18)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
-                case 2: if (random(6) == 0) s.view = View(random(4)); break;
+                case 2: if (random(4) == 0) s.view = View(random(4)); break;
                 case 3: s.touchedEncoder = random(9) - 1; break;
                 case 4: g_audio.activeVoices = uint8_t(random(256)); ++g_audio.sequence; break;
                 case 5: s.engine = EngineId(random(kNumEngines)); break;
@@ -76,6 +79,35 @@ static void TestRandom() {
                     ++g_audio.sequence;
                     for (int p = 0; p < kScopePoints; ++p)
                         g_audio.scope[p] = std::sin(float(p) * float(random(9)) * 0.02f) * float(random(100)) * 0.01f;
+                    break;
+                case 8:
+                    g_audio.seqPlaying = random(2) == 1;
+                    g_audio.seqStep = uint32_t(random(64));
+                    ++g_audio.sequence;
+                    break;
+                case 9:
+                    s.selectedStep = random(kSeqSteps);
+                    break;
+                case 10: {
+                    SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
+                    SeqStep& st = trk.steps[random(kSeqSteps)];
+                    st.active = !st.active;
+                    st.velocity = uint8_t(1 + random(127));
+                    st.prob = uint8_t(random(101));
+                    st.note = uint8_t(36 + random(36));
+                    break;
+                }
+                case 11: {
+                    SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
+                    trk.length = uint8_t(1 + random(kSeqSteps));
+                    trk.euclidK = uint8_t(random(trk.length + 1));
+                    trk.euclidRotate = uint8_t(random(kSeqSteps));
+                    ApplyEuclidean(trk);
+                    break;
+                }
+                case 12:
+                    g_pattern.bpm = 60.0f + float(random(141));
+                    g_pattern.swing = float(random(76)) * 0.01f;
                     break;
                 default: {
                     float& v = s.params[random(kNumParams)];
@@ -122,6 +154,13 @@ static void TestCost() {
     BytesFor(ui, panel, s, "select another track");
     s.engine = EngineId::Plaits;
     BytesFor(ui, panel, s, "switch engine");
+    s.view = View::Seq;
+    g_audio.seqPlaying = true;
+    g_audio.seqStep = 0;
+    BytesFor(ui, panel, s, "switch to SEQ view");
+    g_audio.seqStep = 1;
+    ++g_audio.sequence;
+    BytesFor(ui, panel, s, "SEQ playhead advance");
 }
 
 static void WritePictures(const std::string& folder) {

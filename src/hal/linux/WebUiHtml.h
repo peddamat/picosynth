@@ -129,6 +129,10 @@ h1 span{color:#64748b}
 .pad.drum-s{--pad-col:#FBBF24}
 .pad.drum-ch{--pad-col:#38BDF8}
 .pad.drum-oh{--pad-col:#A78BFA}
+.pad.step-on{background:linear-gradient(180deg,#263448 0%,#16202e 100%);border-color:var(--active-accent)}
+.pad.step-ph{background:linear-gradient(180deg,#f8fafc 0%,#cbd5e1 100%);color:#0f172a}
+.pad.step-sel{box-shadow:0 0 0 1.5px #ffffff inset}
+.pad.step-dim{opacity:.42}
 .pad.lit{
   transform:translateY(1px);
   background:linear-gradient(180deg,#333947 0%,#222631 100%);
@@ -167,7 +171,7 @@ h1 span{color:#64748b}
         <button class="hw-btn" data-btn="3"><div class="hw-led"></div><span class="hw-lbl mono">4 MIX / FX</span></button>
       </div>
       <div class="grid4" id="btns-r">
-        <button class="hw-btn dim" id="btn-play" title="Placeholder"><div class="hw-led"></div><span class="hw-lbl mono">PLAY</span></button>
+        <button class="hw-btn" id="btn-play" data-btn="14"><div class="hw-led"></div><span class="hw-lbl mono">PLAY</span></button>
         <button class="hw-btn" data-btn="5"><div class="hw-led"></div><span class="hw-lbl mono">ENGINE</span></button>
         <button class="hw-btn" id="btn-mute" data-btn="4"><div class="hw-led"></div><span class="hw-lbl mono">MUTE TRK</span></button>
         <button class="hw-btn" id="btn-dirty"><div class="hw-led"></div><span class="hw-lbl mono">DIRTY RECT</span></button>
@@ -204,6 +208,7 @@ h1 span{color:#64748b}
       <div class="pad-bar mono">
         <span style="font-size:10px;color:#64748b;letter-spacing:.08em;text-transform:uppercase">Pads (A W S E D F T G Y H U J K)</span>
         <div class="oct-ctrl">
+          <button class="oct-btn mono" id="pad-mode" style="width:auto;padding:0 8px">MODE: NOTE</button>
           <button class="oct-btn mono" id="oct-dn">-</button>
           <span class="oct-val mono" id="oct-lbl">OCT 2 (C2)</span>
           <button class="oct-btn mono" id="oct-up">+</button>
@@ -214,8 +219,8 @@ h1 span{color:#64748b}
   </section>
 
   <div class="hints mono">
-    <span>F1-F4: Views | 1-8: Tracks | M: Mute | N: Engine | Z/X: Octave | Tab: Dirty Rects</span>
-    <span>Drag/Scroll Encoders (Shift=Fine) | Hover=Touch</span>
+    <span>Space: Play/Stop | F1-F4: Views | 1-8: Tracks | M: Mute | N: Engine | Z/X: Octave | Tab: Dirty</span>
+    <span>Click Steps on Left Screen in SEQ | Drag/Scroll Encoders (Shift=Fine)</span>
   </div>
 </main>
 
@@ -231,12 +236,15 @@ const DRUM_HI = ['KICK HI','KICK HI+','SNR HI','SNR HI+','SNR2 HI','CH 1','CH 2'
 
 const panel = {
   view: 0, track: 0, engine: 0, engineName: '---', touched: -1, muted: 0,
+  playing: false, seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
   audioLoad: 0, kbPerSec: 0, audioDesc: '---'
 };
 
 let octave = 2;
+let lastView = 0;
+let padMode = 'note';
 let dirtyOn = false;
 let dirtyRects = [];
 let rafId = 0;
@@ -445,6 +453,10 @@ for (let row = 0; row < 4; row++) {
     };
     p.addEventListener('pointerdown', e => {
       e.preventDefault();
+      if (padMode === 'steps') {
+        send('st:' + idx);
+        return;
+      }
       p.setPointerCapture(e.pointerId);
       const note = padEls[idx].note;
       heldPadNotes.set(e.pointerId, note);
@@ -462,6 +474,21 @@ for (let row = 0; row < 4; row++) {
     p.addEventListener('pointercancel', up);
   }
 }
+
+// Click steps directly on the left screen in SEQ view.
+lcds[0].addEventListener('pointerdown', e => {
+  if (panel.view !== 1) return;
+  const r = lcds[0].getBoundingClientRect();
+  const x = (e.clientX - r.left) * W / r.width;
+  const y = (e.clientY - r.top) * H / r.height;
+  if (x >= 16 && x < 16 + 16 * 28 && y >= 36 && y <= 184) {
+    send('st:' + Math.floor((x - 16) / 28));
+  }
+});
+document.getElementById('pad-mode').addEventListener('click', () => {
+  padMode = padMode === 'steps' ? 'note' : 'steps';
+  renderPads();
+});
 
 // --- Hardware Buttons ---
 document.querySelectorAll('[data-btn]').forEach(btn => {
@@ -503,16 +530,29 @@ function renderEncoders() {
 }
 
 function renderPads() {
+  document.getElementById('pad-mode').textContent = 'MODE: ' + (padMode === 'steps' ? 'STEPS' : 'NOTE');
   const base = octave * 12 + 12;
   document.getElementById('oct-lbl').textContent = 'OCT ' + octave + ' (' + noteName(base) + ')';
   const isDrum = panel.engine === 2;
+  const len = Math.max(1, panel.seqLen || 16);
+  const ph = panel.playing ? (panel.seqStep % len) : -1;
   for (let i = 0; i < 16; i++) {
-    const n = base + i;
     const pe = padEls[i];
+    pe.el.classList.remove('black', 'drum-k', 'drum-s', 'drum-ch', 'drum-oh', 'step-on', 'step-ph', 'step-sel', 'step-dim');
+    if (padMode === 'steps') {
+      const on = ((panel.seqMask >> i) & 1) === 1 && i < len;
+      pe.main.textContent = 'S' + (i + 1);
+      pe.sub.textContent = i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
+      if (on) pe.el.classList.add('step-on');
+      if (i === ph) pe.el.classList.add('step-ph');
+      if (i === panel.seqSel) pe.el.classList.add('step-sel');
+      if (i >= len) pe.el.classList.add('step-dim');
+      continue;
+    }
+    const n = base + i;
     pe.note = n;
     const pc = n % 12;
     const nn = noteName(n);
-    pe.el.classList.remove('black', 'drum-k', 'drum-s', 'drum-ch', 'drum-oh');
     if (isDrum) {
       const tbl = n >= 48 ? DRUM_HI : DRUM_LO;
       pe.main.textContent = tbl[pc];
@@ -530,7 +570,7 @@ function renderPads() {
 function syncPadLit() {
   for (let i = 0; i < 16; i++) {
     const pe = padEls[i];
-    pe.el.classList.toggle('lit', (noteCounts.get(pe.note) || 0) > 0);
+    pe.el.classList.toggle('lit', padMode === 'note' && (noteCounts.get(pe.note) || 0) > 0);
   }
 }
 
@@ -545,6 +585,10 @@ function renderPanel() {
     led.style.background = on ? accent : '#2c313c';
     led.style.boxShadow = on ? '0 0 10px ' + accent : 'none';
   });
+
+  const playLed = document.querySelector('#btn-play .hw-led');
+  playLed.style.background = panel.playing ? '#34D399' : '#2c313c';
+  playLed.style.boxShadow = panel.playing ? '0 0 10px #34D399' : 'none';
 
   const engBtn = document.querySelector('#btns-r [data-btn="5"] .hw-led');
   engBtn.style.background = accent;
@@ -581,6 +625,7 @@ function renderPanel() {
 window.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Tab') { e.preventDefault(); toggleDirty(); return; }
+  if (e.key === ' ') { e.preventDefault(); if (!e.repeat) send('b:14:1'); return; }
   if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3' || e.key === 'F4') {
     e.preventDefault();
     send('b:' + (Number(e.key[1]) - 1) + ':1');
@@ -631,6 +676,10 @@ function connect() {
       const msg = JSON.parse(e.data);
       if (msg.type === 'panel') {
         Object.assign(panel, msg);
+        if (panel.view !== lastView) {
+          lastView = panel.view;
+          padMode = panel.view === 1 ? 'steps' : 'note';
+        }
         renderPanel();
       }
     } catch (_) {}

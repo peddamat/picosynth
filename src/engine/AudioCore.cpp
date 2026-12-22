@@ -61,6 +61,11 @@ AudioCore::~AudioCore() {
     }
 }
 
+void AudioCore::SetPattern(const PatternState& pattern) {
+    pattern_.Back() = pattern;
+    pattern_.Publish();
+}
+
 bool AudioCore::TrackActive(const Track& tr) {
     const VoiceEngine* engine = tr.slotPtr[tr.activeBank];
     return engine->HasOwnEnvelope() ? engine->IsActive() : tr.strip.Active();
@@ -190,6 +195,17 @@ void AudioCore::Process(float* stereo, size_t frames) {
             AudioEvent event;
             while (events_.Pop(event)) Apply(event);
 
+            const PatternState& pat = pattern_.Read();
+            seq_.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                Apply({tr.noteOn ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, tr.track, tr.note,
+                       tr.velocity});
+            });
+            if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
+                lastSeqStep_ = seq_.StepCount();
+                lastSeqPlaying_ = seq_.Playing();
+                PublishScope();
+            }
+
             std::memset(mix_, 0, sizeof mix_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];
@@ -271,6 +287,8 @@ void AudioCore::CaptureScope(const float* block, size_t frames) {
 void AudioCore::PublishScope() {
     AudioSnapshot& s = snapshot_.Back();
     s.sequence = ++sequence_;
+    s.seqStep = seq_.StepCount();
+    s.seqPlaying = seq_.Playing();
     s.scopeTrack = uint8_t(scopeTrack_);
     s.activeVoices = 0;
     for (int t = 0; t < kNumTracks; ++t)

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "engine/Params.h"
+#include "engine/Sequencer.h"
 #include "ui/UiState.h"
 
 namespace monad {
@@ -155,6 +156,8 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::Mute);
     else if (key == SDL_SCANCODE_N)
         press(Button::Engine);
+    else if (key == SDL_SCANCODE_SPACE)
+        press(Button::Play);
     else if (key == SDL_SCANCODE_TAB)
         showDirty_ = !showDirty_;
     else if (key == SDL_SCANCODE_Z)
@@ -201,10 +204,22 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             }
             const int b = ButtonAt(e.button.x, e.button.y);
             if (b >= 0 && b < 4) Push(InputEvent::Type::Button, b, 1.0f);
+            if (b == 4) Push(InputEvent::Type::Button, int(Button::Play), 1.0f);
             if (b == 5) Push(InputEvent::Type::Button, int(Button::Engine), 1.0f);
             if (b == 6) Push(InputEvent::Type::Button, int(Button::Mute), 1.0f);
             if (b == 7) showDirty_ = !showDirty_;
             if (b >= 8) Push(InputEvent::Type::Button, int(Button::Track1) + b - 8, 1.0f);
+            if (b < 0) {
+                int view = 0;
+                {
+                    std::lock_guard<std::mutex> lock(screenMutex_);
+                    view = panel_.view;
+                }
+                const int lx = e.button.x - kScreenX[0];
+                const int ly = e.button.y - kScreenY;
+                if (view == 1 && lx >= 16 && lx < 16 + 16 * 28 && ly >= 36 && ly <= 184)
+                    Push(InputEvent::Type::StepToggle, (lx - 16) / 28, 1.0f);
+            }
             break;
         }
         case SDL_MOUSEBUTTONUP:
@@ -273,10 +288,11 @@ void SdlMk3::Draw() {
         const Rect r = ButtonRect(i);
         const bool track = i >= 8;
         const bool muted = track ? panel.mutedTracks >> (i - 8) & 1 : panel.mutedTracks >> panel.track & 1;
-        const bool available = i != 4;  // PLAY arrives with the sequencer in Milestone 3
+        const bool available = true;
         bool lit = false;
         Color light = accent;
         if (i < 4) lit = i == panel.view;
+        if (i == 4) lit = panel.playing, light = 0x34D399;
         if (i == 5) lit = true;
         if (i == 6) lit = muted, light = 0xFB7185;
         if (i == 7) lit = showDirty_, light = 0xFBBF24;
@@ -305,7 +321,8 @@ void SdlMk3::Draw() {
         const Point line[2] = {{x + std::cos(a) * 12.0f, y + std::sin(a) * 12.0f},
                                {x + std::cos(a) * 21.0f, y + std::sin(a) * 21.0f}};
         c.Polyline(line, 2, 3.0f, 0xE2E8F0);
-        const char* label = panel.view == 0 ? ParamName(panel.engine, i) : "-";
+        const char* label =
+            panel.view == 0 ? ParamName(panel.engine, i) : (panel.view == 1 ? SeqParamName(i) : "-");
         c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, label, touched ? accent : 0x94A3B8);
     }
 
@@ -314,8 +331,7 @@ void SdlMk3::Draw() {
                   100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
     std::snprintf(line, sizeof line,
-                  "A-K PLAY   Z/X OCTAVE %d   1-8 TRACK   F1-F4 VIEW   N ENGINE   M MUTE   TAB DIRTY   "
-                  "DRAG/SCROLL KNOBS, SHIFT=FINE", octave_);
+                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   M MUTE   TAB DIRTY", octave_);
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
 
     SDL_UpdateTexture(texture_, nullptr, c.Row(0), kW * 2);
