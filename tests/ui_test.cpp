@@ -20,7 +20,8 @@ struct FakePanel final : Mk3Backend {
     void ShowPanel(const PanelState&) override {}
     bool Blit(int screen, const Rect& r, const uint16_t* pixels, int stride) override {
         CHECK(!r.Empty() && r.x >= 0 && r.y >= 0 && r.x + r.w <= kScreenW && r.y + r.h <= kScreenH);
-        CHECK(r.x % 2 == 0 && r.w % 2 == 0, "the MK3 takes pixel pairs");
+        CHECK(r.x % 4 == 0 && r.w % 4 == 0 && r.y % 2 == 0 && r.h % 2 == 0,
+              "the MK3 requires 4x2-aligned rectangles");
         if (fail) return false;
         for (int y = 0; y < r.h; ++y) std::memcpy(screens[screen].Row(r.y + y) + r.x, pixels + y * stride, size_t(r.w) * 2);
         return true;
@@ -135,7 +136,26 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/sound_right.ppm", panel.screens[1]);
 }
 
+static void TestAlignment() {
+    Framebuffer now(kScreenW, kScreenH), sent(kScreenW, kScreenH);
+    const Rect full{0, 0, kScreenW, kScreenH};
+    const int xs[] = {0, 1, 2, 3, 4, 233, 246, 476, 477, 478, 479};
+    const int ys[] = {0, 1, 2, 3, 38, 181, 270, 271};
+    for (int y : ys) {
+        for (int x : xs) {
+            now.Row(y)[x] = 0xFFFF;
+            const Rect r = ChangedArea(now, sent, full);
+            CHECK(!r.Empty() && r.Contains(x, y));
+            CHECK(r.x >= 0 && r.y >= 0 && r.x + r.w <= kScreenW && r.y + r.h <= kScreenH);
+            CHECK(r.x % 4 == 0 && r.w % 4 == 0 && r.y % 2 == 0 && r.h % 2 == 0,
+                  "bad rect (%d,%d,%d,%d) for (%d,%d)", r.x, r.y, r.w, r.h, x, y);
+            now.Row(y)[x] = 0;
+        }
+    }
+}
+
 int main(int argc, char** argv) {
+    TestAlignment();
     TestCost();
     TestRandom();
     if (argc > 1) WritePictures(argv[1]);

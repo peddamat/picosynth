@@ -114,9 +114,13 @@ flat areas. Verified (maschine-fl, in daily use).
 
 ## Luckfox Pico Mini B
 
-- Rockchip RV1103: one Cortex-A7 at 1.2 GHz with NEON and VFPv4, 64 MB DDR2, 128 MB SPI NAND,
-  microSD slot, one USB 2.0 port (USB-C) that can be device or host.
-- Stock system: Luckfox Buildroot, login `root` / `luckfox`. Over the USB cable the board is at
+- Rockchip RV1103: one Cortex-A7 (stock image runs up to `1104 MHz`, `ondemand` governor) with NEON
+  and VFPv4, 64 MB DDR2, 128 MB SPI NAND, microSD slot, one USB 2.0 port (USB-C) that can be device
+  or host.
+- Stock system (verified on owner's board, kernel `5.10.110 #10 Mon Jul 29 18:43:47 CST 2024`):
+  Luckfox Buildroot, login `root` / `luckfox`, `preempt no`, `MemTotal 32.8 MB` / `MemAvailable
+  14.2 MB` (`CmaTotal 24.0 MB`, `CmaFree 0.0 MB`), Samba (`smbd`/`nmbd`) using ~12 MB, `hid yes`,
+  `/dev/hidraw*` absent, `usb sound NO`, `usb host yes`. Over the USB cable the board is at
   `172.32.0.93` (RNDIS), with SSH and ADB.
 - The SDK compiler is `arm-rockchip830-linux-uclibcgnueabihf`. This project builds with Debian's
   `arm-linux-gnueabihf` and links statically, which runs on the stock system.
@@ -137,16 +141,19 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
 - `luckfox-config`, then Advanced Options, USB, `host`, then reboot. It rewrites the device tree's
   `dr_mode`. The current mode is in `/sys/devices/platform/ff3e0000.usb2-phy/otg_mode`.
 
-### SDK defaults that must change for the product (Milestone 6)
+### SDK defaults that must change for the product (Milestone 6a)
 
-From `LuckfoxTECH/luckfox-pico`, board config `BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk`:
+From `LuckfoxTECH/luckfox-pico` (pinned commit `824b817f`), board config
+`project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk`, and
+verified against the owner's stock board:
 
-| Setting | Stock | Needed |
+| Setting | Stock / SDK default | Needed |
 |---|---|---|
-| `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | 1-2 MB |
-| Kernel config `luckfox_rv1106_linux_defconfig` | `CONFIG_HID` off, no `PREEMPT` | HID, `HIDRAW`, `PREEMPT` |
-| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` |
-| Already on | `CONFIG_SND_USB_AUDIO`, `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
+| `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | `1M` |
+| Kernel `luckfox_rv1106_linux_defconfig` | No `PREEMPT`, `ondemand` governor; SDK has `HID` off, stock image lacked `SND_USB_AUDIO` and `/dev/hidraw*` | `CONFIG_PREEMPT=y`, `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, `CONFIG_SND_USB_AUDIO=y`, `CONFIG_HID=y`, `CONFIG_HIDRAW=y`, `CONFIG_USB_HID=y` |
+| Buildroot `luckfox_pico_defconfig` & overlays | Samba (`12 MB` RAM), Python3, camera `rkipc`, webbee, Wi-Fi firmware | Minimal rootfs without Samba/Python/camera/Wi-Fi |
+| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
+| Already on | `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
 
 ## Sources
 

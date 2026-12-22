@@ -33,6 +33,21 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Muting or changing parameters while a track is silent applies at once.** Otherwise the smoothing
   let the start of the next note through.
 
+## Milestone 2a board findings (20 December 2026)
+
+- **Bring Milestone 6a (minimal SPI NAND image) forward ahead of Milestone 3.** On the stock
+  Luckfox Pico Mini B image, `24 MB` CMA + `12 MB` Samba left only `14.2 MB` available RAM (the OOM
+  killer terminated `boardtest` at `mlockall`), and the stock kernel lacked both `PREEMPT` and
+  `snd-usb-audio`. Meanwhile CPU cost at `1104 MHz` is well within budget (~`34 %` audio for 8
+  heaviest Plaits + Clouds Granular, `15 %` screens at 30 fps). Building the target minimal image
+  now proves RAM, real-time jitter and USB audio on the real OS before building Milestones 3–5.
+- **Clouds `SPECTRAL` stays off the audio thread.** Its FFT bursts peaked at `119.9 %` of the 2.67 ms
+  period on the real board (`GRANULAR` peaked at `8.8 %`, `LOOPING DELAY` at `5.9 %`). Either omit
+  `SPECTRAL` in Milestone 5 or run it on a lower-priority buffered thread.
+- **Explicit small thread stacks before `mlockall`.** On glibc, default thread stacks are 8 MB each;
+  `mlockall(MCL_CURRENT | MCL_FUTURE)` on a 64 MB board must use bounded pthread stack sizes (e.g.
+  256 KB) in both `boardtest` and the device binary.
+
 ## Architecture
 
 - **Three threads.** Audio at `SCHED_FIFO` 85. Input (HID, then events to audio) above the UI. UI at
