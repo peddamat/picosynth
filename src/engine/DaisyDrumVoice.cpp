@@ -1,0 +1,159 @@
+#include "engine/DaisyDrumVoice.h"
+
+#include <cmath>
+#include <cstring>
+
+#include "engine/Params.h"
+
+namespace monad {
+
+namespace {
+constexpr float kSilence = 0.0001f;  // -80 dB
+constexpr int kMinActiveBlocks = 8;
+constexpr int kSilentHoldBlocks = 150;  // ~50 ms of silence before gating sub-voice off
+
+// Per-sample multiplier to fall by 60 dB in `seconds`.
+float DecayCoef(float sampleRate, float seconds) {
+    return std::exp(-6.907755f / (sampleRate * std::fmax(0.01f, seconds)));
+}
+}  // namespace
+
+void DaisyDrumVoice::Init(float sampleRate) {
+    sampleRate_ = sampleRate;
+    kickVoice_.Init(sampleRate);
+    snareVoice_.Init(sampleRate);
+    snareDc_.Init(sampleRate);
+    hatVoice_.Init(sampleRate);
+
+    kickVoice_.SetSustain(false);
+    snareVoice_.SetSustain(false);
+    hatVoice_.SetSustain(false);
+
+    kick_ = {};
+    snare_ = {};
+    hat_ = {};
+
+    tune_ = 0.50f;
+    decay_ = 0.45f;
+    punch_ = 0.60f;
+    noise_ = 0.55f;
+    kickToneOffset_ = 0.0f;
+    snareToneOffset_ = 0.0f;
+    hatOpen_ = false;
+    ApplyParams();
+}
+
+void DaisyDrumVoice::ApplyParams() {
+    const float pitch = std::exp2(DrumTuneSemitones(tune_) / 12.0f);
+
+    kickVoice_.SetFreq(52.0f * pitch);
+    kickVoice_.SetDecay(0.10f + 0.72f * decay_);
+    kickVoice_.SetAttackFmAmount(0.15f + 0.85f * punch_);
+    kickVoice_.SetSelfFmAmount(0.30f + 0.70f * punch_);
+    kickVoice_.SetTone(std::fmin(1.0f, 0.08f + 0.45f * punch_ + 0.30f * noise_ + kickToneOffset_));
+    // External decay envelope prevents DaisySP's SVF resonator from hanging at res=1 (damp=0).
+    kick_.envCoef = DecayCoef(sampleRate_, 0.12f + 1.05f * decay_);
+
+    snareVoice_.SetFreq(195.0f * pitch);
+    snareVoice_.SetDecay(0.10f + 0.68f * decay_);
+    snareVoice_.SetTone(std::fmin(1.0f, 0.20f + 0.70f * punch_ + snareToneOffset_));
+    snareVoice_.SetSnappy(0.15f + 0.85f * noise_);
+    snare_.envCoef = DecayCoef(sampleRate_, 0.07f + 0.65f * decay_);
+
+    hatVoice_.SetFreq(3000.0f * pitch);
+    hatVoice_.SetTone(0.25f + 0.70f * punch_);
+    hatVoice_.SetNoisiness(0.15f + 0.85f * noise_);
+    hatVoice_.SetDecay(hatOpen_ ? 0.52f + 0.38f * decay_ : 0.08f + 0.24f * decay_);
+    hat_.envCoef = 1.0f;  // HiHat has its own clean exponential VCA
+}
+
+void DaisyDrumVoice::NoteOn(uint8_t note, float velocity) {
+    const float vel = std::fmin(1.0f, std::fmax(0.05f, velocity));
+    const int pc = int(note) % 12;
+    if (pc <= 1) {
+        // C, C#: 808 kick (C# slightly brighter click / accent).
+        kickToneOffset_ = pc == 1 ? 0.15f : 0.0f;
+        kickVoice_.SetAccent(std::fmin(1.0f, 0.25f + 0.75f * vel + (pc == 1 ? 0.10f : 0.0f)));
+        ApplyParams();
+        kick_.active = true;
+        kick_.trig = true;
+        kick_.env = 1.0f;
+        kick_.minBlocks = kMinActiveBlocks;
+        kick_.silentBlocks = 0;
+    } else if (pc <= 4) {
+        // D, D#, E: 808 snare (D#/E slightly brighter).
+        snareToneOffset_ = pc == 2 ? 0.0f : 0.15f;
+        snareVoice_.SetAccent(std::fmin(1.0f, 0.25f + 0.75f * vel));
+        ApplyParams();
+        snare_.active = true;
+        snare_.trig = true;
+        snare_.env = 1.0f;
+        snare_.minBlocks = kMinActiveBlocks;
+        snare_.silentBlocks = 0;
+    } else if (pc <= 8) {
+        // F..G#: closed hi-hat (retriggers hatVoice_ with short decay, choking any open hat).
+        hatOpen_ = false;
+        hatVoice_.SetAccent(std::fmin(1.0f, 0.25f + 0.75f * vel));
+        ApplyParams();
+        hat_.active = true;
+        hat_.trig = true;
+        hat_.env = 1.0f;
+        hat_.minBlocks = kMinActiveBlocks;
+        hat_.silentBlocks = 0;
+    } else {
+        // A..B: open hi-hat.
+        hatOpen_ = true;
+        hatVoice_.SetAccent(std::fmin(1.0f, 0.25f + 0.75f * vel));
+        ApplyParams();
+        hat_.active = true;
+        hat_.trig = true;
+        hat_.env = 1.0f;
+        hat_.minBlocks = kMinActiveBlocks;
+        hat_.silentBlocks = 0;
+    }
+}
+
+void DaisyDrumVoice::NoteOff(uint8_t) {}
+
+void DaisyDrumVoice::SetParam(int slot, float v) {
+    switch (slot) {
+        case 0: tune_ = v; break;
+        case 1: decay_ = v; break;
+        case 2: punch_ = v; break;
+        case 3: noise_ = v; break;
+        default: return;
+    }
+    ApplyParams();
+}
+
+void DaisyDrumVoice::Process(float* out, size_t frames) {
+    std::memset(out, 0, frames * sizeof(float));
+    if (!IsActive()) return;
+
+    auto runVoice = [&](SubState& st, float gain, auto&& sampleFn) {
+        if (!st.active) return;
+        float peak = 0.0f;
+        for (size_t i = 0; i < frames; ++i) {
+            const float s = sampleFn(st.trig && i == 0) * gain * st.env;
+            st.env *= st.envCoef;
+            out[i] += s;
+            peak = std::fmax(peak, std::fabs(s));
+        }
+        st.trig = false;
+        if (st.minBlocks > 0) {
+            --st.minBlocks;
+            st.silentBlocks = 0;
+        } else if (peak < kSilence) {
+            if (++st.silentBlocks >= kSilentHoldBlocks) st.active = false;
+        } else {
+            st.silentBlocks = 0;
+        }
+    };
+
+    runVoice(kick_, 0.85f, [&](bool trig) { return kickVoice_.Process(trig); });
+    // DcBlock strips DaisySP AnalogSnareDrum's stuck pulse_lp_ DC offset.
+    runVoice(snare_, 0.80f, [&](bool trig) { return snareDc_.Process(snareVoice_.Process(trig)); });
+    runVoice(hat_, 0.65f, [&](bool trig) { return hatVoice_.Process(trig); });
+}
+
+}  // namespace monad

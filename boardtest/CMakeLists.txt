@@ -24,12 +24,10 @@ endif()
 set(E ${eurorack_SOURCE_DIR})
 file(GLOB_RECURSE CLOUDS ${E}/clouds/dsp/*.cc)
 set(M ${msfa_SOURCE_DIR}/app/src/main/jni)
-set(D ${daisysp_SOURCE_DIR}/Source)
 add_library(bench_dsp STATIC
     ${CLOUDS} ${E}/clouds/resources.cc
     ${M}/dx7note.cc ${M}/env.cc ${M}/exp2.cc ${M}/fm_core.cc ${M}/fm_op_kernel.cc ${M}/freqlut.cc ${M}/lfo.cc
     ${M}/patch.cc ${M}/pitchenv.cc ${M}/resofilter.cc ${M}/ringbuffer.cc ${M}/sin.cc ${M}/synth_unit.cc
-    ${D}/Drums/analogbassdrum.cpp ${D}/Drums/analogsnaredrum.cpp ${D}/Drums/hihat.cpp
     LoadPlaits.cpp LoadClouds.cpp LoadMsfa.cpp LoadTsf.cpp LoadDaisy.cpp)
 target_include_directories(bench_dsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(bench_dsp SYSTEM PRIVATE ${E} ${M} ${tinysoundfont_SOURCE_DIR})

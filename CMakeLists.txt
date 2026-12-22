@@ -26,8 +26,8 @@ include(cmake/deps.cmake)
 find_package(Threads REQUIRED)
 
 # Everything that also runs on the Luckfox.
-set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyVoice.cpp src/engine/Params.cpp
-                src/engine/PlaitsVoice.cpp src/engine/TrackStrip.cpp)
+set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyDrumVoice.cpp src/engine/DaisyVoice.cpp
+                src/engine/Params.cpp src/engine/PlaitsVoice.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp

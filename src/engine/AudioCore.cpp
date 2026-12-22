@@ -70,6 +70,7 @@ bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumPa
     switch (engine) {
         case EngineId::DaisyVa: return BeginSwap<DaisyVoice>(track, params);
         case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
+        case EngineId::DaisyDrum: return BeginSwap<DaisyDrumVoice>(track, params);
         default: return false;
     }
 }

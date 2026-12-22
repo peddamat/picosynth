@@ -35,6 +35,8 @@ constexpr int kNumPlaitsModels = 24;
 int PlaitsModelIndex(float value01);  // 0 .. 23
 const char* PlaitsModelName(int model);
 
+float DrumTuneSemitones(float value01);  // -12 .. +12 st
+
 constexpr float kAttackSeconds = 0.002f;
 
 }  // namespace monad

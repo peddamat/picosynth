@@ -26,6 +26,9 @@ if(NOT _patched MATCHES "__ARM_FEATURE_NUMERIC_MAXMIN")
 endif()
 
 add_library(daisysp_used STATIC
+    ${daisysp_SOURCE_DIR}/Source/Drums/analogbassdrum.cpp
+    ${daisysp_SOURCE_DIR}/Source/Drums/analogsnaredrum.cpp
+    ${daisysp_SOURCE_DIR}/Source/Drums/hihat.cpp
     ${daisysp_SOURCE_DIR}/Source/Effects/wavefolder.cpp
     ${daisysp_SOURCE_DIR}/Source/Filters/svf.cpp
     ${daisysp_SOURCE_DIR}/Source/Synthesis/oscillator.cpp
