@@ -13,7 +13,7 @@ plan changes.
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Done** |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Next** |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Plan in review** |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Not started |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
@@ -134,6 +134,15 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   subscreen).
 - **Song chain of mute scenes (LOOM-8):** 16 lightweight scenes (`uint8_t mutedMask +
   uint8_t patternIdx[8]`, ~144 bytes total) chainable into full song structures.
+
+### Milestone 4: Sampler (one PR per task)
+
+1. **4a. WAV sampler engine:** `SampleVoice` (4 voices, 1-16 slices), WAV reader (stored as mono
+   16-bit), and the 28 MB sample pool.
+2. **4b. Loader thread and `SAMPLER` view:** background loading, waveform, slice markers, pool meter.
+3. **4c. SoundFont engine:** TinySoundFont patched to keep 16-bit samples, 4 notes per track.
+4. **4d. `BROWSER` overlay:** `WAV` / `SF2` lists, load to track, preview, on all three backends.
+5. **4e. `FILE`:** save and load projects, and load DX7 `.syx` banks.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)
 
