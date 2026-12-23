@@ -346,4 +346,141 @@ void FormatTransportOverlayParam(int slot, const PatternState& pattern, float ma
     }
 }
 
+namespace {
+uint32_t NextMutateRand(uint32_t& s) {
+    if (s == 0) s = 0xC0FFEE11u;
+    s ^= s << 13;
+    s ^= s >> 17;
+    s ^= s << 5;
+    return s;
+}
+}  // namespace
+
+bool TrackPatternHasSteps(const SeqTrackPattern& track) {
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    for (int s = 0; s < len; ++s) {
+        if (track.steps[s].active) return true;
+    }
+    return false;
+}
+
+void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState) {
+    const float amt = Clamp01(amount);
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    for (int s = 0; s < len; ++s) {
+        SeqStep& st = track.steps[s];
+        if (st.active) {
+            const int dv = int(NextMutateRand(rngState) % 49u) - 24;
+            const int scaled = int(float(dv) * (0.25f + 0.75f * amt));
+            st.velocity = uint8_t(ClampInt(int(st.velocity) + scaled, 16, 127));
+            if (amt > 0.35f && (NextMutateRand(rngState) % 100u) < uint32_t(amt * 35.0f)) {
+                st.prob = uint8_t(ClampInt(55 + int(NextMutateRand(rngState) % 46u), 1, 100));
+            }
+            if (amt > 0.6f && (NextMutateRand(rngState) % 100u) < uint32_t(amt * 25.0f)) {
+                st.ratchet = uint8_t(1 + (NextMutateRand(rngState) % 3u));
+            }
+        }
+    }
+    const int flips = std::max(1, int(amt * 3.0f + 0.5f));
+    for (int i = 0; i < flips; ++i) {
+        const int idx = int(NextMutateRand(rngState) % uint32_t(len));
+        track.steps[idx].active = !track.steps[idx].active;
+        if (track.steps[idx].active && track.steps[idx].velocity < 32) {
+            track.steps[idx].velocity = 100;
+        }
+    }
+}
+
+void WeavePatterns(const SeqTrackPattern& rhythmSrc, const SeqTrackPattern& pitchSrc, SeqTrackPattern& dst) {
+    SeqTrackPattern out = rhythmSrc;
+    for (int s = 0; s < kSeqSteps; ++s) {
+        out.steps[s].note = pitchSrc.steps[s].note;
+    }
+    dst = out;
+}
+
+const char* QuantizeModeName(QuantizeMode q) {
+    static constexpr const char* const kNames[int(QuantizeMode::Count)] = {
+        "OFF", "1 BAR", "1/2", "1/4",
+    };
+    return kNames[ClampInt(int(q), 0, int(QuantizeMode::Count) - 1)];
+}
+
+const char* PatternOverlayParamName(int slot) {
+    static constexpr const char* const kNames[kNumEncoders] = {
+        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "DUP TO", "P-LOCK",
+    };
+    return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
+}
+
+float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                                 int selectedStep) {
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
+    const SeqTrackPattern& trk = pat.tracks[t];
+    const SeqStep& step = trk.steps[s];
+    switch (slot) {
+        case 0:
+            return Clamp01(float(bank.activePat[t]) / float(kPatternSlots - 1));
+        case 1:
+            return Clamp01(float(ClampInt(int(trk.length), 1, kSeqSteps) - 1) / float(kSeqSteps - 1));
+        case 2:
+            return Clamp01(bank.mutateAmount);
+        case 3:
+            return bank.hasUndo ? 1.0f : 0.0f;
+        case 4:
+            return Clamp01(float(bank.activeScene) / float(kNumScenes - 1));
+        case 5:
+            return Clamp01(float(int(bank.quantize)) / float(int(QuantizeMode::Count) - 1));
+        case 6:
+            return Clamp01(float(bank.dupTarget) / float(kPatternSlots - 1));
+        case 7:
+            return step.plockSlot >= 0 ? Clamp01(float(step.plockValue) / 255.0f) : 0.0f;
+        default:
+            return 0.0f;
+    }
+}
+
+void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                               int selectedStep, char* text, size_t size) {
+    if (!text || size == 0) return;
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
+    const SeqTrackPattern& trk = pat.tracks[t];
+    const SeqStep& step = trk.steps[s];
+    switch (slot) {
+        case 0:
+            std::snprintf(text, size, "P%d", int(bank.activePat[t] & 3u) + 1);
+            break;
+        case 1:
+            std::snprintf(text, size, "%d STP", ClampInt(int(trk.length), 1, kSeqSteps));
+            break;
+        case 2:
+            std::snprintf(text, size, "%d%%", int(Clamp01(bank.mutateAmount) * 100.0f + 0.5f));
+            break;
+        case 3:
+            std::snprintf(text, size, "%s", bank.hasUndo ? "READY" : "NONE");
+            break;
+        case 4:
+            std::snprintf(text, size, "S%d", int(bank.activeScene & 7u) + 1);
+            break;
+        case 5:
+            std::snprintf(text, size, "%s", QuantizeModeName(bank.quantize));
+            break;
+        case 6:
+            std::snprintf(text, size, "P%d", int(bank.dupTarget & 3u) + 1);
+            break;
+        case 7:
+            if (step.plockSlot >= 0 && step.plockSlot < kNumParams) {
+                std::snprintf(text, size, "%d%%", int(float(step.plockValue) * 100.0f / 255.0f + 0.5f));
+            } else {
+                std::snprintf(text, size, "OFF");
+            }
+            break;
+        default:
+            text[0] = '\0';
+            break;
+    }
+}
+
 }  // namespace monad

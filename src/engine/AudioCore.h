@@ -127,6 +127,10 @@ private:
     uint8_t spareBank_[kNumTracks] = {};
     bool swapInFlight_[kNumTracks] = {};
 
+    // Audio thread only: base user parameter values restored after step parameter locks end.
+    float baseParams_[kNumTracks][kNumParams] = {};
+    uint8_t plockMask_[kNumTracks] = {};
+
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
     float mix_[kControlFrames] = {};
     size_t mixRead_ = kControlFrames;

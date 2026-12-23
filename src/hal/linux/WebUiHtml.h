@@ -439,7 +439,7 @@ h1 span{color:#64748b}
           </div>
           <div class="stack-col">
             <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Ratchet</span></button>
-            <button class="hw-btn h36 dim"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
+            <button class="hw-btn h36" id="b-lock" data-btn="47"><span class="btn-t">LOCK</span><span class="btn-s">Snap/Revert</span></button>
           </div>
         </div>
 
@@ -476,12 +476,12 @@ h1 span{color:#64748b}
 
       <div class="center-col">
         <button class="hw-btn h36" id="c-fvel" data-btn="20"><span class="btn-t">FIXED VEL</span><span class="btn-s">16 Vel</span></button>
-        <button class="hw-btn h36 dim"><span class="btn-t">SCENE</span><span class="btn-s">Section</span></button>
-        <button class="hw-btn h36 dim"><span class="btn-t">PATTERN</span></button>
-        <button class="hw-btn h36 dim"><span class="btn-t">EVENTS</span></button>
-        <button class="hw-btn h36 dim"><span class="btn-t">VARIATION</span><span class="btn-s">Navigate</span></button>
-        <button class="hw-btn h36 dim"><span class="btn-t">DUPLICATE</span><span class="btn-s">Double</span></button>
-        <button class="hw-btn h36 dim"><span class="btn-t">SELECT</span></button>
+        <button class="hw-btn h36" id="c-scene" data-btn="41"><span class="btn-t">SCENE</span><span class="btn-s">Section</span></button>
+        <button class="hw-btn h36" id="c-pat" data-btn="42"><span class="btn-t">PATTERN</span><span class="btn-s">Slots</span></button>
+        <button class="hw-btn h36" id="c-events" data-btn="43"><span class="btn-t">EVENTS</span><span class="btn-s">P-Lock</span></button>
+        <button class="hw-btn h36" id="c-var" data-btn="44"><span class="btn-t">VARIATION</span><span class="btn-s">Mutate</span></button>
+        <button class="hw-btn h36" id="c-dup" data-hold-btn="45"><span class="btn-t">DUPLICATE</span><span class="btn-s">Hold+Pad</span></button>
+        <button class="hw-btn h36" id="c-sel" data-btn="46"><span class="btn-t">SELECT</span><span class="btn-s">Chain</span></button>
         <button class="hw-btn h36" id="c-solo" data-btn="15"><span class="btn-t">SOLO</span></button>
         <button class="hw-btn h36" id="c-mute" data-btn="4"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
       </div>
@@ -517,6 +517,8 @@ const panel = {
   rec: false, follow: true, eraseHeld: false, noteRepeat: false,
   repeatRate: 3, stripMode: 0, stripPos: -1, masterVolume: 1.0,
   overlay: 0, transportFocus: 0,
+  lockActive: false, eventsMode: false, dupHeld: false,
+  activePat: 0, activeScene: 0, songChain: false,
   padMode: 0, padOverlay: false, fixedVel: false,
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
   seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
@@ -545,6 +547,7 @@ function releaseAll() {
   if (stripDrag) { stripDrag = false; send('sr:-1'); }
   send('b:26:0');
   send('b:30:0');
+  send('b:45:0');
   syncPadLit();
 }
 
@@ -921,6 +924,12 @@ function renderPanel() {
   document.getElementById('b-vol').classList.toggle('active', trOv && panel.transportFocus === 2);
   document.getElementById('t-shift').classList.toggle('active', fineLock);
   document.getElementById('c-fvel').classList.toggle('lit-amber', !!panel.fixedVel);
+  document.getElementById('b-lock').classList.toggle('lit-amber', !!panel.lockActive);
+  document.getElementById('c-events').classList.toggle('lit-red', !!panel.eventsMode);
+  document.getElementById('c-dup').classList.toggle('lit-cyan', !!panel.dupHeld);
+  document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
+  document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
+  document.getElementById('c-sel').classList.toggle('lit-green', !!panel.songChain);
   document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
   document.getElementById('c-mute').classList.toggle('lit-red', isMuted);
 

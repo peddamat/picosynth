@@ -99,6 +99,7 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     const uint8_t r3 = rising(3);
     const uint8_t r4 = rising(4);
     const uint8_t r5 = rising(5);
+    const uint8_t f5 = falling(5);
     const uint8_t r6 = rising(6);
     const uint8_t f6 = falling(6);
     const uint8_t r7 = rising(7);
@@ -133,7 +134,12 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r3 & 0x04u) != 0) PushButton(Button::Swing, out);
     if ((r3 & 0x08u) != 0) PushButton(Button::Tempo, out);
     if ((r3 & 0x10u) != 0) PushButton(Button::NoteRepeat, out);
+    if ((r3 & 0x20u) != 0) PushButton(Button::Lock, out);
 
+    if ((r5 & 0x02u) != 0) PushButton(Button::Variation, out);
+    if ((r5 & 0x04u) != 0) PushButton(Button::Duplicate, out, 1.0f);
+    if ((f5 & 0x04u) != 0) PushButton(Button::Duplicate, out, 0.0f);
+    if ((r5 & 0x08u) != 0) PushButton(Button::Select, out);
     if ((r5 & 0x40u) != 0) PushButton(Button::StripPitch, out);
     if ((r5 & 0x80u) != 0) PushButton(Button::StripMod, out);
 
@@ -144,14 +150,16 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r7 & 0x10u) != 0) PushButton(Button::ViewMix, out);      // MIXER
     if ((r7 & 0x08u) != 0) PushButton(Button::ViewSampler, out);  // SAMPLING
     if ((r8 & 0x02u) != 0) PushButton(Button::ViewSeq, out);      // ARRANGER
-    if ((r4 & 0x40u) != 0) PushButton(Button::ViewSeq, out);      // PATTERN
 
-    // Pad mode row + Fixed Velocity.
+    // Pad mode row + Fixed Velocity + Scene/Pattern/Events.
     if ((r4 & 0x01u) != 0) PushButton(Button::PadMode, out);
     if ((r4 & 0x02u) != 0) PushButton(Button::Keyboard, out);
     if ((r4 & 0x04u) != 0) PushButton(Button::Chords, out);
     if ((r4 & 0x08u) != 0) PushButton(Button::StepMode, out);
     if ((r4 & 0x10u) != 0) PushButton(Button::FixedVel, out);
+    if ((r4 & 0x20u) != 0) PushButton(Button::Scene, out);
+    if ((r4 & 0x40u) != 0) PushButton(Button::Pattern, out);
+    if ((r4 & 0x80u) != 0) PushButton(Button::Events, out);
 
     for (int i = 0; i < 8; ++i) {
         if ((r2 & uint8_t(1u << i)) != 0) {
@@ -397,6 +405,8 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[32] = state.padMode == PadMode::Chords ? 127 : 16;
     out[33] = state.padMode == PadMode::Step ? 127 : 16;
     out[34] = state.fixedVel ? 127 : 16;
+    out[35] = state.overlay == Overlay::Pattern ? 127 : 16;  // SCENE / PATTERN
+    out[36] = state.dupHeld ? 127 : 16;                      // DUPLICATE
     const bool trOverlay = state.overlay == Overlay::Transport;
     out[50] = state.rec ? 127 : 16;
     out[51] = state.follow ? 127 : 16;
@@ -409,6 +419,8 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[58] = state.stripMode == StripMode::Mod ? 127 : 16;
     out[59] = state.stripMode == StripMode::Perform ? 127 : 16;
     out[60] = state.stripMode == StripMode::Notes ? 127 : 16;
+    out[61] = state.lockActive ? 127 : 16;
+    out[62] = state.eventsMode ? 127 : 16;
     for (int t = 0; t < 8; ++t) {
         const uint8_t col = kTrackPalette[t];
         const uint8_t br = (t == state.track) ? 3u : (((state.mutedTracks >> t) & 1u) ? 0u : 1u);

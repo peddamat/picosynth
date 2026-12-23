@@ -354,6 +354,40 @@ void TestControlReports() {
         CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::StripTouch && Near(ev[0].value, -1.0f));
     }
 
+    // 5c. Milestone 3d pattern/scene/lock/events/variation/duplicate/select buttons.
+    {
+        dec.Reset();
+        auto r = MakeControlReport();
+        dec.Feed(r.data(), r.size(), false, ev);
+
+        r[3] = 0x20;  // Lock
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Lock));
+        r[3] = 0x00;
+
+        r[4] = 0x20 | 0x40 | 0x80;  // Scene, Pattern, Events
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 3);
+        CHECK(ev[0].index == uint8_t(monad::Button::Scene));
+        CHECK(ev[1].index == uint8_t(monad::Button::Pattern));
+        CHECK(ev[2].index == uint8_t(monad::Button::Events));
+        r[4] = 0x00;
+
+        r[5] = 0x02 | 0x04 | 0x08;  // Variation, Duplicate press, Select
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 3);
+        CHECK(ev[0].index == uint8_t(monad::Button::Variation));
+        CHECK(ev[1].index == uint8_t(monad::Button::Duplicate) && Near(ev[1].value, 1.0f));
+        CHECK(ev[2].index == uint8_t(monad::Button::Select));
+        r[5] = 0x00;  // Duplicate release
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Duplicate) && Near(ev[0].value, 0.0f));
+    }
+
     // 6. Short 0x01 report (< 42 bytes) is ignored.
     {
         std::array<uint8_t, 41> shortReport{};
@@ -595,12 +629,17 @@ void TestPadLedReport() {
         st.soloTracks = 0x01;
         st.padMode = monad::PadMode::Chords;
         st.fixedVel = true;
+        st.overlay = monad::Overlay::Pattern;
+        st.lockActive = true;
+        st.eventsMode = true;
+        st.dupHeld = true;
         uint8_t btn[63];
         monad::BuildMk3ButtonLedReport(st, btn);
         CHECK(btn[0] == 0x80);
         CHECK(btn[2] == 127 && btn[1] == 20);
         CHECK(btn[5] == 127 && btn[8] == 127);
         CHECK(btn[32] == 127 && btn[34] == 127);
+        CHECK(btn[35] == 127 && btn[36] == 127 && btn[61] == 127 && btn[62] == 127);
     }
 }
 

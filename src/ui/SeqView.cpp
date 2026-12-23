@@ -74,14 +74,17 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     char note[16];
     FormatNoteName(step.note, s.engine, note, sizeof note);
 
-    char extra[24] = "";
+    char extra[32] = "";
+    const char* pl = (step.plockSlot >= 0 && step.plockSlot < kNumParams) ? " PL" : "";
     if (step.condB > 1 && step.ratchet > 1)
-        std::snprintf(extra, sizeof extra, " %u:%u x%u", unsigned(step.condA), unsigned(step.condB),
-                      unsigned(step.ratchet));
+        std::snprintf(extra, sizeof extra, " %u:%u x%u%s", unsigned(step.condA), unsigned(step.condB),
+                      unsigned(step.ratchet), pl);
     else if (step.condB > 1)
-        std::snprintf(extra, sizeof extra, " %u:%u", unsigned(step.condA), unsigned(step.condB));
+        std::snprintf(extra, sizeof extra, " %u:%u%s", unsigned(step.condA), unsigned(step.condB), pl);
     else if (step.ratchet > 1)
-        std::snprintf(extra, sizeof extra, " x%u", unsigned(step.ratchet));
+        std::snprintf(extra, sizeof extra, " x%u%s", unsigned(step.ratchet), pl);
+    else if (pl[0] != '\0')
+        std::snprintf(extra, sizeof extra, "%s", pl);
 
     char status[64];
     if (Playing(s)) {
@@ -117,7 +120,9 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
         if (i == sel) fb.Outline(colRect, 0xFFFFFF);
 
         const Color markerCol =
-            step.ratchet > 1 ? 0x38BDF8 : ((step.prob < 100 || step.condB > 1) ? 0xFBBF24 : 0x262C3D);
+            step.plockSlot >= 0
+                ? 0xFB7185
+                : (step.ratchet > 1 ? 0x38BDF8 : ((step.prob < 100 || step.condB > 1) ? 0xFBBF24 : 0x262C3D));
         fb.Fill({x + 5, 46, 18, 3}, markerCol);
 
         if (step.active && inLen) {

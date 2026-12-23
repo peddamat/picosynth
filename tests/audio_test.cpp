@@ -307,6 +307,8 @@ static void TestNoHeap() {
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
+            st.plockSlot = ((i / 16) & 1) ? int8_t(kCutoff) : int8_t(-1);
+            st.plockValue = uint8_t((i * 13) & 255);
             pat.repeat.enabled = ((i / 16) & 1) != 0;
             pat.repeat.track = 0;
             pat.repeat.noteCount = 1;
@@ -888,6 +890,84 @@ static void TestTransportAndStrip() {
     }
 }
 
+static void TestPatternsAndPlocks() {
+    // 1. WeavePatterns keeps rhythm/vel from A and notes from B.
+    {
+        SeqTrackPattern a{}, b{}, dst{};
+        a.length = 8;
+        a.steps[0].active = true;
+        a.steps[0].velocity = 115;
+        a.steps[0].note = 36;
+        a.steps[1].active = false;
+        a.steps[1].note = 36;
+        b.steps[0].note = 60;
+        b.steps[1].note = 67;
+        WeavePatterns(a, b, dst);
+        CHECK(dst.length == 8);
+        CHECK(dst.steps[0].active && dst.steps[0].velocity == 115 && dst.steps[0].note == 60);
+        CHECK(!dst.steps[1].active && dst.steps[1].note == 67);
+    }
+
+    // 2. MutatePattern changes the pattern deterministically and stays bounded.
+    {
+        SeqTrackPattern orig{}, cur{};
+        for (int s = 0; s < kSeqSteps; ++s) {
+            orig.steps[s].active = (s % 4 == 0);
+            orig.steps[s].velocity = 100;
+        }
+        cur = orig;
+        uint32_t rng = 0x12345678u;
+        MutatePattern(cur, 0.5f, rng);
+        bool changed = false;
+        for (int s = 0; s < kSeqSteps; ++s) {
+            CHECK(cur.steps[s].velocity >= 1 && cur.steps[s].velocity <= 127);
+            if (cur.steps[s].active != orig.steps[s].active ||
+                cur.steps[s].velocity != orig.steps[s].velocity) {
+                changed = true;
+            }
+        }
+        CHECK(changed, "MutatePattern must alter at least one step");
+    }
+
+    // 3. Per-step p-lock changes cutoff on locked step and restores base cutoff on next step.
+    {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kShape, 0.35f);  // bright saw wave
+        Param(*c, 0, kCutoff, 0.95f);
+        Param(*c, 0, kReso, 0.0f);
+        Param(*c, 0, kDecay, 1.0f);
+        PatternState pat{};
+        pat.bpm = 120.0f;  // 6000 samples/step
+        pat.playing = true;
+        pat.tracks[0].length = 2;
+        pat.tracks[0].steps[0].active = true;
+        pat.tracks[0].steps[0].note = 45;
+        pat.tracks[0].steps[0].gate = 14;
+        pat.tracks[0].steps[0].plockSlot = kCutoff;
+        pat.tracks[0].steps[0].plockValue = 12;  // dark filter
+        pat.tracks[0].steps[1].active = true;
+        pat.tracks[0].steps[1].note = 45;
+        pat.tracks[0].steps[1].gate = 14;
+        pat.tracks[0].steps[1].plockSlot = -1;   // restores 0.95
+        c->SetPattern(pat);
+
+        auto brightness = [](const std::vector<float>& x) {
+            double s = 0.0;
+            for (size_t i = 1; i < x.size(); ++i) {
+                const double d = double(x[i] - x[i - 1]);
+                s += d * d;
+            }
+            return std::sqrt(s / double(x.size() - 1));
+        };
+
+        Render(*c, 2400);  // let smoother settle on step 0 dark cutoff
+        const double b0 = brightness(Render(*c, 2800));
+        Render(*c, 3200);  // cross into step 1 and let smoother settle on restored cutoff
+        const double b1 = brightness(Render(*c, 2800));
+        CHECK(b1 > b0 * 2.0, "p-lock must darken step 0 and restore step 1 (b0=%f b1=%f)", b0, b1);
+    }
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -904,6 +984,7 @@ int main() {
     TestSequencer();
     TestHarmony();
     TestTransportAndStrip();
+    TestPatternsAndPlocks();
     TestNoHeap();
     std::puts("audio_test ok");
 }

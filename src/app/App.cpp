@@ -11,16 +11,40 @@ constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 App::App(Mk3Backend& mk3) : mk3_(mk3) {
     InitDefaultPatterns(pattern_);
     brain_ = {};
+    bank_ = {};
     for (int t = 0; t < kNumTracks; ++t) {
         model_.engine[t] = uint8_t(EngineId::DaisyVa);
         model_.selectedStep[t] = 0;
         pendingEngine_[t] = -1;
-        for (int p = 0; p < kNumParams; ++p) model_.params[t][p] = DefaultParam(EngineId::DaisyVa, t, p);
+        for (int s = 0; s < kPatternSlots; ++s) {
+            patternBank_[t][s] = SeqTrackPattern{};
+        }
+        patternBank_[t][0] = pattern_.tracks[t];
+        undoPattern_[t] = pattern_.tracks[t];
+        hasUndo_[t] = false;
+        bank_.activePat[t] = 0;
+        bank_.queuedPat[t] = -1;
+        bank_.filledMask[t] = TrackPatternHasSteps(pattern_.tracks[t]) ? 0x01u : 0x00u;
+        for (int p = 0; p < kNumParams; ++p) {
+            const float def = DefaultParam(EngineId::DaisyVa, t, p);
+            model_.params[t][p] = def;
+            lockParams_[t][p] = def;
+        }
         for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
     }
+    for (int sc = 0; sc < kNumScenes; ++sc) {
+        scenes_[sc] = SceneSlot{};
+        scenes_[sc].bars = 4;
+        scenes_[sc].inChain = sc < 4;
+        if (sc == 1) scenes_[sc].mutedMask = 0x02u;
+        else if (sc == 2) scenes_[sc].mutedMask = 0x08u;
+        else if (sc == 3) scenes_[sc].mutedMask = 0x01u;
+    }
+    bank_.sceneFilledMask = 0x0Fu;
     for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
     PublishPattern();
     PublishBrain();
+    PublishBank();
 }
 
 void App::SyncTrackMutes() {
@@ -36,6 +60,126 @@ void App::SyncTrackMutes() {
 void App::PublishBrain() {
     uiBrain_.Back() = brain_;
     uiBrain_.Publish();
+}
+
+void App::PublishBank() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    bank_.hasUndo = hasUndo_[track];
+    model_.activePat.store(bank_.activePat[track], std::memory_order_relaxed);
+    model_.activeScene.store(bank_.activeScene, std::memory_order_relaxed);
+    model_.songChain.store(bank_.songChain, std::memory_order_relaxed);
+    uiBank_.Back() = bank_;
+    uiBank_.Publish();
+}
+
+void App::SyncActiveTrackToBank(int track) {
+    track &= 7;
+    const uint8_t slot = bank_.activePat[track] & 3u;
+    patternBank_[track][slot] = pattern_.tracks[track];
+    const uint8_t bit = uint8_t(1u << slot);
+    if (TrackPatternHasSteps(pattern_.tracks[track]))
+        bank_.filledMask[track] |= bit;
+    else
+        bank_.filledMask[track] &= uint8_t(~bit);
+}
+
+void App::ApplyPatternSlot(int track, int slot) {
+    track &= 7;
+    slot &= 3;
+    patternBank_[track][bank_.activePat[track] & 3u] = pattern_.tracks[track];
+    bank_.activePat[track] = uint8_t(slot);
+    bank_.queuedPat[track] = -1;
+    pattern_.tracks[track] = patternBank_[track][slot];
+    if (TrackPatternHasSteps(pattern_.tracks[track]))
+        bank_.filledMask[track] |= uint8_t(1u << slot);
+    else
+        bank_.filledMask[track] &= uint8_t(~(1u << slot));
+    PublishPattern();
+}
+
+void App::RequestPatternSlot(int track, int slot) {
+    track &= 7;
+    slot &= 3;
+    if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
+        ApplyPatternSlot(track, slot);
+    } else {
+        bank_.queuedPat[track] = int8_t(slot);
+        PublishBank();
+    }
+}
+
+void App::ApplyScene(int sceneIdx) {
+    sceneIdx &= 7;
+    const SceneSlot& sc = scenes_[sceneIdx];
+    for (int t = 0; t < kNumTracks; ++t) {
+        patternBank_[t][bank_.activePat[t] & 3u] = pattern_.tracks[t];
+        const uint8_t slot = sc.patternIdx[t] & 3u;
+        bank_.activePat[t] = slot;
+        bank_.queuedPat[t] = -1;
+        pattern_.tracks[t] = patternBank_[t][slot];
+    }
+    bank_.activeScene = uint8_t(sceneIdx);
+    bank_.queuedScene = -1;
+    sceneStartStep_ = core_.SeqStep();
+    model_.muted.store(sc.mutedMask, std::memory_order_relaxed);
+    SyncTrackMutes();
+    PublishPattern();
+}
+
+void App::RequestScene(int sceneIdx) {
+    sceneIdx &= 7;
+    if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
+        ApplyScene(sceneIdx);
+    } else {
+        bank_.queuedScene = int8_t(sceneIdx);
+        PublishBank();
+    }
+}
+
+void App::ServicePatternQueue() {
+    bool anyQueued = bank_.queuedScene >= 0;
+    for (int t = 0; t < kNumTracks; ++t) {
+        if (bank_.queuedPat[t] >= 0) anyQueued = true;
+    }
+
+    if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
+        if (!anyQueued) return;
+        if (bank_.queuedScene >= 0) {
+            ApplyScene(bank_.queuedScene);
+        } else {
+            for (int t = 0; t < kNumTracks; ++t) {
+                if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
+            }
+        }
+        return;
+    }
+
+    const uint32_t step = core_.SeqStep();
+    if (step == lastQuantStep_) return;
+    lastQuantStep_ = step;
+
+    const uint32_t qSteps = bank_.quantize == QuantizeMode::Bar
+                                ? 16u
+                                : (bank_.quantize == QuantizeMode::Half ? 8u : 4u);
+    if ((step % qSteps) != 0u) return;
+
+    if (bank_.queuedScene >= 0) {
+        ApplyScene(bank_.queuedScene);
+    } else if (anyQueued) {
+        for (int t = 0; t < kNumTracks; ++t) {
+            if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
+        }
+    } else if (bank_.songChain) {
+        const uint32_t sceneLen = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
+        if (step >= sceneStartStep_ && (step - sceneStartStep_) >= sceneLen) {
+            int next = (int(bank_.activeScene) + 1) % kNumScenes;
+            for (int i = 0; i < kNumScenes; ++i) {
+                if (scenes_[next].inChain && ((bank_.sceneFilledMask >> next) & 1u) != 0) break;
+                next = (next + 1) % kNumScenes;
+            }
+            ApplyScene(next);
+        }
+    }
 }
 
 void App::HandlePadHit(int pad, float velocity) {
@@ -63,8 +207,32 @@ void App::HandlePadHit(int pad, float velocity) {
         st.condA = 1;
         st.condB = 1;
         st.ratchet = 1;
+        st.plockSlot = -1;
         PublishPattern();
         return;
+    }
+
+    if (dupHeld_) {
+        const int targetSlot = pad & 3;
+        patternBank_[track][targetSlot] = pattern_.tracks[track];
+        if (TrackPatternHasSteps(patternBank_[track][targetSlot]))
+            bank_.filledMask[track] |= uint8_t(1u << targetSlot);
+        else
+            bank_.filledMask[track] &= uint8_t(~(1u << targetSlot));
+        bank_.dupTarget = uint8_t(targetSlot);
+        ApplyPatternSlot(track, targetSlot);
+        return;
+    }
+
+    if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern) {
+        if (model_.patternFocus.load(relaxed) == 0 && pad < kPatternSlots) {
+            RequestPatternSlot(track, pad);
+            return;
+        }
+        if (model_.patternFocus.load(relaxed) == 1 && pad < kNumScenes) {
+            RequestScene(pad);
+            return;
+        }
     }
 
     if (mode == PadMode::Step) {
@@ -216,10 +384,12 @@ void App::HandleTapTempo() {
 }
 
 void App::PublishPattern() {
+    for (int t = 0; t < kNumTracks; ++t) SyncActiveTrackToBank(t);
     ++pattern_.revision;
     core_.SetPattern(pattern_);
     uiPattern_.Back() = pattern_;
     uiPattern_.Publish();
+    PublishBank();
 }
 
 void App::Start() {
@@ -280,6 +450,7 @@ void App::InputLoop() {
     InputEvent event;
     while (running_) {
         if (mk3_.ReadInput(event, 20)) Handle(event);
+        ServicePatternQueue();
         ServiceEngineSwaps();
     }
 }
@@ -364,11 +535,68 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
+            if (overlay == Overlay::Pattern) {
+                const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                if (slot == 0 && dir != 0) {
+                    const int next = (int(bank_.activePat[track]) + dir + kPatternSlots) % kPatternSlots;
+                    RequestPatternSlot(track, next);
+                } else if (slot == 1 && dir != 0) {
+                    SeqTrackPattern& trk = pattern_.tracks[track];
+                    trk.length = uint8_t(std::min(kSeqSteps, std::max(1, int(trk.length) + dir)));
+                    if (trk.euclidK > trk.length) trk.euclidK = trk.length;
+                    PublishPattern();
+                } else if (slot == 2) {
+                    bank_.mutateAmount = std::min(1.0f, std::max(0.0f, bank_.mutateAmount + e.value));
+                    PublishBank();
+                } else if (slot == 3 && dir != 0) {
+                    if (hasUndo_[track]) {
+                        pattern_.tracks[track] = undoPattern_[track];
+                        hasUndo_[track] = false;
+                        PublishPattern();
+                    }
+                } else if (slot == 4 && dir != 0) {
+                    const int next = (int(bank_.activeScene) + dir + kNumScenes) % kNumScenes;
+                    RequestScene(next);
+                } else if (slot == 5 && dir != 0) {
+                    const int n = int(QuantizeMode::Count);
+                    bank_.quantize = QuantizeMode((int(bank_.quantize) + dir + n) % n);
+                    PublishBank();
+                } else if (slot == 6 && dir != 0) {
+                    bank_.dupTarget = uint8_t((int(bank_.dupTarget) + dir + kPatternSlots) % kPatternSlots);
+                    PublishBank();
+                } else if (slot == 7) {
+                    const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
+                    SeqStep& st = pattern_.tracks[track].steps[sel];
+                    const float cur = st.plockSlot >= 0 ? float(st.plockValue) / 255.0f : 0.5f;
+                    const float next = std::min(1.0f, std::max(0.0f, cur + e.value));
+                    if (next <= 0.01f) {
+                        st.plockSlot = -1;
+                        st.plockValue = 0;
+                    } else {
+                        st.plockSlot = kCutoff;
+                        st.plockValue = uint8_t(next * 255.0f + 0.5f);
+                    }
+                    PublishPattern();
+                }
+                break;
+            }
             if (view == int(View::Sound)) {
-                std::atomic<float>& param = model_.params[track][slot];
-                const float value = std::min(1.0f, std::max(0.0f, param.load(relaxed) + e.value));
-                param.store(value, relaxed);
-                SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
+                if (model_.eventsMode.load(relaxed)) {
+                    const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
+                    SeqStep& st = pattern_.tracks[track].steps[sel];
+                    const float cur = (st.plockSlot == int8_t(slot))
+                                          ? float(st.plockValue) / 255.0f
+                                          : model_.params[track][slot].load(relaxed);
+                    const float value = std::min(1.0f, std::max(0.0f, cur + e.value));
+                    st.plockSlot = int8_t(slot);
+                    st.plockValue = uint8_t(value * 255.0f + 0.5f);
+                    PublishPattern();
+                } else {
+                    std::atomic<float>& param = model_.params[track][slot];
+                    const float value = std::min(1.0f, std::max(0.0f, param.load(relaxed) + e.value));
+                    param.store(value, relaxed);
+                    SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
+                }
             } else if (view == int(View::Seq)) {
                 SeqTrackPattern& trk = pattern_.tracks[track];
                 int sel = model_.selectedStep[track].load(relaxed);
@@ -512,6 +740,20 @@ void App::Handle(const InputEvent& e) {
                 shiftHeld_ = e.value >= 0.5f;
                 break;
             }
+            if (e.index == uint8_t(Button::Duplicate)) {
+                const bool down = e.value >= 0.5f;
+                dupHeld_ = down;
+                model_.dupHeld.store(down, relaxed);
+                if (down && shiftHeld_) {
+                    const int nextSlot = (int(bank_.activePat[track]) + 1) % kPatternSlots;
+                    const int dst = int(bank_.dupTarget) & 3;
+                    WeavePatterns(pattern_.tracks[track], patternBank_[track][nextSlot], patternBank_[track][dst]);
+                    if (TrackPatternHasSteps(patternBank_[track][dst]))
+                        bank_.filledMask[track] |= uint8_t(1u << dst);
+                    ApplyPatternSlot(track, dst);
+                }
+                break;
+            }
             if (e.index == uint8_t(Button::Erase)) {
                 const bool down = e.value >= 0.5f;
                 eraseHeld_ = down;
@@ -560,6 +802,63 @@ void App::Handle(const InputEvent& e) {
                 model_.rec.store(!model_.rec.load(relaxed), relaxed);
             } else if (e.index == uint8_t(Button::Follow)) {
                 model_.follow.store(!model_.follow.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::Pattern) || e.index == uint8_t(Button::Scene)) {
+                const uint8_t focus = e.index == uint8_t(Button::Pattern) ? 0 : 1;
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern &&
+                    model_.patternFocus.load(relaxed) == focus) {
+                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
+                } else {
+                    model_.patternFocus.store(focus, relaxed);
+                    model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
+                }
+            } else if (e.index == uint8_t(Button::Events)) {
+                model_.eventsMode.store(!model_.eventsMode.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::Lock)) {
+                if (!lockActive_) {
+                    for (int t = 0; t < kNumTracks; ++t) {
+                        for (int p = 0; p < kNumParams; ++p) {
+                            lockParams_[t][p] = model_.params[t][p].load(relaxed);
+                        }
+                    }
+                    lockActive_ = true;
+                } else {
+                    for (int t = 0; t < kNumTracks; ++t) {
+                        for (int p = 0; p < kNumParams; ++p) {
+                            const float v = lockParams_[t][p];
+                            model_.params[t][p].store(v, relaxed);
+                            SendToAudio({AudioEvent::Type::Param, uint8_t(t), uint8_t(p), v});
+                        }
+                    }
+                    lockActive_ = false;
+                }
+                model_.lockActive.store(lockActive_, relaxed);
+            } else if (e.index == uint8_t(Button::Variation)) {
+                if (dupHeld_) {
+                    const int dst = int(bank_.dupTarget) & 3;
+                    WeavePatterns(pattern_.tracks[track], patternBank_[track][dst], patternBank_[track][dst]);
+                    if (TrackPatternHasSteps(patternBank_[track][dst]))
+                        bank_.filledMask[track] |= uint8_t(1u << dst);
+                    ApplyPatternSlot(track, dst);
+                } else if (shiftHeld_) {
+                    if (hasUndo_[track]) {
+                        pattern_.tracks[track] = undoPattern_[track];
+                        hasUndo_[track] = false;
+                        PublishPattern();
+                    }
+                } else {
+                    undoPattern_[track] = pattern_.tracks[track];
+                    hasUndo_[track] = true;
+                    MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
+                    PublishPattern();
+                }
+            } else if (e.index == uint8_t(Button::Select)) {
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern) {
+                    bank_.songChain = !bank_.songChain;
+                    sceneStartStep_ = core_.SeqStep();
+                    PublishBank();
+                } else {
+                    model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
+                }
             } else if (e.index == uint8_t(Button::Tap)) {
                 HandleTapTempo();
             } else if (e.index == uint8_t(Button::Tempo) || e.index == uint8_t(Button::Swing) ||
@@ -686,6 +985,11 @@ void App::UiLoop() {
         s.stripPos = model_.stripPos.load(relaxed);
         s.masterVolume = model_.masterVolume.load(relaxed);
         s.transportFocus = model_.transportFocus.load(relaxed);
+        s.lockActive = model_.lockActive.load(relaxed);
+        s.eventsMode = model_.eventsMode.load(relaxed);
+        s.dupHeld = model_.dupHeld.load(relaxed);
+        s.patternFocus = model_.patternFocus.load(relaxed);
+        s.bank = uiBank_.Read();
         s.brain = uiBrain_.Read();
         for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
         const PatternState& pat = uiPattern_.Read();
@@ -716,6 +1020,12 @@ void App::UiLoop() {
         panel.stripPos = s.stripPos;
         panel.masterVolume = s.masterVolume;
         panel.transportFocus = s.transportFocus;
+        panel.lockActive = s.lockActive;
+        panel.eventsMode = s.eventsMode;
+        panel.dupHeld = s.dupHeld;
+        panel.activePat = s.bank.activePat[s.track];
+        panel.activeScene = s.bank.activeScene;
+        panel.songChain = s.bank.songChain;
         panel.brain = s.brain;
         panel.playing = pat.playing;
         panel.seqStep = s.audio->seqStep;
@@ -737,6 +1047,9 @@ void App::UiLoop() {
             eff.repeat.velocity = s.repeatVel;
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = TransportOverlayEncoderValue(i, eff, s.masterVolume, s.follow, s.stripMode);
+        } else if (s.overlay == Overlay::Pattern) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = PatternOverlayEncoderValue(i, pat, s.bank, s.track, s.selectedStep);
         } else if (s.view == View::Seq) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);

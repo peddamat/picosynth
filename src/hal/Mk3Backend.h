@@ -39,6 +39,12 @@ struct PanelState {
     float stripPos = -1.0f;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
+    bool lockActive = false;
+    bool eventsMode = false;
+    bool dupHeld = false;
+    uint8_t activePat = 0;
+    uint8_t activeScene = 0;
+    bool songChain = false;
     uint16_t seqActiveMask = 0;
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;

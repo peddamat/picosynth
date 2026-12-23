@@ -501,6 +501,12 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        std::fabs(state.stripPos - lastSentPanel_.stripPos) > 1e-3f ||
                        std::fabs(state.masterVolume - lastSentPanel_.masterVolume) > 1e-3f ||
                        state.transportFocus != lastSentPanel_.transportFocus ||
+                       state.lockActive != lastSentPanel_.lockActive ||
+                       state.eventsMode != lastSentPanel_.eventsMode ||
+                       state.dupHeld != lastSentPanel_.dupHeld ||
+                       state.activePat != lastSentPanel_.activePat ||
+                       state.activeScene != lastSentPanel_.activeScene ||
+                       state.songChain != lastSentPanel_.songChain ||
                        state.brain.root != lastSentPanel_.brain.root ||
                        state.brain.scale != lastSentPanel_.brain.scale ||
                        state.brain.chord != lastSentPanel_.brain.chord ||
@@ -1033,7 +1039,7 @@ void WebMk3::HandleTextCommandLocked(Client& client, const std::string& msg, std
 
     if (cmd == "b") {
         float val = 0.0f;
-        if (idx >= 0 && idx <= int(Button::StripNotes) && ParseFloatStrict(arg2, val)) {
+        if (idx >= 0 && idx <= int(Button::Lock) && ParseFloatStrict(arg2, val)) {
             parsedEvents.push_back({InputEvent::Type::Button, uint8_t(idx), val});
         }
     } else if (cmd == "ph") {
@@ -1121,13 +1127,14 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     char seqNote[16];
     FormatNoteName(panel_.seqStepNote, panel_.engine, seqNote, sizeof(seqNote));
 
-    char mid[512];
+    char mid[640];
     std::snprintf(mid, sizeof(mid),
                   "\",\"touched\":%d,\"muted\":%u,\"solo\":%u,\"padMode\":%d,\"padOverlay\":%s,\"overlay\":%d,"
                   "\"fixedVel\":%s,\"octave\":%u,\"root\":\"%s\",\"scale\":\"%s\",\"chord\":\"%s\","
                   "\"playing\":%s,\"rec\":%s,\"follow\":%s,\"eraseHeld\":%s,\"noteRepeat\":%s,"
                   "\"repeatRate\":%d,\"stripMode\":%d,\"stripPos\":%.3f,\"masterVolume\":%.3f,"
-                  "\"transportFocus\":%u,\"seqMask\":%u,\"seqLen\":%u,"
+                  "\"transportFocus\":%u,\"lockActive\":%s,\"eventsMode\":%s,\"dupHeld\":%s,"
+                  "\"activePat\":%u,\"activeScene\":%u,\"songChain\":%s,\"seqMask\":%u,\"seqLen\":%u,"
                   "\"seqSel\":%u,\"seqStep\":%u,\"seqNote\":\"",
                   panel_.touchedEncoder, unsigned(panel_.mutedTracks), unsigned(panel_.soloTracks),
                   int(panel_.padMode), panel_.overlay == Overlay::Pad ? "true" : "false", int(panel_.overlay),
@@ -1138,6 +1145,9 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                   panel_.eraseHeld ? "true" : "false", panel_.noteRepeat ? "true" : "false",
                   int(panel_.repeatRate), int(panel_.stripMode), double(panel_.stripPos),
                   double(panel_.masterVolume), unsigned(panel_.transportFocus),
+                  panel_.lockActive ? "true" : "false", panel_.eventsMode ? "true" : "false",
+                  panel_.dupHeld ? "true" : "false", unsigned(panel_.activePat), unsigned(panel_.activeScene),
+                  panel_.songChain ? "true" : "false",
                   unsigned(panel_.seqActiveMask), unsigned(panel_.seqLength), unsigned(panel_.seqSelectedStep),
                   unsigned(panel_.seqStep));
     out += mid;
@@ -1168,7 +1178,9 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                                 ? PadOverlayParamName(i)
                                 : (panel_.overlay == Overlay::Transport
                                        ? TransportOverlayParamName(i)
-                                       : (panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i)));
+                                       : (panel_.overlay == Overlay::Pattern
+                                              ? PatternOverlayParamName(i)
+                                              : (panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i))));
         AppendJsonEscaped(out, pName);
         out.push_back('"');
     }

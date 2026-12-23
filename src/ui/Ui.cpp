@@ -4,6 +4,7 @@
 
 #include "hal/Mk3Backend.h"
 #include "ui/PadView.h"
+#include "ui/PatternView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
 #include "ui/TransportView.h"
@@ -97,6 +98,7 @@ uint64_t SeqHeaderLeftKey(const UiState& s, int) {
         .Add(trk.steps[sel].condA)
         .Add(trk.steps[sel].condB)
         .Add(trk.steps[sel].ratchet)
+        .Add(trk.steps[sel].plockSlot)
         .Add(SeqPlayingOf(s))
         .Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
 }
@@ -113,7 +115,8 @@ uint64_t SeqStepGridKey(const UiState& s, int) {
             .Add(trk.steps[i].velocity)
             .Add(trk.steps[i].prob)
             .Add(trk.steps[i].condB)
-            .Add(trk.steps[i].ratchet);
+            .Add(trk.steps[i].ratchet)
+            .Add(trk.steps[i].plockSlot);
     return k;
 }
 
@@ -249,9 +252,67 @@ uint64_t TransportEncoderKey(const UiState& s, int slot) {
     return k;
 }
 
+uint64_t PatternHeaderLeftKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.bank.activePat[s.track]).Add(s.lockActive);
+}
+uint64_t PatternGridKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    Key k;
+    k.Add(s.track).Add(s.dupHeld).Add(p.tracks[s.track].length);
+    for (int t = 0; t < kNumTracks; ++t) {
+        k.Add(s.bank.activePat[t]).Add(s.bank.queuedPat[t]).Add(s.bank.filledMask[t]);
+    }
+    return k;
+}
+uint64_t PatternHeaderRightKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(uint8_t(s.bank.quantize)).Add(s.bank.songChain);
+}
+uint64_t PatternSceneGridKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.bank.activeScene).Add(s.bank.queuedScene).Add(s.bank.sceneFilledMask);
+}
+uint64_t PatternEventsBarKey(const UiState& s, int) {
+    const PatternState& p = SeqPat(s);
+    const int sel = s.selectedStep & (kSeqSteps - 1);
+    const SeqStep& st = p.tracks[s.track].steps[sel];
+    return Key().Add(s.eventsMode).Add(s.track).Add(uint8_t(s.engine)).Add(sel).Add(st.plockSlot).Add(st.plockValue);
+}
+uint64_t PatternEncoderKey(const UiState& s, int slot) {
+    const PatternState& p = SeqPat(s);
+    const int sel = s.selectedStep & (kSeqSteps - 1);
+    const SeqStep& st = p.tracks[s.track].steps[sel];
+    Key k;
+    k.Add(s.track).Add(s.touchedEncoder == slot);
+    if (slot == 0) k.Add(s.bank.activePat[s.track]);
+    else if (slot == 1) k.Add(p.tracks[s.track].length);
+    else if (slot == 2) k.Add(s.bank.mutateAmount);
+    else if (slot == 3) k.Add(s.bank.hasUndo);
+    else if (slot == 4) k.Add(s.bank.activeScene);
+    else if (slot == 5) k.Add(uint8_t(s.bank.quantize));
+    else if (slot == 6) k.Add(s.bank.dupTarget);
+    else k.Add(st.plockSlot).Add(st.plockValue);
+    return k;
+}
+
 }  // namespace
 
 const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
+    static const Page patternPages[2] = {
+        {{{pat::kHeader, pat::DrawHeaderLeft, PatternHeaderLeftKey, 0},
+          {pat::kPatternGrid, pat::DrawPatternGrid, PatternGridKey, 0},
+          {EncoderRect(0), pat::DrawEncoder, PatternEncoderKey, 0},
+          {EncoderRect(1), pat::DrawEncoder, PatternEncoderKey, 1},
+          {EncoderRect(2), pat::DrawEncoder, PatternEncoderKey, 2},
+          {EncoderRect(3), pat::DrawEncoder, PatternEncoderKey, 3}},
+         6},
+        {{{pat::kHeader, pat::DrawHeaderRight, PatternHeaderRightKey, 0},
+          {pat::kSceneGrid, pat::DrawSceneGrid, PatternSceneGridKey, 0},
+          {pat::kEventsBar, pat::DrawEventsBar, PatternEventsBarKey, 0},
+          {EncoderRect(0), pat::DrawEncoder, PatternEncoderKey, 4},
+          {EncoderRect(1), pat::DrawEncoder, PatternEncoderKey, 5},
+          {EncoderRect(2), pat::DrawEncoder, PatternEncoderKey, 6},
+          {EncoderRect(3), pat::DrawEncoder, PatternEncoderKey, 7}},
+         7},
+    };
     static const Page transportPages[2] = {
         {{{transport::kHeader, transport::DrawHeaderLeft, TransportHeaderLeftKey, 0},
           {transport::kTempoCard, transport::DrawTempoCard, TransportTempoCardKey, 0},
@@ -328,6 +389,7 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
     };
     if (overlay == Overlay::Pad) return padPages[screen];
     if (overlay == Overlay::Transport) return transportPages[screen];
+    if (overlay == Overlay::Pattern) return patternPages[screen];
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     return placeholders[screen];

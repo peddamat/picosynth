@@ -67,7 +67,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(26)) {
+            switch (random(29)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -98,6 +98,8 @@ static void TestRandom() {
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
                     st.ratchet = uint8_t(1 + random(4));
+                    st.plockSlot = random(2) == 0 ? int8_t(-1) : int8_t(random(kNumParams));
+                    st.plockValue = uint8_t(random(256));
                     break;
                 }
                 case 11: {
@@ -114,7 +116,7 @@ static void TestRandom() {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0) s.overlay = Overlay(random(3));
+                    if (random(3) == 0) s.overlay = Overlay(random(4));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -147,6 +149,28 @@ static void TestRandom() {
                 case 20:
                     s.masterVolume = float(random(101)) * 0.01f;
                     s.transportFocus = uint8_t(random(4));
+                    break;
+                case 21:
+                    s.lockActive = !s.lockActive;
+                    s.eventsMode = !s.eventsMode;
+                    s.dupHeld = !s.dupHeld;
+                    break;
+                case 22: {
+                    const int t = random(kNumTracks);
+                    s.bank.activePat[t] = uint8_t(random(kPatternSlots));
+                    s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
+                    s.bank.filledMask[t] = uint8_t(random(16));
+                    break;
+                }
+                case 23:
+                    s.bank.activeScene = uint8_t(random(kNumScenes));
+                    s.bank.queuedScene = random(3) == 0 ? int8_t(-1) : int8_t(random(kNumScenes));
+                    s.bank.quantize = QuantizeMode(random(int(QuantizeMode::Count)));
+                    s.bank.songChain = !s.bank.songChain;
+                    s.bank.dupTarget = uint8_t(random(kPatternSlots));
+                    s.bank.mutateAmount = float(random(101)) * 0.01f;
+                    s.bank.hasUndo = !s.bank.hasUndo;
+                    s.bank.sceneFilledMask = uint8_t(random(256));
                     break;
                 default: {
                     float& v = s.params[random(kNumParams)];

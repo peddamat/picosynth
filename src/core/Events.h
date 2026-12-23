@@ -55,7 +55,14 @@ enum class Button : uint8_t {
     StripPitch = 37,
     StripMod = 38,
     StripPerform = 39,
-    StripNotes = 40
+    StripNotes = 40,
+    Scene = 41,
+    Pattern = 42,
+    Events = 43,
+    Variation = 44,
+    Duplicate = 45,
+    Select = 46,
+    Lock = 47
 };
 
 // Input thread -> audio thread.
