@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "app/App.h"
 #include "hal/linux/AlsaBackend.h"
@@ -73,6 +74,8 @@ int Usage(FILE* out) {
                  "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
+                 "  --wav FILE    play a WAV file on the next track, up to 8 times\n"
+                 "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
                  "  --help        show this help\n");
     return out == stdout ? 0 : 1;
@@ -85,7 +88,8 @@ enum class Mode { Auto, Mk3, Web };
 int main(int argc, char** argv) {
     int port = 8080;
     int card = -1;
-    bool noAudio = false;
+    bool noAudio = false, downmix = false;
+    std::vector<std::string> wavs;
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -113,6 +117,10 @@ int main(int argc, char** argv) {
         } else if (is("--card") && i + 1 < argc) {
             card = std::atoi(argv[++i]);
             if (card < 0) return Usage(stderr);
+        } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
+            wavs.push_back(argv[++i]);
+        } else if (is("--downmix")) {
+            downmix = true;
         } else if (is("--no-audio")) {
             noAudio = true;
         } else {
@@ -156,6 +164,10 @@ int main(int argc, char** argv) {
     }
 
     auto app = std::make_unique<App>(*backend);
+    for (size_t i = 0; i < wavs.size(); ++i) {
+        std::string why;
+        if (!app->LoadWav(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
+    }
 
     std::unique_ptr<AudioBackend> audio;
     if (!noAudio) {

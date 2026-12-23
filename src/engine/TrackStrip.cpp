@@ -1,6 +1,7 @@
 #include "engine/TrackStrip.h"
 
 #include <cmath>
+#include <initializer_list>
 
 #include "engine/Params.h"
 
@@ -16,8 +17,10 @@ float CoefFor(float seconds, float sampleRate) { return std::exp(-6.9078f / (sec
 
 void TrackStrip::Init(float sampleRate) {
     sampleRate_ = sampleRate;
-    filter_.Init(sampleRate);
-    filter_.SetDrive(0.3f);
+    for (daisysp::Svf* f : {&filter_, &filterRight_}) {
+        f->Init(sampleRate);
+        f->SetDrive(0.3f);
+    }
     cutoff_.Reset(0.7f);
     reso_.Reset(0.2f);
     muteGain_.Reset(1.0f);
@@ -27,8 +30,10 @@ void TrackStrip::Init(float sampleRate) {
 }
 
 void TrackStrip::Reset() {
-    filter_.Init(sampleRate_);
-    filter_.SetDrive(0.3f);
+    for (daisysp::Svf* f : {&filter_, &filterRight_}) {
+        f->Init(sampleRate_);
+        f->SetDrive(0.3f);
+    }
     envelope_ = 0.0f;
     peak_ = 0.0f;
     attackStep_ = 0.0f;
@@ -81,13 +86,18 @@ void TrackStrip::JumpToTargets() {
     gain_ = muteGain_.Step();
 }
 
-void TrackStrip::Process(float* buffer, size_t frames) {
+void TrackStrip::Process(float* left, float* right, size_t frames) {
     // The order matters: the SVF derives its damping limit from both values.
     const float reso = reso_.Step();
     filter_.SetRes(Resonance(reso));
     const float rawCutoff = cutoff_.Step() + modOffset_;
     const float effCutoff = rawCutoff < 0.0f ? 0.0f : (rawCutoff > 1.0f ? 1.0f : rawCutoff);
-    filter_.SetFreq(CutoffHz(effCutoff));
+    const float hz = CutoffHz(effCutoff);
+    filter_.SetFreq(hz);
+    if (right) {
+        filterRight_.SetRes(Resonance(reso));
+        filterRight_.SetFreq(hz);
+    }
     const float inputGain = 1.0f - 0.45f * reso;  // leaves room for the resonant peak
 
     const float targetGain = muteGain_.Step();
@@ -113,8 +123,12 @@ void TrackStrip::Process(float* buffer, size_t frames) {
             env = envelope_;
         }
         gain_ += gainStep;
-        filter_.Process(buffer[i] * inputGain);
-        buffer[i] = filter_.Low() * env * gain_;
+        filter_.Process(left[i] * inputGain);
+        left[i] = filter_.Low() * env * gain_;
+        if (right) {
+            filterRight_.Process(right[i] * inputGain);
+            right[i] = filterRight_.Low() * env * gain_;
+        }
     }
 }
 

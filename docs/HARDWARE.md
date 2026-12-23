@@ -125,6 +125,10 @@ flat areas. Verified (maschine-fl, in daily use).
 - The SDK compiler is `arm-rockchip830-linux-uclibcgnueabihf`. This project builds with Debian's
   `arm-linux-gnueabihf` and links statically, which runs on the stock system.
 
+- Our own image (Milestone 6a, measured 23 December 2026): kernel `5.10.160 PREEMPT`, `MemTotal`
+  54.5 MB, about 39 MB available without `monad-pico`. FAT and exFAT are built in. A 26 MB file reads
+  from the SPI NAND in 7.8 s, about 3.3 MB/s. microSD is not tested yet.
+
 ### Power: read before wiring
 
 On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V supply (`VSYS`,

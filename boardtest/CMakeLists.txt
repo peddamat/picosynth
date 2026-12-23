@@ -9,7 +9,7 @@ set(E ${eurorack_SOURCE_DIR})
 file(GLOB_RECURSE CLOUDS ${E}/clouds/dsp/*.cc)
 add_library(bench_dsp STATIC
     ${CLOUDS} ${E}/clouds/resources.cc
-    LoadPlaits.cpp LoadClouds.cpp LoadMsfa.cpp LoadTsf.cpp LoadDaisy.cpp)
+    LoadPlaits.cpp LoadClouds.cpp LoadMsfa.cpp LoadTsf.cpp LoadDaisy.cpp LoadSampler.cpp)
 target_include_directories(bench_dsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(bench_dsp SYSTEM PRIVATE ${E} ${tinysoundfont_SOURCE_DIR})
 target_compile_definitions(bench_dsp PRIVATE TEST)  # Mutable's switch for "not on the original chip"

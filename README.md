@@ -37,6 +37,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+`--wav FILE` plays a WAV file on track 1. Repeat it for more tracks. `SLICES` cuts it up for the pads.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
 
 ## How it works

@@ -28,11 +28,11 @@ find_package(Threads REQUIRED)
 # Everything that also runs on the Luckfox.
 set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyDrumVoice.cpp src/engine/DaisyVoice.cpp
                 src/engine/Dx7Voice.cpp src/engine/Params.cpp src/engine/PlaitsVoice.cpp
-                src/engine/Sequencer.cpp src/engine/TrackStrip.cpp)
+                src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp
-    src/engine/Harmony.cpp
+    src/engine/Harmony.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/ui/DirtyRects.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp src/ui/PadView.cpp
     src/ui/PatternView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp
     src/ui/Ui.cpp)
@@ -81,7 +81,7 @@ endif()
 
 if(MONAD_TESTS)
     enable_testing()
-    foreach(name ring_test audio_test ui_test app_test)
+    foreach(name ring_test audio_test sample_test ui_test app_test)
         add_executable(${name} tests/${name}.cpp)
         target_link_libraries(${name} PRIVATE monad_core)
         add_test(NAME ${name} COMMAND ${name})

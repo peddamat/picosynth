@@ -6,22 +6,15 @@
 namespace monad {
 
 const char* EngineName(EngineId engine) {
-    static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM", "MSFA DX7", "TSF/WAV"};
+    static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM", "MSFA DX7", "SAMPLER"};
     const int i = int(engine);
     return i >= 0 && i < kNumEngines ? names[i] : names[0];
 }
 
+// The sampler is left out: it can only play on a track that has a sample (see App::NextEngine).
 bool EngineAvailable(EngineId engine) {
     return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::DaisyDrum ||
            engine == EngineId::MsfaDx7;
-}
-
-EngineId NextAvailableEngine(EngineId current) {
-    for (int step = 1; step <= kNumEngines; ++step) {
-        const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
-        if (EngineAvailable(candidate)) return candidate;
-    }
-    return EngineId::DaisyVa;
 }
 
 const char* ParamName(EngineId engine, int slot) {
@@ -32,7 +25,7 @@ const char* ParamName(EngineId engine, int slot) {
         {"MODEL", "HARMONICS", "TIMBRE", "MORPH"},
         {"TUNE", "DECAY", "PUNCH", "NOISE"},
         {"ALGO", "RATIO", "INDEX", "FEEDBACK"},
-        {"BANK", "PRESET", "DETUNE", "STEREO"},
+        {"START", "END", "SLICES", "PITCH"},
     };
     const int e = int(engine);
     return engineNames[e >= 0 && e < kNumEngines ? e : 0][slot & 3];
@@ -54,6 +47,13 @@ int Dx7FeedbackIndex(float v) {
     const int i = int(v * 7.0f + 0.5f);
     return i < 0 ? 0 : i > 7 ? 7 : i;
 }
+
+int SampleSlices(float v) {
+    const int i = 1 + int(v * 15.0f + 0.5f);
+    return i < 1 ? 1 : i > 16 ? 16 : i;
+}
+
+float SamplePitchSemitones(float v) { return std::floor((v - 0.5f) * 24.0f + 0.5f); }
 
 float Dx7RatioMult(float v) { return std::exp2((v - 0.5f) * 4.0f); }
 
@@ -117,6 +117,15 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
             std::snprintf(text, size, "FB %d", Dx7FeedbackIndex(v));
             return;
         }
+    } else if (engine == EngineId::Sampler) {
+        if (slot == 2) {
+            std::snprintf(text, size, "%d SL", SampleSlices(v));
+            return;
+        }
+        if (slot == 3) {
+            std::snprintf(text, size, "%+dst", int(SamplePitchSemitones(v)));
+            return;
+        }
     }
     std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f));
 }
@@ -132,6 +141,10 @@ float DefaultParam(EngineId engine, int track, int slot) {
     }
     if (engine == EngineId::MsfaDx7) {
         const float values[kNumParams] = {4.0f / 31.0f, 0.50f, 0.50f, 6.0f / 7.0f, 0.90f, 0.10f, 0.55f, 0.25f};
+        return values[slot];
+    }
+    if (engine == EngineId::Sampler) {
+        const float values[kNumParams] = {0.0f, 1.0f, 0.0f, 0.50f, 1.0f, 0.0f, 1.0f, 0.25f};
         return values[slot];
     }
     const float t = float(track);

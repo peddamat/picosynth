@@ -132,7 +132,7 @@ private:
     uint8_t plockMask_[kNumTracks] = {};
 
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
-    float mix_[kControlFrames] = {};
+    float mix_[2][kControlFrames] = {};  // left, right
     size_t mixRead_ = kControlFrames;
     Smoother masterGain_;
     float masterGainCur_ = 1.0f;
