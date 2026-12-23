@@ -11,9 +11,40 @@
 namespace monad {
 
 constexpr int kSeqSteps = 16;
+constexpr int kPatternSlots = 4;
+constexpr int kNumScenes = 8;
 constexpr float kSeqMinBpm = 60.0f;
 constexpr float kSeqMaxBpm = 200.0f;
 constexpr float kSeqMaxSwing = 0.75f;
+
+enum class QuantizeMode : uint8_t {
+    Off = 0,
+    Bar = 1,
+    Half = 2,
+    Quarter = 3,
+    Count = 4
+};
+
+struct SceneSlot {
+    uint8_t mutedMask = 0;
+    uint8_t patternIdx[kNumTracks] = {};
+    uint8_t bars = 4;
+    bool inChain = true;
+};
+
+struct PatternBankSummary {
+    uint8_t activePat[kNumTracks] = {};
+    int8_t queuedPat[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    uint8_t filledMask[kNumTracks] = {};
+    uint8_t activeScene = 0;
+    int8_t queuedScene = -1;
+    QuantizeMode quantize = QuantizeMode::Bar;
+    bool songChain = false;
+    uint8_t dupTarget = 1;
+    float mutateAmount = 0.25f;
+    bool hasUndo = false;
+    uint8_t sceneFilledMask = 0x0F;
+};
 
 enum class RepeatRate : uint8_t {
     Quarter = 0,
@@ -41,6 +72,8 @@ struct SeqStep {
     uint8_t condA = 1; // 1..4 cycle condition numerator
     uint8_t condB = 1; // 1..4 cycle condition denominator (1:1 = always)
     uint8_t ratchet = 1; // 1..4 sub-step triggers
+    int8_t plockSlot = -1;  // -1 = none, 0..7 = parameter lock slot
+    uint8_t plockValue = 0; // 0..255 -> 0.0..1.0
     bool active = false;
 };
 
@@ -74,7 +107,11 @@ struct PatternState {
 
 void InitDefaultPatterns(PatternState& state);
 void ApplyEuclidean(SeqTrackPattern& track);
+void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState);
+void WeavePatterns(const SeqTrackPattern& rhythmSrc, const SeqTrackPattern& pitchSrc, SeqTrackPattern& dst);
+bool TrackPatternHasSteps(const SeqTrackPattern& track);
 
+const char* QuantizeModeName(QuantizeMode q);
 const char* RepeatRateName(RepeatRate rate);
 double RepeatRateSteps(RepeatRate rate);
 const char* StripModeName(StripMode mode);
@@ -90,6 +127,12 @@ float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float 
 void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
                                  StripMode stripMode, char* text, size_t size);
 
+const char* PatternOverlayParamName(int slot);
+float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                                 int selectedStep);
+void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                               int selectedStep, char* text, size_t size);
+
 // Sample-accurate drift-free step clock driven from the audio thread (no allocation or locks).
 class Sequencer {
 public:
@@ -98,6 +141,8 @@ public:
         uint8_t note;
         float velocity;
         bool noteOn;
+        int8_t plockSlot = -1;
+        float plockValue = 0.0f;
     };
 
     Sequencer() { Reset(); }
@@ -187,7 +232,11 @@ public:
                             int(kControlFrames),
                             int(stepSamples * double(std::max<uint8_t>(1, step.gate)) / 16.0));
                         const int rCount = std::max(1, std::min(4, int(step.ratchet)));
-                        emit(Trigger{uint8_t(t), note, vel, true});
+                        const int8_t plSlot = (step.plockSlot >= 0 && step.plockSlot < kNumParams)
+                                                  ? step.plockSlot
+                                                  : int8_t(-1);
+                        const float plVal = float(step.plockValue) / 255.0f;
+                        emit(Trigger{uint8_t(t), note, vel, true, plSlot, plVal});
                         activeNote_[t] = note;
                         if (rCount > 1) {
                             const double subPeriod = stepSamples / double(rCount);

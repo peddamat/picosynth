@@ -34,7 +34,8 @@ add_library(monad_core STATIC
     src/app/App.cpp
     src/engine/Harmony.cpp
     src/ui/DirtyRects.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp src/ui/PadView.cpp
-    src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp src/ui/Ui.cpp)
+    src/ui/PatternView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp
+    src/ui/Ui.cpp)
 target_include_directories(monad_core PUBLIC src)
 target_link_libraries(monad_core PUBLIC daisysp_used plaits_used msfa_used Threads::Threads)
 if(MSVC)

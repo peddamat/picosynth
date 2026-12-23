@@ -52,6 +52,13 @@ private:
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
         std::atomic<uint8_t> transportFocus{0};
+        std::atomic<bool> lockActive{false};
+        std::atomic<bool> eventsMode{false};
+        std::atomic<bool> dupHeld{false};
+        std::atomic<uint8_t> patternFocus{0};
+        std::atomic<uint8_t> activePat{0};
+        std::atomic<uint8_t> activeScene{0};
+        std::atomic<bool> songChain{false};
         std::atomic<float> params[kNumTracks][kNumParams];
     };
 
@@ -62,6 +69,13 @@ private:
     void SyncTrackMutes();
     void PublishPattern();
     void PublishBrain();
+    void PublishBank();
+    void SyncActiveTrackToBank(int track);
+    void RequestPatternSlot(int track, int slot);
+    void ApplyPatternSlot(int track, int slot);
+    void RequestScene(int sceneIdx);
+    void ApplyScene(int sceneIdx);
+    void ServicePatternQueue();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
     void HandlePadHit(int pad, float velocity);
@@ -77,6 +91,18 @@ private:
     Snapshot<PatternState> uiPattern_;
     BrainState brain_;
     Snapshot<BrainState> uiBrain_;
+    SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
+    SeqTrackPattern undoPattern_[kNumTracks];
+    bool hasUndo_[kNumTracks] = {};
+    SceneSlot scenes_[kNumScenes];
+    PatternBankSummary bank_;
+    Snapshot<PatternBankSummary> uiBank_;
+    float lockParams_[kNumTracks][kNumParams] = {};
+    bool lockActive_ = false;
+    bool dupHeld_ = false;
+    uint32_t rngState_ = 0xC0FFEE11u;
+    uint32_t lastQuantStep_ = 0;
+    uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[4] = {};
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on

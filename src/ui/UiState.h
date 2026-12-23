@@ -10,7 +10,7 @@
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
-enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2 };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3 };
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {
@@ -39,6 +39,11 @@ struct UiState {
     float stripPos = -1.0f;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
+    bool lockActive = false;
+    bool eventsMode = false;
+    bool dupHeld = false;
+    uint8_t patternFocus = 0;
+    PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
