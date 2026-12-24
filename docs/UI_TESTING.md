@@ -22,6 +22,7 @@ tools/ui.py press file --with shift
 tools/ui.py turn 2 0.1              # knob 1-8 under the screens, change as a share of the range
 tools/ui.py nav -3                  # 4D encoder; `press nav-push` pushes it
 tools/ui.py pad 1                   # also: step 1-16 (SEQ), strip 0.5
+tools/ui.py pad 5 --with duplicate  # hold a button meanwhile
 tools/ui.py close
 ```
 

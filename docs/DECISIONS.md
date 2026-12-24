@@ -288,6 +288,18 @@ each view contains. `docs/design/screens/` has pictures of the four views, writt
 - **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
   another pattern into the slot drops it.
 
+## Storing scenes (Milestone 3d)
+
+- **Storing takes what plays: the patterns and `MUTE`.** `SOLO` is for listening for a moment, so it stays out, and so
+  does a pattern that still waits for its bar line. The bars stay as they were. An empty scene joins the song.
+- **`DUPLICATE` and `ERASE` with a pad, not `SHIFT`.** They already mean copy and remove there, and `SHIFT` + pad will do
+  what the MK3 has printed on the pads.
+- **The knobs change a chosen scene, not always the one that plays**, so that the next scene can be prepared. If the
+  chosen one plays, its changes are heard, and the choice goes along when the song moves on.
+- **Storing during a song does not move the song.** Otherwise the stored scene would become the current one, and the
+  song would go on from there.
+- **Emptying the scene that plays changes nothing that is heard.**
+
 ## Sounds and their level trim (Milestone 10a)
 
 - **The trim is not the mixer's level.** It is a second gain on the track, so loading a sound does not move a fader,

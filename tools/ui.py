@@ -124,18 +124,24 @@ def main():
     sub.add_parser("page", help="save the whole page, which shows the lights").add_argument("file")
     c = sub.add_parser("press", help="press buttons one after another, by MK3 name")
     c.add_argument("buttons", nargs="+", choices=sorted(BUTTONS), metavar="BUTTON")
-    c.add_argument("--with", dest="held", choices=["shift", "erase", "duplicate", "perform"], help="hold this meanwhile")
+    held = dict(dest="held", choices=["shift", "erase", "duplicate", "perform"], help="hold this meanwhile")
+    c.add_argument("--with", **held)
     c = sub.add_parser("turn", help="turn a knob under the screens")
     c.add_argument("knob", type=int, choices=range(1, 9))
     c.add_argument("amount", type=float, help="change as a share of the range, -1 to 1")
     sub.add_parser("nav", help="turn the 4D encoder").add_argument("clicks", type=int)
-    sub.add_parser("pad", help="hit a pad").add_argument("number", type=int, choices=range(1, 17))
+    c = sub.add_parser("pad", help="hit a pad")
+    c.add_argument("number", type=int, choices=range(1, 17))
+    c.add_argument("--with", **held)
     sub.add_parser("step", help="tap a step of the grid in SEQ").add_argument("number", type=int, choices=range(1, 17))
     sub.add_parser("strip", help="touch the Smart Strip and let go").add_argument("position", type=float, help="0 to 1")
     sub.add_parser("buttons", help="list the button names")
     sub.add_parser("close", help="close the browser")
     a = p.parse_args()
 
+    held = getattr(a, "held", None)
+    if held:
+        send(f"b:{BUTTONS[held]}:1")
     if a.command == "install":
         install()
     elif a.command == "open":
@@ -147,12 +153,8 @@ def main():
     elif a.command == "page":
         page(a.file)
     elif a.command == "press":
-        if a.held:
-            send(f"b:{BUTTONS[a.held]}:1")
         for name in a.buttons:
             send(f"b:{BUTTONS[name]}:1", f"b:{BUTTONS[name]}:0")
-        if a.held:
-            send(f"b:{BUTTONS[a.held]}:0")
     elif a.command == "turn":
         k = a.knob - 1
         send(f"ec:{k}:1", f"et:{k}:{a.amount:.4f}", f"ec:{k}:0")
@@ -169,6 +171,8 @@ def main():
         print(" ".join(BUTTONS))
     elif a.command == "close":
         run("close")
+    if held:
+        send(f"b:{BUTTONS[held]}:0")
 
 
 if __name__ == "__main__":
