@@ -32,6 +32,7 @@ public:
     // Before Start only. The loader's setup function runs on its own thread.
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
+    void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
@@ -124,6 +125,7 @@ private:
     void ApplyProject(const ProjectData& project);
     void SelectProject(int direction);
     void SaveProject(bool asNew);
+    void MakeBundle();
     void LoadSelectedProject();
     void ServiceProjects();
     void PublishProject();
@@ -205,7 +207,7 @@ private:
     uint32_t seenProjects_ = 0;
     int selectedProject_ = 0;
     char selectedProjectName_[kMaxFileName] = {};
-    char projectName_[kMaxFileName] = {};  // where SHIFT + FILE saves, empty for a new project
+    char projectName_[kMaxFileName] = {};  // where SHIFT + FILE saves, empty for a new project, or a bundle
     char projectTitle_[64] = {}, projectAuthor_[64] = {};
     bool projectFromNewer_ = false;  // saving over its file would lose what this version cannot read
     std::string savedProject_;             // as it was last saved or loaded, to notice changes

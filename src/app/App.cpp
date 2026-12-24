@@ -1159,8 +1159,25 @@ void App::SelectProject(int direction) {
 void App::SaveProject(bool asNew) {
     if (projectBusy_) return;
     savingProject_ = WriteProject(CollectProject());
-    projectBusy_ = loader_.RequestSaveProject(asNew || projectFromNewer_ ? "" : projectName_, savingProject_);
+    // A bundle stays as it was made. Changes to it go into a project of their own.
+    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_);
+    projectBusy_ = loader_.RequestSaveProject(newFile ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
+    PublishSampler();
+}
+
+// Only of a saved project, so that a bundle never differs from the project it is named after.
+void App::MakeBundle() {
+    if (projectBusy_) return;
+    ProjectState& state = sampler_.project;
+    const std::string text = WriteProject(CollectProject());
+    if (projectName_[0] == 0 || IsBundleName(projectName_) || projectFromNewer_ || text != savedProject_) {
+        state.status = ProjectState::Status::Error;
+        std::snprintf(state.message, sizeof state.message, "SAVE THE PROJECT FIRST");
+    } else {
+        projectBusy_ = loader_.RequestBundle(projectName_, text);
+        if (projectBusy_) state.status = ProjectState::Status::Bundling;
+    }
     PublishSampler();
 }
 
@@ -1194,6 +1211,10 @@ void App::ServiceProjects() {
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
             continue;
         }
+        if (result.bundled) {
+            state.status = ProjectState::Status::Bundled;
+            continue;
+        }
         if (result.saved) {
             savedProject_ = savingProject_;
             projectFromNewer_ = false;  // that went into a file of its own
@@ -1224,10 +1245,19 @@ void App::ServiceProjects() {
     if (changed) PublishSampler();
 }
 
+template <size_t Size>
+static void ShowProjectName(char (&to)[Size], const char* name) {
+    const int length = int(std::strlen(name));
+    if (IsBundleName(name))
+        std::snprintf(to, Size, "BUNDLE " MONAD_BULLET " %.*s", std::min(length - 1, int(Size) - 12), name);
+    else
+        std::snprintf(to, Size, "%.*s", int(Size) - 1, name);
+}
+
 void App::PublishProject() {
     ProjectState& p = sampler_.project;
     const FileList& list = loader_.Projects();
-    std::snprintf(p.name, sizeof p.name, "%.39s", projectName_);
+    ShowProjectName(p.name, projectName_);
     ShowPath(p.folder, loader_.ProjectFolder());
     p.listRead = list.revision != 0;
     p.count = list.count;
@@ -1237,7 +1267,7 @@ void App::PublishProject() {
     p.selectedRow = p.selected - top;
     for (int i = 0; i < p.rowCount; ++i) {
         p.rows[i] = {};
-        std::snprintf(p.rows[i].name, sizeof p.rows[i].name, "%.63s", list.files[top + i].name);
+        ShowProjectName(p.rows[i].name, list.files[top + i].name);
         p.rows[i].bytes = list.files[top + i].bytes;
     }
     for (int t = 0; t < kNumTracks; ++t) {
@@ -1798,6 +1828,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.index == uint8_t(Button::Duplicate)) {
                 const bool down = e.value >= 0.5f;
+                if (down && Overlay(model_.overlay.load(relaxed)) == Overlay::File) {
+                    MakeBundle();
+                    break;
+                }
                 dupHeld_ = down;
                 model_.dupHeld.store(down, relaxed);
                 if (down && shiftHeld_) {

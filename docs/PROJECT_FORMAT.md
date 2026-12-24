@@ -1,7 +1,7 @@
 # Project file format, version 2
 
 Status: approved by the owner on 23 December 2026. **The format itself (8a), samples with a checksum and
-save history (8b) are done.** Bundles (8c) and demo songs (8d) are not.
+save history (8b), and bundles (8c) are done.** Demo songs (8d) are not.
 
 ## Why a version 2
 
@@ -133,7 +133,16 @@ BUNDLES/Night Bus/Night Bus.monad
 BUNDLES/Night Bus/samples/breaks/amen.wav
 ```
 
-A bundle is a plain folder holding the project and every file it uses.
+A bundle is a plain folder holding the project and every file it uses. In the `FILE` screen, `DUPLICATE` makes one from
+the current project, which has to be saved first.
+
+- Each file has the same path below `samples` as in the project, and is checked against its checksum while copying. If
+  one is missing or different, no bundle is made, and an older one of that name stays.
+- It is written to a hidden folder first and then renamed, so a bundle in the list is complete.
+- Bundles are in the project list, after the projects. Opening one copies nothing: a file that is not in `SAMPLES` with
+  the right checksum is read from the bundle. This works for any project, so one saved from a bundle needs that bundle,
+  or its files in `SAMPLES`.
+- Saving after opening a bundle makes a new project. The bundle does not change.
 
 ## Demo songs
 

@@ -19,6 +19,7 @@ const char* LoadErrorText(LoadError error) {
         case LoadError::PoolFull: return "NOT ENOUGH SAMPLE RAM";
         case LoadError::ReadFailed: return "READ ERROR";
         case LoadError::WriteFailed: return "CANNOT WRITE FILE";
+        case LoadError::FileMissing: return "A SAMPLE IS MISSING";
         case LoadError::Cancelled: return "CANCELLED";
     }
     return "";

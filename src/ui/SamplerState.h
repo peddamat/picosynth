@@ -37,7 +37,7 @@ struct BrowserState {
 // The FILE overlay: projects.
 struct ProjectState {
     // LoadedPart: a later version wrote the file, and some of it means nothing here.
-    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Confirm, Error };
+    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Confirm, Error, Bundling, Bundled };
     // Changed: there is a file of that name, but not the one the project was made with.
     enum class Load : uint8_t { None, Waiting, Done, Missing, Changed };
     struct Track {
@@ -48,7 +48,7 @@ struct ProjectState {
 
     Status status = Status::Idle;
     char message[32] = {};  // when status is Error
-    char name[40] = {};     // of the project last loaded or saved, empty if none
+    char name[40] = {};     // of the project or bundle last loaded or saved, empty if none
     char folder[40] = {};
     bool listRead = false;
     int count = 0;

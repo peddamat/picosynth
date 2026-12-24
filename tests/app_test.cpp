@@ -541,6 +541,83 @@ static void TestProjectSamples() {
     fs::remove_all(folder);
 }
 
+// Makes a bundle with DUPLICATE in the FILE screen, and opens it where neither the project nor its sample exists.
+static void TestBundle() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_bundle_app_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "samples" / "low");
+    fs::create_directories(folder / "projects");
+    const auto textOf = [&](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    WriteLevelWav(folder / "samples" / "low" / "down.wav", -12000, 480000);
+    const std::string wav = textOf(folder / "samples" / "low" / "down.wav");
+    char file[128];
+    std::snprintf(file, sizeof file, "file 1 path=\"low/down.wav\" mono=off bytes=%d crc32=%08x\n", int(wav.size()),
+                  unsigned(Crc32(0, wav.data(), wav.size())));
+    std::ofstream(folder / "projects" / "Night Bus.monad", std::ios::binary)
+        << "monad-project 2\ntrack 1 engine=sampler\n" << file << "end\n";
+    const fs::path bundle = folder / "bundles" / "Night Bus";
+
+    for (int round = 0; round < 2; ++round) {
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "round %d, timed out: %s", round, what);
+        };
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder((folder / (round == 0 ? "samples" : "no samples")).u8string());
+        app->SetProjectFolder((folder / (round == 0 ? "projects" : "no projects")).u8string());
+        app->SetBundleFolder((folder / "bundles").u8string());
+        std::atomic<bool> running{true};
+        std::atomic<float> last{0.0f};
+        std::thread audio([&] {
+            float out[kAudioFrames * 2];
+            while (running) {
+                App::AudioCallback(app.get(), out, kAudioFrames);
+                last = out[0];
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
+        });
+        app->Start();
+        mk3.Press(Button::File);
+        if (round == 0) {
+            mk3.Press(Button::Duplicate);  // nothing was saved yet
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            CHECK(!fs::exists(folder / "bundles"));
+        }
+        waitFor("the project", [&] {
+            if (mk3.engine == int(EngineId::Sampler)) return true;
+            mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return false;
+        });
+        waitFor("its sample", [&] {
+            mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
+            return last < -0.1f;
+        });
+        if (round == 0) {
+            mk3.Press(Button::Duplicate);
+            waitFor("the bundle", [&] { return fs::exists(bundle / "Night Bus.monad"); });
+            CHECK(textOf(bundle / "samples" / "low" / "down.wav") == wav);
+        } else {
+            // Saving leaves the bundle alone, and the new project still knows its sample by the same name.
+            const std::string before = textOf(bundle / "Night Bus.monad");
+            mk3.Press(Button::Shift);
+            mk3.Press(Button::File);
+            mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+            waitFor("a new project", [&] { return fs::exists(folder / "no projects" / "PROJECT_001.monad"); });
+            CHECK(textOf(folder / "no projects" / "PROJECT_001.monad").find(file) != std::string::npos);
+            CHECK(textOf(bundle / "Night Bus.monad") == before);
+        }
+        app->Stop();
+        running = false;
+        audio.join();
+    }
+    fs::remove_all(folder);
+}
+
 // Records knobs into the steps, erases them, and looks at the result in saved projects.
 static void TestAutomation() {
     const std::filesystem::path folder =
@@ -912,7 +989,7 @@ int main() {
         {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
-        {"project samples", TestProjectSamples}};
+        {"project samples", TestProjectSamples}, {"bundle", TestBundle}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

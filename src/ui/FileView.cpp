@@ -38,6 +38,8 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
         case ProjectState::Status::LoadedPart: right = "PARTLY LOADED. SAVES AS NEW", color = kBusy; break;
         case ProjectState::Status::Saved: right = "SAVED", color = kGood; break;
         case ProjectState::Status::Confirm: right = "NOT SAVED! PUSH AGAIN TO LOAD", color = kBusy; break;
+        case ProjectState::Status::Bundling: right = "MAKING A BUNDLE", color = kBusy; break;
+        case ProjectState::Status::Bundled: right = "BUNDLE MADE", color = kGood; break;
         case ProjectState::Status::Error: right = p.message, color = kError; break;
     }
     sampler::Header(fb, "FILE " MONAD_BULLET " PROJECTS", right, color);
@@ -89,13 +91,14 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
 void DrawHelp(Framebuffer& fb, const UiState&, int) {
     fb.Fill(kHelp, 0x0D0F16);
     fb.Fill({0, kHelp.y, kScreenW, 1}, 0x1D2230);
-    static constexpr const char* const kLines[4][2] = {{"SHIFT + FILE", "SAVE"},
+    static constexpr const char* const kLines[5][2] = {{"SHIFT + FILE", "SAVE"},
                                                       {"SHIFT + PUSH 4D", "SAVE AS A NEW PROJECT"},
                                                       {"PUSH 4D", "LOAD THE SELECTED PROJECT"},
+                                                      {"DUPLICATE", "PUT PROJECT AND SAMPLES INTO A BUNDLE"},
                                                       {"FILE", "CLOSE"}};
-    for (int i = 0; i < 4; ++i) {
-        fb.Text(kFontBodyBold, 20, 210 + i * 17, kLines[i][0], kText);
-        fb.Text(kFontBody, 170, 210 + i * 17, kLines[i][1], kGrey);
+    for (int i = 0; i < 5; ++i) {
+        fb.Text(kFontBodyBold, 20, 208 + i * 15, kLines[i][0], kText);
+        fb.Text(kFontBody, 170, 208 + i * 15, kLines[i][1], kGrey);
     }
 }
 
