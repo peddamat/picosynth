@@ -20,12 +20,12 @@ Each task should keep all tests passing and add tests of its own.
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
-| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d is next |
+| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
 
 ## What is next
 
-1. **8d.** It needs no hardware, but the owner has to like the songs. The checksums of 8b still have to be timed on the Luckfox.
+1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**, after the owner has approved a plan.
 3. **2b**, then **6b**, when the Maschine MK3 is here.
 4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
@@ -245,7 +245,9 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    Not yet timed on the board: `boardtest files`.
 3. **8c. Bundles:** **Done.** A project and its files in one folder, made with `DUPLICATE` in the `FILE` screen and
    opened from the project list. Not yet tried on the board.
-4. **8d. Demo songs:** **Next.** Several bundles that together use every feature, and a test that loads and renders them.
+4. **8d. Demo songs:** **To be heard by the owner.** Three bundles in `demos/` that together use every engine and
+   feature, and `demo_test`, which loads and renders them. They showed that a song chain skipped scenes 5 to 8, which
+   is fixed. Copying them to the card is part of 6b.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
 ## Milestone 9: Longer patterns and notes (not started)

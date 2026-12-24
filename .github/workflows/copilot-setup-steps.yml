@@ -36,7 +36,7 @@ jobs:
         run: |
           cmake -S . -B build-arm -G Ninja -DMONAD_DESKTOP=OFF -DMONAD_BOARDTEST=ON -DCMAKE_TOOLCHAIN_FILE=cmake/arm-cortex-a7.cmake
           cmake --build build-arm
-          for t in ring_test audio_test sample_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done
+          for t in ring_test audio_test sample_test ui_test app_test demo_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done
 
       - name: ThreadSanitizer build
         run: |

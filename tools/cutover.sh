@@ -42,7 +42,7 @@ step "desktop tests" ctest --preset desktop
 step "tsan tests" setarch -R ctest --preset tsan
 arm_tests() {
     local t
-    for t in ring_test audio_test sample_test ui_test app_test; do
+    for t in ring_test audio_test sample_test ui_test app_test demo_test; do
         echo "$t"
         QEMU_CPU=cortex-a7 qemu-arm "$out/arm/$t"
     done
