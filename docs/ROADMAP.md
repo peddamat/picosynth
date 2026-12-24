@@ -32,7 +32,8 @@ plan changes.
 
 ## Milestone 2a: results on the stock Luckfox Pico Mini B
 
-Measured on the owner's Luckfox Pico Mini B (`1104 MHz`, stock kernel `5.10.110`, `preempt no`):
+Measured on the owner's Luckfox Pico Mini B (`1104 MHz`, stock kernel `5.10.110`, `preempt no`).
+The full list is in `docs/measurements/2026-12-20-boardtest-part1.md`.
 
 - **CPU fits comfortably:**
   - `DAISY VA + FILTER`: `2.4 %` avg (`2.8 %` peak)
