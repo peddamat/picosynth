@@ -513,6 +513,7 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.dupHeld != lastSentPanel_.dupHeld ||
                        state.activePat != lastSentPanel_.activePat ||
                        state.activeScene != lastSentPanel_.activeScene ||
+                       std::memcmp(state.knobNames, lastSentPanel_.knobNames, sizeof state.knobNames) != 0 ||
                        state.songChain != lastSentPanel_.songChain ||
                        state.brain.root != lastSentPanel_.brain.root ||
                        state.brain.scale != lastSentPanel_.brain.scale ||

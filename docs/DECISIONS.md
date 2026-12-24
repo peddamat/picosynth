@@ -259,6 +259,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Three levels.** The MK3 has four, but off and dim are already hard to tell apart in daylight.
 - **Off is sent as 0.** `(colour << 2) | 0` is dim in two open drivers for NI devices.
 - **An empty step is off, although a hit sets it.** Otherwise the pattern would not stand out.
+- **Scenes look like patterns**: white plays, coloured is stored, dim is empty. Dim for stored and off for empty would
+  have been white like the playing one, but nothing may depend on the difference between off and dim.
 - **The group of a track that cannot be heard is off**, whether through its own `MUTE` or the `SOLO` of another track.
 - **One light says which page is open.** A view under another page is dim, because pressing it goes back there.
 - **While a button is held, what works with it is bright, not dim.** The difference to off has to be seen at once.
@@ -305,3 +307,25 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
 - **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
   another pattern into the slot drops it.
+
+## Storing scenes (Milestone 3d)
+
+- **Storing takes what plays: the patterns and `MUTE`.** `SOLO` is for listening for a moment, so it stays out, and so
+  does a pattern that still waits for its bar line. The bars stay as they were. An empty scene joins the song.
+- **`DUPLICATE` and `ERASE` with a pad, not `SHIFT`.** They already mean copy and remove there, and `SHIFT` + pad will do
+  what the MK3 has printed on the pads.
+- **The knobs change a chosen scene, not always the one that plays**, so that the next scene can be prepared. If the
+  chosen one plays, its changes are heard, and the choice goes along when the song moves on.
+- **Storing during a song does not move the song.** Otherwise the stored scene would become the current one, and the
+  song would go on from there.
+- **Emptying the scene that plays changes nothing that is heard.**
+
+## 808 kick and hi-hat (24 December 2026)
+
+- **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the
+  knob to a negative number, where the original takes 0 to 1, and it multiplies both FM amounts by 50. The kick was a
+  click that fell 40 dB in 0.08 s. Now `DECAY` runs from 0.17 s to 1.9 s, and the default is 0.49 s. Existing
+  projects and demo songs have a longer and louder kick. Because it rings, the engine now has a `Panic`.
+- **The hi-hat is Plaits' too**, the same one as its `HI-HAT` model's main output. DaisySP's `SetDecay` gives it -1.2
+  to 0.5 instead of 0 to 1, and it passes a filter resonance of 3 to 9 where its `Svf` takes 0 to 1. A closed hat fell
+  40 dB in 5 ms. Now it takes 40 to 180 ms, and an open hat 0.3 to 1.6 s.

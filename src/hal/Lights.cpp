@@ -20,6 +20,8 @@ Held HeldButton(const PanelState& s) {
                            : Held::Nothing;
 }
 
+bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Pattern && s.patternFocus == 1; }
+
 // Only what works together with the held button is lit, and bright, because off and dim look alike in daylight.
 void LightHeld(const PanelState& s, Held held, PanelLights& l) {
     const auto light = [&l](Button b, bool works = true) {
@@ -66,7 +68,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
     light(Button::Pattern, s.overlay == Overlay::Pattern && s.patternFocus == 0);
-    light(Button::Scene, s.overlay == Overlay::Pattern && s.patternFocus == 1);
+    light(Button::Scene, OnSceneScreen(s));
     light(Button::Tempo, s.overlay == Overlay::Transport && s.transportFocus == 0);
     light(Button::Swing, s.overlay == Overlay::Transport && s.transportFocus == 1);
     light(Button::Volume, s.overlay == Overlay::Transport && s.transportFocus == 2);
@@ -117,18 +119,14 @@ void LightGroups(const PanelState& s, PanelLights& l) {
                                                                                   : Light::Off};
 }
 
-Light PatternPad(const PanelState& s, int slot) {
+// A pattern of the track, or a scene on its screen: white plays, coloured is stored, dim is empty.
+Light SlotPad(const PanelState& s, int pad) {
+    const bool scenes = OnSceneScreen(s);
     const uint8_t track = uint8_t(s.track);
-    if (slot >= kPatternSlots) return {};
-    if (slot == s.queuedPat) return {track, s.beat ? Light::Bright : Light::Off};
-    if (slot == s.activePat) return {Light::kWhite, Light::Bright};
-    return {track, (s.filledPats >> slot & 1) != 0 ? Light::Bright : Light::Dim};
-}
-
-Light ScenePad(const PanelState& s, int scene) {
-    if (scene >= kNumScenes) return {};
-    if (scene == s.queuedScene) return {Light::kWhite, s.beat ? Light::Bright : Light::Off};
-    return {Light::kWhite, scene == s.activeScene ? Light::Bright : Light::Dim};
+    if (pad >= (scenes ? kNumScenes : kPatternSlots)) return {};
+    if (pad == (scenes ? s.queuedScene : s.queuedPat)) return {track, s.beat ? Light::Bright : Light::Off};
+    if (pad == (scenes ? s.activeScene : s.activePat)) return {Light::kWhite, Light::Bright};
+    return {track, ((scenes ? s.filledScenes : s.filledPats) >> pad & 1) != 0 ? Light::Bright : Light::Dim};
 }
 
 // An empty step is off, although a hit sets it. Otherwise the pattern would not stand out.
@@ -145,9 +143,11 @@ Light Pad(const PanelState& s, Held held, int pad) {
     const uint8_t track = uint8_t(s.track);
     if (s.perform)
         return (s.throwHeld >> pad & 1) != 0 ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
-    if (held == Held::Erase)
-        return {Light::kRed, ((s.seqActiveMask | s.seqLockMask) >> pad & 1) != 0 ? Light::Bright : Light::Off};
-    if (held == Held::Duplicate) return PatternPad(s, pad);
+    if (held == Held::Erase) {
+        const int filled = OnSceneScreen(s) ? s.filledScenes : s.seqActiveMask | s.seqLockMask;
+        return {Light::kRed, (filled >> pad & 1) != 0 ? Light::Bright : Light::Off};
+    }
+    if (held == Held::Duplicate) return SlotPad(s, pad);
 
     const bool pattern = s.overlay == Overlay::Pattern, step = s.padMode == PadMode::Step;
     const bool chooses = pattern && pad < (s.patternFocus == 0 ? kPatternSlots : kNumScenes);
@@ -155,7 +155,7 @@ Light Pad(const PanelState& s, Held held, int pad) {
         // SHIFT + pad gives the selected step its note.
         if (chooses || step || s.rec || s.view != int(View::Seq)) return {};
     } else {
-        if (chooses) return s.patternFocus == 0 ? PatternPad(s, pad) : ScenePad(s, pad);
+        if (chooses) return SlotPad(s, pad);
         if (step) return pattern ? Light{} : StepPad(s, pad);
     }
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};

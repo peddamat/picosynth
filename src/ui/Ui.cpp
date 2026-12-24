@@ -166,7 +166,8 @@ uint64_t PatternsKey(const UiState& s, int) {
 }
 uint64_t ScenesKey(const UiState& s, int) {
     const PatternBankSummary& b = s.bank;
-    return Key().Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneMuted).Add(b.scenePattern);
+    return Key().Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneMuted).Add(b.scenePattern)
+        .Add(b.sceneInSong).Add(b.sceneBars).Add(b.editScene).Add(s.patternFocus).Add(s.track);
 }
 uint64_t LocksKey(const UiState& s, int) {
     const int step = s.selectedStep & (kSeqSteps - 1);

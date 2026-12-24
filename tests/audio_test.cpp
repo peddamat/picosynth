@@ -537,6 +537,48 @@ static void TestDaisyDrum() {
         CHECK((c->ReadSnapshot().activeVoices & 1) == 0, "DaisyDrum active voice flag must clear after note %d", note);
     }
 
+    // The kick has a body, not just a click: at the default DECAY it still rings after 150 ms.
+    {
+        Core c = makeDrum();
+        Note(*c, 0, 36, true, 0.9f);
+        const float hit = Peak(Render(*c, 2400));
+        Render(*c, 4800);
+        const float body = Peak(Render(*c, 2400));
+        CHECK(body > hit * 0.1f, "kick must ring on (hit %f, after 150 ms %f)", double(hit), double(body));
+    }
+
+    // The same for the closed hat: a short tick, but not one that is over in a few milliseconds.
+    {
+        Core c = makeDrum();
+        Note(*c, 0, 42, true, 0.9f);
+        const float hit = Peak(Render(*c, 960));
+        Render(*c, 480);
+        const float tail = Peak(Render(*c, 480));
+        CHECK(tail > hit * 0.05f, "closed hat must last (hit %f, after 30 ms %f)", double(hit), double(tail));
+    }
+
+    // Panic cuts even the longest open hat.
+    {
+        Core c = makeDrum();
+        Param(*c, 0, 1, 1.0f);
+        Note(*c, 0, 46, true, 1.0f);
+        Render(*c, 4800);
+        c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        Render(*c, 9600);
+        CHECK(Peak(Render(*c, 4800)) < 0.001f, "panic must silence the open hat");
+    }
+
+    // Panic cuts even the longest kick.
+    {
+        Core c = makeDrum();
+        Param(*c, 0, 1, 1.0f);
+        Note(*c, 0, 36, true, 1.0f);
+        Render(*c, 4800);
+        c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        Render(*c, 9600);
+        CHECK(Peak(Render(*c, 4800)) < 0.001f, "panic must silence the kick");
+    }
+
     // Closed hi-hat chokes a ringing open hi-hat quickly.
     {
         Core cOpen = makeDrum();

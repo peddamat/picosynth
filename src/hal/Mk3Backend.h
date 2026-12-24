@@ -60,6 +60,7 @@ struct PanelState {
     uint8_t filledPats = 0;  // bit per slot
     uint8_t activeScene = 0;
     int8_t queuedScene = -1;
+    uint8_t filledScenes = 0;  // bit per scene
     bool songChain = false;
     uint8_t seqPage = 0, seqPages = 1;  // the pads show the steps of one page
     uint16_t seqActiveMask = 0;         // of that page

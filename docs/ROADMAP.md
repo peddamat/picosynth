@@ -14,7 +14,7 @@ Each task should keep all tests passing and add tests of its own.
 | 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: `Brain` follow, arpeggiator |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Mostly done.** Open: `FOLLOW` has no effect yet |
-| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Mostly done.** Open: storing scenes, `DUPLICATE` for sounds |
+| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Mostly done.** Open: `DUPLICATE` for sounds |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
@@ -22,6 +22,7 @@ Each task should keep all tests passing and add tests of its own.
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
+| 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10d done |
 | 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a is done, 11b is next |
 
 ## What is next
@@ -146,8 +147,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
 ### 3d. Pattern management & edit workflow (mostly done)
 
-- **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. **Partly done:**
-  scenes cannot be stored or edited on the device. They come from the defaults or a project file.
+- **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. On the `SCENE`
+  screen, `DUPLICATE` + pad stores what plays, `ERASE` + pad empties a scene, and the knobs change it.
 - **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally. Queued switches and song chains
   start exactly on their step (fixed before Milestone 9).
 - **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). **Partly done:** it
@@ -269,6 +270,10 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
    64 steps while turning knobs with `AUTO`.
 4. **9d. Comfort:** **Done.** `REC` stores how long a pad was held as the length of the note. `DUPLICATE` + `>` makes the
    pattern twice as long, with its steps repeated, and `SHIFT` + `VARIATION` takes that back.
+
+## Milestone 10: Sound presets (approved, one PR per task)
+
+Plan, decisions, tasks 10a to 10i and mockups are in `docs/PRESETS.md`.
 
 ## Milestone 11: Subscreens for the MK3 (approved, one PR per task)
 

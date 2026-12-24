@@ -120,8 +120,8 @@ The web page prints the words of the MK3. It has other ones on 14 buttons now, a
 ### 11e. Song page (`song.png`)
 
 `SCENE` opens it, `PATTERN` keeps its own page. It shows the scenes in the order they play, and the pattern and mute of
-each track in the chosen scene. New: `STORE NOW`, `COPY`, `CLEAR`, and changing the bars and the place in the song. The
-data and its place in the project file exist.
+each track in the chosen scene. New: `COPY`, and changing the place in the song. Storing, emptying and changing the bars
+exist since 3d, with `DUPLICATE` or `ERASE` + pad and the knobs. They get action keys, `STORE NOW` and `CLEAR`.
 
 **Done when:** `app_test` stores three scenes, plays them as a song and gets the same after saving and loading.
 
