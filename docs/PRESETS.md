@@ -146,7 +146,8 @@ of `SOUND`:
 | `GLIDE` | Slide time between notes |
 | `VEL` | How much velocity adds to `ENV AMT` |
 
-- **All four are off when absent or at zero**, and existing projects and demo songs then sound as before.
+- **`ENV AMT`, `GLIDE` and `VEL` are off when absent or at zero**, and existing projects and demo songs then sound as
+  before. `ENV DECAY` is a time and only matters when `ENV AMT` or `VEL` is up.
 - Pressing `CHANNEL` / `PLUG-IN` again on `SOUND` flips the page. The arrows stay free for Milestone 9's plan. Only the
   left screen's knobs change. The right screen keeps `CUTOFF`, `RESO`, `DECAY` and `FX SEND`.
 - The filter is in `TrackStrip`, so the envelope goes there. Other engines could use it later.
@@ -155,6 +156,19 @@ of `SOUND`:
 - A Moog-style ladder filter (DaisySP's MIT `LadderFilter`) is **not** included. Its CPU cost has to be measured on the
   board first.
 
+**Page 1** is today's page with `1/2` in the header. With the envelope in use, the right screen shows where it opens the
+filter to and how fast it falls.
+
+![DAISY VA page 1](design/presets/7-va-page1.png)
+
+**Page 2**, with `ENV AMT` touched.
+
+![DAISY VA page 2](design/presets/8-va-page2.png)
+
+**Page 2 with everything off**, as on an existing project.
+
+![DAISY VA page 2, off](design/presets/9-va-page2-off.png)
+
 ## Open for the owner
 
 | # | Question | Recommendation |
@@ -162,4 +176,4 @@ of `SOUND`:
 | 1 | Does a sound leave `FX SEND` alone? | Yes |
 | 2 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 3), as `ENGINE` keeps them today |
 | 3 | The 96 `6-OP` patches: names on the knob only, or also entries in the sound list? | Knob only. Listed, they would outnumber our own sounds |
-| 4 | Where the new `DAISY VA` knobs go | A second page of `SOUND`, as above. Mockups before the code |
+| 4 | Where the new `DAISY VA` knobs go | A second page of `SOUND`, as in mockups 7 to 9 |
