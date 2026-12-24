@@ -162,8 +162,9 @@ Light Pad(const PanelState& s, Held held, int pad) {
     return {track, Light::Dim};
 }
 
+constexpr int kLast = kStripLights - 1, kMiddle = kLast / 2;
+
 void LightStrip(const PanelState& s, Held held, PanelLights& l) {
-    constexpr int kLast = kStripLights - 1, kMiddle = kLast / 2;
     const uint8_t track = uint8_t(s.track);
     const auto at = [](float pos) { return int(std::min(1.0f, std::max(0.0f, pos)) * float(kLast) + 0.5f); };
     const bool touched = s.stripPos >= 0.0f;
