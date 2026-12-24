@@ -56,6 +56,7 @@ static UiState Default(int track) {
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(track, p);
     for (float& v : s.level) v = kDefaultLevel;
     for (float& v : s.pan) v = kDefaultPan;
+    for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = DefaultFxParam(i);
     InitDefaultPatterns(g_pattern);
     s.pattern = &g_pattern;
     s.audio = &g_audio;
@@ -71,7 +72,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(40)) {
+            switch (random(44)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -262,6 +263,9 @@ static void TestRandom() {
                     break;
                 case 36: s.mutedTracks = uint8_t(random(256)); s.soloTracks = random(2) ? 0 : uint8_t(random(256)); break;
                 case 37: s.level[random(8)] = float(random(101)) * 0.01f; s.pan[random(8)] = float(random(101)) * 0.01f; break;
+                case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
+                case 40:
+                case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
                 case 38:  // without a new scope picture
                     g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
                     g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
@@ -375,7 +379,11 @@ static void WritePictures(const std::string& folder) {
     s.mutedTracks = 0x20, s.touchedEncoder = 1;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/smix_left.ppm", panel.screens[0]);
-    WritePpm(folder + "/smix_right.ppm", panel.screens[1]);
+    for (int page = 0; page < kNumFxPages; ++page) {
+        s.fxPage = page;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/smix_right" + std::to_string(page) + ".ppm", panel.screens[1]);
+    }
     s.view = View::Sampler, s.touchedEncoder = -1;
 
     s.overlay = Overlay::Browser;

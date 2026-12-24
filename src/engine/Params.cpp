@@ -117,6 +117,64 @@ void FormatPan(float v, char* text, size_t size) {
         std::snprintf(text, size, "%c%d", percent < 0 ? 'L' : 'R', percent < 0 ? -percent : percent);
 }
 
+namespace {
+int StepOf(float v, int count) {
+    const int i = int(v * float(count - 1) + 0.5f);
+    return i < 0 ? 0 : i >= count ? count - 1 : i;
+}
+struct DelayTime {
+    const char* name;
+    float steps;
+};
+constexpr DelayTime kDelayTimes[] = {
+    {"1/32", 0.5f}, {"1/16T", 2.0f / 3.0f}, {"1/16", 1.0f}, {"1/8T", 4.0f / 3.0f}, {"1/16D", 1.5f}, {"1/8", 2.0f},
+    {"1/4T", 8.0f / 3.0f}, {"1/8D", 3.0f}, {"1/4", 4.0f}, {"1/2T", 16.0f / 3.0f}, {"1/4D", 6.0f}, {"1/2", 8.0f}};
+constexpr int kNumDelayTimes = int(sizeof kDelayTimes / sizeof kDelayTimes[0]);
+}  // namespace
+
+const char* FxParamName(int slot) {
+    static const char* const names[kNumFxParams] = {
+        "POSITION", "SIZE", "DENSITY", "TEXTURE", "MODE", "PITCH", "FEEDBACK", "REVERB",
+        "TIME", "FEEDBACK", "TONE", "WIDTH", "CLOUDS", "DELAY", "DLY>CLDS", "FREEZE"};
+    return names[slot >= 0 && slot < kNumFxParams ? slot : 0];
+}
+
+float DefaultFxParam(int slot) {
+    static constexpr float values[kNumFxParams] = {
+        0.30f, 0.50f, 0.78f, 0.60f, 0.0f, 0.5f, 0.20f, 0.40f,
+        7.0f / 11.0f, 0.40f, 0.40f, 1.0f, kDefaultLevel, kDefaultLevel, 0.0f, 0.0f};
+    return values[slot >= 0 && slot < kNumFxParams ? slot : 0];
+}
+
+int FxModeIndex(float v) { return StepOf(v, kNumFxModes); }
+const char* FxModeName(int mode) {
+    static const char* const names[kNumFxModes] = {"GRANULAR", "STRETCH", "LOOP DLY"};
+    return names[mode >= 0 && mode < kNumFxModes ? mode : 0];
+}
+float CloudsPitchSemitones(float v) { return std::floor((v - 0.5f) * 48.0f + 0.5f); }
+float DelaySteps(float v) { return kDelayTimes[StepOf(v, kNumDelayTimes)].steps; }
+float DelayLowPassHz(float v) { return 400.0f * std::pow(40.0f, 2.0f * v); }
+float DelayHighPassHz(float v) { return v <= 0.5f ? 20.0f : 20.0f * std::pow(100.0f, 2.0f * v - 1.0f); }
+bool FreezeOn(float v) { return v > 0.5f; }
+
+void FormatFxParam(int slot, float v, char* text, size_t size) {
+    switch (slot) {
+        case kFxMode: std::snprintf(text, size, "%s", FxModeName(FxModeIndex(v))); break;
+        case kFxPitch: std::snprintf(text, size, "%+dst", int(CloudsPitchSemitones(v))); break;
+        case kDelayTime: std::snprintf(text, size, "%s", kDelayTimes[StepOf(v, kNumDelayTimes)].name); break;
+        case kDelayTone:
+            if (std::fabs(v - 0.5f) < 0.005f)
+                std::snprintf(text, size, "FLAT");
+            else
+                std::snprintf(text, size, "%s%d", v < 0.5f ? "LP" : "HP", int(std::fabs(v - 0.5f) * 200.0f + 0.5f));
+            break;
+        case kCloudsReturn:
+        case kDelayReturn: FormatLevel(v, text, size); break;
+        case kFxFreeze: std::snprintf(text, size, FreezeOn(v) ? "ON" : "OFF"); break;
+        default: std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f)); break;
+    }
+}
+
 float SamplePitchSemitones(float v) { return std::floor((v - 0.5f) * 24.0f + 0.5f); }
 
 float Dx7RatioMult(float v) { return std::exp2((v - 0.5f) * 4.0f); }
@@ -199,28 +257,28 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
 
 float DefaultParam(EngineId engine, int track, int slot) {
     if (engine == EngineId::Plaits) {
-        const float values[kNumParams] = {8.0f / 23.0f, 0.35f, 0.50f, 0.35f, 0.85f, 0.15f, 0.55f, 0.25f};
+        const float values[kNumParams] = {8.0f / 23.0f, 0.35f, 0.50f, 0.35f, 0.85f, 0.15f, 0.55f, 0.0f};
         return values[slot];
     }
     if (engine == EngineId::DaisyDrum) {
-        const float values[kNumParams] = {0.50f, 0.45f, 0.60f, 0.55f, 0.92f, 0.10f, 0.55f, 0.25f};
+        const float values[kNumParams] = {0.50f, 0.45f, 0.60f, 0.55f, 0.92f, 0.10f, 0.55f, 0.0f};
         return values[slot];
     }
     if (engine == EngineId::MsfaDx7) {
-        const float values[kNumParams] = {4.0f / 31.0f, 0.50f, 0.50f, 6.0f / 7.0f, 0.90f, 0.10f, 0.55f, 0.25f};
+        const float values[kNumParams] = {4.0f / 31.0f, 0.50f, 0.50f, 6.0f / 7.0f, 0.90f, 0.10f, 0.55f, 0.0f};
         return values[slot];
     }
     if (engine == EngineId::Sampler) {
-        const float values[kNumParams] = {0.0f, 1.0f, 0.0f, 0.50f, 1.0f, 0.0f, 1.0f, 0.25f};
+        const float values[kNumParams] = {0.0f, 1.0f, 0.0f, 0.50f, 1.0f, 0.0f, 1.0f, 0.0f};
         return values[slot];
     }
     if (engine == EngineId::SoundFont) {
-        const float values[kNumParams] = {0.0f, 0.0f, 0.50f, 1.0f, 1.0f, 0.0f, 1.0f, 0.25f};
+        const float values[kNumParams] = {0.0f, 0.0f, 0.50f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f};
         return values[slot];
     }
     const float t = float(track);
     const float values[kNumParams] = {0.33f + t * 0.06f, 0.35f, 0.12f, 0.30f,
-                                      0.68f - t * 0.04f, 0.28f, 0.55f, 0.25f};
+                                      0.68f - t * 0.04f, 0.28f, 0.55f, 0.0f};
     return values[slot];
 }
 

@@ -26,11 +26,12 @@ include(cmake/deps.cmake)
 find_package(Threads REQUIRED)
 
 # Everything that also runs on the Luckfox.
-set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyDrumVoice.cpp src/engine/DaisyVoice.cpp
+set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/DaisyDrumVoice.cpp
+                src/engine/DaisyVoice.cpp
                 src/engine/Dx7Voice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
                 src/engine/PlaitsVoice.cpp
                 src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
-                src/engine/TrackStrip.cpp)
+                src/engine/StereoDelay.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/Project.cpp src/app/SampleLoader.cpp
@@ -41,7 +42,7 @@ add_library(monad_core STATIC
     src/ui/Ui.cpp)
 target_include_directories(monad_core PUBLIC src)
 target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})
-target_link_libraries(monad_core PUBLIC daisysp_used plaits_used msfa_used Threads::Threads)
+target_link_libraries(monad_core PUBLIC daisysp_used clouds_used plaits_used msfa_used Threads::Threads)
 if(MSVC)
     target_compile_options(monad_core PRIVATE /W4)
     target_compile_definitions(monad_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)

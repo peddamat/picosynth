@@ -75,7 +75,9 @@ private:
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
         std::atomic<float> params[kNumTracks][kNumParams];
-        std::atomic<float> level[kNumTracks], pan[kNumTracks];
+        std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks];
+        std::atomic<float> fx[kNumFxParams];
+        std::atomic<int> fxPage{0};
     };
 
     void InputLoop();

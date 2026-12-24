@@ -11,7 +11,11 @@
 
 #include "MakeSoundFont.h"
 #include "check.h"
+#include "engine/CloudsFx.h"
 #include "engine/Limiter.h"
+#include "engine/Resampler.h"
+#include "engine/StereoDelay.h"
+#include "stmlib/utils/random.h"
 #include "engine/AudioCore.h"
 #include "engine/Harmony.h"
 #include "engine/Params.h"
@@ -128,7 +132,7 @@ static void TestKnobs() {
         const double change = Rms(difference) / std::max(Rms(low), Rms(high));
         std::printf("  %-8s changes the sound by %3.0f%%\n", ParamName(slot), change * 100);
         if (slot == kFxSend)
-            CHECK(change == 0.0, "FX SEND must be silent in Milestone 1");
+            CHECK(change > 0.03, "FX SEND must reach Clouds");
         else
             CHECK(change > 0.1);
     }
@@ -154,6 +158,7 @@ static void TestLevels() {
     CHECK(loudest <= 1.0f && loudest > 0.3f, "peak %f", double(loudest));
 
     // All notes off: the sound must die away completely.
+    c->Send({AudioEvent::Type::Fx, 0, kCloudsReturn, 0.0f});  // its tail is no hanging note
     for (int t = 0; t < kNumTracks; ++t)
         for (int n = 0; n < 127; ++n) {
             while (!c->Send({AudioEvent::Type::NoteOff, uint8_t(t), uint8_t(n), 0})) Render(*c, 16);
@@ -377,6 +382,8 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::ScopeTrack, uint8_t(i >> 4 & 7), 0, 0});
             c->Send({AudioEvent::Type::TrackLevel, uint8_t(t), 0, float(i % 41) / 40.0f});
             c->Send({AudioEvent::Type::TrackPan, uint8_t(t), 0, float(i % 37) / 36.0f});
+            c->Send({AudioEvent::Type::TrackSendB, uint8_t(t), 0, float(i % 29) / 28.0f});
+            c->Send({AudioEvent::Type::Fx, 0, uint8_t((i * 8 + t) % kNumFxParams), float(i % 31) / 30.0f});
             c->Send({AudioEvent::Type::Mute, uint8_t(t), 0, float(i >> 6 & 1)});
         }
         guard = true;
@@ -1011,6 +1018,155 @@ static std::vector<float> RenderStereo(AudioCore& c, size_t frames, size_t perio
     return stereo;
 }
 
+static float PeakIn(const std::vector<float>& stereo, int side, size_t from, size_t to) {
+    float peak = 0.0f;
+    for (size_t i = from; i < to; ++i) peak = std::max(peak, std::fabs(stereo[i * 2 + size_t(side)]));
+    return peak;
+}
+
+static void Fx(AudioCore& c, int slot, float v) { c.Send({AudioEvent::Type::Fx, 0, uint8_t(slot), v}); }
+
+static void TestDelay() {
+    // One click, checked sample by sample.
+    StereoDelay d;
+    d.SetTone(0.5f), d.SetWidth(1.0f), d.SetFeedback(0.5f / 0.95f);
+    float in[2][kControlFrames] = {}, out[2][kControlFrames];
+    CHECK(!d.Process(in, out, 4800), "must rest without input");
+    for (int b = 0; b < 400; ++b) {
+        for (auto& x : in[0]) x = 1e-3f;  // lets the smoothed knobs settle
+        d.Process(in, out, 4800);
+    }
+    d.Clear();
+    std::vector<float> side[2];
+    for (int b = 0; b < 1500; ++b) {
+        std::memset(in, 0, sizeof in);
+        if (b == 0) in[0][3] = in[1][3] = 1.0f;
+        d.Process(in, out, 4800);
+        for (int c = 0; c < 2; ++c) side[c].insert(side[c].end(), out[c], out[c] + kControlFrames);
+    }
+    const float expected[3] = {1.0f, 0.5f, 0.25f};
+    for (int i = 0; i < 3; ++i) {
+        const size_t at = size_t(3 + 4800 * (i + 1));
+        CHECK(std::fabs(side[i & 1][at] - expected[i]) < 0.02f, "repeat %d is %f", i, double(side[i & 1][at]));
+        CHECK(std::fabs(side[1 - (i & 1)][at]) < 0.001f, "repeat %d is on both sides", i);
+    }
+    CHECK(side[0][4802] == 0.0f && side[0][2000] == 0.0f);
+
+    // Full feedback stays within bounds, at every time and tone, while the time changes.
+    StereoDelay wild;
+    wild.SetFeedback(1.0f), wild.SetWidth(1.0f);
+    float peak = 0.0f;
+    for (int b = 0; b < 30000; ++b) {
+        if (b % 500 == 0) wild.SetTone(float(b / 500 % 11) * 0.1f);
+        for (size_t n = 0; n < kControlFrames; ++n) in[0][n] = in[1][n] = (b * 16 + int(n)) % 100 < 50 ? 1.0f : -1.0f;
+        wild.Process(in, out, 1 + b * 37 % 120000);
+        for (const auto& c : out)
+            for (float x : c) peak = std::max(peak, std::fabs(x));
+    }
+    CHECK(peak > 0.5f && peak < 8.0f, "peak %f", double(peak));
+
+    // Through the mixer: 1/16 at 120 BPM is 6000 samples. The dry note is muted, its repeats go on.
+    Core c = std::make_unique<AudioCore>();
+    PatternState pattern{};
+    pattern.bpm = 120.0f;
+    c->SetPattern(pattern);
+    Fx(*c, kDelayTime, 2.0f / 11.0f);
+    Fx(*c, kDelayFeedback, 0.6f);
+    Param(*c, 0, kDecay, 0.0f);
+    c->Send({AudioEvent::Type::TrackSendB, 0, 0, 1.0f});
+    Render(*c, 4800);
+    Note(*c, 0, 60, true, 1.0f);
+    const auto x = RenderStereo(*c, 16000);
+    CHECK(PeakIn(x, 1, 5000, 5900) < 0.01f, "nothing before the first repeat");
+    CHECK(PeakIn(x, 0, 6000, 8000) > 0.1f && PeakIn(x, 1, 6000, 8000) < 0.01f, "first repeat on the left");
+    CHECK(PeakIn(x, 1, 12000, 14000) > 0.05f, "second repeat on the right");
+    c->Send({AudioEvent::Type::Mute, 0, 0, 1.0f});
+    CHECK(PeakIn(RenderStereo(*c, 6000), 0, 0, 6000) > 0.01f, "MUTE must not cut the repeats");
+    c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+    Render(*c, Limiter::kLatency);
+    CHECK(Peak(Render(*c, 48000)) == 0.0f, "Panic must");
+}
+
+static void TestResampler() {
+    // Down to 32 kHz and up again. Sound that 32 kHz cannot hold must vanish and not fold back.
+    const auto gain = [](double hz) {
+        Resampler<2, 3, 48, 32> down;
+        Resampler<3, 2, 32, 48> up;
+        std::vector<float> x;
+        double phase = 0.0;
+        for (int b = 0; b < 400; ++b) {
+            float in[48], middle[32], out[48];
+            for (float& v : in) {
+                v = float(std::sin(phase));
+                phase += 6.283185307179586 * hz / 48000.0;
+            }
+            down.Process(in, middle);
+            up.Process(middle, out);
+            if (b >= 10) x.insert(x.end(), out, out + 48);
+        }
+        return Rms(x) * std::sqrt(2.0);
+    };
+    for (double hz : {50.0, 1000.0, 5000.0, 10000.0}) CHECK(std::fabs(gain(hz) - 1.0) < 0.03, "%f Hz: %f", hz, gain(hz));
+    for (double hz : {19000.0, 21000.0, 23500.0}) CHECK(gain(hz) < 0.003, "%f Hz: %f", hz, gain(hz));
+}
+
+static void TestClouds() {
+    const auto start = [](float mode, float send) {
+        stmlib::Random::Seed(1);  // shared by all of Mutable's code
+        Core c = std::make_unique<AudioCore>();
+        Fx(*c, kFxMode, mode);
+        Param(*c, 0, kDecay, 0.05f);
+        Param(*c, 0, kFxSend, send);
+        c->Send({AudioEvent::Type::TrackLevel, 0, 0, 0.9f});
+        Render(*c, 480);
+        Note(*c, 0, 57, true, 1.0f);
+        return c;
+    };
+    const auto dry = RenderStereo(*start(0.0f, 0.0f), 48000);
+    for (int mode = 0; mode < kNumFxModes; ++mode) {
+        const float knob = float(mode) / float(kNumFxModes - 1);
+        CHECK(FxModeIndex(knob) == mode);
+        const auto a = RenderStereo(*start(knob, 0.9f), 48000), b = RenderStereo(*start(knob, 0.9f), 48000, 37);
+        CHECK(a == b, "mode %d depends on the card's buffer size", mode);
+        CHECK(PeakIn(dry, 0, 12000, 48000) < 0.001f);
+        const float left = PeakIn(a, 0, 12000, 48000), right = PeakIn(a, 1, 12000, 48000);
+        std::printf("  %-8s tail %.3f %.3f\n", FxModeName(mode), double(left), double(right));
+        CHECK(left > 0.004f && right > 0.004f);
+        CHECK(Peak(a) <= kLimiterCeiling);
+    }
+    // At its end the tail is really over, and the effect rests.
+    auto c = start(0.0f, 1.0f);
+    Render(*c, 48000 * 12);
+    CHECK(Peak(Render(*c, 4800)) == 0.0f, "the tail never ends");
+
+    // Panic silences at once and leaves nothing behind, even in a frozen memory.
+    c = start(0.0f, 1.0f);
+    Render(*c, 12000);
+    Fx(*c, kFxFreeze, 1.0f);
+    CHECK(Peak(Render(*c, 48000 * 4)) > 0.001f && Peak(Render(*c, 48000)) > 0.001f, "FREEZE must go on");
+    c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+    Render(*c, 480);
+    CHECK(Peak(Render(*c, 48000 * 3)) < 0.0005f, "after Panic %f", double(Peak(Render(*c, 48000))));
+
+    // The rate changes keep the pitch: a plain delay of a sine wave.
+    CloudsFx fx;
+    fx.SetMode(CloudsMode::LoopingDelay);
+    fx.SetKnob(CloudsFx::kTexture, 0.5f), fx.SetKnob(CloudsFx::kPosition, 0.05f), fx.SetKnob(CloudsFx::kSize, 0.5f);
+    std::vector<float> wave;
+    double phase = 0.0;
+    for (int b = 0; b < 27000; ++b) {
+        float in[2][kControlFrames], out[2][kControlFrames];
+        for (size_t n = 0; n < kControlFrames; ++n) {
+            in[0][n] = in[1][n] = 0.25f * float(std::sin(phase));
+            phase += 6.283185307179586 * 1000.0 / 48000.0;
+        }
+        fx.Process(in, out);
+        if (b >= 24000) wave.insert(wave.end(), out[0], out[0] + kControlFrames);
+    }
+    const double hz = MeasureHz(wave, 1000.0);
+    CHECK(std::fabs(hz - 1000.0) < 0.5, "%f Hz", hz);
+}
+
 static void TestLimiter() {
     unsigned seed = 5;
     const auto random = [&] { return float((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) / 32767.0f; };
@@ -1153,6 +1309,9 @@ int main() {
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestLimiter();
+    TestDelay();
+    TestResampler();
+    TestClouds();
     TestMixer();
     TestNoHeap();
     std::puts("audio_test ok");

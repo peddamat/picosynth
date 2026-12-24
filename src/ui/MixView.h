@@ -1,4 +1,4 @@
-// The MIX / FX view. Left: level, pan and meter of all tracks. Right: the master output.
+// The MIX / FX view. Left: level, pan and meter of all tracks. Right: four pages with the effects.
 #pragma once
 #include <cstddef>
 
@@ -11,6 +11,8 @@ namespace mix {
 constexpr Rect kHeader{0, 0, kScreenW, 28};
 constexpr int kChannelW = 57;
 constexpr Rect ChannelRect(int track) { return {12 + track * kChannelW, 34, kChannelW, 152}; }
+constexpr Rect kPicture{12, 38, 456, 146};
+constexpr int kReturnsPage = kNumFxPages - 1;  // shows the output instead of a picture
 constexpr int kMasterBars = 3;  // left, right, limiter
 constexpr Rect BarRect(int bar) { return {12, 40 + bar * 48, 456, 44}; }
 
@@ -20,16 +22,17 @@ struct Channel {
     bool selected = false, silent = false, solo = false;
 };
 Channel ChannelOf(const UiState& s, int track);
+int RepeatMs(const UiState& s);
 int BarLength(const UiState& s, int bar);
 
-const char* ParamName(int slot);
-bool KnobUsed(int slot);
+const char* ParamName(int slot, const UiState& s);
 float EncoderValue(int slot, const UiState& s);  // 0..1
 void FormatParam(int slot, const UiState& s, char* text, size_t size);
 
 void DrawHeaderLeft(Framebuffer&, const UiState&, int);
 void DrawHeaderRight(Framebuffer&, const UiState&, int);
 void DrawChannel(Framebuffer&, const UiState&, int track);
+void DrawPicture(Framebuffer&, const UiState&, int);
 void DrawBar(Framebuffer&, const UiState&, int bar);
 void DrawEncoder(Framebuffer&, const UiState&, int slot);
 

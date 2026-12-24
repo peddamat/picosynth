@@ -67,6 +67,27 @@ void PanGains(float value01, float& left, float& right);
 void FormatLevel(float value01, char* text, size_t size);
 void FormatPan(float value01, char* text, size_t size);
 
+// The effects, four knobs a page. SEND A goes to Clouds and SEND B to the delay.
+enum FxSlot {
+    kFxPosition, kFxSize, kFxDensity, kFxTexture,
+    kFxMode, kFxPitch, kFxFeedback, kFxReverb,
+    kDelayTime, kDelayFeedback, kDelayTone, kDelayWidth,
+    kCloudsReturn, kDelayReturn, kDelayToClouds, kFxFreeze,
+    kNumFxParams
+};
+constexpr int kNumFxPages = kNumFxParams / 4;
+const char* FxParamName(int slot);
+float DefaultFxParam(int slot);
+void FormatFxParam(int slot, float value01, char* text, size_t size);
+constexpr int kNumFxModes = 3;  // SPECTRAL is left out: it misses the audio deadline
+int FxModeIndex(float value01);
+const char* FxModeName(int mode);
+float CloudsPitchSemitones(float value01);  // -24 .. +24, whole semitones
+float DelaySteps(float value01);            // length of a repeat in sixteenth notes
+float DelayLowPassHz(float value01);        // below the middle of TONE
+float DelayHighPassHz(float value01);       // above it
+bool FreezeOn(float value01);
+
 float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 
 constexpr float kAttackSeconds = 0.002f;

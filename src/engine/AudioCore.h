@@ -11,10 +11,12 @@
 #include "core/Events.h"
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
+#include "engine/CloudsFx.h"
 #include "engine/EngineSlot.h"
 #include "engine/Limiter.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "engine/StereoDelay.h"
 #include "engine/TrackStrip.h"
 
 namespace monad {
@@ -136,6 +138,8 @@ private:
         float level = kDefaultLevel, pan = kDefaultPan;
         Smoother mixGain[2];              // left, right
         float mixGainCur[2] = {1.0f, 1.0f};
+        Smoother send[2];                 // SEND A and SEND B, after the level
+        float sendCur[2] = {};
         float meter = 0.0f;
         uint8_t activeBank = 0;
         int8_t pendingBank = -1;     // >= 0 while fading out old engine before switching
@@ -152,7 +156,10 @@ private:
 
     static bool TrackActive(const Track& tr);
     static void SetMixGains(Track& tr);
-    static void MixTrack(Track& tr, const float* left, const float* right, float* mixLeft, float* mixRight);
+    static void SnapSends(Track& tr);
+    void MixTrack(Track& tr, const float* left, const float* right);
+    void SetFx(int slot, float value01);
+    void RenderEffects(float bpm);
 
     struct Preview {
         EngineStorage storage;
@@ -187,6 +194,11 @@ private:
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
     float mix_[2][kControlFrames] = {};  // left, right
     size_t mixRead_ = kControlFrames;
+    float bus_[2][2][kControlFrames] = {};  // SEND A and SEND B
+    CloudsFx clouds_;
+    StereoDelay delay_;
+    float delaySteps_ = 1.0f;
+    Smoother cloudsReturn_, delayReturn_, delayToClouds_;
     Smoother masterGain_;
     Limiter limiter_;
     float outputMeter_[2] = {};

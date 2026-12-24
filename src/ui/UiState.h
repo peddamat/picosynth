@@ -23,7 +23,9 @@ struct UiState {
     bool muted = false;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
-    float level[kNumTracks] = {}, pan[kNumTracks] = {};
+    float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {};
+    float fx[kNumFxParams] = {};
+    int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;
     Overlay overlay = Overlay::None;
     bool fixedVel = false;

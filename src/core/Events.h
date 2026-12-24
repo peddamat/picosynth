@@ -76,6 +76,8 @@ struct AudioEvent {
         Mute,
         TrackLevel,  // value: 0..1, see LevelGain
         TrackPan,    // value: 0..1, see PanGains
+        TrackSendB,
+        Fx,  // index: FxSlot. value: 0..1
         ScopeTrack,
         SwapEngine,
         Panic,

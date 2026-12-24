@@ -43,6 +43,7 @@ constexpr float kPreviewVelocity = 0.8f;
 AudioCore::AudioCore() {
     masterGain_.Reset(1.0f);
     preview_.gain.Reset(0.7f);
+    for (int i = 0; i < kNumFxParams; ++i) SetFx(i, DefaultFxParam(i));
     for (int t = 0; t < kNumTracks; ++t) {
         tracks_[t].activeBank = 0;
         for (Smoother& gain : tracks_[t].mixGain) gain.Reset(1.0f);
@@ -92,16 +93,72 @@ void AudioCore::SetMixGains(Track& tr) {
     }
 }
 
-void AudioCore::MixTrack(Track& tr, const float* left, const float* right, float* mixLeft, float* mixRight) {
+void AudioCore::SnapSends(Track& tr) {
+    tr.send[0].Set(tr.strip.FxSend());
+    for (int b = 0; b < 2; ++b) {
+        tr.send[b].Snap();
+        tr.sendCur[b] = tr.send[b].Step();
+    }
+}
+
+void AudioCore::SetFx(int slot, float v) {
+    switch (slot) {
+        case kFxPosition: clouds_.SetKnob(CloudsFx::kPosition, v); break;
+        case kFxSize: clouds_.SetKnob(CloudsFx::kSize, v); break;
+        case kFxDensity: clouds_.SetKnob(CloudsFx::kDensity, v); break;
+        case kFxTexture: clouds_.SetKnob(CloudsFx::kTexture, v); break;
+        case kFxMode: clouds_.SetMode(CloudsMode(FxModeIndex(v))); break;
+        case kFxPitch: clouds_.SetPitch(CloudsPitchSemitones(v)); break;
+        case kFxFeedback: clouds_.SetKnob(CloudsFx::kFeedback, v); break;
+        case kFxReverb: clouds_.SetKnob(CloudsFx::kReverb, v); break;
+        case kFxFreeze: clouds_.SetFreeze(FreezeOn(v)); break;
+        case kDelayTime: delaySteps_ = DelaySteps(v); break;
+        case kDelayFeedback: delay_.SetFeedback(v); break;
+        case kDelayTone: delay_.SetTone(v); break;
+        case kDelayWidth: delay_.SetWidth(v); break;
+        case kCloudsReturn: cloudsReturn_.Set(LevelGain(v)); break;
+        case kDelayReturn: delayReturn_.Set(LevelGain(v)); break;
+        case kDelayToClouds: delayToClouds_.Set(v); break;
+    }
+}
+
+void AudioCore::RenderEffects(float bpm) {
+    float wet[2][kControlFrames];
+    const float delayGain = delayReturn_.Step(), across = delayToClouds_.Step(), cloudsGain = cloudsReturn_.Step();
+    const float samplesPerStep = float(kSampleRate) * 15.0f / std::max(kSeqMinBpm, std::min(kSeqMaxBpm, bpm));
+    if (delay_.Process(bus_[1], wet, int(delaySteps_ * samplesPerStep + 0.5f)))
+        for (int c = 0; c < 2; ++c)
+            for (size_t n = 0; n < kControlFrames; ++n) {
+                mix_[c][n] += wet[c][n] * delayGain;
+                bus_[0][c][n] += wet[c][n] * across;
+            }
+    if (clouds_.Process(bus_[0], wet))
+        for (int c = 0; c < 2; ++c)
+            for (size_t n = 0; n < kControlFrames; ++n) mix_[c][n] += wet[c][n] * cloudsGain;
+    std::memset(bus_, 0, sizeof bus_);
+}
+
+void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
     const float* const in[2] = {left, right};
-    float* const out[2] = {mixLeft, mixRight};
+    float sendFrom[2], sendStep[2];
+    bool sending[2];
+    tr.send[0].Set(tr.strip.FxSend());
+    for (int b = 0; b < 2; ++b) {
+        sendFrom[b] = tr.sendCur[b];
+        tr.sendCur[b] = tr.send[b].Step();
+        if (tr.sendCur[b] < 1e-4f) tr.sendCur[b] = 0.0f;  // closed means closed, so the effects can rest
+        sendStep[b] = (tr.sendCur[b] - sendFrom[b]) / float(kControlFrames);
+        sending[b] = sendFrom[b] > 0.0f || tr.sendCur[b] > 0.0f;
+    }
     float peak = 0.0f;
     for (int c = 0; c < 2; ++c) {
         const float from = tr.mixGainCur[c], to = tr.mixGain[c].Step();
         const float step = (to - from) / float(kControlFrames);
         for (size_t n = 0; n < kControlFrames; ++n) {
             const float x = in[c][n] * (from + step * float(n + 1));
-            out[c][n] += x;
+            mix_[c][n] += x;
+            for (int b = 0; b < 2; ++b)
+                if (sending[b]) bus_[b][c][n] += x * (sendFrom[b] + sendStep[b] * float(n + 1));
             peak = std::max(peak, std::fabs(x));
         }
         tr.mixGainCur[c] = to;
@@ -255,7 +312,10 @@ void AudioCore::Apply(const AudioEvent& e) {
             else
                 t.slotPtr[t.activeBank]->SetParam(e.index, e.value);
             t.strip.SetParam(e.index, e.value);
-            if (!TrackActive(t)) t.strip.SnapTargets();
+            if (!TrackActive(t)) {
+                t.strip.SnapTargets();
+                SnapSends(t);
+            }
             break;
         }
         case AudioEvent::Type::Mute:
@@ -269,6 +329,13 @@ void AudioCore::Apply(const AudioEvent& e) {
         case AudioEvent::Type::TrackPan:
             t.pan = e.value;
             SetMixGains(t);
+            break;
+        case AudioEvent::Type::TrackSendB:
+            t.send[1].Set(e.value);
+            if (!TrackActive(t)) SnapSends(t);
+            break;
+        case AudioEvent::Type::Fx:
+            SetFx(e.index, e.value);
             break;
         case AudioEvent::Type::ScopeTrack:
             scopeTrack_ = ti;
@@ -308,6 +375,8 @@ void AudioCore::Apply(const AudioEvent& e) {
                 tr.strip.Reset();
             }
             if (preview_.playing) preview_.engine->Panic();
+            clouds_.Clear();
+            delay_.Clear();
             seq_.Reset();
             seqStep_.store(0, std::memory_order_relaxed);
             break;
@@ -413,11 +482,12 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 } else if (tr.pendingBank >= 0) {
                     CompleteSwap(t);
                 }
-                if (sounding) MixTrack(tr, block, stereoTrack ? right : block, mix_[0], mix_[1]);
+                if (sounding) MixTrack(tr, block, stereoTrack ? right : block);
                 if (stereoTrack && t == scopeTrack_)  // the scope shows both channels as one
                     for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
+            RenderEffects(pat.bpm);
             RenderPreview();
             const float master = kMixGain * masterGain_.Step();
             for (auto& channel : mix_)

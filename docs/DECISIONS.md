@@ -26,7 +26,7 @@ changed, and the owner approved the plan with them on 20 December 2026.
   of a smoothed copy so the picture stands still. Its height is compressed (`peak^0.45`), because a
   fading note drawn to scale looks flat while it is still clearly audible.
 - **`DECAY` fully up means `HOLD`**: the note sustains while held. Handy for trying knobs.
-- **`FX SEND` is stored but silent** until the FX bus exists. The mockup also moved the envelope's
+- **`FX SEND` is stored but silent** until the FX bus exists (since Milestone 5 it feeds Clouds). The mockup also moved the envelope's
   sustain with it; that link was removed.
 - **The filter is labelled 12 dB/oct**, because it is an SVF. The mockup said 24 dB/oct.
 - **The LFO badge from the mockup is left out** until an LFO exists.
@@ -153,3 +153,23 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Meters do not count as a new scope picture** (`AudioSnapshot::sequence`). Otherwise the scope would be
   redrawn 30 times a second for nothing.
 - **`SEND A` in the mixer is the `FX SEND` knob of the `SOUND` page**, not a second value.
+- **Clouds runs at its own 32 kHz**, with a small resampler on both sides. Three control blocks at 48 kHz are
+  exactly one Clouds block. Measured on the board against running it directly at 48 kHz: 15.4 % against 17.3 %
+  (`GRANULAR`), 12.6 % against 13.8 % (`STRETCH`), 8.5 % against 7.7 % (`LOOP DLY`). It also keeps the pitch of its
+  reverb and the length of its 1 s memory.
+- **Clouds is patched so that `STRETCH` plays.** Upstream removed a duplicate `done_ = false` in `window.h` twice,
+  which left none, and the mode silent. The 21 % the board test measured for `STRETCH` in Milestone 2a was
+  therefore without its windows.
+- **Clouds' correlator is patched** to avoid a shift by 32, which x86 and ARM do differently. The simulator could
+  otherwise pick other `STRETCH` matches than the board.
+- **Clouds knobs stay below 1.0**, because at exactly 1.0 it reads one entry past the end of its tables.
+- **Both effects rest when nothing is left to hear.** Clouds waits longer than its memory lasts, so no old
+  sound can come back when it wakes up.
+- **`Panic` does not erase the effects' memory**, which would take too long on the audio thread. The delay skips
+  its old samples. Clouds stays closed for 1.8 s and records silence over them.
+- **Both sends come after level and mute**, and the tails go on when a track is muted.
+- **A new delay time fades in** instead of sliding, so changing the tempo does not bend the pitch.
+- **`FX SEND` starts at 0 %**, and projects from before the effects load with 0 % (the owner's decision). They
+  have no `fx` line, that is how `ReadProject` recognises them. `FX SEND` step locks are kept.
+- **The picture on the Clouds page shows the knobs, not the real grains.** Moving grains would have to be sent
+  to the MK3 all the time.
