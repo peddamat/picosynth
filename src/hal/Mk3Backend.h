@@ -57,6 +57,7 @@ struct PanelState {
     uint8_t seqStepNote = 48;
     uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
+    char knobNames[kNumEncoders][16] = {};  // as on the screens, empty without a function. For the simulators
 };
 
 class Mk3Backend {

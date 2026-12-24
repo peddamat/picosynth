@@ -1,23 +1,28 @@
 #pragma once
-#include "ui/Framebuffer.h"
-#include "ui/UiState.h"
+#include "ui/Theme.h"
 
 namespace monad {
 namespace seq {
 
-constexpr Rect kHeader{0, 0, kScreenW, 28};
-constexpr Rect kStepGrid{12, 36, 456, 148};
-constexpr Rect kMatrix{12, 36, 300, 148};
-constexpr Rect kEuclidRing{324, 36, 144, 148};
-constexpr int kEncoderTop = 192, kEncoderW = 120, kEncoderH = 80;
-constexpr int kStepColX = 16, kStepColW = 28;
+constexpr Rect kStepGrid{0, theme::kTop, kScreenW, 130};
+constexpr Rect kMatrix{0, theme::kTop, 3 * theme::kColumnW, 130};
+constexpr Rect kRing{3 * theme::kColumnW, theme::kTop, theme::kColumnW, 130};
 
-void DrawHeaderLeft(Framebuffer&, const UiState&, int);
-void DrawHeaderRight(Framebuffer&, const UiState&, int);
+// The bar of a step. The web page (WebUiHtml.h) has these numbers too.
+constexpr int kStepW = 24;
+constexpr Rect StepRect(int column) { return {theme::ColumnX(column / 4) + column % 4 * kStepW, theme::kTop + 17, 22, 86}; }
+// The step of the page at a place on the left screen, for the simulator's mouse. -1 if there is none.
+int StepAt(int x, int y);
+
+// Of the page that is shown. A track with fewer pages than the selected one shows its last.
+int FirstStep(const UiState& s, const SeqTrackPattern& track);
+int Hits(const SeqTrackPattern& track);  // active steps within its length
+
+theme::Title TitleOf(const UiState&, int screen);
+theme::Knob KnobOf(const UiState&, int slot);
 void DrawStepGrid(Framebuffer&, const UiState&, int);
 void DrawMatrix(Framebuffer&, const UiState&, int);
-void DrawEuclidRing(Framebuffer&, const UiState&, int);
-void DrawEncoder(Framebuffer&, const UiState&, int slot);
+void DrawRing(Framebuffer&, const UiState&, int);
 
 }  // namespace seq
 }  // namespace monad

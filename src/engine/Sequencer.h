@@ -45,6 +45,10 @@ struct PatternBankSummary {
     float mutateAmount = 0.25f;
     bool hasUndo = false;
     uint8_t sceneFilledMask = 0x0F;
+    uint8_t sceneMuted[kNumScenes] = {};  // bit per track
+    uint8_t scenePattern[kNumScenes][kNumTracks] = {};
+    uint64_t stepMask[kNumTracks][kPatternSlots] = {};  // the active steps of every pattern
+    uint8_t pages[kNumTracks][kPatternSlots] = {};      // how many pages of steps it has
 };
 
 enum class RepeatRate : uint8_t {

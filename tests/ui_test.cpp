@@ -8,6 +8,8 @@
 
 #include "check.h"
 #include "hal/Mk3Backend.h"
+#include "ui/SeqView.h"
+#include "ui/SoundView.h"
 #include "ui/Ui.h"
 
 using namespace monad;
@@ -170,6 +172,10 @@ static void TestRandom() {
                     s.bank.activePat[t] = uint8_t(random(kPatternSlots));
                     s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
                     s.bank.filledMask[t] = uint8_t(random(16));
+                    const int slot = random(kPatternSlots);
+                    s.bank.pages[t][slot] = uint8_t(1 + random(4));
+                    s.bank.stepMask[t][slot] = uint64_t(random(32768)) << random(50) | uint64_t(random(256));
+                    s.patternFocus = uint8_t(random(2));
                     break;
                 }
                 case 23:
@@ -181,6 +187,8 @@ static void TestRandom() {
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
                     s.bank.hasUndo = !s.bank.hasUndo;
                     s.bank.sceneFilledMask = uint8_t(random(256));
+                    s.bank.sceneMuted[random(kNumScenes)] = uint8_t(random(256));
+                    s.bank.scenePattern[random(kNumScenes)][random(kNumTracks)] = uint8_t(random(kPatternSlots));
                     break;
                 case 24:
                     g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
@@ -317,6 +325,32 @@ static int BytesFor(Ui& ui, FakePanel& panel, const UiState& s, const char* what
     CHECK(ui.Render(s, panel, &stats));
     std::printf("  %-34s %7d bytes in %d rects, %4.1f ms on an MK3\n", what, stats.bytes, stats.rects, stats.bytes / 7700.0);
     return stats.bytes;
+}
+
+// What the title says while a finger is on a knob of the SOUND page.
+static void TestTouchedTitle() {
+    UiState s = Default(0);
+    for (SeqStep& step : g_pattern.tracks[0].steps) ClearLocks(step);
+    char value[24], expected[64];
+    FormatParam(s.engine, kCutoff, s.params[kCutoff], value, sizeof value);
+    const auto check = [&](const char* rest) {
+        const theme::Title t = sound::TitleOf(s, 1);
+        std::snprintf(expected, sizeof expected, "%s%s", value, rest);
+        CHECK(std::strcmp(t.text, ParamName(s.engine, kCutoff)) == 0, "%s", t.text);
+        CHECK(std::strcmp(t.detail, expected) == 0, "%s, not %s", t.detail, expected);
+    };
+    s.touchedEncoder = kCutoff;
+    check("");
+    SetLock(g_pattern.tracks[0].steps[2], kCutoff, 0.5f);
+    check(", moved by 1 step");
+    SetLock(g_pattern.tracks[0].steps[5], kCutoff, 0.7f);
+    AddTarget(s.macros.macros[1], {0, kCutoff, 0.5f, 0.3f});
+    check(", moved by 2 steps and macro 2");
+    AddTarget(s.macros.macros[3], {0, kCutoff, 0.5f, 0.3f});
+    AddTarget(s.macros.macros[3], {1, kReso, 0.5f, 0.3f});  // of another track
+    check(", moved by 2 steps and 2 macros");
+    CHECK(std::strcmp(sound::TitleOf(s, 0).text, theme::EngineTitle(s.engine)) == 0);  // the other screen keeps its title
+    InitDefaultPatterns(g_pattern);
 }
 
 static void TestCost() {
@@ -522,8 +556,34 @@ static void TestAlignment() {
     }
 }
 
+// A click in the simulator must reach the step that is drawn there.
+static void TestStepAt() {
+    Framebuffer fb(kScreenW, kScreenH);
+    UiState s = Default(0);
+    s.view = View::Seq;
+    for (int step = 0; step < kSeqSteps; ++step) {
+        SeqTrackPattern& track = g_pattern.tracks[0];
+        for (int i = 0; i < kSeqSteps; ++i) track.steps[i].active = i == step;
+        track.length = kSeqSteps;
+        track.steps[step].gate = kGateUnits / 2;
+        s.selectedStep = (step + 1) % kSeqSteps, s.seqPage = step / kPageSteps;
+        const int column = step % kPageSteps;
+        seq::DrawStepGrid(fb, s, 0);
+        const Rect r = seq::StepRect(column);
+        const int y = r.y + r.h - 8;
+        for (int x = 0; x < kScreenW; ++x)
+            if (fb.Row(y)[x] == To565(kTrackColors[0])) CHECK(seq::StepAt(x, y) == column, "x %d, step %d", x, step);
+        CHECK(fb.Row(y)[r.x + r.w / 2] == To565(kTrackColors[0]), "step %d is not drawn", step);
+        for (int x = r.x; x < r.x + r.w; ++x) CHECK(seq::StepAt(x, r.y) == column);
+    }
+    InitDefaultPatterns(g_pattern);
+    CHECK(seq::StepAt(100, 10) == -1 && seq::StepAt(-1, 100) == -1 && seq::StepAt(kScreenW, 100) == -1);
+}
+
 int main(int argc, char** argv) {
     TestAlignment();
+    TestStepAt();
+    TestTouchedTitle();
     TestCost();
     TestRandom();
     if (argc > 1) WritePictures(argv[1]);

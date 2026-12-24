@@ -225,6 +225,31 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Macros move the knobs that steps can lock.** Those belong to a track. The effects and `PUMP` are left out.
 - **Macros are not recorded by `AUTO`**, which writes one track at a time. A step lock wins over a macro.
 
+## Visual design (24 December 2026)
+
+The screens no longer follow the look of `docs/design/mk3_pico_groovebox.html`. The mockup is still right about what
+each view contains. `docs/design/screens/` has pictures of the four views, written by `ui_test`.
+
+- **Four columns of 120 pixels on each screen**, because the MK3 has four buttons above and four knobs below each one.
+  A knob's name, value and bar are above the knob, and the top row names the button above it.
+- **Text moves towards its knob.** The knobs are 28 mm apart and a column is 24 mm wide. So the outer columns are aligned
+  to the outside and the inner ones are centred. That puts short text within 3 mm of the middle of its knob.
+- **No capital is lower than 10 pixels.** That is 2 mm, the size of the words printed on the buttons of the MK3.
+- **The value is the largest text of a knob.** It is read at arm's length while turning. It is 18 pixels high, or
+  3.6 mm.
+- **On `SOUND`, a touched knob takes over the title** of its screen: its name, its value, and how many steps and
+  which macro move it. The MK3 reports the touch before the knob turns.
+- **The bar under a value shows what kind of knob it is:** one line for a range, a mark in the middle for plus and minus,
+  pieces for a choice, full or empty for a switch.
+- **Colour means a track, or a state.** Each track has one colour, on the screens and on the pads. Red is for
+  recording and errors, green for play and amber for a notice. Everything else is grey. Track 2 was red, and is
+  orange now for that reason.
+- **The track number, tempo and beat stay in the same place on every page**, and so do `REC`, `AUTO` and `EVENTS`.
+- **Barlow Semi Condensed instead of JetBrains Mono.** Names fit without abbreviations. Its figures all have the same
+  width, so a value does not move while it changes. The sizes are chosen so capitals are a whole number of pixels high.
+- **Black background without frames.** Filled panels separate things, so there are fewer lines to look at. The
+  amount of data for the MK3 stays about the same.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is

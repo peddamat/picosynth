@@ -1,14 +1,12 @@
 #pragma once
-#include "ui/Framebuffer.h"
-#include "ui/UiState.h"
+#include "ui/Theme.h"
 
 namespace monad {
 namespace sampler {
 
-constexpr Rect kHeader{0, 0, kScreenW, 28};
-constexpr Rect kWave{12, 38, 456, 144};
-constexpr Rect kFiles{12, 38, 456, 116};
-constexpr Rect kPool{12, 156, 456, 28};
+constexpr Rect kWave{theme::kLeft, theme::kTop, theme::kWidth, 130};
+constexpr Rect kFiles{theme::kLeft, theme::kTop, theme::kWidth, kFileRows * theme::kRowH};
+constexpr Rect kPool{theme::kLeft, 168, theme::kWidth, 20};
 
 // The part of a SoundFont's preset list that fits on the screen, around the selected one.
 struct PresetRows {
@@ -16,15 +14,15 @@ struct PresetRows {
 };
 PresetRows VisiblePresets(const UiState&);
 
-void DrawHeaderLeft(Framebuffer&, const UiState&, int);
-void DrawHeaderRight(Framebuffer&, const UiState&, int);
+const SamplerState& StateOf(const UiState&);  // never null
+// "Message" in the middle of an empty list, with a second line that says what to do.
+void Empty(Framebuffer&, const Rect& area, const char* text, const char* help = "");
+void FileRow(Framebuffer&, int row, bool selected, const SamplerState::Row& file, Color accent);
+
+theme::Title TitleOf(const UiState&, int screen);
 void DrawWave(Framebuffer&, const UiState&, int);
 void DrawFiles(Framebuffer&, const UiState&, int);
 void DrawPool(Framebuffer&, const UiState&, int browser);  // browser = 1: with the numbers of the browser's list
-
-// Shared with the browser.
-void Header(Framebuffer&, const char* left, const char* right, Color accent);
-void FileRow(Framebuffer&, int row, bool selected, const SamplerState::Row& file, Color accent);
 
 }  // namespace sampler
 }  // namespace monad

@@ -1,0 +1,298 @@
+#include "ui/Theme.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace monad {
+namespace theme {
+
+namespace {
+
+// "2.7kHz" is a number and a unit. "1/16T" and "6-OP A" are names.
+int UnitStart(const char* text) {
+    static const char* const units[] = {"%", "Hz", "kHz", "ms", "dB", "ct", "st", "x", " step", " steps"};
+    const size_t length = std::strlen(text);
+    int best = int(length);
+    for (const char* unit : units) {
+        const size_t n = std::strlen(unit);
+        if (n < length && std::strcmp(text + length - n, unit) == 0) best = std::min(best, int(length - n));
+    }
+    for (int i = 0; i < best; ++i)
+        if (!std::strchr("+-.0123456789", text[i])) return int(length);
+    return best;
+}
+
+void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Color color, Color unitColor) {
+    const int split = UnitStart(text);
+    char number[24];
+    std::snprintf(number, sizeof number, "%.*s", split, text);
+    const int unitW = text[split] ? TextWidth(kFontBody, text + split) + 2 : 0;
+    const Font* font = &kFontValue;
+    if (TextWidth(*font, number) + unitW > kInnerW + 4) font = &kFontTitle;
+    if (TextWidth(*font, number) + unitW > kInnerW + 4) font = &kFontBodyBold;
+    const int numberW = TextWidth(*font, number), x = AnchorX(column, numberW + unitW);
+    fb.Text(*font, x, baseline, number, color);
+    fb.Text(kFontBody, x + numberW + 2, baseline, text + split, unitColor);
+}
+
+struct Chip {
+    char text[20];
+    Color fill, ink;
+};
+
+// The modes that are on, the most important one last.
+int Chips(const UiState& s, Chip chips[6]) {
+    int n = 0;
+    const auto add = [&](Color fill, Color ink, const char* format, int value) {
+        std::snprintf(chips[n].text, sizeof chips[n].text, format, value);
+        chips[n].fill = fill;
+        chips[n].ink = ink;
+        ++n;
+    };
+    if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
+    if (s.eventsMode) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
+    if (s.macros.assigning) {
+        static const char* const texts[4] = {"TURN A KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
+        add(kNotice, kBlack, texts[int(s.macros.note) & 3], s.macros.selected + 1);
+    } else if (s.stepFull) {
+        add(kNotice, kBlack, "STEP FULL", 0);
+    }
+    if (s.automation) {
+        const bool records = s.pattern && s.pattern->playing;
+        add(records ? kRecord : Shade(kRecord, 30), records ? kBlack : kRecord, "AUTO", 0);
+    }
+    if (s.rec) add(kRecord, kBlack, "REC", 0);
+    return n;
+}
+
+uint64_t Hash(uint64_t hash, const char* text) {
+    for (; *text; ++text) hash = (hash ^ uint8_t(*text)) * 1099511628211ull;
+    return hash;
+}
+
+}  // namespace
+
+int AnchorX(int column, int width) {
+    const int space = kInnerW - width;
+    return ColumnX(column) + (column == 0 ? 0 : column == 3 ? space : space / 2);
+}
+
+Color Shade(Color color, int percent) {
+    Color c = 0;
+    for (int shift = 0; shift < 24; shift += 8) c |= ((color >> shift & 255) * Color(percent) / 100) << shift;
+    return c;
+}
+
+const char* EngineTitle(EngineId engine) {
+    static const char* const names[kNumEngines] = {"ANALOG", "PLAITS", "DRUM", "DX7", "SAMPLER", "SOUNDFONT"};
+    return names[engine < EngineId::Count ? int(engine) : 0];
+}
+
+const char* EngineLabel(EngineId engine) { return engine == EngineId::SoundFont ? "SF2" : EngineTitle(engine); }
+
+const PatternState& PatternOf(const UiState& s) {
+    if (s.pattern) return *s.pattern;
+    static const PatternState fallback = [] {
+        PatternState p{};
+        InitDefaultPatterns(p);
+        return p;
+    }();
+    return fallback;
+}
+
+bool Playing(const UiState& s) { return s.audio && s.audio->seqPlaying; }
+
+int StepOf(const UiState& s, int track) {
+    if (!Playing(s)) return -1;
+    const int length = std::max(1, std::min(kSeqSteps, int(PatternOf(s).tracks[track].length)));
+    return int(s.audio->seqStep % uint32_t(length));
+}
+
+Knob MakeKnob(const char* name, float value, int steps, bool bipolar) {
+    Knob k;
+    std::snprintf(k.name, sizeof k.name, "%s", name);
+    k.value = std::max(0.0f, std::min(1.0f, value));
+    k.steps = uint8_t(steps);
+    k.bipolar = bipolar;
+    return k;
+}
+
+void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob) {
+    constexpr int kBarY = 252, kBarH = 4;
+    const int column = slot % 4, x = ColumnX(column);
+    const bool touched = knob.name[0] && s.touchedEncoder == slot;
+    const Color accent = Accent(s);
+    fb.Fill(KnobRect(column), kBlack);
+    if (!knob.name[0]) return;
+    if (touched) fb.RoundFill({x - 8, 196, kInnerW + 16, 72}, 4, Shade(accent, 24));
+
+    const int nameW = TextWidth(kFontLabel, knob.name), nameX = AnchorX(column, nameW);
+    fb.Text(kFontLabel, nameX, 211, knob.name, touched ? accent : kDim);
+    if (knob.locked) fb.Disc(float(column == 3 ? nameX - 8 : nameX + nameW + 6), 206.0f, 3.0f, kText);
+    DrawValue(fb, column, 241, knob.text, kText, touched ? kText : kDim);
+
+    const Color rest = touched ? Shade(accent, 45) : kRaised, lit = touched ? kText : accent;
+    if (knob.steps == 1) return;
+    if (knob.steps == 2) {
+        fb.Fill({x, kBarY, kInnerW, kBarH}, knob.value > 0.5f ? lit : rest);
+        return;
+    }
+    if (knob.steps > 2 && knob.steps <= 16) {  // more would be too narrow
+        const int count = knob.steps, on = int(knob.value * float(count - 1) + 0.5f);
+        for (int i = 0; i < count; ++i) {
+            const int left = i * (kInnerW + 2) / count, right = (i + 1) * (kInnerW + 2) / count - 2;
+            fb.Fill({x + left, kBarY, right - left, kBarH}, i == on ? lit : rest);
+        }
+        return;
+    }
+    fb.Fill({x, kBarY, kInnerW, kBarH}, rest);
+    const int at = int(knob.value * float(kInnerW) + 0.5f), from = knob.bipolar ? kInnerW / 2 : 0;
+    fb.Fill({x + std::min(at, from), kBarY, std::abs(at - from), kBarH}, lit);
+    if (knob.bipolar) fb.Fill({x + from - 1, kBarY - 3, 2, kBarH + 6}, at == from ? lit : kLine);
+}
+
+void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title) {
+    constexpr int kBase = 42;
+    fb.Fill(kTitle, kBlack);
+    int left = kLeft, right = kRight;
+    if (screen == 0) {
+        const char number[2] = {char('1' + (s.track & (kNumTracks - 1))), 0};
+        fb.RoundFill({kLeft, kBase - 15, 20, 18}, 3, s.muted ? kLine : Accent(s));
+        fb.TextCentered(kFontTitle, kLeft + 10, kBase, number, s.muted ? kText : kBlack);
+        left += 29;
+        Chip chips[6];
+        for (int i = Chips(s, chips) - 1; i >= 0; --i) {
+            const int w = TextWidth(kFontLabel, chips[i].text) + 11;
+            right -= w;
+            fb.RoundFill({right, kBase - 14, w, 16}, 3, chips[i].fill);
+            fb.Text(kFontLabel, right + 6, kBase - 2, chips[i].text, chips[i].ink);
+            right -= 4;
+        }
+    } else {
+        const bool playing = Playing(s);
+        const int beat = playing ? int(s.audio->seqStep / 4 % 4) : -1;
+        for (int i = 0; i < 4; ++i)
+            fb.Fill({kRight - 34 + i * 9, kBase - 12, 7, 12}, i == beat ? (i == 0 ? kText : kPlay) : kRaised);
+        char tempo[12];
+        std::snprintf(tempo, sizeof tempo, "%.1f", double(PatternOf(s).bpm));
+        right -= 42;
+        fb.TextRight(kFontTitle, right, kBase, tempo, playing ? kText : kDim);
+        right -= TextWidth(kFontTitle, "200.0") + 12;
+    }
+    const int space = std::max(0, right - 8 - left), width = TextWidth(kFontTitle, title.text);
+    fb.TextFit(kFontTitle, left, kBase, space, title.text, kText);
+    if (width + 40 < space) fb.TextFit(kFontBody, left + width + 9, kBase, space - width - 9, title.detail, title.color);
+}
+
+uint64_t TitleState(const UiState& s, int screen) {
+    uint64_t hash = 14695981039346656037ull;
+    if (screen == 0) {
+        Chip chips[6];
+        const int n = Chips(s, chips);
+        for (int i = 0; i < n; ++i) hash = Hash(hash, chips[i].text) + chips[i].fill;
+        return hash * 31 + uint64_t(s.track * 2 + int(s.muted));
+    }
+    const uint64_t beat = Playing(s) ? 1 + s.audio->seqStep / 4 % 4 : 0;
+    return uint64_t(PatternOf(s).bpm * 10.0f + 0.5f) * 8 + beat;
+}
+
+void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
+    fb.Fill(kKeys, kBlack);
+    const auto key = [&](int column, const char* name, Color fill, Color ink) {
+        // Its top is outside the screen: it hangs from the button.
+        if (fill != kBlack) fb.RoundFill({column * kColumnW + 4, -4, kColumnW - 8, 22}, 4, fill);
+        fb.Text(kFontLabel, AnchorX(column, TextWidth(kFontLabel, name)), 14, name, ink);
+    };
+    if (screen == 0) {
+        static const char* const names[4] = {"SOUND", "SEQ", "SAMPLER", "MIX / FX"};
+        for (int i = 0; i < 4; ++i) {
+            const bool active = i == int(s.view);
+            // An overlay covers the view, which is still there behind it.
+            const bool covered = s.overlay != Overlay::None;
+            key(i, names[i], !active ? kBlack : covered ? kRaised : Accent(s), !active ? kDim : covered ? kText : kBlack);
+        }
+        return;
+    }
+    const bool playing = Playing(s);
+    key(0, "PLAY", playing ? kPlay : kBlack, playing ? kBlack : kDim);
+    key(1, "ENGINE", kBlack, kDim);
+    key(2, s.muted ? "MUTED" : "MUTE", s.muted ? kText : kBlack, s.muted ? kBlack : kDim);
+}
+
+uint64_t KeysState(const UiState& s, int screen) {
+    if (screen == 1) return uint64_t(Playing(s)) | uint64_t(s.muted) << 1;
+    return uint64_t(s.view) | uint64_t(s.overlay != Overlay::None) << 4 | uint64_t(s.track) << 8;
+}
+
+void Caption(Framebuffer& fb, int x, int baseline, const char* text, Color color) {
+    fb.Text(kFontLabel, x, baseline, text, color);
+}
+
+void Segments(Framebuffer& fb, const Rect& r, const char* const* names, int count, int active, Color accent,
+              unsigned available) {
+    fb.RoundFill(r, 4, kPanel);
+    for (int i = 0; i < count; ++i) {
+        const int x0 = r.x + i * r.w / count, x1 = r.x + (i + 1) * r.w / count;
+        if (i == active) {
+            fb.RoundFill({x0, r.y, x1 - x0, r.h}, 4, kRaised);
+            fb.Fill({x0 + 4, r.y + r.h - 2, x1 - x0 - 8, 2}, accent);
+        }
+        fb.TextCentered(kFontLabel, (x0 + x1) / 2, r.y + (r.h + kFontLabel.cap) / 2, names[i],
+                        i == active ? kText : available >> i & 1 ? kDim : kFaint);
+    }
+}
+
+int Hint(Framebuffer& fb, int x, int baseline, const char* key, const char* action) {
+    const int w = TextWidth(kFontLabel, key) + 11;
+    fb.RoundFill({x, baseline - 12, w, 16}, 3, kRaised);
+    fb.Text(kFontLabel, x + 6, baseline, key, kText);
+    fb.Text(kFontBody, x + w + 7, baseline, action, kDim);
+    return x + w + 7 + TextWidth(kFontBody, action);
+}
+
+void ListRow(Framebuffer& fb, const Rect& r, bool selected, const char* left, const char* right, Color accent, bool file) {
+    constexpr int kPad = 8;
+    const int base = r.y + (r.h + kFontBody.cap) / 2;
+    const Font& font = selected ? kFontBodyBold : kFontBody;
+    if (selected) fb.RoundFill(r, 3, accent);
+    const int rightW = TextWidth(kFontBody, right), space = r.w - 2 * kPad - (rightW ? rightW + 12 : 0);
+    fb.TextRight(kFontBody, r.x + r.w - kPad, base, right, selected ? Shade(accent, 25) : kDim);
+    const char* const dot = file ? std::strrchr(left, '.') : nullptr;
+    if (dot && TextWidth(font, left) <= space) {
+        char name[64];
+        std::snprintf(name, sizeof name, "%.*s", int(dot - left), left);
+        fb.Text(font, r.x + kPad, base, name, selected ? kBlack : kText);
+        fb.Text(font, r.x + kPad + TextWidth(font, name), base, dot, selected ? Shade(accent, 25) : kFaint);
+        return;
+    }
+    fb.TextFit(font, r.x + kPad, base, space, left, selected ? kBlack : kText);
+}
+
+void Panel(Framebuffer& fb, const Rect& r, const char* heading) {
+    fb.Fill(r, kBlack);
+    fb.RoundFill(r, kRadius, kPanel);
+    fb.Text(kFontSmall, r.x + 8, r.y + 15, heading, kFaint);
+}
+
+void Level(Framebuffer& fb, const Rect& r, const char* heading, float value, Color color) {
+    Panel(fb, r, heading);
+    const int h = int(std::max(0.0f, std::min(1.0f, value)) * float(r.h - kHeadH - 2) + 0.5f);
+    const Point line[2] = {{float(r.x), float(r.y + r.h - 1 - h)}, {float(r.x + r.w), float(r.y + r.h - 1 - h)}};
+    fb.Area(line, 2, float(r.y + r.h), color, 72);
+    fb.Fill({r.x, r.y + r.h - 2 - h, r.w, 2}, color);
+    fb.RoundCorners(r, kRadius, kBlack);
+}
+
+void FormatBytes(uint32_t bytes, char* text, size_t size) {
+    if (bytes >= 100000)
+        std::snprintf(text, size, "%.1f MB", double(bytes) / (1024.0 * 1024.0));
+    else if (bytes > 0)
+        std::snprintf(text, size, "%d KB", int((bytes + 1023) / 1024));
+    else if (size > 0)
+        text[0] = 0;
+}
+
+}  // namespace theme
+}  // namespace monad

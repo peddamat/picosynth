@@ -14,7 +14,8 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 | `docs/ROADMAP.md` | Always. Where things stand, what is next, and which tasks need hardware |
 | `docs/DECISIONS.md` | Before changing the design. Why things are the way they are |
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
-| `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser) |
+| `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |
+| `docs/UI_PLAN.md` | Before any UI work. Rules for pages, buttons and lights, and the tasks of Milestone 11 |
 | `boardtest/README.md` | Before changing the board test. The owner runs it himself |
 | `docs/UI_TESTING.md` | Before reviewing or testing the UI. How to see and drive it on the board |
 
@@ -64,7 +65,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
 | `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `Sample`, `WavReader`, `SampleVoice` and `SoundFont` (sample RAM, never allocated on the audio thread), `AudioCore` (8 tracks, mix, scope, meters), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
-| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Ui` (widget pages), `SoundView`, `SamplerView`, `BrowserView`, `FileView`, `MixView`, `MacroView`, `PerformView`, baked font |
+| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `SoundView`, `SamplerView`, `BrowserView`, `FileView`, `MixView`, `MacroView`, `PerformView`, baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces; `desktop/` has the SDL2 and PortAudio versions |
 | `src/app` | `App`: starts the input and UI threads and connects everything. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
@@ -73,7 +74,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `demos` | Demo songs, each a bundle. Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/make_demos.py` | Composes the demo songs and computes their samples. `demo_test FOLDER` renders them as WAV files |
-| `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from JetBrains Mono |
+| `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 
 ## Rules
 

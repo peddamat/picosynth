@@ -195,7 +195,7 @@ bool DoublePattern(SeqTrackPattern& track) {
 
 const char* SeqParamName(int slot) {
     static const char* const names[kNumEncoders] = {
-        "STEP", "VELOCITY", "PROB %", "LENGTH", "NOTE", "SWING", "EUCLID K", "ROTATE",
+        "STEP", "VELOCITY", "CHANCE", "LENGTH", "NOTE LENGTH", "SWING", "EUCLID", "ROTATE",
     };
     return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
 }
@@ -362,7 +362,7 @@ const char* StripModeName(StripMode mode) {
 
 const char* TransportOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "BPM", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "RPT VEL", "STRIP",
+        "TEMPO", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "VELOCITY", "STRIP",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
@@ -491,7 +491,7 @@ const char* QuantizeModeName(QuantizeMode q) {
 
 const char* PatternOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "DUP TO", "P-LOCK",
+        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "COPY TO", "CUTOFF LOCK",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }

@@ -8,14 +8,15 @@ namespace monad {
 
 namespace {
 
+// The nearest to kTrackColors.
 constexpr uint8_t kTrackPalette[8] = {
-    10,  // blue
-    1,   // red
-    13,  // purple
+    10,  // turquoise, the nearest to sky blue
+    2,   // orange. Red would look like recording
+    13,  // violet
     7,   // green
     5,   // yellow
     15,  // magenta
-    11,  // light blue
+    11,  // blue
     8,   // mint
 };
 

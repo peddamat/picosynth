@@ -693,7 +693,8 @@ static void TestPages() {
     mk3.Push(InputEvent::Type::EncoderTurn, 3, 1.0f);
     waitFor("the full length", [&] { return mk3.pages == kPages; });
     for (int i = 0; i < 30; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 6, 0.1f / 1.5f / float(kSeqSteps));
-    waitFor("EUCLID K 3", shows(6, 3.0f / float(kSeqSteps)));
+    // It starts from the two steps that were set by hand.
+    waitFor("EUCLID 5", shows(6, 5.0f / float(kSeqSteps)));
     for (int i = 0; i < 50; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 7, 0.1f / 1.5f / float(kSeqSteps - 1));
     waitFor("ROTATE 5", shows(7, 5.0f / float(kSeqSteps - 1)));
     app->Stop();

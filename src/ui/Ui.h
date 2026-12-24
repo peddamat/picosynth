@@ -7,6 +7,7 @@
 
 #include "ui/DirtyRects.h"
 #include "ui/Framebuffer.h"
+#include "ui/Theme.h"
 #include "ui/UiState.h"
 
 namespace monad {
@@ -20,6 +21,8 @@ struct FrameStats {
 
 class Ui {
 public:
+    static constexpr int kMaxWidgets = 20;  // on one screen
+
     Ui();
 
     // Forgets what was sent, for example after the controller was unplugged.
@@ -27,22 +30,12 @@ public:
     // Returns false if a transfer failed. The next call then sends everything again.
     bool Render(const UiState& state, Mk3Backend& panel, FrameStats* stats = nullptr);
 
+    // The knob as it is on the page that is shown. Without a name it has no function there.
+    static theme::Knob KnobOf(const UiState& state, int slot);
+
     const Framebuffer& Screen(int i) const { return now_[i]; }
 
 private:
-    struct Widget {
-        Rect area;
-        void (*draw)(Framebuffer&, const UiState&, int index);
-        uint64_t (*key)(const UiState&, int index);
-        int index;
-    };
-    static constexpr int kMaxWidgets = 18;
-    struct Page {
-        Widget widgets[kMaxWidgets];
-        int count;
-    };
-    static const Page& PageFor(const UiState& state, int screen);
-
     Framebuffer now_[2], sent_[2];
     uint64_t keys_[2][kMaxWidgets] = {};
     int shownView_ = -1, shownFxPage_ = 0;

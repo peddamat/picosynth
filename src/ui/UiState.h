@@ -70,7 +70,8 @@ inline bool Automated(const UiState& s, int slot) {
     return s.pattern && slot >= 0 && (LockedSlots(s.pattern->tracks[s.track]) >> slot & 1) != 0;
 }
 
-constexpr uint32_t kTrackColors[kNumTracks] = {0x38BDF8, 0xFB7185, 0xA78BFA, 0x34D399,
-                                               0xFBBF24, 0xF472B6, 0x60A5FA, 0x2DD4BF};
+// Far enough apart to be told from each other at a glance. Red is left out: it means recording.
+constexpr uint32_t kTrackColors[kNumTracks] = {0x38B8FF, 0xFF8838, 0xA888FF, 0x38E090,
+                                               0xFFD038, 0xFF68B0, 0x5878FF, 0x30E0D0};
 
 }  // namespace monad

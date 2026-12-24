@@ -9,9 +9,6 @@
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
 #include "ui/BrowserView.h"
-#include "ui/FileView.h"
-#include "ui/MacroView.h"
-#include "ui/MixView.h"
 
 namespace monad {
 
@@ -89,6 +86,18 @@ void App::PublishBrain() {
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
     bank_.hasUndo = CanUndo(track);
+    for (int i = 0; i < kNumScenes; ++i) {
+        bank_.sceneMuted[i] = scenes_[i].mutedMask;
+        std::copy(scenes_[i].patternIdx, scenes_[i].patternIdx + kNumTracks, bank_.scenePattern[i]);
+    }
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int slot = 0; slot < kPatternSlots; ++slot) {
+            const SeqTrackPattern& pattern = slot == (bank_.activePat[t] & 3) ? pattern_.tracks[t] : patternBank_[t][slot];
+            uint64_t mask = 0;
+            for (int i = 0; i < kSeqSteps && i < pattern.length; ++i) mask |= uint64_t(pattern.steps[i].active) << i;
+            bank_.stepMask[t][slot] = mask;
+            bank_.pages[t][slot] = uint8_t(PageCount(pattern));
+        }
     model_.activePat.store(bank_.activePat[track], std::memory_order_relaxed);
     model_.activeScene.store(bank_.activeScene, std::memory_order_relaxed);
     model_.songChain.store(bank_.songChain, std::memory_order_relaxed);
@@ -367,7 +376,7 @@ void App::HandlePadHit(int pad, float velocity) {
         recorded_[pad] = {pattern_.playing && !pattern_.repeat.enabled, uint8_t(track), uint8_t(stepIdx), notes[0],
                           pattern_.source[track], core_.SeqPosition()};
         PublishPattern();
-    } else if (model_.view.load(relaxed) == int(View::Seq)) {
+    } else if (shiftHeld_ && model_.view.load(relaxed) == int(View::Seq)) {
         const int sel = model_.selectedStep[track].load(relaxed);
         pattern_.tracks[track].steps[sel].note = notes[0];
         PublishPattern();
@@ -1808,6 +1817,9 @@ void App::Handle(const InputEvent& e) {
                     SendToAudio({AudioEvent::Type::TrackPump, uint8_t(track), 0, next});
                 break;
             }
+            // SAMPLER shows no knobs until the track plays a file, so they must not move the synth underneath.
+            const EngineId shown = EngineId(model_.engine[track].load(relaxed));
+            if (view == int(View::Sampler) && shown != EngineId::Sampler && shown != EngineId::SoundFont) break;
             if (view != int(View::Seq)) {
                 TurnTrackKnob(view == int(View::Mix) ? kMixSlots[slot] : slot, slot, e.value);
             } else {
@@ -1865,8 +1877,13 @@ void App::Handle(const InputEvent& e) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
                     } else if (g == 2) {
-                        const float v = TurnStepped(noteKnobs_[1], SeqEncoderValue(6, pattern_, track, sel), trk.length,
-                                                    e.value * 1.5f);
+                        // A pattern made by hand starts from the number of its steps, and can be brought back.
+                        int hits = 0;
+                        for (int i = 0; i < trk.length; ++i) hits += trk.steps[i].active;
+                        const bool byHand = trk.euclidK == 0 && hits > 0;
+                        if (byHand) KeepForUndo(track, trk);
+                        const float now = byHand ? float(hits) / float(trk.length) : SeqEncoderValue(6, pattern_, track, sel);
+                        const float v = TurnStepped(noteKnobs_[1], now, trk.length, e.value * 1.5f);
                         trk.euclidK = uint8_t(v * float(trk.length) + 0.5f);
                         ApplyEuclidean(trk);
                     } else {
@@ -1991,6 +2008,7 @@ void App::Handle(const InputEvent& e) {
                 model_.eraseHeld.store(down, relaxed);
                 if (down && shiftHeld_) {
                     SeqTrackPattern& trk = pattern_.tracks[track];
+                    KeepForUndo(track, trk);
                     for (int s = 0; s < kSeqSteps; ++s) {
                         trk.steps[s].active = false;
                         trk.steps[s].condA = 1;
@@ -2241,7 +2259,13 @@ void App::Handle(const InputEvent& e) {
                 const EngineId next = NextEngine(track, current);
                 if (next != current) {
                     model_.engine[track].store(uint8_t(next), relaxed);
-                    for (int p = 0; p < 4; ++p) model_.params[track][p].store(EngineDefault(track, next, p), relaxed);
+                    for (int p = 0; p < 4; ++p)
+                        engineKnobs_[track][int(current)][p] = model_.params[track][p].load(relaxed);
+                    engineKept_[track][int(current)] = true;
+                    for (int p = 0; p < 4; ++p)
+                        model_.params[track][p].store(engineKept_[track][int(next)] ? engineKnobs_[track][int(next)][p]
+                                                                                    : EngineDefault(track, next, p),
+                                                      relaxed);
                     RequestEngineSwap(track, next);
                     for (int p = 0; p < 4; ++p)  // what a step lock goes back to when it ends
                         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
@@ -2321,6 +2345,10 @@ void App::UiLoop() {
         s.seqPage = model_.seqPage.load(relaxed);
         s.sampler = &uiSampler_.Read();
         s.audio = &core_.ReadSnapshot();
+        if (s.eventsMode && s.view == View::Sound)
+            for (int p = 0; p < kNumParams; ++p)
+                if (const StepLock* lock = FindLock(pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)], p))
+                    s.params[p] = lock->Value01();
         ui_.Render(s, mk3_);
 
         PanelState panel;
@@ -2367,35 +2395,10 @@ void App::UiLoop() {
         panel.seqActiveMask = 0;
         for (int i = 0; i < kPageSteps; ++i)
             if (pat.tracks[s.track].steps[s.seqPage * kPageSteps + i].active) panel.seqActiveMask |= uint16_t(1u << i);
-        if (s.overlay == Overlay::Pad) {
-            for (int i = 0; i < kNumEncoders; ++i)
-                panel.encoders[i] = PadOverlayEncoderValue(i, s.brain, s.track, s.octave, s.fixedVel,
-                                                           s.fixedVelocity, s.engine);
-        } else if (s.overlay == Overlay::Transport) {
-            PatternState eff = pat;
-            eff.repeat.enabled = s.noteRepeat;
-            eff.repeat.rate = s.repeatRate;
-            eff.repeat.gate = s.repeatGate;
-            eff.repeat.velocity = s.repeatVel;
-            for (int i = 0; i < kNumEncoders; ++i)
-                panel.encoders[i] = TransportOverlayEncoderValue(i, eff, s.masterVolume, s.follow, s.stripMode);
-        } else if (s.overlay == Overlay::Pattern) {
-            for (int i = 0; i < kNumEncoders; ++i)
-                panel.encoders[i] = PatternOverlayEncoderValue(i, pat, s.bank, s.track, s.selectedStep);
-        } else if (s.overlay == Overlay::Browser) {
-            for (int i = 0; i < kNumEncoders; ++i)
-                panel.encoders[i] = browser::EncoderValue(i, s.sampler->browser, s.track);
-        } else if (s.overlay == Overlay::File) {
-            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = file::EncoderValue(i, s.sampler->project);
-        } else if (s.overlay == Overlay::Macro) {
-            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = macro::EncoderValue(i, s);
-        } else if (s.view == View::Seq) {
-            for (int i = 0; i < kNumEncoders; ++i)
-                panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);
-        } else if (s.view == View::Mix) {
-            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = mix::EncoderValue(i, s);
-        } else {
-            std::copy(s.params, s.params + kNumEncoders, panel.encoders);
+        for (int i = 0; i < kNumEncoders; ++i) {
+            const theme::Knob knob = Ui::KnobOf(s, i);
+            panel.encoders[i] = knob.value;
+            std::snprintf(panel.knobNames[i], sizeof panel.knobNames[i], "%s", knob.name);
         }
         mk3_.ShowPanel(panel);
 

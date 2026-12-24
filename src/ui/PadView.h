@@ -1,20 +1,23 @@
+// The PAD MODE overlay. Left: what the pads play. Right: the note or chord on each pad.
 #pragma once
-#include "ui/Framebuffer.h"
-#include "ui/UiState.h"
+#include "ui/Theme.h"
 
 namespace monad {
 namespace pad {
 
-constexpr Rect kHeader{0, 0, kScreenW, 28};
-constexpr Rect kLeftCard{12, 36, 456, 148};
-constexpr Rect kPadGrid{12, 36, 456, 148};
-constexpr int kEncoderTop = 192, kEncoderW = 120, kEncoderH = 80;
+constexpr Rect kModes{theme::kLeft, theme::kTop, theme::kWidth, 22};
+constexpr Rect kKey{theme::kLeft, 84, theme::kColumnW + theme::kInnerW, 102};        // above ROOT and SCALE
+constexpr Rect kChord{theme::ColumnX(2), 84, theme::kInnerW, 102};
+constexpr Rect kVelocity{theme::ColumnX(3), 84, theme::kInnerW, 102};
+constexpr Rect kPads{0, theme::kTop, kScreenW, 130};
 
-void DrawHeaderLeft(Framebuffer&, const UiState&, int);
-void DrawHeaderRight(Framebuffer&, const UiState&, int);
-void DrawLeftCard(Framebuffer&, const UiState&, int);
-void DrawPadGrid(Framebuffer&, const UiState&, int);
-void DrawEncoder(Framebuffer&, const UiState&, int slot);
+theme::Title TitleOf(const UiState&, int screen);
+theme::Knob KnobOf(const UiState&, int slot);
+void DrawModes(Framebuffer&, const UiState&, int);
+void DrawKey(Framebuffer&, const UiState&, int);
+void DrawChord(Framebuffer&, const UiState&, int);
+void DrawVelocity(Framebuffer&, const UiState&, int);
+void DrawPads(Framebuffer&, const UiState&, int);
 
 }  // namespace pad
 }  // namespace monad
