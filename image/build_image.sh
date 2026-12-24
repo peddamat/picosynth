@@ -13,7 +13,9 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 SDK_DIR="${REPO_ROOT}/build-sdk"
 OUT_DIR="${REPO_ROOT}/build-image"
-BOARDTEST_BIN="${REPO_ROOT}/build-arm/boardtest/boardtest"
+# The "arm" preset's folder if it exists, so a stale build-arm is not picked up.
+BOARDTEST_BIN="${HOME}/picosynth-build/$(basename "${REPO_ROOT}")/arm/boardtest/boardtest"
+[ -f "${BOARDTEST_BIN}" ] || BOARDTEST_BIN="${REPO_ROOT}/build-arm/boardtest/boardtest"
 USB_MODE="host"
 
 while [ $# -gt 0 ]; do
