@@ -17,7 +17,7 @@ constexpr Color kBlack = 0x000000;
 constexpr Color kPanel = 0x181818;   // an area something is drawn in
 constexpr Color kRaised = 0x303030;  // on top of that: a key, the part of a bar that is not filled
 constexpr Color kLine = 0x484848;
-constexpr Color kFaint = 0x707070;  // there, but without a function now
+constexpr Color kFaint = 0x909090;  // there, but without a function now
 constexpr Color kDim = 0xA8A8A8;    // names and explanations
 constexpr Color kText = 0xF8F8F8;
 
@@ -30,6 +30,10 @@ constexpr int kInset = 12;
 constexpr int kInnerW = kColumnW - 2 * kInset;  // of a column
 constexpr int kLeft = kInset, kRight = kScreenW - kInset, kWidth = kRight - kLeft;
 constexpr int ColumnX(int column) { return column * kColumnW + kInset; }
+
+// The knobs and the buttons stand 28 mm apart and a column is 24 mm wide. Text at the outer edges of the outer
+// columns and in the middle of the inner ones is within 3 mm of its knob.
+int AnchorX(int column, int width);
 
 constexpr Rect kKeys{0, 0, kScreenW, 20};
 constexpr Rect kTitle{0, 20, kScreenW, 32};

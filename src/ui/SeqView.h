@@ -10,7 +10,7 @@ constexpr Rect kRing{3 * theme::kColumnW, theme::kTop, theme::kColumnW, 130};
 
 // The bar of a step. The web page (WebUiHtml.h) has these numbers too.
 constexpr int kStepW = 24;
-constexpr Rect StepRect(int step) { return {theme::ColumnX(step / 4) + step % 4 * kStepW, theme::kTop + 15, 22, 94}; }
+constexpr Rect StepRect(int step) { return {theme::ColumnX(step / 4) + step % 4 * kStepW, theme::kTop + 17, 22, 90}; }
 // The step at a place on the left screen, for the simulator's mouse. -1 if there is none.
 int StepAt(int x, int y);
 

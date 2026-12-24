@@ -14,7 +14,7 @@ int Percent(float v) { return int(v * 100.0f + (v < 0.0f ? -0.5f : 0.5f)); }
 
 void TrackBlock(Framebuffer& fb, int x, int baseline, int track) {
     const char number[2] = {char('1' + track), 0};
-    fb.RoundFill({x, baseline - 11, 14, 14}, 3, kTrackColors[track]);
+    fb.RoundFill({x, baseline - 12, 14, 14}, 3, kTrackColors[track]);
     fb.TextCentered(kFontLabel, x + 7, baseline, number, kBlack);
 }
 }  // namespace
@@ -79,12 +79,12 @@ void DrawColumn(Framebuffer& fb, const UiState& s, int i) {
     }
     for (int k = 0; k < m.count; ++k) {
         const MacroTarget& t = m.targets[k];
-        const int y = area.y + 18 + k * 32;
+        const int y = area.y + 18 + k * 34;
         char text[16];
         TrackBlock(fb, area.x + 12, y, t.track);
         fb.TextFit(kFontLabel, area.x + 32, y, 80, TargetName(s, t), kText);
         std::snprintf(text, sizeof text, "%+d%%", Percent(t.depth));
-        fb.Text(kFontBody, area.x + 32, y + 13, text, kDim);
+        fb.Text(kFontBody, area.x + 32, y + 15, text, kDim);
     }
 }
 
@@ -112,7 +112,7 @@ void DrawTarget(Framebuffer& fb, const UiState& s, int target) {
         fb.Text(kFontBody, x + 27, base, name, kFaint);
         fb.TextRight(kFontBodyBold, x + 84, base, text, kText);
     };
-    if (std::abs(low - high) >= 14) label(range.from, "from");
+    if (std::abs(low - high) >= 24) label(range.from, "from");
     label(range.to, "to");
 }
 

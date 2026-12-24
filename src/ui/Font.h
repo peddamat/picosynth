@@ -19,13 +19,14 @@ struct Font {
 
 #define MONAD_BULLET "\x7f"  // glyph 127
 
-extern const Font kFontSmall;     // 7 px capitals: numbers and notes inside a picture
-extern const Font kFontLabel;     // 8 px, spaced: names of knobs and sections, always in capitals
-extern const Font kFontBody;      // 9 px: lists and sentences
+// A pixel of the MK3 is 0.2 mm. Nothing is smaller than the words printed on its buttons, 2 mm or 10 px.
+extern const Font kFontSmall;     // 10 px capitals: numbers and notes inside a picture
+extern const Font kFontLabel;     // 10 px, spaced: names of knobs and sections, always in capitals
+extern const Font kFontBody;      // 10 px: lists and sentences
 extern const Font kFontBodyBold;
-extern const Font kFontTitle;     // 12 px: the title of a screen
-extern const Font kFontValue;     // 14 px: the value of a knob
-extern const Font kFontDisplay;   // 22 px: the one thing a screen is about
+extern const Font kFontTitle;     // 13 px: the title of a screen
+extern const Font kFontValue;     // 18 px: the value of a knob
+extern const Font kFontDisplay;   // 26 px: the one thing a screen is about
 extern const Font kFontHuge;      // 42 px, only + , - . / and digits: the tempo
 
 }  // namespace monad

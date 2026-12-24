@@ -65,8 +65,8 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
         const ProjectState::Track& track = ProjectOf(s).tracks[t];
         const int base = kTracks.y + 14 + t * 16;
         const char number[2] = {char('1' + t), 0};
-        fb.RoundFill({kLeft, base - 11, 14, 13}, 3, kTrackColors[t]);
-        fb.TextCentered(kFontLabel, kLeft + 7, base - 1, number, kBlack);
+        fb.RoundFill({kLeft, base - 12, 14, 14}, 3, kTrackColors[t]);
+        fb.TextCentered(kFontLabel, kLeft + 7, base, number, kBlack);
         fb.Text(kFontBodyBold, kLeft + 26, base, EngineTitle(track.engine), kText);
         fb.TextFit(kFontBody, ColumnX(1), base, 2 * kColumnW, track.file, kDim);
         if (track.load == ProjectState::Load::Waiting)

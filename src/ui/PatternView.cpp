@@ -46,19 +46,19 @@ Knob KnobOf(const UiState& s, int slot) {
 
 void DrawPatterns(Framebuffer& fb, const UiState& s, int) {
     // A column for each slot, above the knobs. In each cell the steps of that pattern.
-    constexpr int kRowStep = 15, kCellH = 13, kFirst = kPatterns.y + 14;
+    constexpr int kRowStep = 15, kCellH = 13, kFirst = kPatterns.y + 15;
     fb.Fill(kPatterns, kBlack);
     for (int slot = 0; slot < kPatternSlots; ++slot) {
         const char number[2] = {char('1' + slot), 0};
         const bool active = (s.bank.activePat[s.track] & 3) == slot;
-        fb.TextCentered(kFontLabel, slot * kColumnW + 18 + 49, kPatterns.y + 9, number, active ? kText : kFaint);
+        fb.TextCentered(kFontLabel, slot * kColumnW + 18 + 49, kPatterns.y + 12, number, active ? kText : kFaint);
     }
     for (int t = 0; t < kNumTracks; ++t) {
         const int y = kFirst + t * kRowStep;
         const Color color = kTrackColors[t];
         const char number[2] = {char('1' + t), 0};
-        if (t == s.track) fb.RoundFill({2, y, 14, kCellH}, 3, color);
-        fb.TextCentered(kFontLabel, 9, y + 10, number, t == s.track ? kBlack : color);
+        if (t == s.track) fb.RoundFill({2, y - 1, 14, 14}, 3, color);
+        fb.TextCentered(kFontLabel, 9, y + 11, number, t == s.track ? kBlack : color);
         for (int slot = 0; slot < kPatternSlots; ++slot) {
             const Rect cell{slot * kColumnW + 18, y, 98, kCellH};
             const bool active = (s.bank.activePat[t] & 3) == slot, queued = s.bank.queuedPat[t] == slot;

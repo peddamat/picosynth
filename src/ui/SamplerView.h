@@ -6,7 +6,7 @@ namespace sampler {
 
 constexpr Rect kWave{theme::kLeft, theme::kTop, theme::kWidth, 130};
 constexpr Rect kFiles{theme::kLeft, theme::kTop, theme::kWidth, kFileRows * theme::kRowH};
-constexpr Rect kPool{theme::kLeft, 170, theme::kWidth, 18};
+constexpr Rect kPool{theme::kLeft, 168, theme::kWidth, 20};
 
 // The part of a SoundFont's preset list that fits on the screen, around the selected one.
 struct PresetRows {

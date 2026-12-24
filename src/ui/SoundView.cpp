@@ -25,6 +25,28 @@ bool Bipolar(EngineId engine, int slot) {
 
 Color Ink(const UiState& s) { return s.muted ? kFaint : Accent(s); }
 
+// A finger on a knob names it and says what else moves it.
+Title TouchedTitle(const UiState& s) {
+    const Knob knob = KnobOf(s, s.touchedEncoder);
+    const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
+    int steps = 0, macros = 0, macro = 0;
+    for (int i = 0; i < kSeqSteps && i < track.length; ++i) steps += FindLock(track.steps[i], s.touchedEncoder) != nullptr;
+    for (int i = 0; i < kNumMacros; ++i)
+        if (FindTarget(s.macros.macros[i], s.track, s.touchedEncoder) >= 0) ++macros, macro = i + 1;
+    char byMacro[16] = "";
+    if (macros == 1) std::snprintf(byMacro, sizeof byMacro, "macro %d", macro);
+    if (macros > 1) std::snprintf(byMacro, sizeof byMacro, "%d macros", macros);
+
+    Title t;
+    std::snprintf(t.text, sizeof t.text, "%s", knob.name);
+    if (steps > 0)
+        std::snprintf(t.detail, sizeof t.detail, "%s, moved by %d step%s%s%s", knob.text, steps, steps == 1 ? "" : "s",
+                      macros > 0 ? " and " : "", byMacro);
+    else
+        std::snprintf(t.detail, sizeof t.detail, "%s%s%s", knob.text, macros > 0 ? ", moved by " : "", byMacro);
+    return t;
+}
+
 // A curve with the space below it filled.
 void Curve(Framebuffer& fb, const Point* points, int count, float floor, Color color) {
     fb.Area(points, count, floor, color, 72);
@@ -41,6 +63,7 @@ unsigned AvailableEngines(const UiState& s) {
 }
 
 Title TitleOf(const UiState& s, int screen) {
+    if (s.touchedEncoder >= 0 && s.touchedEncoder / 4 == screen) return TouchedTitle(s);
     Title t;
     if (screen == 1) {
         std::snprintf(t.text, sizeof t.text, "FILTER & AMP");

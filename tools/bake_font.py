@@ -14,13 +14,13 @@ CAP = 0.7  # height of a capital letter in em
 ASCII = [chr(c) for c in range(32, 127)] + ["\u2022"]  # 127 = bullet
 DIGITS = [chr(c) for c in range(43, 58)]  # + , - . / 0-9
 FACES = [  # name, weight, capital height, extra space between letters, characters
-    ("kFontSmall", "SemiBold", 7, 0.5, ASCII),
-    ("kFontLabel", "SemiBold", 8, 0.6, ASCII),
-    ("kFontBody", "Medium", 9, 0.2, ASCII),
-    ("kFontBodyBold", "SemiBold", 9, 0.2, ASCII),
-    ("kFontTitle", "SemiBold", 12, 0.2, ASCII),
-    ("kFontValue", "Medium", 14, 0.0, ASCII),
-    ("kFontDisplay", "Medium", 22, 0.0, ASCII),
+    ("kFontSmall", "SemiBold", 10, 0.2, ASCII),
+    ("kFontLabel", "SemiBold", 10, 0.5, ASCII),
+    ("kFontBody", "Medium", 10, 0.2, ASCII),
+    ("kFontBodyBold", "SemiBold", 10, 0.2, ASCII),
+    ("kFontTitle", "SemiBold", 13, 0.2, ASCII),
+    ("kFontValue", "Medium", 18, 0.0, ASCII),
+    ("kFontDisplay", "Medium", 26, 0.0, ASCII),
     ("kFontHuge", "Medium", 42, 0.0, DIGITS),
 ]
 

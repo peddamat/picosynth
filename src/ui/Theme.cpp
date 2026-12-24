@@ -24,15 +24,17 @@ int UnitStart(const char* text) {
     return best;
 }
 
-void DrawValue(Framebuffer& fb, int x, int baseline, const char* text, Color color, Color unitColor) {
+void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Color color, Color unitColor) {
     const int split = UnitStart(text);
     char number[24];
     std::snprintf(number, sizeof number, "%.*s", split, text);
     const Font* font = &kFontValue;
     if (TextWidth(*font, text) > kInnerW + 4) font = &kFontTitle;
     if (TextWidth(*font, text) > kInnerW + 4) font = &kFontBodyBold;
+    const int numberW = TextWidth(*font, number), unitW = TextWidth(kFontBody, text + split);
+    const int x = AnchorX(column, numberW + (unitW ? unitW + 2 : 0));
     fb.Text(*font, x, baseline, number, color);
-    fb.Text(kFontBody, x + TextWidth(*font, number) + 2, baseline, text + split, unitColor);
+    fb.Text(kFontBody, x + numberW + 2, baseline, text + split, unitColor);
 }
 
 struct Chip {
@@ -71,6 +73,11 @@ uint64_t Hash(uint64_t hash, const char* text) {
 }
 
 }  // namespace
+
+int AnchorX(int column, int width) {
+    const int space = kInnerW - width;
+    return ColumnX(column) + (column == 0 ? 0 : column == 3 ? space : space / 2);
+}
 
 Color Shade(Color color, int percent) {
     Color c = 0;
@@ -121,9 +128,10 @@ void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob) {
     if (!knob.name[0]) return;
     if (touched) fb.RoundFill({x - 8, 196, kInnerW + 16, 72}, 4, Shade(accent, 24));
 
-    fb.Text(kFontLabel, x, 212, knob.name, touched ? accent : kDim);
-    if (knob.locked) fb.Disc(float(x + kInnerW - 3), 208.0f, 3.0f, kText);
-    DrawValue(fb, x, 239, knob.text, kText, touched ? kText : kDim);
+    const int nameW = TextWidth(kFontLabel, knob.name), nameX = AnchorX(column, nameW);
+    fb.Text(kFontLabel, nameX, 211, knob.name, touched ? accent : kDim);
+    if (knob.locked) fb.Disc(float(column == 3 ? nameX - 8 : nameX + nameW + 6), 206.0f, 3.0f, kText);
+    DrawValue(fb, column, 241, knob.text, kText, touched ? kText : kDim);
 
     const Color rest = touched ? Shade(accent, 45) : kRaised, lit = touched ? kText : accent;
     if (knob.steps == 1) return;
@@ -195,7 +203,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
     const auto key = [&](int column, const char* name, Color fill, Color ink) {
         // Its top is outside the screen: it hangs from the button.
         if (fill != kBlack) fb.RoundFill({column * kColumnW + 4, -4, kColumnW - 8, 22}, 4, fill);
-        fb.Text(kFontLabel, ColumnX(column), 13, name, ink);
+        fb.Text(kFontLabel, AnchorX(column, TextWidth(kFontLabel, name)), 14, name, ink);
     };
     if (screen == 0) {
         static const char* const names[4] = {"SOUND", "SEQ", "SAMPLER", "MIX / FX"};

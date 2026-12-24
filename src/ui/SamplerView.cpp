@@ -119,7 +119,7 @@ void DrawWave(Framebuffer& fb, const UiState& s, int) {
         if (i > 0) fb.Fill({x, kWave.y, 1, kWave.h}, kText, 170);
         char number[12];
         std::snprintf(number, sizeof number, "%d", i + 1);
-        if (width >= 16) fb.Text(kFontSmall, x + (i ? 4 : 5), kWave.y + 11, number, kText);
+        if (width >= 16) fb.Text(kFontSmall, x + (i ? 4 : 5), kWave.y + 14, number, kText);
     }
     fb.Fill({start, kWave.y, 2, kWave.h}, kText);
     fb.Fill({end - 1, kWave.y, 2, kWave.h}, kText);
@@ -145,7 +145,7 @@ void DrawPool(Framebuffer& fb, const UiState& s, int browser) {
     const SamplerState& state = StateOf(s);
     const BrowserState& b = state.browser;
     const int files = browser ? b.count[b.type] : state.fileCount;
-    constexpr int kBase = kPool.y + 10;
+    constexpr int kBase = kPool.y + 12;
     fb.Fill(kPool, kBlack);
     char text[64];
     std::snprintf(text, sizeof text, "MEMORY %.1f OF %.0f MB", Megabytes(state.poolUsed), Megabytes(state.poolLimit));
@@ -162,8 +162,8 @@ void DrawPool(Framebuffer& fb, const UiState& s, int browser) {
     const bool loading = state.status == SamplerState::Status::Loading;
     const double used = loading ? double(state.percent) / 100.0
                                 : std::min(1.0, double(state.poolUsed) / double(std::max(1u, state.poolLimit)));
-    fb.Fill({kLeft, kPool.y + 15, kWidth, 3}, kRaised);
-    fb.Fill({kLeft, kPool.y + 15, int(double(kWidth) * used + 0.5), 3}, loading ? kNotice : used > 0.85 ? kRecord : kFaint);
+    fb.Fill({kLeft, kPool.y + 17, kWidth, 3}, kRaised);
+    fb.Fill({kLeft, kPool.y + 17, int(double(kWidth) * used + 0.5), 3}, loading ? kNotice : used > 0.85 ? kRecord : kFaint);
 }
 
 }  // namespace sampler

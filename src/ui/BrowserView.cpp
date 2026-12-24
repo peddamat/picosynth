@@ -93,8 +93,8 @@ void DrawDetails(Framebuffer& fb, const UiState& s, int) {
     const SamplerState::Row* const row = SelectedRow(b);
     char size[16] = "";
     if (row) FormatBytes(row->bytes, size, sizeof size);
-    Caption(fb, kDetails.x, kDetails.y + 10, "SELECTED");
-    fb.TextFit(kFontTitle, kDetails.x, kDetails.y + 30, 2 * kColumnW - 20, row ? row->name : "Nothing", row ? kText : kFaint);
+    Caption(fb, kDetails.x, kDetails.y + 11, "SELECTED");
+    fb.TextFit(kFontTitle, kDetails.x, kDetails.y + 31, 2 * kColumnW - 20, row ? row->name : "Nothing", row ? kText : kFaint);
     if (b.preview == BrowserState::Preview::Loading)
         fb.Text(kFontBody, kDetails.x, kDetails.y + 47, "Preview is loading", kNotice);
     else if (b.preview == BrowserState::Preview::Error)
@@ -106,8 +106,8 @@ void DrawDetails(Framebuffer& fb, const UiState& s, int) {
     const char* const now = s.engine == EngineId::MsfaDx7 && state.patch[0] ? state.patch
                             : hasFile                                      ? state.name
                                                                            : "No file";
-    Caption(fb, kHalf, kDetails.y + 10, "ON THE TRACK NOW");
-    fb.TextFit(kFontTitle, kHalf, kDetails.y + 30, 2 * kColumnW - 24, now, kDim);
+    Caption(fb, kHalf, kDetails.y + 11, "ON THE TRACK NOW");
+    fb.TextFit(kFontTitle, kHalf, kDetails.y + 31, 2 * kColumnW - 24, now, kDim);
     fb.Text(kFontBody, kHalf, kDetails.y + 47, EngineTitle(s.engine), kDim);
 
     fb.Fill({kDetails.x, kDetails.y + 59, kDetails.w, 1}, kRaised);

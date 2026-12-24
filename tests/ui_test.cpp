@@ -9,6 +9,7 @@
 #include "check.h"
 #include "hal/Mk3Backend.h"
 #include "ui/SeqView.h"
+#include "ui/SoundView.h"
 #include "ui/Ui.h"
 
 using namespace monad;
@@ -322,6 +323,32 @@ static int BytesFor(Ui& ui, FakePanel& panel, const UiState& s, const char* what
     return stats.bytes;
 }
 
+// What the title says while a finger is on a knob of the SOUND page.
+static void TestTouchedTitle() {
+    UiState s = Default(0);
+    for (SeqStep& step : g_pattern.tracks[0].steps) ClearLocks(step);
+    char value[24], expected[64];
+    FormatParam(s.engine, kCutoff, s.params[kCutoff], value, sizeof value);
+    const auto check = [&](const char* rest) {
+        const theme::Title t = sound::TitleOf(s, 1);
+        std::snprintf(expected, sizeof expected, "%s%s", value, rest);
+        CHECK(std::strcmp(t.text, ParamName(s.engine, kCutoff)) == 0, "%s", t.text);
+        CHECK(std::strcmp(t.detail, expected) == 0, "%s, not %s", t.detail, expected);
+    };
+    s.touchedEncoder = kCutoff;
+    check("");
+    SetLock(g_pattern.tracks[0].steps[2], kCutoff, 0.5f);
+    check(", moved by 1 step");
+    SetLock(g_pattern.tracks[0].steps[5], kCutoff, 0.7f);
+    AddTarget(s.macros.macros[1], {0, kCutoff, 0.5f, 0.3f});
+    check(", moved by 2 steps and macro 2");
+    AddTarget(s.macros.macros[3], {0, kCutoff, 0.5f, 0.3f});
+    AddTarget(s.macros.macros[3], {1, kReso, 0.5f, 0.3f});  // of another track
+    check(", moved by 2 steps and 2 macros");
+    CHECK(std::strcmp(sound::TitleOf(s, 0).text, theme::EngineTitle(s.engine)) == 0);  // the other screen keeps its title
+    InitDefaultPatterns(g_pattern);
+}
+
 static void TestCost() {
     Ui ui;
     FakePanel panel;
@@ -547,6 +574,7 @@ static void TestStepAt() {
 int main(int argc, char** argv) {
     TestAlignment();
     TestStepAt();
+    TestTouchedTitle();
     TestCost();
     TestRandom();
     if (argc > 1) WritePictures(argv[1]);

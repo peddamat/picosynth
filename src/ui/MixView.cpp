@@ -120,8 +120,8 @@ void DrawChannel(Framebuffer& fb, const UiState& s, int track) {
     fb.Fill({x + std::min(pan, middle) - 1, kMeterBottom + 6, std::abs(pan - middle) + 2, 3}, kText);
 
     char text[4] = {char('1' + track), 0};
-    const Rect label{x, area.y + area.h - 19, kStripW, 15};
-    const int base = label.y + 11;
+    const Rect label{x, area.y + area.h - 19, kStripW, 16};
+    const int base = label.y + 13;
     if (c.solo) {
         fb.RoundFill(label, 3, kText);
         fb.Text(kFontLabel, x + 6, base, text, kBlack);

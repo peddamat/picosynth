@@ -75,11 +75,11 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
         char text[16];
         std::snprintf(text, sizeof text, "%d", i + 1);
         if (i == selected) {
-            fb.RoundFill({x, kTop - 1, kCellW, 13}, 3, kText);
+            fb.RoundFill({x, kTop - 1, kCellW, 15}, 3, kText);
             fb.RoundFill({x - 1, kCellTop - 1, kCellW + 2, kCellH + 2}, 4, kText);
             fb.RoundFill({x + 1, kCellTop + 1, kCellW - 2, kCellH - 2}, 2, kBlack);
         }
-        fb.TextCentered(kFontSmall, middle, kTop + 9, text, i == selected ? kBlack : !used ? kRaised : i % 4 == 0 ? kText : kDim);
+        fb.TextCentered(kFontSmall, middle, kTop + 11, text, i == selected ? kBlack : !used ? kRaised : i % 4 == 0 ? kText : kDim);
         if (!used) {
             fb.RoundFill({x + 9, kCellBottom - 12, 4, 4}, 2, kRaised);
             continue;
@@ -96,13 +96,13 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
                              i == playing ? kText : accent, 70 + std::min(100, int(step.prob)) * 185 / 100);
             }
             FormatShortNote(step.note, s.engine, text, sizeof text);
-            fb.TextCentered(kFontSmall, middle, kCellBottom + 11, text, i == selected ? kText : kDim);
+            fb.TextCentered(kFontSmall, middle, kCellBottom + 14, text, i == selected ? kText : kDim);
         }
         if (step.condB > 1) {
             std::snprintf(text, sizeof text, "%d:%d", int(step.condA), int(step.condB));
-            fb.TextCentered(kFontSmall, middle, kCellTop + 11, text, kText);
+            fb.TextCentered(kFontSmall, middle, kCellTop + 13, text, kText);
         }
-        if (LockCount(step) > 0) fb.RoundFill({x + 4, kCellBottom + 16, kCellW - 8, 3}, 1, kText);
+        if (LockCount(step) > 0) fb.RoundFill({x + 4, kCellBottom + 18, kCellW - 8, 3}, 1, kText);
     }
 }
 
@@ -123,7 +123,7 @@ void DrawMatrix(Framebuffer& fb, const UiState& s, int) {
         const Color color = muted ? kLine : kTrackColors[t];
         const char number[2] = {char('1' + t), 0};
         if (t == s.track) fb.RoundFill({kLeft, y, 14, kCellH}, 3, color);
-        fb.TextCentered(kFontLabel, kLeft + 7, y + 10, number, t == s.track ? (muted ? kText : kBlack) : muted ? kFaint : color);
+        fb.TextCentered(kFontLabel, kLeft + 7, y + 11, number, t == s.track ? (muted ? kText : kBlack) : muted ? kFaint : color);
         for (int i = 0; i < LengthOf(track); ++i) {
             const int x = kFirst + i * 19 + i / 4 * 4;
             const bool active = track.steps[i].active;
@@ -159,9 +159,9 @@ void DrawRing(Framebuffer& fb, const UiState& s, int) {
     fb.Disc(kX, kY + 1.0f, 25.0f, kBlack);  // keeps the lines off the number
     char text[16];
     std::snprintf(text, sizeof text, "%d", Hits(track));
-    fb.TextCentered(kFontDisplay, int(kX), int(kY) + 8, text, kText);
+    fb.TextCentered(kFontDisplay, int(kX), int(kY) + 6, text, kText);
     std::snprintf(text, sizeof text, "OF %d", length);
-    fb.TextCentered(kFontSmall, int(kX), int(kY) + 20, text, kDim);
+    fb.TextCentered(kFontSmall, int(kX), int(kY) + 21, text, kDim);
 }
 
 }  // namespace seq
