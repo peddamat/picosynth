@@ -299,3 +299,13 @@ each view contains. `docs/design/screens/` has pictures of the four views, writt
 - **Storing during a song does not move the song.** Otherwise the stored scene would become the current one, and the
   song would go on from there.
 - **Emptying the scene that plays changes nothing that is heard.**
+
+## 808 kick and hi-hat (24 December 2026)
+
+- **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the
+  knob to a negative number, where the original takes 0 to 1, and it multiplies both FM amounts by 50. The kick was a
+  click that fell 40 dB in 0.08 s. Now `DECAY` runs from 0.17 s to 1.9 s, and the default is 0.49 s. Existing
+  projects and demo songs have a longer and louder kick. Because it rings, the engine now has a `Panic`.
+- **The hi-hat is Plaits' too**, the same one as its `HI-HAT` model's main output. DaisySP's `SetDecay` gives it -1.2
+  to 0.5 instead of 0 to 1, and it passes a filter resonance of 3 to 9 where its `Svf` takes 0 to 1. A closed hat fell
+  40 dB in 5 ms. Now it takes 40 to 180 ms, and an open hat 0.3 to 1.6 s.
