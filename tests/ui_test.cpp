@@ -92,6 +92,7 @@ static void TestRandom() {
                     break;
                 case 9:
                     s.selectedStep = random(kSeqSteps);
+                    s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
                     SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];

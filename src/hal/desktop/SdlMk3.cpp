@@ -222,6 +222,10 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::NavTurn, 0, -1.0f);
     else if (key == SDL_SCANCODE_DOWN)
         Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    else if (key == SDL_SCANCODE_LEFT)
+        press(Button::PagePrev);
+    else if (key == SDL_SCANCODE_RIGHT)
+        press(Button::PageNext);
     else if (key == SDL_SCANCODE_O) {
         press(Button::Duplicate);
         Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
@@ -290,7 +294,7 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
                 }
                 const int lx = e.button.x - kScreenX[0];
                 const int ly = e.button.y - kScreenY;
-                if (view == 1 && lx >= 16 && lx < 16 + 16 * 28 && ly >= 36 && ly <= 184)
+                if (view == 1 && lx >= 16 && lx < 16 + kPageSteps * 28 && ly >= 36 && ly <= 184)
                     Push(InputEvent::Type::StepToggle, (lx - 16) / 28, 1.0f);
             }
             break;

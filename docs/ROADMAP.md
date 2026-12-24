@@ -21,12 +21,12 @@ Each task should keep all tests passing and add tests of its own.
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
-| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** 9a done |
+| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** 9a and 9b done |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
-2. **9b to 9d**, as planned.
+2. **9c and 9d**, as planned.
 3. **2b**, then **6b**, when the Maschine MK3 is here.
 4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
 
@@ -131,8 +131,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 - **`REC`:** live step recording quantized to current playhead.
 - **`ERASE`:** hold `ERASE` + tap pad to clear step; `SHIFT + ERASE` clears track pattern.
 - **`TAP`:** 4-press average tap tempo updating `pattern_.bpm`.
-- **`FOLLOW`:** auto-follow playhead (ready for multi-bar patterns). **Not done:** the button and light
-  work, but nothing uses them. It needs Milestone 9.
+- **`FOLLOW`:** auto-follow playhead (longer patterns). **Done** in 9b, for patterns of more than one
+  page.
 - **`TEMPO` / `SWING` / `VOLUME`:** temporary overlay remapping 4D encoder (or knob 8) to global
   BPM, swing, or master volume without leaving the current view.
 - **`NOTE REPEAT`:** clock-synced ratchet (`1/4`..`1/32`, with `1/8T` and `1/16T`) while holding a pad.
@@ -259,7 +259,9 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
    sixteenth of a step to 64 steps. It took the place of `BPM`, which is on `TEMPO`. A line under the steps shows how
    long each note sounds. A note ends early when the track plays its next one, when its step is cleared or cut off,
    and with a change of pattern. Not yet tried on the board.
-2. **9b. Pages:** 16 steps at a time on the screen and the pads, chosen with the arrow buttons.
+2. **9b. Pages:** **Done.** The screen and the pads show 16 steps at a time. The arrow buttons choose them, and so
+   does selecting a step on another page. `FOLLOW` turns the page with the playhead until a page is chosen by hand.
+   Tracks stay on the 4D encoder and the group buttons. There is one page until 9c.
 3. **9c. 64 steps:** longer patterns in the sequencer, the views and the project file.
 4. **9d. Comfort:** `REC` stores note lengths, and a pattern can be doubled.
 

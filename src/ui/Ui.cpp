@@ -90,6 +90,7 @@ uint64_t SeqHeaderLeftKey(const UiState& s, int) {
         .Add(s.track)
         .Add(uint8_t(s.engine))
         .Add(trk.length)
+        .Add(s.seqPage)
         .Add(sel)
         .Add(trk.steps[sel].note)
         .Add(trk.steps[sel].condA)
@@ -105,7 +106,7 @@ uint64_t SeqStepGridKey(const UiState& s, int) {
     const SeqTrackPattern& trk = p.tracks[s.track];
     const int len = trk.length > 0 ? int(trk.length) : 1;
     Key k;
-    k.Add(s.track).Add(trk.length).Add(s.selectedStep).Add(SeqPlayingOf(s));
+    k.Add(s.track).Add(trk.length).Add(s.selectedStep).Add(s.seqPage).Add(SeqPlayingOf(s));
     k.Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
     for (int i = 0; i < kSeqSteps; ++i)
         k.Add(trk.steps[i].active)
@@ -128,7 +129,7 @@ uint64_t SeqMatrixKey(const UiState& s, int) {
     const bool playing = SeqPlayingOf(s);
     const uint32_t step = SeqStepOf(s);
     Key k;
-    k.Add(s.track).Add(playing);
+    k.Add(s.track).Add(s.seqPage).Add(playing);
     for (int t = 0; t < kNumTracks; ++t) {
         const SeqTrackPattern& trk = p.tracks[t];
         const int len = trk.length > 0 ? int(trk.length) : 1;
@@ -188,6 +189,7 @@ uint64_t PadGridKey(const UiState& s, int) {
     return Key()
         .Add(s.track)
         .Add(uint8_t(s.padMode))
+        .Add(s.padMode == PadMode::Step ? s.seqPage : 0)
         .Add(s.octave)
         .Add(uint8_t(s.engine))
         .Add(s.brain.root)

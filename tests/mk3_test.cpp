@@ -165,7 +165,7 @@ void TestControlReports() {
         }
     }
 
-    // 3. Arrows emit PrevTrack/NextTrack (Shift -> OctaveDown/OctaveUp), plus 4D nav encoder and new buttons.
+    // 3. Arrows emit PagePrev/PageNext (Shift -> OctaveDown/OctaveUp), plus 4D nav encoder and new buttons.
     {
         dec.Reset();
         auto r = MakeControlReport();
@@ -176,13 +176,13 @@ void TestControlReports() {
         r[8] = 0x08;
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
-              ev[0].index == uint8_t(monad::Button::PrevTrack));
+              ev[0].index == uint8_t(monad::Button::PagePrev));
         r[8] = 0x00;
         r[7] = 0x04;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
-              ev[0].index == uint8_t(monad::Button::NextTrack));
+              ev[0].index == uint8_t(monad::Button::PageNext));
         r[7] = 0x00;
 
         // Arrow Left/Right with Shift (byte 1 0x40). Shift itself emits press/release.
@@ -650,6 +650,25 @@ void TestPadLedReport() {
         CHECK(report[26 + 12] == uint8_t((10 << 2) | 2));  // active step
         CHECK(report[26 + 15] == uint8_t((10 << 2) | 1));  // selected step
         CHECK(report[26 + 5] == uint8_t((10 << 2) | 0));   // inactive unselected
+
+        // The second page: its mask, but the playhead and the selected step are counted from the first one.
+        st.seqLength = 64;
+        st.seqPage = 1;
+        st.seqPages = 4;
+        monad::BuildMk3PadLedReport(st, report);
+        CHECK(report[26 + 0] == uint8_t((10 << 2) | 2) && report[26 + 15] == uint8_t((10 << 2) | 0), "both are on page 1");
+        st.seqStep = 64 + 16 + 12;
+        st.seqSelectedStep = 16 + 3;
+        monad::BuildMk3PadLedReport(st, report);
+        CHECK(report[26 + 0] == uint8_t((17 << 2) | 3) && report[26 + 15] == uint8_t((10 << 2) | 1));
+
+        uint8_t buttons[63];
+        const auto arrows = [&](int page, int pages) {
+            st.seqPage = uint8_t(page), st.seqPages = uint8_t(pages);
+            monad::BuildMk3ButtonLedReport(st, buttons);
+            return (buttons[7] > 16 ? 10 : 0) + (buttons[8] > 16 ? 1 : 0);
+        };
+        CHECK(arrows(0, 1) == 0 && arrows(0, 4) == 1 && arrows(2, 4) == 11 && arrows(3, 4) == 10);
     }
 
     // Button LED report 0x80.

@@ -184,6 +184,9 @@ int main() {
     panel.engine = EngineId::Plaits;
     panel.touchedEncoder = 3;
     panel.mutedTracks = 0x05u;
+    panel.padMode = PadMode::Step;
+    panel.seqPage = 1;
+    panel.seqPages = 4;
     panel.encoders[0] = 0.75f;
     mk3.ShowPanel(panel);
 
@@ -207,7 +210,8 @@ int main() {
             const std::string json(reinterpret_cast<const char*>(payload.data()), payload.size());
             if (json.find("\"type\":\"panel\"") != std::string::npos &&
                 json.find("\"engineName\"") != std::string::npos &&
-                json.find("\"PLAITS\"") != std::string::npos) {
+                json.find("\"PLAITS\"") != std::string::npos && json.find("\"seqPage\":1,\"seqPages\":4") != std::string::npos &&
+                json.find("\"padLabels\":[\"S17\",\"S18\"") != std::string::npos) {
                 gotPanel = true;
             }
         }
@@ -229,11 +233,14 @@ int main() {
     SendMaskedTextFrame(wsFd, "b:45:1");
     SendMaskedTextFrame(wsFd, "b:45:0");
     SendMaskedTextFrame(wsFd, "b:47:1");
-    SendMaskedTextFrame(wsFd, "b:52:1");  // no such button
+    SendMaskedTextFrame(wsFd, "b:54:1");  // no such button
     SendMaskedTextFrame(wsFd, "b:48:1");
     SendMaskedTextFrame(wsFd, "b:49:1");
     SendMaskedTextFrame(wsFd, "b:50:1");
     SendMaskedTextFrame(wsFd, "b:51:1");
+    SendMaskedTextFrame(wsFd, "b:53:1");
+    SendMaskedTextFrame(wsFd, "st:16");  // a page has 16 steps
+    SendMaskedTextFrame(wsFd, "st:15");
 
     InputEvent ev{};
     CHECK(mk3.ReadInput(ev, 2000));
@@ -287,6 +294,10 @@ int main() {
     CHECK(ev.type == InputEvent::Type::Button && ev.index == uint8_t(Button::Auto));
     CHECK(mk3.ReadInput(ev, 2000));
     CHECK(ev.type == InputEvent::Type::Button && ev.index == uint8_t(Button::Macro));
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::Button && ev.index == uint8_t(Button::PageNext));
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::StepToggle && ev.index == 15);
 
     // 7. Stop and finish.
     ::close(wsFd);

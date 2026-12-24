@@ -54,6 +54,7 @@ struct QueueMk3 final : Mk3Backend {
     std::atomic<int> engine{-1}, view{-1}, overlay{-1}, perform{0}, held{0}, stripMode{-1}, track{-1};
     std::atomic<float> amount{0.0f};
     std::atomic<uint32_t> step{0};
+    std::atomic<int> page{-1}, pages{-1}, selected{-1}, follow{-1}, steps{0};
     std::atomic<bool> automation{false}, playing{false}, macroAssign{false};
     std::atomic<float> knob[8]{};
 
@@ -84,6 +85,11 @@ struct QueueMk3 final : Mk3Backend {
         stripMode = int(p.stripMode);
         amount = p.throwAmount;
         step = p.seqStep;
+        page = p.seqPage;
+        pages = p.seqPages;
+        selected = p.seqSelectedStep;
+        follow = p.follow;
+        steps = p.seqActiveMask;
         automation = p.automation;
         macroAssign = p.macroAssign;
         track = p.track;
@@ -584,7 +590,7 @@ static void TestNoteLength() {
     waitFor("one step", shows(kGateUnits));
     for (int i = 0; i < 10; ++i) turn(0.2f);  // slowly
     waitFor("a step and a half", shows(kGateUnits * 3 / 2));
-    mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f / float(kSeqSteps - 1));  // STEP
+    mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f / float(kPageSteps - 1));  // STEP, over the one page of this pattern
     waitFor("the second step", shows(8 * kGateUnits));
     turn(200.0f);
     waitFor("the longest", shows(kMaxGate));
@@ -610,6 +616,82 @@ static void TestNoteLength() {
 
 // Two scenes of one bar each, the first with a note in the middle, the second with one on its first step. If the switch
 // comes after that step has started, the note is a whole bar late.
+// The arrows and FOLLOW choose the 16 steps that the screen and the pads work on. With one page, they do nothing.
+static void TestPages() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_page_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "a.monad", std::ios::binary)
+        << "monad-project 2\ntempo bpm=200\ntrack 1 engine=drum\npattern 1 1 length=" << kSeqSteps << "\nstep 1 1 1 note=42\nend\n";
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto step = [&](int column) { mk3.Push(InputEvent::Type::StepToggle, column, 1.0f); };
+    mk3.Press(Button::File);
+    waitFor("the project", [&] {
+        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
+    mk3.Press(Button::StepMode);
+    constexpr int kPages = kSeqSteps / kPageSteps;
+    waitFor("the first page", [&] { return mk3.pages == kPages && mk3.page == 0 && mk3.steps == 1 && mk3.follow == 1; });
+    step(3);
+    waitFor("step 4", [&] { return mk3.steps == 0x9 && mk3.selected == 3; });
+    mk3.Press(Button::PagePrev);
+    mk3.Press(Button::PageNext);
+    if constexpr (kPages == 1) {
+        step(5);
+        waitFor("still page 1", [&] { return mk3.steps == 0x29 && mk3.page == 0 && mk3.selected == 5 && mk3.follow == 1; });
+    } else {
+        waitFor("page 2", [&] { return mk3.page == 1 && mk3.steps == 0 && mk3.selected == 19 && mk3.follow == 0; });
+        step(0);
+        waitFor("step 17", [&] { return mk3.steps == 1 && mk3.selected == 16; });
+        mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+        waitFor("back to step 16", [&] { return mk3.page == 0 && mk3.selected == 15; });
+        mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f / float(kSeqSteps - 1));
+        waitFor("step 17 with the knob", [&] { return mk3.page == 1 && mk3.selected == 16; });
+        mk3.Press(Button::Erase);
+        mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);
+        waitFor("erased", [&] { return mk3.steps == 0; });
+        mk3.Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
+        mk3.Press(Button(int(Button::Track1) + 1));
+        waitFor("a track with one page", [&] { return mk3.pages == 1 && mk3.page == 0; });
+        mk3.Press(Button::Track1);
+
+        mk3.Press(Button::Follow);
+        mk3.Press(Button::Play);
+        for (int page : {1, 2, 0}) waitFor("following", [&] { return mk3.page == page && mk3.follow == 1; });
+        mk3.Press(Button::PageNext);
+        waitFor("chosen by hand", [&] { return mk3.page == 1 && mk3.follow == 0; });
+        const uint32_t now = mk3.step;
+        waitFor("two pages later", [&] { return mk3.step > now + 2 * kPageSteps; });
+        CHECK(mk3.page == 1);
+        mk3.Push(InputEvent::Type::EncoderTurn, 3, -1.0f);  // LENGTH
+        waitFor("shortened", [&] { return mk3.pages == 1 && mk3.page == 0 && mk3.selected < kPageSteps; });
+    }
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
 static void TestSceneChain() {
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_chain_test_" + std::to_string(std::random_device()()));
@@ -1118,7 +1200,7 @@ int main() {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"note length", TestNoteLength}};
+        {"note length", TestNoteLength}, {"pages", TestPages}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);
