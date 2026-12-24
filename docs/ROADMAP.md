@@ -22,6 +22,7 @@ Each task should keep all tests passing and add tests of its own.
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
+| 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Planned in `PRESETS.md`, waiting for approval |
 
 ## What is next
 
@@ -254,6 +255,10 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 
 Patterns of more than 16 steps, and notes that last longer than one step. Comes after 8a, whose file syntax
 leaves room for both. Needs a plan for the sequencer, the `SEQ` view and the pads before any code.
+
+## Milestone 10: Sound presets (not started)
+
+Plan and mockups in `docs/PRESETS.md`.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 
