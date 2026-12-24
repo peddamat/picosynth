@@ -1,0 +1,212 @@
+#include "hal/Lights.h"
+
+#include <algorithm>
+
+#include "engine/Harmony.h"
+#include "ui/UiState.h"
+
+namespace monad {
+
+namespace {
+
+// Of the buttons that can be held, the one that decides what the pads do.
+enum class Held { Nothing, Shift, Erase, Duplicate, Perform };
+
+Held HeldButton(const PanelState& s) {
+    return s.eraseHeld     ? Held::Erase
+           : s.dupHeld     ? Held::Duplicate
+           : s.performHeld ? Held::Perform
+           : s.shiftHeld   ? Held::Shift
+                           : Held::Nothing;
+}
+
+// Only what works together with the held button is lit, and bright, because off and dim look alike in daylight.
+void LightHeld(const PanelState& s, Held held, PanelLights& l) {
+    const auto light = [&l](Button b, bool works = true) {
+        if (works) l[b] = {Light::kWhite, Light::Bright};
+    };
+    switch (held) {
+        case Held::Erase:
+            l[Button::Erase] = {Light::kRed, Light::Bright};
+            light(Button::PagePrev, s.seqPage > 0);
+            light(Button::PageNext, s.seqPage + 1 < s.seqPages);
+            break;
+        case Held::Duplicate:
+            light(Button::Duplicate);
+            light(Button::Variation);                             // mixes two patterns
+            light(Button::PageNext, s.seqLength * 2 <= kSeqSteps);  // doubles the pattern
+            break;
+        case Held::Perform: light(Button::StripPerform); break;
+        case Held::Shift:
+            light(Button::Shift);
+            light(Button::Erase);
+            light(Button::Duplicate, s.overlay != Overlay::File);  // mixes two patterns
+            light(Button::StripPerform);
+            light(Button::File);
+            light(Button::Macro);
+            light(Button::Browser, s.canPreview);
+            light(Button::Variation, s.canUndo);
+            light(Button::PagePrev, s.octave > 0);
+            light(Button::PageNext, s.octave < 7);
+            break;
+        case Held::Nothing: break;
+    }
+}
+
+void LightButtons(const PanelState& s, PanelLights& l) {
+    const auto light = [&l](Button b, bool on = false, uint8_t color = Light::kWhite) {
+        l[b] = {on ? color : Light::kWhite, on ? Light::Bright : Light::Dim};
+    };
+    const uint8_t track = uint8_t(1u << (s.track & 7));
+
+    // One light says which page is open. A view under another page is not it.
+    for (int v = 0; v < 4; ++v) light(Button(int(Button::ViewSound) + v), s.overlay == Overlay::None && s.view == v);
+    light(Button::Browser, s.overlay == Overlay::Browser);
+    light(Button::File, s.overlay == Overlay::File);
+    light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
+    if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
+    light(Button::Pattern, s.overlay == Overlay::Pattern && s.patternFocus == 0);
+    light(Button::Scene, s.overlay == Overlay::Pattern && s.patternFocus == 1);
+    light(Button::Tempo, s.overlay == Overlay::Transport && s.transportFocus == 0);
+    light(Button::Swing, s.overlay == Overlay::Transport && s.transportFocus == 1);
+    light(Button::Volume, s.overlay == Overlay::Transport && s.transportFocus == 2);
+
+    light(Button::Play, s.playing);
+    light(Button::Restart);
+    light(Button::Stop);
+    light(Button::Rec, s.rec, Light::kRed);
+    light(Button::Auto, s.automation, Light::kRed);
+    light(Button::Erase);
+    light(Button::Tap, s.tapped);
+    light(Button::Follow, s.follow);
+    light(Button::NoteRepeat, s.noteRepeat);
+    light(Button::Lock, s.lockActive);
+    light(Button::Events, s.eventsMode);
+    light(Button::Variation);
+    light(Button::Duplicate);
+    light(Button::Select, s.songChain);
+    light(Button::Shift);
+    light(Button::Engine);
+    light(Button::Mute, (s.mutedTracks & track) != 0);
+    light(Button::Solo, (s.soloTracks & track) != 0);
+
+    light(Button::FixedVel, s.fixedVel);
+    light(Button::PadMode, s.padMode == PadMode::Pad);
+    light(Button::Keyboard, s.padMode == PadMode::Keyboard);
+    light(Button::Chords, s.padMode == PadMode::Chords);
+    light(Button::StepMode, s.padMode == PadMode::Step);
+    light(Button::StripPitch, !s.perform && s.stripMode == StripMode::Pitch);
+    light(Button::StripMod, !s.perform && s.stripMode == StripMode::Mod);
+    light(Button::StripPerform, s.perform || s.stripMode == StripMode::Perform);
+    light(Button::StripNotes, !s.perform && s.stripMode == StripMode::Notes);
+
+    light(Button::PrevTrack);
+    light(Button::NextTrack);
+    if (s.octave < 7) light(Button::OctaveUp);
+    if (s.octave > 0) light(Button::OctaveDown);
+    if (s.seqPage > 0) light(Button::PagePrev);
+    if (s.seqPage + 1 < s.seqPages) light(Button::PageNext);
+}
+
+// A track that cannot be heard is off, although its button still selects it.
+void LightGroups(const PanelState& s, PanelLights& l) {
+    const uint8_t heard = s.soloTracks != 0 ? s.soloTracks : uint8_t(~s.mutedTracks);
+    for (int t = 0; t < kNumTracks; ++t)
+        l[Button(int(Button::Track1) + t)] = {uint8_t(t), t == s.track            ? Light::Bright
+                                                          : (heard >> t & 1) != 0 ? Light::Dim
+                                                                                  : Light::Off};
+}
+
+Light PatternPad(const PanelState& s, int slot) {
+    const uint8_t track = uint8_t(s.track);
+    if (slot >= kPatternSlots) return {};
+    if (slot == s.queuedPat) return {track, s.beat ? Light::Bright : Light::Off};
+    if (slot == s.activePat) return {Light::kWhite, Light::Bright};
+    return {track, (s.filledPats >> slot & 1) != 0 ? Light::Bright : Light::Dim};
+}
+
+Light ScenePad(const PanelState& s, int scene) {
+    if (scene >= kNumScenes) return {};
+    if (scene == s.queuedScene) return {Light::kWhite, s.beat ? Light::Bright : Light::Off};
+    return {Light::kWhite, scene == s.activeScene ? Light::Bright : Light::Dim};
+}
+
+// An empty step is off, although a hit sets it. Otherwise the pattern would not stand out.
+Light StepPad(const PanelState& s, int pad) {
+    const uint8_t track = uint8_t(s.track);
+    const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
+    if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
+    if (step < length && (s.seqActiveMask >> pad & 1) != 0) return {track, Light::Bright};
+    return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
+}
+
+// In the order of App::HandlePadHit.
+Light Pad(const PanelState& s, Held held, int pad) {
+    const uint8_t track = uint8_t(s.track);
+    if (s.perform)
+        return (s.throwHeld >> pad & 1) != 0 ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
+    if (held == Held::Erase)
+        return {Light::kRed, ((s.seqActiveMask | s.seqLockMask) >> pad & 1) != 0 ? Light::Bright : Light::Off};
+    if (held == Held::Duplicate) return PatternPad(s, pad);
+
+    const bool pattern = s.overlay == Overlay::Pattern, step = s.padMode == PadMode::Step;
+    const bool chooses = pattern && pad < (s.patternFocus == 0 ? kPatternSlots : kNumScenes);
+    if (held == Held::Shift) {
+        // SHIFT + pad gives the selected step its note.
+        if (chooses || step || s.rec || s.view != int(View::Seq)) return {};
+    } else {
+        if (chooses) return s.patternFocus == 0 ? PatternPad(s, pad) : ScenePad(s, pad);
+        if (step) return pattern ? Light{} : StepPad(s, pad);
+    }
+    if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
+    return {track, Light::Dim};
+}
+
+void LightStrip(const PanelState& s, Held held, PanelLights& l) {
+    constexpr int kLast = kStripLights - 1, kMiddle = kLast / 2;
+    const uint8_t track = uint8_t(s.track);
+    const auto at = [](float pos) { return int(std::min(1.0f, std::max(0.0f, pos)) * float(kLast) + 0.5f); };
+    const bool touched = s.stripPos >= 0.0f;
+
+    if (s.perform) {  // how much of the effects, from the left. It stays without a finger
+        for (int i = 0; i <= at(s.throwAmount); ++i) l.strip[i] = {track, Light::Bright};
+    } else if (s.stripMode == StripMode::Notes) {
+        uint8_t notes[4] = {};
+        const int count = PadChordNotes(0, s.octave, s.brain.root, s.brain.scale, s.brain.chord, notes);
+        const auto zone = [count](int i) { return StripZone(float(i) / float(kLast), count); };
+        const int played = touched ? StripZone(s.stripPos, count) : -1;
+        for (int i = 0; i <= kLast; ++i) {
+            if (i < kLast && zone(i) != zone(i + 1)) continue;  // a gap between two notes
+            if (zone(i) == played)
+                l.strip[i] = {track, Light::Bright};
+            else if (held == Held::Nothing)
+                l.strip[i] = {track, Light::Dim};
+        }
+    } else if (touched) {  // the others do nothing in the middle
+        const int finger = at(s.stripPos);
+        for (int i = std::min(kMiddle, finger); i <= std::max(kMiddle, finger); ++i) l.strip[i] = {track, Light::Bright};
+    } else if (held == Held::Nothing) {
+        l.strip[kMiddle] = {track, Light::Dim};
+    }
+}
+
+}  // namespace
+
+PanelLights LightsFor(const PanelState& s) {
+    PanelLights l;
+    const Held held = HeldButton(s);
+    if (held == Held::Nothing)
+        LightButtons(s, l);
+    else
+        LightHeld(s, held, l);
+    if (held != Held::Shift) LightGroups(s, l);
+    for (int pad = 0; pad < 16; ++pad) l.pads[pad] = Pad(s, held, pad);
+    LightStrip(s, held, l);
+    return l;
+}
+
+uint32_t LightRgb(uint8_t color) {
+    return color < kNumTracks ? kTrackColors[color] : color == Light::kRed ? 0xFF3838 : 0xF8F8F8;
+}
+
+}  // namespace monad

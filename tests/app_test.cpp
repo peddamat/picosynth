@@ -16,6 +16,7 @@
 #include "MakeSoundFont.h"
 #include "app/App.h"
 #include "check.h"
+#include "hal/Lights.h"
 
 using namespace monad;
 
@@ -1401,9 +1402,174 @@ static void TestPerform() {
     audio.join();
 }
 
+// An App whose threads do not run, so a press has its whole effect at once.
+namespace monad {
+struct AppProbe {
+    QueueMk3 mk3;
+    std::unique_ptr<App> app = std::make_unique<App>(mk3);
+
+    void Send(InputEvent::Type type, int index, float value) {
+        app->Handle({type, uint8_t(index), value});
+        app->ServicePerform();
+        app->ServicePatternQueue();
+        app->ServicePage();
+    }
+    void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
+    void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
+
+    PanelState Panel() {
+        UiState s;
+        app->ReadUi(s);
+        PanelState panel = app->PanelFor(s);
+        panel.beat = true;  // in a blink, the lit half
+        return panel;
+    }
+
+    // One of the pages, and what the lights depend on besides it.
+    struct Setup {
+        View view = View::Sound;
+        Overlay overlay = Overlay::None;
+        uint8_t focus = 0;
+        PadMode padMode = PadMode::Pad;
+        int variant = 0;
+    };
+    explicit AppProbe(const Setup& s) {
+        const auto relaxed = std::memory_order_relaxed;
+        App::Model& m = app->model_;
+        m.view.store(int(s.view), relaxed);
+        m.overlay.store(uint8_t(s.overlay), relaxed);
+        m.patternFocus.store(s.focus, relaxed);
+        m.transportFocus.store(s.focus, relaxed);
+        m.padMode.store(uint8_t(s.padMode), relaxed);
+        if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
+            app->pattern_.tracks[0].length = 64;
+            app->pattern_.tracks[0].steps[18].active = true;
+            SetLock(app->pattern_.tracks[0].steps[20], kCutoff, 0.5f);
+            app->pattern_.playing = true;
+            m.follow.store(false, relaxed);
+            m.octave.store(7, relaxed);
+            m.stripMode.store(uint8_t(StripMode::Notes), relaxed);
+            app->SelectStep(0, 17);
+            app->KeepForUndo(0, app->pattern_.tracks[0]);
+        } else if (s.variant == 2) {
+            m.track.store(2, relaxed);
+            m.octave.store(0, relaxed);
+            m.rec.store(true, relaxed);
+            m.muted.store(0x05, relaxed);
+            app->macros_.assigning = s.overlay == Overlay::None && s.view != View::Seq;
+            app->bank_.songChain = true;
+        }
+        app->PublishPattern();
+        app->PublishMacros();
+        app->PublishSampler();
+        // As if the loader had looked, and in one variant found a file.
+        app->sampler_.listRead = true;
+        app->browserLists_[0].count = app->sampler_.browser.count[0] = s.variant == 1;
+        app->uiSampler_.Back() = app->sampler_;
+        app->uiSampler_.Publish();
+    }
+
+    // Everything a button or a pad can change, except which button is held.
+    std::vector<int> State() const {
+        const App& a = *app;
+        const App::Model& m = a.model_;
+        std::vector<int> s = {
+            m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
+            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.automation, m.patternFocus,
+            m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, m.dupHeld, a.performHeld_, a.performLatched_,
+            a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
+            a.bank_.queuedScene, a.bank_.activeScene, a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
+            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted};
+        for (int t = 0; t < kNumTracks; ++t) {
+            const SeqTrackPattern& pattern = a.pattern_.tracks[t];
+            s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
+                               a.hasUndo_[t], pattern.length});
+            for (const SeqStep& step : pattern.steps) s.push_back(step.active ? step.note : -1);
+        }
+        return s;
+    }
+};
+}  // namespace monad
+
+// The lights promise what a button does, so ask the buttons. Dim: a press changes something. Off: it does not.
+// Bright is also what is on already. While a button is held: lit is what does something else than without it.
+static void TestLights() {
+    using Setup = AppProbe::Setup;
+    std::vector<Setup> setups;
+    for (int variant = 0; variant < 3; ++variant) {
+        for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, 0, PadMode((v + variant) % 4), variant});
+        for (int o = 1; o <= int(Overlay::Macro); ++o)
+            for (int focus = 0; focus < (Overlay(o) == Overlay::Pattern ? 2 : 1); ++focus)
+                setups.push_back({View((o + variant) % 4), Overlay(o), uint8_t(focus), PadMode((o + variant + focus) % 4),
+                                  variant});
+        setups.push_back({View::Seq, Overlay::None, 0, PadMode::Step, variant});
+        setups.push_back({View::Sound, Overlay::Pattern, 0, PadMode::Step, variant});
+    }
+    constexpr int kButtons = int(Button::Last) + 1;
+    int presses = 0;
+    bool lit[kButtons] = {}, works[kButtons] = {};
+
+    // input: a Button, or a pad after them. held: Button::Last for none.
+    const auto after = [&](const Setup& setup, Button held, int input, std::vector<int>* before, PanelLights* lights) {
+        AppProbe probe(setup);
+        if (held != Button::Last) probe.Press(held);
+        if (lights) *lights = LightsFor(probe.Panel());
+        if (before) *before = probe.State();
+        if (input < kButtons)
+            probe.Press(Button(input));
+        else
+            probe.Hit(input - kButtons);
+        ++presses;
+        std::vector<int> state = probe.State();
+        return state;
+    };
+    for (const Setup& setup : setups) {
+        for (int input = 0; input < kButtons + 16; ++input) {
+            const bool isPad = input >= kButtons, isGroup = input >= int(Button::Track1) && input < int(Button::Play);
+            if (input == int(Button::NavPush)) continue;  // has no light
+            const auto light = [&](const PanelLights& l) { return isPad ? l.pads[input - kButtons] : l.buttons[input]; };
+            const auto where = [&](const char* what) {
+                static char text[128];
+                std::snprintf(text, sizeof text, "%s: %s %d, view %d, page %d.%d, pad mode %d, variant %d", what,
+                              isPad ? "pad" : "button", isPad ? input - kButtons : input, int(setup.view),
+                              int(setup.overlay), setup.focus, int(setup.padMode), setup.variant);
+                return text;
+            };
+            std::vector<int> before;
+            PanelLights lights;
+            const std::vector<int> alone = after(setup, Button::Last, input, &before, &lights);
+            const bool changes = alone != before;
+            const int level = light(lights).level;
+            const bool stepPad = isPad && setup.padMode == PadMode::Step && setup.overlay != Overlay::Pattern;
+            if (level == Light::Dim) CHECK(changes || input == int(Button::Shift), "%s", where("dim, but does nothing"));
+            if (level == Light::Off && !isGroup && !stepPad) CHECK(!changes, "%s", where("off, but does something"));
+            if (!isPad) lit[input] |= level != Light::Off, works[input] |= changes;
+
+            if (input == int(Button::Shift)) continue;
+            for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
+                if (input == int(held) || (held == Button::Duplicate && setup.overlay == Overlay::File)) continue;
+                const std::vector<int> together = after(setup, held, input, &before, &lights);
+                const bool on = light(lights).level != Light::Off;
+                const bool selected = isGroup && light(lights).level == Light::Bright;
+                if (on && !selected) CHECK(together != before, "%s, held %d", where("lit, but does nothing"), int(held));
+                // Another page or track is useful while ERASE or DUPLICATE is held, but it is not special.
+                if (held == Button::Erase || isGroup) continue;
+                std::vector<int> without = alone;
+                // What is held is part of the state. Take it from the other side.
+                without[23] = together[23];
+                CHECK(on == (together != before && together != without), "%s, held %d",
+                      where(on ? "lit, but nothing special" : "special, but off"), int(held));
+            }
+        }
+    }
+    for (int b = 0; b < kButtons; ++b)
+        CHECK(lit[b] == works[b] || b == int(Button::Shift) || b == int(Button::NavPush), "button %d", b);
+    std::printf("  %d presses\n", presses);
+}
+
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
-        {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
+        {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},

@@ -8,19 +8,51 @@ namespace monad {
 
 namespace {
 
-// The nearest to kTrackColors.
-constexpr uint8_t kTrackPalette[8] = {
+// The nearest to the colours of Light: the tracks, white, red.
+constexpr uint8_t kPalette[] = {
     10,  // turquoise, the nearest to sky blue
-    2,   // orange. Red would look like recording
+    2,   // orange
     13,  // violet
     7,   // green
     5,   // yellow
     15,  // magenta
     11,  // blue
     8,   // mint
+    17,  // white
+    1,   // red
 };
 
-constexpr uint8_t kWhitePalette = 17;
+constexpr Button kNoButton = Button(255);
+
+// What the buttons do, in the order of report 0x80 (docs/HARDWARE.md). Byte 0 is its ID.
+constexpr Button kButtonLights[63] = {
+    kNoButton,
+    // CHANNEL, PLUG-IN, ARRANGER, MIXER, BROWSER, SAMPLING, < >, FILE, SETTINGS, AUTO, MACRO
+    Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::ViewSampler,
+    Button::PagePrev, Button::PageNext, Button::File, kNoButton, Button::Auto, Button::Macro,
+    // above the screens
+    Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix, Button::Play, Button::Engine,
+    Button::Mute, kNoButton,
+    Button::Volume, Button::Swing, Button::NoteRepeat, Button::Tempo, Button::Lock,
+    Button::StripPitch, Button::StripMod, Button::StripPerform, Button::StripNotes,
+    Button::Track1, Button(int(Button::Track1) + 1), Button(int(Button::Track1) + 2), Button(int(Button::Track1) + 3),
+    Button(int(Button::Track1) + 4), Button(int(Button::Track1) + 5), Button(int(Button::Track1) + 6),
+    Button(int(Button::Track1) + 7),
+    Button::Restart, Button::Erase, Button::Tap, Button::Follow, Button::Play, Button::Rec, Button::Stop, Button::Shift,
+    Button::FixedVel, Button::PadMode, Button::Keyboard, Button::Chords, Button::StepMode, Button::Scene,
+    Button::Pattern, Button::Events,
+    Button::Variation, Button::Duplicate, Button::Select, Button::Solo, Button::Mute,
+    Button::OctaveUp, Button::PrevTrack, Button::NextTrack, Button::OctaveDown,  // around the 4D encoder
+};
+
+// SAMPLING, the groups and the 4D encoder have colours. The other lights only know off, dim and bright.
+constexpr bool HasColor(int byte) { return byte == 6 || (byte >= 30 && byte <= 37) || byte >= 59; }
+
+// Off is a plain 0. A colour with intensity 0 may still glow.
+uint8_t ColorLight(const Light& light) {
+    if (light.level == Light::Off) return 0;
+    return uint8_t(kPalette[light.color] << 2 | (light.level == Light::Bright ? 3 : 1));
+}
 
 void PushButton(Button button, std::vector<InputEvent>& out, float value = 1.0f) {
     out.push_back({InputEvent::Type::Button, uint8_t(button), value});
@@ -173,9 +205,9 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
         }
     }
 
-    // Arrows: the page of steps (Shift switches to Octave). Tracks are on the 4D encoder and the group buttons.
-    if ((r8 & 0x08u) != 0) PushButton(shift ? Button::OctaveDown : Button::PagePrev, out);
-    if ((r7 & 0x04u) != 0) PushButton(shift ? Button::OctaveUp : Button::PageNext, out);
+    // Arrows: the page of steps, or with SHIFT the octave.
+    if ((r8 & 0x08u) != 0) PushButton(Button::PagePrev, out);
+    if ((r7 & 0x04u) != 0) PushButton(Button::PageNext, out);
 
     // 4D directional push encoder.
     if ((r1 & 0x01u) != 0) PushButton(Button::NavPush, out);
@@ -341,126 +373,20 @@ void EncodeMk3ScreenPacket(int screen, const Rect& area, const uint16_t* pixels,
     out.insert(out.end(), trailer, trailer + 8);
 }
 
-void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]) {
-    std::memset(out, 0, 42);
+void BuildMk3PadLedReport(const PanelLights& lights, uint8_t out[42]) {
     out[0] = 0x81;
-
-    const uint8_t trackCol = kTrackPalette[state.track & 7];
-    const bool stripTouched = state.perform || state.stripPos >= 0.0f;  // PERFORM keeps showing its amount
-    const float stripValue = state.perform ? state.throwAmount : state.stripPos;
-    const float stripNorm = stripTouched ? std::min(1.0f, std::max(0.0f, stripValue)) : 0.5f;
-    const int stripLed = int(stripNorm * 24.0f + 0.5f);
-    for (int i = 0; i < 25; ++i) {
-        uint8_t intensity = 0;
-        if (stripTouched) {
-            bool lit = false;
-            if (state.perform)
-                lit = i <= stripLed;
-            else if (state.stripMode == StripMode::Pitch)
-                lit = i >= std::min(12, stripLed) && i <= std::max(12, stripLed);
-            else if (state.stripMode == StripMode::Mod || state.stripMode == StripMode::Perform)
-                lit = i <= stripLed;
-            else
-                lit = std::abs(i - stripLed) <= 1;
-            intensity = lit ? 3u : 0u;
-        } else if (state.stripMode == StripMode::Pitch && i == 12) {
-            intensity = 1u;
-        }
-        out[1 + i] = uint8_t((trackCol << 2) | intensity);
-    }
-
-    const int len = state.seqLength > 0 ? int(state.seqLength) : 16;
-    const int firstStep = int(state.seqPage) * 16;
-    const int ph = (state.view == 1 && state.playing) ? int(state.seqStep % uint32_t(len)) - firstStep : -1;
-
-    for (int pad = 0; pad < 16; ++pad) {
-        const int padMus = (3 - (pad / 4)) * 4 + (pad % 4);
-        uint8_t col = trackCol;
-        uint8_t intensity = 0;
-
-        if (state.perform) {
-            const bool held = ((state.throwHeld >> padMus) & 1u) != 0;
-            if (held) col = kWhitePalette;
-            intensity = held ? 3 : 1;
-        } else if (state.padMode == PadMode::Step) {
-            if (padMus == ph) {
-                col = kWhitePalette;
-                intensity = 3;
-            } else if (((state.seqActiveMask >> padMus) & 1u) != 0) {
-                intensity = 2;
-            } else if (padMus == int(state.seqSelectedStep) - firstStep) {
-                intensity = 1;
-            }
-        } else {
-            intensity = 1;
-        }
-
-        out[26 + pad] = uint8_t((col << 2) | (intensity & 3u));
-    }
+    for (int i = 0; i < kStripLights; ++i) out[1 + i] = ColorLight(lights.strip[i]);
+    for (int pad = 0; pad < 16; ++pad) out[26 + pad] = ColorLight(lights.pads[(3 - pad / 4) * 4 + pad % 4]);
 }
 
-void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
+void BuildMk3ButtonLedReport(const PanelLights& lights, uint8_t out[63]) {
     std::memset(out, 0, 63);
     out[0] = 0x80;
-
-    // Byte numbers from docs/HARDWARE.md. These lights only know off, dim and bright. Buttons without a
-    // function (SETTINGS) and the four around the 4D encoder stay off.
-    const auto light = [](bool on) { return uint8_t(on ? 127 : 16); };
-    const bool muted = ((state.mutedTracks >> state.track) & 1u) != 0;
-    const bool soloed = ((state.soloTracks >> state.track) & 1u) != 0;
-    const bool transport = state.overlay == Overlay::Transport;
-    out[1] = light(state.view == 0);  // CHANNEL
-    out[2] = light(false);            // PLUG-IN: next engine
-    out[3] = light(state.view == 1);  // ARRANGER
-    out[4] = light(state.view == 3);  // MIXER
-    out[5] = light(state.overlay == Overlay::Browser);
-    out[6] = uint8_t((kWhitePalette << 2) | (state.view == 2 ? 3 : 0));  // SAMPLING has a colour light
-    out[7] = light(state.seqPage > 0);  // < > light up if there is a page on that side
-    out[8] = light(state.seqPage + 1 < state.seqPages);
-    out[9] = light(state.overlay == Overlay::File);
-    out[11] = light(state.automation);
-    out[12] = light(state.overlay == Overlay::Macro || state.macroAssign);
-
-    for (int v = 0; v < 4; ++v) out[13 + v] = light(state.view == v);  // the buttons above the screens
-    out[17] = light(state.playing);
-    out[18] = light(false);  // ENGINE
-    out[19] = light(muted);
-    out[20] = light(soloed);
-
-    out[21] = light(transport && state.transportFocus == 2);  // VOLUME
-    out[22] = light(transport && state.transportFocus == 1);  // SWING
-    out[23] = light(state.noteRepeat);
-    out[24] = light(transport && state.transportFocus == 0);  // TEMPO
-    out[25] = light(state.lockActive);
-    out[26] = light(state.stripMode == StripMode::Pitch);
-    out[27] = light(state.stripMode == StripMode::Mod);
-    out[28] = light(state.perform || state.stripMode == StripMode::Perform);
-    out[29] = light(state.stripMode == StripMode::Notes);
-    for (int t = 0; t < 8; ++t) {
-        const uint8_t brightness = (t == state.track) ? 3u : (((state.mutedTracks >> t) & 1u) ? 0u : 1u);
-        out[30 + t] = uint8_t((kTrackPalette[t] << 2) | brightness);
+    for (int i = 1; i < 63; ++i) {
+        if (kButtonLights[i] == kNoButton) continue;
+        const Light& light = lights[kButtonLights[i]];
+        out[i] = HasColor(i) ? ColorLight(light) : light.level == Light::Bright ? 127 : light.level == Light::Dim ? 16 : 0;
     }
-
-    out[38] = light(false);  // RESTART
-    out[39] = light(state.eraseHeld);
-    out[40] = light(false);  // TAP
-    out[41] = light(state.follow);
-    out[42] = light(state.playing);
-    out[43] = light(state.rec);
-    out[44] = light(false);  // STOP
-    out[45] = light(false);  // SHIFT
-    out[46] = light(state.fixedVel);
-    out[47] = light(state.padMode == PadMode::Pad);
-    out[48] = light(state.padMode == PadMode::Keyboard);
-    out[49] = light(state.padMode == PadMode::Chords);
-    out[50] = light(state.padMode == PadMode::Step);
-    out[51] = out[52] = light(state.overlay == Overlay::Pattern);  // SCENE, PATTERN
-    out[53] = light(state.eventsMode);
-    out[54] = light(false);  // VARIATION
-    out[55] = light(state.dupHeld);
-    out[56] = light(state.songChain);  // SELECT
-    out[57] = light(soloed);
-    out[58] = light(muted);
 }
 
 }  // namespace monad

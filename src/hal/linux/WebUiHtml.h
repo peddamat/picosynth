@@ -12,8 +12,6 @@ inline constexpr const char kWebUiHtml[] = R"HTML(<!DOCTYPE html>
 :root{
   --active-accent:#38B8FF;
   --active-glow:rgba(56,189,248,.48);
-  --active-pad-hi:#38B8FF88;
-  --active-pad-lo:#38B8FF44;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{
@@ -76,33 +74,17 @@ h1 span{color:#64748b}
 .hw-btn:active{transform:translateY(1px);box-shadow:0 1px 2px rgba(0,0,0,.85)}
 .hw-btn.dim{opacity:.44}
 .hw-btn.dim:hover{opacity:.58}
-.hw-btn.active{
-  border-color:var(--active-accent);color:#ffffff;
-  box-shadow:0 0 8px var(--active-glow),0 1px 0 rgba(255,255,255,.16) inset;
+/* The lights. What they show comes from src/hal/Lights.cpp, --led is the colour. */
+.led-off .btn-t{color:#5f6675}
+.led-dim .btn-t{color:#aab1bd}
+.hw-btn.led-on,.strip-btn.led-on{
+  border-color:var(--led);color:#ffffff;
+  box-shadow:0 0 10px var(--led-glow),0 1px 0 rgba(255,255,255,.18) inset;
 }
-.hw-btn.lit-amber{
-  border-color:#fbbf24;color:#fef3c7;
-  box-shadow:0 0 10px rgba(251,191,36,.48),0 1px 0 rgba(255,255,255,.18) inset;
-}
-.hw-btn.lit-cyan{
-  border-color:#22d3ee;color:#cffafe;
-  box-shadow:0 0 10px rgba(34,211,238,.52),0 1px 0 rgba(255,255,255,.18) inset;
-}
-.hw-btn.lit-red{
-  border-color:#fb7185;color:#ffe4e6;
-  box-shadow:0 0 10px rgba(251,113,133,.55),0 1px 0 rgba(255,255,255,.18) inset;
-}
-.hw-btn.lit-green{
-  border-color:#34d399;color:#d1fae5;
-  box-shadow:0 0 10px rgba(52,211,153,.52),0 1px 0 rgba(255,255,255,.18) inset;
-}
-.hw-btn.play-on{
-  border-color:#22c55e;color:#dcfce7;
-  box-shadow:0 0 11px rgba(34,197,94,.55),0 1px 0 rgba(255,255,255,.18) inset;
-}
+.hw-btn.led-on .btn-t,.strip-btn.led-on .btn-t{color:#ffffff}
+.hw-btn.led-on .btn-s,.strip-btn.led-on .btn-s{color:#cbd5e1}
 .btn-t{font-size:8.5px;font-weight:700;letter-spacing:.06em;line-height:1.15;white-space:nowrap}
 .btn-s{font-size:7.5px;color:#6b7280;line-height:1.1;white-space:nowrap}
-.hw-btn.active .btn-s{color:#cbd5e1}
 .h40{height:38px}.h36{height:34px}.h28{height:27px}.h44{height:42px}.h74{height:74px}
 .brand-mark{display:flex;align-items:center;gap:7px;padding:4px 2px 0}
 .brand-ring{
@@ -121,25 +103,21 @@ h1 span{color:#64748b}
 }
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+/* The keys above the screens glow as a whole. */
 .soft-btn{
-  background-color:#e5e7eb;
-  background-image:linear-gradient(180deg,#f3f4f6 0%,#d1d5db 100%);
-  border:1px solid #08090c;border-radius:5px;padding:5px 4px;
-  display:flex;flex-direction:column;align-items:center;gap:4px;
-  color:#111827;cursor:pointer;
-  box-shadow:0 2px 5px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.95) inset,
-    0 0 8px rgba(255,255,255,.22);
+  background-color:#8b909a;
+  background-image:linear-gradient(180deg,#9a9fa9 0%,#7b808a 100%);
+  border:1px solid #08090c;border-radius:5px;padding:9px 4px;
+  color:#0b0d12;cursor:pointer;
+  box-shadow:0 2px 5px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.35) inset;
   transition:transform .06s,box-shadow .12s;
 }
 .soft-btn:active{transform:translateY(1px)}
-.soft-btn.active{
-  box-shadow:0 0 0 1.5px var(--btn-accent,var(--active-accent)),
-    0 0 12px var(--btn-accent,var(--active-accent)),0 1px 0 rgba(255,255,255,.9) inset;
+.soft-btn.led-on{
+  background-image:linear-gradient(180deg,#ffffff 0%,#e5e7eb 100%);
+  box-shadow:0 0 14px var(--led-glow,var(--led)),0 1px 0 #ffffff inset;
 }
-.soft-led{
-  width:38px;max-width:85%;height:3px;border-radius:999px;background-color:#9ca3af;
-  transition:background-color .12s,box-shadow .12s;
-}
+.soft-btn.led-off{background-image:linear-gradient(180deg,#2f333c 0%,#23262e 100%);color:#8b919c}
 .soft-lbl{font-size:8.5px;font-weight:700;letter-spacing:.06em;white-space:nowrap}
 .scr-box{
   position:relative;width:100%;aspect-ratio:480/272;border-radius:4px;overflow:hidden;
@@ -180,6 +158,8 @@ h1 span{color:#64748b}
   cursor:pointer;display:flex;align-items:center;justify-content:center;
   color:#d1d5db;font-size:7px;line-height:1;transition:background-color .12s,box-shadow .12s;
 }
+.nav-arrow.led-off{color:#5f6675;background-color:#23262e}
+.nav-arrow.led-on{background-color:#ffffff;color:#111827;box-shadow:0 0 8px #ffffff}
 .nav-arrow:hover{background-color:#e5e7eb;color:#111827;box-shadow:0 0 8px #ffffff}
 .nav-well{
   width:68px;height:68px;border-radius:50%;padding:7px;
@@ -212,17 +192,14 @@ h1 span{color:#64748b}
 }
 .strip-btn:active{transform:translateY(1px)}
 .strip-btn.dim{opacity:.44}
-.strip-btn.active{
-  color:#ffffff;border-color:#e5e7eb;
-  box-shadow:0 0 9px rgba(255,255,255,.28),0 1px 0 rgba(255,255,255,.2) inset;
-}
 .strip-btn.overlay-ring{
   outline:1.5px solid var(--active-accent);outline-offset:1px;
 }
 .smart-wrap{display:flex;flex-direction:column;gap:6px}
 .smart-leds{display:flex;align-items:center;justify-content:space-between;padding:0 5px}
 .smart-dot{width:4px;height:4px;border-radius:999px;background-color:#2c303a;transition:background-color .06s,box-shadow .06s}
-.smart-dot.lit{background-color:var(--active-accent);box-shadow:0 0 6px var(--active-accent)}
+.smart-dot.led-dim{background-color:var(--led-glow)}
+.smart-dot.led-on{background-color:var(--led);box-shadow:0 0 6px var(--led)}
 .smart-ribbon{
   position:relative;height:20px;border-radius:3px;border:1px solid #08090c;
   background-color:#101218;
@@ -249,11 +226,11 @@ h1 span{color:#64748b}
   transition:transform .06s,box-shadow .12s,border-color .12s,opacity .12s;
 }
 .grp-btn:active{transform:translateY(1px)}
-.grp-btn.active{
+.grp-btn.led-on{
   border-color:#ffffff;
   box-shadow:0 0 0 1px #ffffff,0 0 12px var(--grp-col,#38B8FF);
 }
-.grp-btn.muted{opacity:.58}
+.grp-btn.led-off .grp-l,.grp-btn.led-off .grp-bar{opacity:.4}
 .grp-bar{
   position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0 0 3px 3px;
   background-color:var(--grp-col,#38B8FF);
@@ -273,7 +250,7 @@ h1 span{color:#64748b}
 .grp-btn.muted .badge-m{display:inline-block}
 .grp-btn.soloed .badge-s{display:inline-block}
 .t-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.t-play{color:#4ade80}.t-rec{color:#f87171}.t-stop{color:#e5e7eb}
+.led-dim .t-play{color:#4ade80}.led-dim .t-rec{color:#f87171}
 .shift-badge{
   background-color:#e5e7eb;color:#111827;padding:1px 4px;border-radius:2px;
   font-weight:700;font-size:8px;width:fit-content;letter-spacing:.06em;
@@ -284,7 +261,7 @@ h1 span{color:#64748b}
 .pad-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:1;min-height:296px}
 .pad{
   position:relative;border-radius:5px;border:1px solid #090a0d;
-  border-bottom:3px solid var(--active-accent);
+  border-bottom:3px solid var(--led,#262b36);
   background-color:#1c1f27;
   background-image:linear-gradient(180deg,#272b35 0%,#16181f 100%);
   color:#e5e7eb;padding:7px 9px;cursor:pointer;touch-action:none;overflow:hidden;
@@ -292,31 +269,23 @@ h1 span{color:#64748b}
   box-shadow:0 3px 6px rgba(0,0,0,.75),0 1px 0 rgba(255,255,255,.14) inset;
   transition:transform .05s,box-shadow .08s,border-color .08s,opacity .08s;
 }
-.pad:active,.pad.lit{
-  transform:translateY(1px);
-  background-color:#262b38;
-  background-image:linear-gradient(180deg,#343a49 0%,#212530 100%);
-  box-shadow:0 0 0 1px var(--active-accent),0 0 14px var(--active-glow);
-}
-.pad.step-off{border-bottom-color:#262b36}
-.pad.step-on{
+.pad:active{transform:translateY(1px)}
+.pad.led-off{border-bottom-color:#262b36}
+.pad.led-on{
   background-color:#14171f;
-  background-image:linear-gradient(180deg,var(--active-pad-hi) 0%,var(--active-pad-lo) 100%);
-  border-color:var(--active-accent);color:#ffffff;
-  box-shadow:0 0 14px var(--active-glow),0 0 18px var(--active-pad-lo) inset;
+  background-image:linear-gradient(180deg,var(--led-glow) 0%,var(--led-low) 100%);
+  border-color:var(--led);color:#ffffff;
+  box-shadow:0 0 14px var(--led-glow),0 0 18px var(--led-low) inset;
 }
-.pad.step-on .pad-sub{color:rgba(255,255,255,.85)}
-.pad.step-ph{
-  background-color:#e2e8f0;
+.pad.led-on .pad-sub{color:rgba(255,255,255,.85)}
+.pad.led-on.led-white{
   background-image:linear-gradient(180deg,#ffffff 0%,#cbd5e1 100%);
-  color:#0f172a;border-color:#ffffff;
-  box-shadow:0 0 16px rgba(255,255,255,.75);
+  color:#0f172a;box-shadow:0 0 16px rgba(255,255,255,.75);
 }
-.pad.step-ph .pad-sub{color:#334155}
-.pad.step-sel{box-shadow:0 0 0 2px #ffffff inset}
-.pad.step-on.step-sel{
-  box-shadow:0 0 0 2px #ffffff inset,0 0 16px var(--active-glow),0 0 18px var(--active-pad-lo) inset;
-}
+.pad.led-on.led-white .pad-sub{color:#334155}
+/* Not on the MK3: the selected step, and steps behind the end of the pattern. */
+.pad.step-sel{outline:2px solid #ffffff;outline-offset:-3px}
+.pad.led-white.step-sel{outline-color:#0f172a}
 .pad.step-dim{opacity:.42}
 .pad-main{font-size:10.5px;font-weight:700;letter-spacing:.04em;pointer-events:none;text-align:left}
 .pad-sub{font-size:9px;color:#94a3b8;pointer-events:none;align-self:flex-end}
@@ -383,12 +352,12 @@ body.learning .chassis{cursor:crosshair}
     <div class="upper">
       <div class="left-col">
         <div class="mode-grid">
-          <button class="hw-btn h40" data-btn="0" data-view-mark="0"><span class="btn-t">CHANNEL</span><span class="btn-s">MIDI</span></button>
-          <button class="hw-btn h40" data-btn="0" data-view-mark="0"><span class="btn-t">PLUG-IN</span><span class="btn-s">Instance</span></button>
-          <button class="hw-btn h40" data-btn="1" data-view-mark="1"><span class="btn-t">ARRANGER</span></button>
-          <button class="hw-btn h40" data-btn="3" data-view-mark="3"><span class="btn-t">MIXER</span></button>
+          <button class="hw-btn h40" data-btn="0"><span class="btn-t">CHANNEL</span><span class="btn-s">MIDI</span></button>
+          <button class="hw-btn h40" data-btn="5"><span class="btn-t">PLUG-IN</span><span class="btn-s">Instance</span></button>
+          <button class="hw-btn h40" data-btn="1"><span class="btn-t">ARRANGER</span></button>
+          <button class="hw-btn h40" data-btn="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
-          <button class="hw-btn h40" data-btn="2" data-view-mark="2"><span class="btn-t">SAMPLING</span></button>
+          <button class="hw-btn h40" data-btn="2"><span class="btn-t">SAMPLING</span></button>
           <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Previous 16 steps (left arrow key)"><span class="btn-t">&lt;</span></button>
           <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Next 16 steps (right arrow key)"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
@@ -406,16 +375,16 @@ body.learning .chassis{cursor:crosshair}
         <div class="display-bay">
           <div class="grid2">
             <div class="grid4" id="soft-l">
-              <button class="soft-btn" data-btn="0" data-soft-view="0"><div class="soft-led"></div><span class="soft-lbl mono">1 SOUND</span></button>
-              <button class="soft-btn" data-btn="1" data-soft-view="1"><div class="soft-led"></div><span class="soft-lbl mono">2 SEQ</span></button>
-              <button class="soft-btn" data-btn="2" data-soft-view="2"><div class="soft-led"></div><span class="soft-lbl mono">3 SAMPLER</span></button>
-              <button class="soft-btn" data-btn="3" data-soft-view="3"><div class="soft-led"></div><span class="soft-lbl mono">4 MIX/FX</span></button>
+              <button class="soft-btn" data-btn="0"><span class="soft-lbl mono">1 SOUND</span></button>
+              <button class="soft-btn" data-btn="1"><span class="soft-lbl mono">2 SEQ</span></button>
+              <button class="soft-btn" data-btn="2"><span class="soft-lbl mono">3 SAMPLER</span></button>
+              <button class="soft-btn" data-btn="3"><span class="soft-lbl mono">4 MIX/FX</span></button>
             </div>
             <div class="grid4" id="soft-r">
-              <button class="soft-btn" id="btn-play" data-btn="14"><div class="soft-led"></div><span class="soft-lbl mono">PLAY</span></button>
-              <button class="soft-btn" id="btn-engine" data-btn="5"><div class="soft-led"></div><span class="soft-lbl mono">ENGINE</span></button>
-              <button class="soft-btn" id="btn-mute" data-btn="4"><div class="soft-led"></div><span class="soft-lbl mono">MUTE</span></button>
-              <button class="soft-btn" id="btn-dirty"><div class="soft-led"></div><span class="soft-lbl mono">DIRTY</span></button>
+              <button class="soft-btn" id="btn-play" data-btn="14" data-led="#38E070"><span class="soft-lbl mono">PLAY</span></button>
+              <button class="soft-btn" id="btn-engine" data-btn="5"><span class="soft-lbl mono">ENGINE</span></button>
+              <button class="soft-btn" id="btn-mute" data-btn="4"><span class="soft-lbl mono">MUTE</span></button>
+              <button class="soft-btn" id="btn-dirty" style="--led:#FBBF24"><span class="soft-lbl mono">DIRTY</span></button>
             </div>
           </div>
           <div class="grid2">
@@ -467,10 +436,10 @@ body.learning .chassis{cursor:crosshair}
 
         <div class="smart-wrap" title="Smart Strip: drag or tap">
           <div class="grid4">
-            <button class="strip-btn" data-btn="37" data-sm="0"><span class="btn-t">PITCH</span></button>
-            <button class="strip-btn" data-btn="38" data-sm="1"><span class="btn-t">MOD</span></button>
-            <button class="strip-btn" id="b-perform" data-hold-btn="39" data-sm="2" title="Tap: strip moves all filters. Hold (or key Q): pads play effects. SHIFT + PERFORM keeps them on the pads"><span class="btn-t">PERFORM</span><span class="btn-s">Hold: FX</span></button>
-            <button class="strip-btn" data-btn="40" data-sm="3"><span class="btn-t">NOTES</span></button>
+            <button class="strip-btn" data-btn="37"><span class="btn-t">PITCH</span></button>
+            <button class="strip-btn" data-btn="38"><span class="btn-t">MOD</span></button>
+            <button class="strip-btn" id="b-perform" data-hold-btn="39" title="Tap: strip moves all filters. Hold (or key Q): pads play effects. SHIFT + PERFORM keeps them on the pads"><span class="btn-t">PERFORM</span><span class="btn-s">Hold: FX</span></button>
+            <button class="strip-btn" data-btn="40"><span class="btn-t">NOTES</span></button>
           </div>
           <div class="smart-leds" id="smart-leds"></div>
           <div class="smart-ribbon" id="smart-ribbon"><div class="smart-cursor" id="smart-cursor"></div></div>
@@ -489,10 +458,10 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h36" id="t-erase" data-hold-btn="30"><span class="btn-t">ERASE</span><span class="btn-s">Hold+Pad</span></button>
           <button class="hw-btn h36" id="t-tap" data-btn="31"><span class="btn-t">TAP</span><span class="btn-s">Tempo</span></button>
           <button class="hw-btn h36" id="t-follow" data-btn="32"><span class="btn-t">FOLLOW</span><span class="btn-s">Grid</span></button>
-          <button class="hw-btn h44" id="t-play" data-btn="14"><span class="btn-t t-play">&#9658; PLAY</span></button>
+          <button class="hw-btn h44" id="t-play" data-btn="14" data-led="#22c55e"><span class="btn-t t-play">&#9658; PLAY</span></button>
           <button class="hw-btn h44" id="t-rec" data-btn="29"><span class="btn-t t-rec">&#9679; REC</span><span class="btn-s">Quant</span></button>
           <button class="hw-btn h44" id="t-stop" data-btn="28"><span class="btn-t t-stop">&#9632; STOP</span><span class="btn-s">x2 Panic</span></button>
-          <button class="hw-btn h44" id="t-shift" title="Hold Shift for fine 0.2x / Erase Track / Cond & Ratchet"><span class="shift-badge">SHIFT</span><span class="btn-s">Hold / 0.2x</span></button>
+          <button class="hw-btn h44" id="t-shift" data-light="26" title="Hold Shift for fine 0.2x / Erase Track / Cond & Ratchet"><span class="shift-badge">SHIFT</span><span class="btn-s">Hold / 0.2x</span></button>
         </div>
       </div>
 
@@ -546,6 +515,7 @@ const panel = {
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
   seqMask: 0, seqLen: 16, seqPage: 0, seqPages: 1, seqSel: 0, seqStep: 0, seqNote: 'C3',
   padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
+  lights: { buttons: '', pads: '', strip: '' },
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
   audioLoad: 0, kbPerSec: 0, audioDesc: '---'
@@ -555,7 +525,6 @@ let dirtyOn = false, dirtyRects = [], rafId = 0, ws = null;
 let dragEnc = -1, hoverEnc = -1, lastY = 0, fineLock = false, stripDrag = false;
 const heldKeyNotes = new Map();
 const heldPads = new Map();
-const litPads = new Set();
 
 function send(msg) {
   if (ws && ws.readyState === 1) ws.send(msg);
@@ -566,13 +535,11 @@ function releaseAll() {
   heldKeyNotes.clear();
   for (const idx of heldPads.values()) send('ph:' + idx + ':0');
   heldPads.clear();
-  litPads.clear();
   if (stripDrag) { stripDrag = false; send('sr:-1'); }
   send('b:26:0');
   send('b:30:0');
   send('b:45:0');
   send('b:39:0');
-  syncPadLit();
 }
 
 // --- Screens & RGB565 decoder ---
@@ -758,25 +725,9 @@ smartRibbon.addEventListener('pointercancel', endStrip);
 function renderStrip() {
   const touched = panel.perform || panel.stripPos >= 0;
   const value = panel.perform && panel.stripPos < 0 ? panel.throwAmount : panel.stripPos;
-  const pos = touched ? Math.max(0, Math.min(1, value)) : 0.5;
-  const aLed = Math.round(pos * 24);
-  for (let i = 0; i < 25; i++) {
-    let lit = false;
-    if (touched) {
-      if (panel.perform) lit = i <= aLed;
-      else if (panel.stripMode === 0) lit = i >= Math.min(12, aLed) && i <= Math.max(12, aLed);
-      else if (panel.stripMode === 1 || panel.stripMode === 2) lit = i <= aLed;
-      else lit = Math.abs(i - aLed) <= 1;
-    } else if (panel.stripMode === 0 && i === 12) {
-      lit = true;
-    }
-    smartDots[i].classList.toggle('lit', lit);
-  }
+  smartDots.forEach((d, i) => setLight(d, panel.lights.strip, i));
   smartCursor.style.display = touched ? 'block' : 'none';
-  if (touched) smartCursor.style.left = (pos * 100).toFixed(1) + '%';
-  document.querySelectorAll('[data-sm]').forEach(b => {
-    b.classList.toggle('active', panel.perform ? b.dataset.sm === '2' : Number(b.dataset.sm) === panel.stripMode);
-  });
+  if (touched) smartCursor.style.left = (Math.max(0, Math.min(1, value)) * 100).toFixed(1) + '%';
 }
 
 // --- Group Buttons A-H (Tracks 1-8) ---
@@ -814,17 +765,13 @@ for (let row = 0; row < 4; row++) {
       if (panel.padMode === 3 && !panel.perform) return;
       p.setPointerCapture(e.pointerId);
       heldPads.set(e.pointerId, idx);
-      litPads.add(idx);
-      syncPadLit();
     });
     const up = e => {
       if (p.hasPointerCapture(e.pointerId)) p.releasePointerCapture(e.pointerId);
       const pidx = heldPads.get(e.pointerId);
       if (pidx !== undefined) {
         heldPads.delete(e.pointerId);
-        litPads.delete(pidx);
         send('ph:' + pidx + ':0');
-        syncPadLit();
       }
     };
     p.addEventListener('pointerup', up);
@@ -884,105 +831,60 @@ function renderEncoders() {
   }
 }
 
-function syncPadLit() {
-  for (let i = 0; i < 16; i++) {
-    padEls[i].el.classList.toggle('lit', panel.perform ? ((panel.throwHeld >> i) & 1) === 1 : panel.padMode !== 3 && litPads.has(i));
-  }
+// Two digits for each light, see Light in src/hal/Lights.h: the colour, and 0 off, 1 dim or 2 bright.
+const LED_COLORS = [...COLORS, '#F8F8F8', '#FF3838'];
+function setLight(el, lights, i) {
+  const color = Number(lights[2 * i] || 8), level = Number(lights[2 * i + 1] || 0);
+  const rgb = level === 2 && el.dataset.led || LED_COLORS[color];
+  el.style.setProperty('--led', rgb);
+  el.style.setProperty('--led-glow', rgb + '88');
+  el.style.setProperty('--led-low', rgb + '44');
+  el.classList.toggle('led-off', level === 0);
+  el.classList.toggle('led-dim', level === 1);
+  el.classList.toggle('led-on', level === 2);
+  el.classList.toggle('led-white', color === 8);
 }
 
 function renderPads() {
   const isStep = panel.padMode === 3 && !panel.perform;
   const len = Math.max(1, panel.seqLen || 16);
-  const ph = panel.playing ? (panel.seqStep % len) : -1;
   const first = (panel.seqPage || 0) * 16;
   const labels = panel.padLabels || [];
   for (let i = 0; i < 16; i++) {
     const pe = padEls[i];
-    pe.el.classList.remove('step-off', 'step-on', 'step-ph', 'step-sel', 'step-dim');
+    setLight(pe.el, panel.lights.pads, i);
+    pe.el.classList.toggle('step-sel', isStep && first + i === panel.seqSel);
+    pe.el.classList.toggle('step-dim', isStep && first + i >= len);
     pe.main.textContent = labels[i] || (isStep ? ('S' + (first + i + 1)) : ('P' + (i + 1)));
     if (isStep) {
       const on = ((panel.seqMask >> i) & 1) === 1 && first + i < len;
       pe.sub.textContent = first + i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
-      pe.el.classList.add(on ? 'step-on' : 'step-off');
-      if (first + i === ph) pe.el.classList.add('step-ph');
-      if (first + i === panel.seqSel) pe.el.classList.add('step-sel');
-      if (first + i >= len) pe.el.classList.add('step-dim');
     } else {
       pe.sub.textContent = String(i + 1);
     }
   }
-  syncPadLit();
 }
 
-function setSoftLed(btn, on, col) {
-  btn.classList.toggle('active', on);
-  btn.style.setProperty('--btn-accent', col);
-  const led = btn.querySelector('.soft-led');
-  led.style.backgroundColor = on ? col : '#9ca3af';
-  led.style.boxShadow = on ? '0 0 8px ' + col : 'none';
-}
+const lightEls = [...document.querySelectorAll('[data-btn],[data-hold-btn],[data-light]')]
+  .map(el => [el, Number(el.dataset.btn || el.dataset.holdBtn || el.dataset.light)]);
 
 function renderPanel() {
   const accent = COLORS[panel.track] || COLORS[0];
   document.documentElement.style.setProperty('--active-accent', accent);
   document.documentElement.style.setProperty('--active-glow', accent + '88');
-  document.documentElement.style.setProperty('--active-pad-hi', accent + '88');
-  document.documentElement.style.setProperty('--active-pad-lo', accent + '44');
 
-  document.querySelectorAll('[data-soft-view]').forEach(b => {
-    setSoftLed(b, Number(b.dataset.softView) === panel.view, accent);
-  });
-  document.querySelectorAll('[data-view-mark]').forEach(b => {
-    b.classList.toggle('active', Number(b.dataset.viewMark) === panel.view);
-  });
-
-  const isMuted = ((panel.muted >> panel.track) & 1) === 1;
-  const isSolo = ((panel.solo >> panel.track) & 1) === 1;
-
-  setSoftLed(document.getElementById('btn-play'), !!panel.playing, '#38E070');
-  setSoftLed(document.getElementById('btn-engine'), true, accent);
-  setSoftLed(document.getElementById('btn-mute'), isMuted, '#F8F8F8');
-  setSoftLed(document.getElementById('btn-dirty'), dirtyOn, '#FBBF24');
-
-  document.getElementById('t-play').classList.toggle('play-on', !!panel.playing);
-  document.getElementById('t-rec').classList.toggle('lit-red', !!panel.rec);
-  document.getElementById('t-follow').classList.toggle('lit-green', !!panel.follow);
-  document.getElementById('t-erase').classList.toggle('lit-amber', !!panel.eraseHeld);
-  document.getElementById('t-stop').classList.toggle('lit-amber', !panel.playing);
-  document.getElementById('b-rpt').classList.toggle('lit-cyan', !!panel.noteRepeat);
-  const trOv = panel.overlay === 2;
-  document.getElementById('b-tempo').classList.toggle('active', trOv && panel.transportFocus === 0);
-  document.getElementById('b-swing').classList.toggle('active', trOv && panel.transportFocus === 1);
-  document.getElementById('b-vol').classList.toggle('active', trOv && panel.transportFocus === 2);
-  document.getElementById('t-shift').classList.toggle('active', fineLock);
-  document.getElementById('c-fvel').classList.toggle('lit-amber', !!panel.fixedVel);
-  document.getElementById('b-lock').classList.toggle('lit-amber', !!panel.lockActive);
-  document.getElementById('c-events').classList.toggle('lit-red', !!panel.eventsMode);
-  document.getElementById('c-dup').classList.toggle('lit-cyan', !!panel.dupHeld);
-  document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
-  document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
-  document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
-  document.getElementById('b-pgprev').classList.toggle('lit-amber', panel.seqPage > 0);
-  document.getElementById('b-pgnext').classList.toggle('lit-amber', panel.seqPage + 1 < panel.seqPages);
-  document.getElementById('b-auto').classList.toggle('lit-red', !!panel.automation);
-  document.getElementById('b-file').classList.toggle('active', panel.overlay === 5);
-  document.getElementById('b-macro').classList.toggle('active', panel.overlay === 6);
-  document.getElementById('b-macro').classList.toggle('lit-amber', !!panel.macroAssign);
-  document.getElementById('c-sel').classList.toggle('lit-green', !!panel.songChain);
-  document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
-  document.getElementById('c-mute').classList.toggle('lit-red', isMuted);
-
-  document.querySelectorAll('[data-pm]').forEach(b => {
-    const active = Number(b.dataset.pm) === panel.padMode;
-    b.classList.toggle('active', active);
-    b.classList.toggle('overlay-ring', active && (panel.overlay === 1 || !!panel.padOverlay));
-  });
-
+  lightEls.forEach(([el, button]) => setLight(el, panel.lights.buttons, button));
   grpEls.forEach((b, i) => {
-    b.classList.toggle('active', i === panel.track);
+    setLight(b, panel.lights.buttons, 6 + i);
     b.classList.toggle('muted', ((panel.muted >> i) & 1) === 1);
     b.classList.toggle('soloed', ((panel.solo >> i) & 1) === 1);
   });
+  document.getElementById('btn-dirty').classList.toggle('led-on', dirtyOn);
+  document.querySelectorAll('[data-pm]').forEach(b => {
+    b.classList.toggle('overlay-ring', Number(b.dataset.pm) === panel.padMode && panel.overlay === 1);
+  });
+  const isMuted = ((panel.muted >> panel.track) & 1) === 1;
+  const isSolo = ((panel.solo >> panel.track) & 1) === 1;
 
   document.getElementById('t-eng').textContent = panel.engineName || '---';
   document.getElementById('t-load').textContent = (panel.audioLoad ?? 0).toFixed(1) + '%';
@@ -1180,15 +1082,12 @@ function midiPress(src, target, value, isNote) {
     const off = midiDown.get(src);
     midiDown.delete(src);
     if (off) send(off);
-    if (off.startsWith('ph:')) { litPads.delete(Number(off.split(':')[1])); syncPadLit(); }
     return;
   }
   const [kind, n] = target.split(':');
   if (kind === 'pad') {
     send('ph:' + n + ':' + (isNote ? (value / 127).toFixed(3) : '0.85'));
     midiDown.set(src, 'ph:' + n + ':0');
-    litPads.add(Number(n));
-    syncPadLit();
   } else {
     send('b:' + n + ':1');
     midiDown.set(src, HOLD_BUTTONS.includes(Number(n)) ? 'b:' + n + ':0' : '');
@@ -1227,9 +1126,7 @@ function releaseMidi() {
   for (const key of [...midiNotes.keys()]) noteOff(key);
   for (const off of midiDown.values()) {
     if (off) send(off);
-    if (off.startsWith('ph:')) litPads.delete(Number(off.split(':')[1]));
   }
-  syncPadLit();
   midiDown.clear();
   midiLast.clear();
   sustain = false;

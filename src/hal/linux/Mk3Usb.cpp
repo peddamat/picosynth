@@ -303,34 +303,26 @@ bool Mk3Usb::Blit(int screen, const Rect& area, const uint16_t* pixels, int stri
 void Mk3Usb::ShowPanel(const PanelState& state) {
     seqView_.store(state.view == 1, std::memory_order_relaxed);
 
-    uint8_t report[42];
-    BuildMk3PadLedReport(state, report);
-
     if (hidFd_ < 0) {
         return;
     }
-    if (hasLastLed_ && std::memcmp(lastLed_, report, sizeof(report)) == 0) {
-        return;
-    }
 
-    const ssize_t written = ::write(hidFd_, report, sizeof(report));
-    if (written == static_cast<ssize_t>(sizeof(report))) {
-        std::memcpy(lastLed_, report, sizeof(report));
-        hasLastLed_ = true;
-    } else if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-        return;
-    }
-
-    if (options_.buttonLeds) {
-        uint8_t btnReport[63];
-        BuildMk3ButtonLedReport(state, btnReport);
-        if (!hasLastBtnLed_ || std::memcmp(lastBtnLed_, btnReport, sizeof(btnReport)) != 0) {
-            const ssize_t bw = ::write(hidFd_, btnReport, sizeof(btnReport));
-            if (bw == static_cast<ssize_t>(sizeof(btnReport))) {
-                std::memcpy(lastBtnLed_, btnReport, sizeof(btnReport));
-                hasLastBtnLed_ = true;
-            }
+    // Each report goes out when it has changed. One that did not get through is sent again with the next frame.
+    const auto send = [this](const uint8_t* report, uint8_t* last, size_t size, bool& hasLast) {
+        if (hasLast && std::memcmp(last, report, size) == 0) {
+            return;
         }
+        hasLast = ::write(hidFd_, report, size) == static_cast<ssize_t>(size);
+        std::memcpy(last, report, size);
+    };
+    const PanelLights lights = LightsFor(state);
+    uint8_t pads[42];
+    BuildMk3PadLedReport(lights, pads);
+    send(pads, lastLed_, sizeof(pads), hasLastLed_);
+    if (options_.buttonLeds) {
+        uint8_t buttons[63];
+        BuildMk3ButtonLedReport(lights, buttons);
+        send(buttons, lastBtnLed_, sizeof(buttons), hasLastBtnLed_);
     }
 }
 

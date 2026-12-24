@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "check.h"
 #include "hal/Mk3Backend.h"
@@ -48,9 +49,10 @@ static void WritePpm(const std::string& path, const Framebuffer& fb) {
     std::fclose(f);
 }
 
-static AudioSnapshot g_audio;
-static PatternState g_pattern;
-static SamplerState g_sampler;
+// Each thread of TestRandom has its own.
+static thread_local AudioSnapshot g_audio;
+static thread_local PatternState g_pattern;
+static thread_local SamplerState g_sampler;
 
 static UiState Default(int track) {
     UiState s;
@@ -66,13 +68,13 @@ static UiState Default(int track) {
     return s;
 }
 
-static void TestRandom() {
-    unsigned seed = 7;
+static void TestRandom(unsigned seed) {
+    const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
     auto ui = std::make_unique<Ui>();
     auto panel = std::make_unique<FakePanel>();
     UiState s = Default(0);
-    for (int i = 0; i < 6000; ++i) {
+    for (int i = 0; i < 1500; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
             switch (random(48)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
@@ -316,7 +318,7 @@ static void TestRandom() {
         FakePanel fresh;
         CHECK(freshUi->Render(s, fresh));
         for (int screen = 0; screen < 2; ++screen)
-            CHECK(Same(panel->screens[screen], fresh.screens[screen]), "step %d screen %d", i, screen);
+            CHECK(Same(panel->screens[screen], fresh.screens[screen]), "seed %u step %d screen %d", first, i, screen);
     }
 }
 
@@ -585,7 +587,9 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    TestRandom();
+    std::thread random[4];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 4; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i);
+    for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");
 }

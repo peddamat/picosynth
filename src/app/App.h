@@ -23,6 +23,8 @@
 namespace monad {
 
 class App {
+    friend struct AppProbe;  // tests/app_test.cpp
+
 public:
     explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
     ~App() { Stop(); }
@@ -61,6 +63,7 @@ private:
         std::atomic<int> octave{2};
         std::atomic<bool> rec{false};
         std::atomic<bool> follow{true};
+        std::atomic<bool> shiftHeld{false};
         std::atomic<bool> eraseHeld{false};
         std::atomic<bool> noteRepeat{false};
         std::atomic<uint8_t> repeatRate{uint8_t(RepeatRate::Sixteenth)};
@@ -83,13 +86,17 @@ private:
         std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks], pump[kNumTracks];
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
-        std::atomic<bool> perform{false};
+        std::atomic<bool> perform{false}, performHeld{false};
+        std::atomic<uint16_t> padsHeld{0};
+        std::atomic<uint32_t> taps{0};
         std::atomic<uint16_t> throwHeld{0};
         std::atomic<float> throwAmount{kThrowAmount};
     };
 
     void InputLoop();
     void UiLoop();
+    void ReadUi(UiState& s);
+    PanelState PanelFor(const UiState& s);
     void Handle(const InputEvent& event);
     void SendToAudio(const AudioEvent& event);
     void SyncTrackMutes();
@@ -323,6 +330,8 @@ private:
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer
+    uint32_t shownTaps_ = 0;  // UI thread
+    std::chrono::steady_clock::time_point tapShownUntil_{};
     std::atomic<bool> running_{false};
     std::atomic<float> load_{0.0f};
     bool audioThreadReady_ = false;

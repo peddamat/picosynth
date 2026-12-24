@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "core/Events.h"
-#include "hal/Mk3Backend.h"
+#include "hal/Lights.h"
 #include "ui/Rect.h"
 
 namespace monad {
@@ -45,7 +45,7 @@ uint16_t SwapRgbBgr565(uint16_t p);
 void EncodeMk3ScreenPacket(int screen, const Rect& area, const uint16_t* pixels, int stride, bool useRle, bool bgr565,
                            std::vector<uint8_t>& out);
 
-void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]);
-void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]);
+void BuildMk3PadLedReport(const PanelLights& lights, uint8_t out[42]);  // and the touch strip
+void BuildMk3ButtonLedReport(const PanelLights& lights, uint8_t out[63]);
 
 }  // namespace monad

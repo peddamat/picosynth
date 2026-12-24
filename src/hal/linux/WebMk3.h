@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-#include "hal/Mk3Backend.h"
+#include "hal/Lights.h"
 #include "ui/Framebuffer.h"
 
 namespace monad {
@@ -78,6 +78,7 @@ private:
     Framebuffer screens_[2];
     PanelState panel_;
     PanelState lastSentPanel_;
+    PanelLights lights_, lastSentLights_;
     bool hasSentPanel_ = false;
     float audioLoad_ = 0.0f;
     float lastSentLoad_ = -1.0f;
