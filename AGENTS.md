@@ -38,6 +38,12 @@ You cannot run that, so keep code portable (see the rules below) and check the C
 The simulator needs a display, so you cannot run it interactively. `tests/ui_test.cpp` can write
 both screens as PPM pictures (`build/ui_test <folder>`) if you need to look at a view.
 
+On the owner's PC (WSL, source on `/mnt/c`), do not use those folders. Use the presets in
+`CMakePresets.json`, which build in `~/picosynth-build/<checkout folder>/` on the Linux disk, with Ninja and ccache:
+`cmake --preset desktop && cmake --build --preset desktop && ctest --preset desktop`, the same for
+`tsan` (run its `ctest` under `setarch -R`), and `arm` (run the tests under `qemu-arm` from
+that folder's `arm`). `tools/cutover.cmd` installs the tools and does all of it.
+
 Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU numbers.
 
 ## Layout
