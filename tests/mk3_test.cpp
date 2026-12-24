@@ -388,6 +388,17 @@ void TestControlReports() {
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Duplicate) && Near(ev[0].value, 0.0f));
     }
 
+    // 5d. BROWSER is bit 0x04 of byte 8, between ARRANGER and the left arrow.
+    {
+        dec.Reset();
+        auto r = MakeControlReport();
+        dec.Feed(r.data(), r.size(), false, ev);
+        r[8] = 0x04;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Browser));
+    }
+
     // 6. Short 0x01 report (< 42 bytes) is ignored.
     {
         std::array<uint8_t, 41> shortReport{};
@@ -636,10 +647,21 @@ void TestPadLedReport() {
         uint8_t btn[63];
         monad::BuildMk3ButtonLedReport(st, btn);
         CHECK(btn[0] == 0x80);
-        CHECK(btn[2] == 127 && btn[1] == 20);
-        CHECK(btn[5] == 127 && btn[8] == 127);
-        CHECK(btn[32] == 127 && btn[34] == 127);
-        CHECK(btn[35] == 127 && btn[36] == 127 && btn[61] == 127 && btn[62] == 127);
+        // Byte numbers from docs/HARDWARE.md: arranger, display 2, play, solo, chords, fixed vel, scene,
+        // pattern, duplicate, lock, events.
+        for (int lit : {3, 14, 17, 20, 42, 57, 49, 46, 51, 52, 55, 25, 53})
+            CHECK(btn[lit] == 127, "LED %d", lit);
+        // Channel, mixer, browser, display 1, rec, pad mode, mute.
+        for (int dim : {1, 4, 5, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
+        // File, settings, auto, macro and the 4D encoder's lights have no function.
+        for (int off : {9, 10, 11, 12, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
+        CHECK(btn[30] == uint8_t((10 << 2) | 3));  // group A is selected, in blue
+        CHECK(btn[6] == 68);                       // sampling: dim white
+
+        st.overlay = monad::Overlay::Browser;
+        st.view = 2;
+        monad::BuildMk3ButtonLedReport(st, btn);
+        CHECK(btn[5] == 127 && btn[52] == 16 && btn[6] == 71);
     }
 }
 

@@ -150,6 +150,7 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r7 & 0x10u) != 0) PushButton(Button::ViewMix, out);      // MIXER
     if ((r7 & 0x08u) != 0) PushButton(Button::ViewSampler, out);  // SAMPLING
     if ((r8 & 0x02u) != 0) PushButton(Button::ViewSeq, out);      // ARRANGER
+    if ((r8 & 0x04u) != 0) PushButton(Button::Browser, out);
 
     // Pad mode row + Fixed Velocity + Scene/Pattern/Events.
     if ((r4 & 0x01u) != 0) PushButton(Button::PadMode, out);
@@ -389,43 +390,60 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     std::memset(out, 0, 63);
     out[0] = 0x80;
 
-    // Conservative subset of verified/reference MK3 button LEDs (bytes 1..62); unmapped remain 0.
+    // Byte numbers from docs/HARDWARE.md. These lights only know off, dim and bright. Buttons without a
+    // function (FILE, SETTINGS, AUTO, MACRO) and the four around the 4D encoder stay off.
+    const auto light = [](bool on) { return uint8_t(on ? 127 : 16); };
     const bool muted = ((state.mutedTracks >> state.track) & 1u) != 0;
     const bool soloed = ((state.soloTracks >> state.track) & 1u) != 0;
-    out[1] = state.view == 0 ? 127 : 20;   // display button 1 (SOUND)
-    out[2] = state.view == 1 ? 127 : 20;   // display button 2 (SEQ)
-    out[3] = state.view == 2 ? 127 : 20;   // display button 3 (SAMPLER)
-    out[4] = state.view == 3 ? 127 : 20;   // display button 4 (MIX/FX)
-    out[5] = state.playing ? 127 : 20;     // display button 5 (PLAY)
-    out[6] = 64;                           // display button 6 (ENGINE)
-    out[7] = muted ? 127 : 20;             // display button 7 (MUTE)
-    out[8] = soloed ? 127 : 20;            // display button 8 (SOLO)
-    out[30] = state.padMode == PadMode::Pad ? 127 : 16;
-    out[31] = state.padMode == PadMode::Keyboard ? 127 : 16;
-    out[32] = state.padMode == PadMode::Chords ? 127 : 16;
-    out[33] = state.padMode == PadMode::Step ? 127 : 16;
-    out[34] = state.fixedVel ? 127 : 16;
-    out[35] = state.overlay == Overlay::Pattern ? 127 : 16;  // SCENE / PATTERN
-    out[36] = state.dupHeld ? 127 : 16;                      // DUPLICATE
-    const bool trOverlay = state.overlay == Overlay::Transport;
-    out[50] = state.rec ? 127 : 16;
-    out[51] = state.follow ? 127 : 16;
-    out[52] = state.noteRepeat ? 127 : 16;
-    out[53] = state.eraseHeld ? 127 : 16;
-    out[54] = (trOverlay && state.transportFocus == 0) ? 127 : 16;  // TEMPO
-    out[55] = (trOverlay && state.transportFocus == 1) ? 127 : 16;  // SWING
-    out[56] = (trOverlay && state.transportFocus == 2) ? 127 : 16;  // VOLUME
-    out[57] = state.stripMode == StripMode::Pitch ? 127 : 16;
-    out[58] = state.stripMode == StripMode::Mod ? 127 : 16;
-    out[59] = state.stripMode == StripMode::Perform ? 127 : 16;
-    out[60] = state.stripMode == StripMode::Notes ? 127 : 16;
-    out[61] = state.lockActive ? 127 : 16;
-    out[62] = state.eventsMode ? 127 : 16;
+    const bool transport = state.overlay == Overlay::Transport;
+    out[1] = light(state.view == 0);  // CHANNEL
+    out[2] = light(false);            // PLUG-IN: next engine
+    out[3] = light(state.view == 1);  // ARRANGER
+    out[4] = light(state.view == 3);  // MIXER
+    out[5] = light(state.overlay == Overlay::Browser);
+    out[6] = uint8_t((kWhitePalette << 2) | (state.view == 2 ? 3 : 0));  // SAMPLING has a colour light
+    out[7] = out[8] = light(false);   // < >
+
+    for (int v = 0; v < 4; ++v) out[13 + v] = light(state.view == v);  // the buttons above the screens
+    out[17] = light(state.playing);
+    out[18] = light(false);  // ENGINE
+    out[19] = light(muted);
+    out[20] = light(soloed);
+
+    out[21] = light(transport && state.transportFocus == 2);  // VOLUME
+    out[22] = light(transport && state.transportFocus == 1);  // SWING
+    out[23] = light(state.noteRepeat);
+    out[24] = light(transport && state.transportFocus == 0);  // TEMPO
+    out[25] = light(state.lockActive);
+    out[26] = light(state.stripMode == StripMode::Pitch);
+    out[27] = light(state.stripMode == StripMode::Mod);
+    out[28] = light(state.stripMode == StripMode::Perform);
+    out[29] = light(state.stripMode == StripMode::Notes);
     for (int t = 0; t < 8; ++t) {
-        const uint8_t col = kTrackPalette[t];
-        const uint8_t br = (t == state.track) ? 3u : (((state.mutedTracks >> t) & 1u) ? 0u : 1u);
-        out[40 + t] = uint8_t((col << 2) | br);
+        const uint8_t brightness = (t == state.track) ? 3u : (((state.mutedTracks >> t) & 1u) ? 0u : 1u);
+        out[30 + t] = uint8_t((kTrackPalette[t] << 2) | brightness);
     }
+
+    out[38] = light(false);  // RESTART
+    out[39] = light(state.eraseHeld);
+    out[40] = light(false);  // TAP
+    out[41] = light(state.follow);
+    out[42] = light(state.playing);
+    out[43] = light(state.rec);
+    out[44] = light(false);  // STOP
+    out[45] = light(false);  // SHIFT
+    out[46] = light(state.fixedVel);
+    out[47] = light(state.padMode == PadMode::Pad);
+    out[48] = light(state.padMode == PadMode::Keyboard);
+    out[49] = light(state.padMode == PadMode::Chords);
+    out[50] = light(state.padMode == PadMode::Step);
+    out[51] = out[52] = light(state.overlay == Overlay::Pattern);  // SCENE, PATTERN
+    out[53] = light(state.eventsMode);
+    out[54] = light(false);  // VARIATION
+    out[55] = light(state.dupHeld);
+    out[56] = light(state.songChain);  // SELECT
+    out[57] = light(soloed);
+    out[58] = light(muted);
 }
 
 }  // namespace monad
