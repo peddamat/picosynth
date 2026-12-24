@@ -22,13 +22,15 @@ Each task should keep all tests passing and add tests of its own.
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | Approved, 13 tasks in `UI_PLAN.md`. 11a is next |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**, after the owner has approved a plan.
-3. **2b**, then **6b**, when the Maschine MK3 is here.
-4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
+3. **11a, 11b**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
+4. **2b**, then **6b**, when the Maschine MK3 is here. `docs/UI_PLAN.md` section 5 lists what the UI needs checked.
+5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
 ## Milestone 1: Desktop scaffold (done)
 
@@ -254,6 +256,10 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 
 Patterns of more than 16 steps, and notes that last longer than one step. Comes after 8a, whose file syntax
 leaves room for both. Needs a plan for the sequencer, the `SEQ` view and the pads before any code.
+
+## Milestone 11: Subscreens for the MK3 (approved, one PR per task)
+
+Rules, decisions, tasks 11a to 11m and drawings are in `docs/UI_PLAN.md`.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 
