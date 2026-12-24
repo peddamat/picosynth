@@ -10,6 +10,7 @@
 #include "engine/SoundFont.h"
 #include "ui/BrowserView.h"
 #include "ui/FileView.h"
+#include "ui/MacroView.h"
 #include "ui/MixView.h"
 
 namespace monad {
@@ -66,6 +67,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     PublishPattern();
     PublishBrain();
     PublishBank();
+    PublishMacros();
 }
 
 void App::SyncTrackMutes() {
@@ -589,6 +591,7 @@ void App::SetTrackEngine(int track, EngineId engine) {
     // A swap sets up the engine only. The filter after it belongs to the track.
     for (int p = 0; p < kNumParams; ++p)
         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+    PublishMacros();
 }
 
 void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix) {
@@ -1008,6 +1011,8 @@ ProjectData App::CollectProject() const {
     p.songChain = bank_.songChain;
     std::copy(scenes_, scenes_ + kNumScenes, p.scenes);
     for (int i = 0; i < kNumFxParams; ++i) p.fx[i] = model_.fx[i].load(relaxed);
+    std::copy(macros_.macros, macros_.macros + kNumMacros, p.macros);
+    UpdateRests(p.macros);
     std::memcpy(p.title, projectTitle_, sizeof p.title);
     std::memcpy(p.author, projectAuthor_, sizeof p.author);
     for (int t = 0; t < kNumTracks; ++t) {
@@ -1115,6 +1120,11 @@ void App::ApplyProject(const ProjectData& p) {
         model_.pump[t].store(track.pump, relaxed);
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
     }
+    macros_ = {};
+    std::copy(p.macros, p.macros + kNumMacros, macros_.macros);
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int i = 0; i < kNumLockSlots; ++i) macroPut_[t][i] = Knob(t, i);  // the rests are in the file
+    PublishMacros();
     PublishPattern();
     for (int t = 0; t < kNumTracks; ++t)
         for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
@@ -1258,30 +1268,8 @@ void App::InputLoop() {
 // Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
 static float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
-// One of the knobs that steps can lock: the 8 parameters of the track, LEVEL, PAN and SEND B.
-void App::TurnTrackKnob(int slot, int encoder, float change) {
-    const auto relaxed = std::memory_order_relaxed;
-    const int track = model_.track.load(relaxed);
-    if (eraseHeld_) {
-        EraseAutomation(track, slot);
-        return;
-    }
-    std::atomic<float>& knob = slot < kNumParams    ? model_.params[track][slot]
-                               : slot == kLockLevel ? model_.level[track]
-                               : slot == kLockPan   ? model_.pan[track]
-                                                    : model_.sendB[track];
-
-    if (model_.eventsMode.load(relaxed)) {
-        SeqStep& st = pattern_.tracks[track].steps[model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1)];
-        const StepLock* lock = FindLock(st, slot);
-        const float value = Clamp01((lock ? lock->Value01() : knob.load(relaxed)) + change);
-        model_.stepFull.store(!SetLock(st, slot, value), relaxed);
-        PublishPattern();
-        return;
-    }
-
-    const float value = Clamp01(knob.load(relaxed) + change);
-    knob.store(value, relaxed);
+void App::SetKnob(int track, int slot, float value) {
+    KnobOf(model_, track, slot).store(value, std::memory_order_relaxed);
     if (slot < kNumParams)
         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
     else
@@ -1289,6 +1277,26 @@ void App::TurnTrackKnob(int slot, int encoder, float change) {
                      : slot == kLockPan ? AudioEvent::Type::TrackPan
                                         : AudioEvent::Type::TrackSendB,
                      uint8_t(track), 0, value});
+}
+
+void App::TurnTrackKnob(int slot, int encoder, float change) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    if (eraseHeld_) {
+        EraseAutomation(track, slot);
+        return;
+    }
+    if (model_.eventsMode.load(relaxed)) {
+        SeqStep& st = pattern_.tracks[track].steps[model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1)];
+        const StepLock* lock = FindLock(st, slot);
+        const float value = Clamp01((lock ? lock->Value01() : Knob(track, slot)) + change);
+        model_.stepFull.store(!SetLock(st, slot, value), relaxed);
+        PublishPattern();
+        return;
+    }
+
+    const float value = Clamp01(Knob(track, slot) + change);
+    SetKnob(track, slot, value);
 
     if (!model_.automation.load(relaxed) || !pattern_.playing) return;
     ServiceAutomation();  // steps that have already passed keep the value from before this turn
@@ -1346,6 +1354,107 @@ void App::ServiceAutomation() {
     PublishPattern();
 }
 
+// A knob that was turned by hand, or got a new engine's default, has a new rest position. Looking for the
+// difference here means that nothing else that moves knobs has to know about macros.
+void App::UpdateRests(Macro (&macros)[kNumMacros]) const {
+    for (Macro& macro : macros)
+        for (int i = 0; i < macro.count; ++i) {
+            MacroTarget& t = macro.targets[i];
+            const float knob = Knob(t.track, t.slot);
+            if (knob != macroPut_[t.track][t.slot]) t.rest = knob - MacroOffset(macros, t.track, t.slot);
+        }
+}
+
+// To be called before anything about the macros changes.
+void App::HoldMacros() {
+    UpdateRests(macros_.macros);
+    for (const Macro& macro : macros_.macros)
+        for (int i = 0; i < macro.count; ++i) {
+            const MacroTarget& t = macro.targets[i];
+            macroPut_[t.track][t.slot] = Knob(t.track, t.slot);
+        }
+}
+
+void App::MoveTargets(const Macro& macro) {
+    for (int i = 0; i < macro.count; ++i) {
+        const MacroTarget& t = macro.targets[i];
+        const float value = Clamp01(t.rest + MacroOffset(macros_.macros, t.track, t.slot));
+        macroPut_[t.track][t.slot] = value;
+        SetKnob(t.track, t.slot, value);
+    }
+}
+
+// slot: a ParamSlot or LockSlot of the selected track, or -1 for a knob that belongs to no track. The knob stays
+// where it is, also if the macro is up already.
+void App::AssignMacro(int slot) {
+    using Note = MacroState::Note;
+    const int track = model_.track.load(std::memory_order_relaxed);
+    Macro& macro = macros_.macros[macros_.selected];
+    HoldMacros();
+    if (slot < 0) {
+        macros_.note = Note::NoTrackKnob;
+    } else if (FindTarget(macro, track, slot) >= 0) {
+        macros_.note = Note::Added;
+    } else if (AddTarget(macro, {uint8_t(track), uint8_t(slot), kNewMacroDepth, 0.0f})) {
+        macros_.note = Note::Added;
+        macroPut_[track][slot] = -1.0f;  // no knob is ever there, so the rest is worked out anew
+    } else {
+        macros_.note = Note::Full;
+    }
+    PublishMacros();
+}
+
+void App::RemoveMacroTarget(Macro& macro, int index) {
+    const MacroTarget target = macro.targets[index];
+    RemoveTarget(macro, index);
+    macroPut_[target.track][target.slot] = -1.0f;  // the same for another macro that moves this knob
+    HoldMacros();
+}
+
+// Knobs 1-4 are the macros, 5-8 the depths of the selected one. ERASE + a knob removes instead.
+void App::TurnMacroKnob(int slot, float change) {
+    HoldMacros();
+    if (slot < kNumMacros) macros_.selected = uint8_t(slot);
+    Macro& macro = macros_.macros[macros_.selected];
+    const int target = slot - kNumMacros;
+    if (eraseHeld_) {
+        if (target >= 0 && target < macro.count) RemoveMacroTarget(macro, target);
+        if (target < 0) {
+            while (macro.count > 0) RemoveMacroTarget(macro, macro.count - 1);
+            macro.value = 0.0f;
+        }
+    } else if (target < 0) {
+        macro.value = Clamp01(macro.value + change);
+        MoveTargets(macro);
+    } else if (target < macro.count) {
+        float& depth = macro.targets[target].depth;
+        depth = Clamp01(0.5f + 0.5f * depth + change) * 2.0f - 1.0f;
+        MoveTargets(macro);
+    }
+    PublishMacros();
+}
+
+void App::HandleMacroButton() {
+    const auto relaxed = std::memory_order_relaxed;
+    if (shiftHeld_) {
+        if (macros_.assigning) macros_.selected = uint8_t((macros_.selected + 1) % kNumMacros);
+        macros_.assigning = true;
+        macros_.note = MacroState::Note::None;
+        model_.overlay.store(uint8_t(Overlay::None), relaxed);
+        // The knobs of SEQ belong to steps and not to a track.
+        if (model_.view.load(relaxed) == int(View::Seq)) model_.view.store(int(View::Sound), relaxed);
+        return;
+    }
+    const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Macro;
+    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Macro), relaxed);
+}
+
+void App::PublishMacros() {
+    HoldMacros();
+    uiMacros_.Back() = macros_;
+    uiMacros_.Publish();
+}
+
 void App::Handle(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
@@ -1355,6 +1464,10 @@ void App::Handle(const InputEvent& e) {
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
             const int slot = e.index & 7;
             if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
+            if (overlay == Overlay::Macro) {
+                TurnMacroKnob(slot, e.value);
+                break;
+            }
             if (overlay == Overlay::Browser) {
                 HandleBrowserEncoder(slot, e.value);
                 break;
@@ -1483,6 +1596,12 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
+            // SEND A is the same knob as on the SOUND page.
+            static constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
+            if (macros_.assigning) {
+                AssignMacro(view != int(View::Mix) ? slot : slot < 4 ? kMixSlots[slot] : -1);
+                break;
+            }
             if (view == int(View::Mix) && slot >= 4) {
                 const int fx = FxSlotAt(model_.fxPage.load(relaxed), slot - 4);
                 if (fx == kNoKnob) break;
@@ -1497,8 +1616,6 @@ void App::Handle(const InputEvent& e) {
                 break;
             }
             if (view != int(View::Seq)) {
-                // SEND A is the same knob as on the SOUND page.
-                static constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
                 TurnTrackKnob(view == int(View::Mix) ? kMixSlots[slot] : slot, slot, e.value);
             } else {
                 SeqTrackPattern& trk = pattern_.tracks[track];
@@ -1573,6 +1690,10 @@ void App::Handle(const InputEvent& e) {
         case InputEvent::Type::EncoderTouch:
             model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed);
             if (e.value <= 0.5f) model_.stepFull.store(false, relaxed);
+            if (e.value > 0.5f && e.index < kNumMacros && Overlay(model_.overlay.load(relaxed)) == Overlay::Macro) {
+                macros_.selected = e.index;
+                PublishMacros();
+            }
             break;
         case InputEvent::Type::NoteOn:
             if (model_.view.load(relaxed) == int(View::Seq)) {
@@ -1639,6 +1760,9 @@ void App::Handle(const InputEvent& e) {
                     SelectBrowserFile(dir);
             } else if (overlay == Overlay::File) {
                 SelectProject(dir);
+            } else if (overlay == Overlay::Macro) {
+                macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
+                PublishMacros();
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
                 Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
@@ -1763,6 +1887,8 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Events)) {
                 model_.eventsMode.store(!model_.eventsMode.load(relaxed), relaxed);
                 model_.stepFull.store(false, relaxed);
+            } else if (e.index == uint8_t(Button::Macro)) {
+                HandleMacroButton();
             } else if (e.index == uint8_t(Button::Auto)) {
                 model_.automation.store(!model_.automation.load(relaxed), relaxed);
                 model_.stepFull.store(false, relaxed);
@@ -1883,7 +2009,9 @@ void App::Handle(const InputEvent& e) {
                 model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
             } else if (e.index == uint8_t(Button::NavPush)) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-                if (overlay == Overlay::Pad) {
+                if (overlay == Overlay::Macro) {
+                    // Nothing. What is under this page must not change unseen.
+                } else if (overlay == Overlay::Pad) {
                     model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
                 } else if (overlay == Overlay::Transport) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
@@ -1928,6 +2056,10 @@ void App::Handle(const InputEvent& e) {
                 model_.track.store(selected, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(selected), 0, 0.0f});
             }
+            // Anything else on the screens ends the assigning, and buttons such as ENGINE move knobs.
+            if (Overlay(model_.overlay.load(relaxed)) != Overlay::None || model_.view.load(relaxed) == int(View::Seq))
+                macros_.assigning = false;
+            PublishMacros();
             break;
     }
 }
@@ -1979,6 +2111,11 @@ void App::UiLoop() {
         s.stepFull = model_.stepFull.load(relaxed);
         s.dupHeld = model_.dupHeld.load(relaxed);
         s.patternFocus = model_.patternFocus.load(relaxed);
+        s.macros = uiMacros_.Read();
+        for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
+        const Macro& macro = s.macros.macros[s.macros.selected];
+        for (int i = 0; i < macro.count; ++i)
+            s.macroKnobs[i] = Knob(macro.targets[i].track, macro.targets[i].slot);
         s.bank = uiBank_.Read();
         s.brain = uiBrain_.Read();
         for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
@@ -2017,6 +2154,7 @@ void App::UiLoop() {
         panel.lockActive = s.lockActive;
         panel.eventsMode = s.eventsMode;
         panel.automation = s.automation;
+        panel.macroAssign = s.macros.assigning;
         panel.dupHeld = s.dupHeld;
         panel.activePat = s.bank.activePat[s.track];
         panel.activeScene = s.bank.activeScene;
@@ -2050,6 +2188,8 @@ void App::UiLoop() {
                 panel.encoders[i] = browser::EncoderValue(i, s.sampler->browser, s.track);
         } else if (s.overlay == Overlay::File) {
             for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = file::EncoderValue(i, s.sampler->project);
+        } else if (s.overlay == Overlay::Macro) {
+            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = macro::EncoderValue(i, s);
         } else if (s.view == View::Seq) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);

@@ -51,10 +51,10 @@ struct ScriptedMk3 final : Mk3Backend {
 struct QueueMk3 final : Mk3Backend {
     std::mutex mutex;
     std::vector<InputEvent> events;
-    std::atomic<int> engine{-1}, view{-1}, overlay{-1}, perform{0}, held{0}, stripMode{-1};
+    std::atomic<int> engine{-1}, view{-1}, overlay{-1}, perform{0}, held{0}, stripMode{-1}, track{-1};
     std::atomic<float> amount{0.0f};
     std::atomic<uint32_t> step{0};
-    std::atomic<bool> automation{false}, playing{false};
+    std::atomic<bool> automation{false}, playing{false}, macroAssign{false};
     std::atomic<float> knob[8]{};
 
     void Push(InputEvent::Type type, int index, float value) {
@@ -85,6 +85,8 @@ struct QueueMk3 final : Mk3Backend {
         amount = p.throwAmount;
         step = p.seqStep;
         automation = p.automation;
+        macroAssign = p.macroAssign;
+        track = p.track;
         playing = p.playing;
         for (int i = 0; i < 8; ++i) knob[i] = p.encoders[i];
     }
@@ -630,6 +632,123 @@ static void TestLockAfterEngine() {
     std::filesystem::remove(file);
 }
 
+// Assigns knobs on two tracks, moves them, and gets everything back from a saved project.
+static void TestMacros() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_macro_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto near = [&](int knob, float value) { return std::fabs(mk3.knob[knob] - value) < 0.002f; };
+    const auto turn = [&](int knob, float change) { mk3.Push(InputEvent::Type::EncoderTurn, knob, change); };
+    const auto shifted = [&](Button b) {
+        mk3.Press(Button::Shift);
+        mk3.Press(b);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    };
+    const auto overlay = [&](Button b, Overlay wanted) {
+        mk3.Press(b);
+        waitFor("overlay", [&] { return mk3.overlay == int(wanted); });
+    };
+    const auto show = [&](Button view, int track) {
+        mk3.Press(view);
+        mk3.Press(Button(int(Button::Track1) + track));
+        waitFor("a view", [&] { return mk3.view == int(view) && mk3.track == track && mk3.overlay == 0; });
+    };
+
+    // CUTOFF of track 1 and LEVEL of track 2, both put at a known place first. Assigning moves nothing.
+    waitFor("start", [&] { return mk3.view == int(View::Sound); });
+    turn(kCutoff, -1.0f);
+    turn(kCutoff, 0.3f);
+    waitFor("cutoff", [&] { return near(kCutoff, 0.3f); });
+    mk3.Press(Button::ViewSeq);
+    shifted(Button::Macro);
+    waitFor("SEQ has no track knobs", [&] { return mk3.macroAssign && mk3.view == int(View::Sound); });
+    turn(kCutoff, 0.2f);
+    show(Button::ViewMix, 1);
+    turn(4, 0.2f);  // an effect knob, which belongs to no track
+    turn(0, 0.2f);
+    turn(0, 0.2f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(near(0, kDefaultLevel) && mk3.macroAssign);
+    overlay(Button::Macro, Overlay::Macro);
+    CHECK(!mk3.macroAssign && near(0, 0.0f) && near(4, 0.75f) && near(5, 0.75f) && near(6, 0.0f), "two targets at +50 %%");
+
+    // Depths, then the macro. LEVEL runs into its end and comes back.
+    turn(5, 0.25f);
+    waitFor("full depth", [&] { return near(5, 1.0f); });
+    turn(0, 0.6f);
+    waitFor("macro 1", [&] { return near(0, 0.6f); });
+    show(Button::ViewMix, 1);
+    waitFor("level at its end", [&] { return near(0, 1.0f); });
+    show(Button::ViewSound, 0);
+    waitFor("cutoff follows", [&] { return near(kCutoff, 0.6f); });
+
+    // Turned by hand while the macro is up, it keeps that distance.
+    turn(kCutoff, -0.5f);
+    waitFor("by hand", [&] { return near(kCutoff, 0.1f); });
+
+    const auto save = [&](const char* name) {
+        overlay(Button::File, Overlay::File);
+        shifted(Button::NavPush);
+        waitFor(name, [&] { return std::filesystem::exists(folder / name); });
+        overlay(Button::File, Overlay::None);
+        std::ifstream in(folder / name, std::ios::binary);
+        auto project = std::make_unique<ProjectData>();
+        CHECK(ReadProject(std::string(std::istreambuf_iterator<char>(in), {}), *project) == LoadError::None);
+        return project;
+    };
+    auto p = save("PROJECT_001.monad");
+    const Macro& saved = p->macros[0];
+    CHECK(saved.count == 2 && std::fabs(saved.value - 0.6f) < 0.001f && p->tracks[1].level == 1.0f);
+    CHECK(saved.targets[0].track == 0 && saved.targets[0].slot == kCutoff && std::fabs(saved.targets[0].rest + 0.2f) < 0.001f);
+    CHECK(saved.targets[1].track == 1 && saved.targets[1].slot == kLockLevel &&
+          std::fabs(saved.targets[1].rest - kDefaultLevel) < 0.001f, "not lost although the knob is at its end");
+
+    // ERASE + a depth removes that target, ERASE + a macro all of them. The knobs stay.
+    overlay(Button::Macro, Overlay::Macro);
+    mk3.Press(Button::Erase);
+    turn(4, 0.1f);
+    waitFor("one target left", [&] { return near(4, 1.0f) && near(5, 0.0f); });
+    turn(0, 0.1f);
+    waitFor("none left", [&] { return near(4, 0.0f) && near(0, 0.0f); });
+    mk3.Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
+    overlay(Button::Macro, Overlay::None);
+    p = save("PROJECT_002.monad");
+    CHECK(p->macros[0].count == 0 && p->tracks[1].level == 1.0f && std::fabs(p->tracks[0].params[kCutoff] - 0.1f) < 0.001f);
+
+    // The first project again: down with the macro, and the knobs are where they were before it.
+    overlay(Button::File, Overlay::File);
+    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    mk3.Press(Button::NavPush);
+    overlay(Button::Macro, Overlay::Macro);
+    waitFor("macros from the file", [&] { return near(0, 0.6f) && near(4, 0.75f) && near(5, 1.0f); });
+    turn(0, -1.0f);
+    waitFor("macro at 0", [&] { return near(0, 0.0f); });
+    show(Button::ViewMix, 1);
+    waitFor("level is back", [&] { return near(0, kDefaultLevel); });
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
 // Tap, hold and SHIFT on PERFORM, and pads that outlive it.
 static void TestPerform() {
     QueueMk3 mk3;
@@ -699,7 +818,7 @@ static void TestPerform() {
 
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
-        {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine},
+        {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject}};
     for (const auto& test : tests) {

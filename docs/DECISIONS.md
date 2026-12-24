@@ -202,3 +202,12 @@ changed, and the owner approved the plan with them on 20 December 2026.
   they are dropped when loading.
 - **`ENGINE` also sends the new engine's knob values to the audio thread**, which needs them when a lock ends. Before,
   the first four knobs went back to the values of the old engine.
+- **A macro moves the real knobs**, so the screens, `AUTO` locks and saving need to know nothing about it. A knob is at
+  its rest position plus macro value times depth, added up over all macros that move it. A knob that runs into its
+  end comes back to where it was.
+- **A knob never jumps because of a macro.** Assigning one to a macro that is up leaves it where it is, and so does
+  removing it. Turned by hand, or reset by `ENGINE`, it keeps that distance to the macro from then on.
+- **`SHIFT` + `MACRO` waits for knobs until `MACRO` is pressed.** Ending after the first one would let the rest of
+  the same turn move something else. While it waits, knobs only assign. A new target starts at +50 %.
+- **Macros move the knobs that steps can lock.** Those belong to a track. The effects and `PUMP` are left out.
+- **Macros are not recorded by `AUTO`**, which writes one track at a time. A step lock wins over a macro.

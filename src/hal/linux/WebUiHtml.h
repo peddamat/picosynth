@@ -394,7 +394,7 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
           <button class="hw-btn h36" id="b-auto" data-btn="50"><span class="btn-t">AUTO</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">MACRO</span><span class="btn-s">Set</span></button>
+          <button class="hw-btn h36" id="b-macro" data-btn="51"><span class="btn-t">MACRO</span><span class="btn-s">Set</span></button>
         </div>
         <div class="brand-mark">
           <span class="brand-ring">&#9678;</span>
@@ -540,7 +540,7 @@ const panel = {
   repeatRate: 3, stripMode: 0, stripPos: -1, masterVolume: 1.0,
   perform: false, throwHeld: 0, throwAmount: 0.7,
   overlay: 0, transportFocus: 0,
-  automation: false, lockActive: false, eventsMode: false, dupHeld: false,
+  automation: false, macroAssign: false, lockActive: false, eventsMode: false, dupHeld: false,
   activePat: 0, activeScene: 0, songChain: false,
   padMode: 0, padOverlay: false, fixedVel: false,
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
@@ -961,6 +961,8 @@ function renderPanel() {
   document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
   document.getElementById('b-auto').classList.toggle('lit-red', !!panel.automation);
   document.getElementById('b-file').classList.toggle('active', panel.overlay === 5);
+  document.getElementById('b-macro').classList.toggle('active', panel.overlay === 6);
+  document.getElementById('b-macro').classList.toggle('lit-amber', !!panel.macroAssign);
   document.getElementById('c-sel').classList.toggle('lit-green', !!panel.songChain);
   document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
   document.getElementById('c-mute').classList.toggle('lit-red', isMuted);

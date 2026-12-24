@@ -4,6 +4,7 @@
 #include "core/Config.h"
 #include "engine/AudioCore.h"
 #include "engine/Harmony.h"
+#include "engine/Macros.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
@@ -12,13 +13,14 @@
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
-enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5 };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6 };
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {
     View view = View::Sound;
     int track = 0;
     EngineId engine = EngineId::DaisyVa;
+    EngineId engines[kNumTracks] = {};
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
@@ -53,6 +55,8 @@ struct UiState {
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob found no room in a step
     bool dupHeld = false;
+    MacroState macros{};
+    float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     uint8_t patternFocus = 0;
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;

@@ -111,7 +111,8 @@ state visible, and what does a wrong press cost?
 | `VARIATION` undo is `SHIFT` + `VARIATION` | Covers mutation only, so testers may expect more | After a clear, "undo that" |
 | `LOCK` | Second press restores the knobs of all 8 tracks | "Hold this sound, try something, go back" |
 | `STOP` twice is panic | Hidden | "A note is stuck" |
-| `SETTINGS`, `MACRO` unused; `<` `>` select tracks, octave with `SHIFT` | Lights off says unused, check testers read it so | Prediction |
+| `SHIFT` + `MACRO`, then a knob, assigns it; only the header says so | Nothing on the `SOUND` page shows which knobs a macro moves | "Make one knob darken two tracks" |
+| `SETTINGS` unused; `<` `>` select tracks, octave with `SHIFT` | Lights off says unused, check testers read it so | Prediction |
 
 Physical checks, stage 3 only: each `SHIFT` chord with one hand or two; whether `ERASE` and `SHIFT`
 are hit by accident; whether pads can be played while holding `PERFORM`; whether the 4D encoder
@@ -137,7 +138,7 @@ Test these as tasks too. A failure is a feature decision, not a usability bug.
 |---|---|
 | Store and edit a scene | No way found in `App.cpp`: scenes come from the defaults or a project file |
 | Undo any edit | Only `VARIATION` |
-| Macros, settings, sampling from an input, MIDI setup on the device | Not built (see the roadmap) |
+| Settings, sampling from an input, MIDI setup on the device | Not built (see the roadmap) |
 | Patterns over 16 steps, song arrangement | 16 steps; scene chain only |
 
 To support "best", run W1-W17 on one or two instruments the owner respects and compare actions,

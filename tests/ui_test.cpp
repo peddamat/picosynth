@@ -122,7 +122,7 @@ static void TestRandom() {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0) s.overlay = Overlay(random(6));
+                    if (random(3) == 0) s.overlay = Overlay(random(7));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -273,6 +273,22 @@ static void TestRandom() {
                 case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
+                case 46: {
+                    MacroState& m = s.macros;
+                    m.selected = uint8_t(random(kNumMacros));
+                    m.assigning = random(3) == 0;
+                    m.note = MacroState::Note(random(4));
+                    Macro& macro = m.macros[random(kNumMacros)];
+                    macro.value = float(random(101)) * 0.01f;
+                    if (random(4) == 0) macro = {};
+                    const float depth = float(random(201) - 100) * 0.01f, rest = float(random(301) - 100) * 0.01f;
+                    AddTarget(macro, {uint8_t(random(8)), uint8_t(random(kNumLockSlots)), depth, rest});
+                    break;
+                }
+                case 47:
+                    s.engines[random(8)] = EngineId(random(kNumEngines));
+                    s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
+                    break;
                 case 38:  // without a new scope picture
                     g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
                     g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
@@ -428,7 +444,22 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
-    s.overlay = Overlay::None;
+    s.overlay = Overlay::Macro;
+    for (int t = 0; t < 8; ++t) s.engines[t] = EngineId(t % kNumEngines);
+    s.macros.macros[0].value = 0.6f;
+    AddTarget(s.macros.macros[0], {0, kCutoff, 0.5f, 0.3f});
+    AddTarget(s.macros.macros[0], {1, 1, -0.4f, 0.7f});
+    AddTarget(s.macros.macros[0], {5, kLockSendB, 1.0f, 0.2f});
+    AddTarget(s.macros.macros[2], {2, kLockLevel, -0.25f, 0.75f});
+    s.macroKnobs[0] = 0.6f, s.macroKnobs[1] = 0.46f, s.macroKnobs[2] = 0.8f;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smacro_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/smacro_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::None, s.view = View::Sound;
+    s.macros.assigning = true;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smacro_assign.ppm", panel.screens[0]);
+    s.macros = {};
 
     s.automation = g_pattern.playing = true;
     s.engine = EngineId::Plaits;

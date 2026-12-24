@@ -41,6 +41,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
@@ -68,7 +69,11 @@ With `AUTO` on and the sequencer playing, a knob you turn is written into every 
 it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
 knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A red dot marks the
 knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
-Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
+`MACRO` (`V`) opens four knobs that each move up to four others, on any tracks. To assign some, touch the macro, press
+`SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
+tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how
+far each target moves, up or down, and `ERASE` + a knob removes a target, or all targets of a macro.
+Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
 folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next
 free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox

@@ -17,7 +17,7 @@ BUTTONS = {"channel": 0, "plug-in": 0, "arranger": 1, "sampling": 2, "mixer": 3,
            **{name: 14 + i for i, name in enumerate(
                "play solo pad-mode keyboard chords step fixed-vel prev next octave-down octave-up nav-push shift "
                "restart stop rec erase tap follow tempo swing volume note-repeat pitch mod perform notes scene "
-               "pattern events variation duplicate select lock browser file auto".split())},
+               "pattern events variation duplicate select lock browser file auto macro".split())},
            **{f"soft{i + 1}": i for i in range(4)}}
 
 
