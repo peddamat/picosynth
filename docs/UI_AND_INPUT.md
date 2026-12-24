@@ -4,8 +4,12 @@ From a button or knob to a change of state, and from the state to pixels and lig
 `src/hal` and the input part of `src/app/App.cpp`. For the threads see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The UI is designed for the real Maschine MK3, with its lights and button positions. The web controller and
-the simulator imitate it. The MK3's USB protocol is described in [HARDWARE.md](HARDWARE.md), and testing the UI on
-the board in [UI_TESTING.md](UI_TESTING.md).
+the simulator imitate it. Related documents:
+
+- [DECISIONS.md](DECISIONS.md#visual-design-24-december-2026): why the screens look as they do
+- [UI_PLAN.md](UI_PLAN.md): rules for pages, keys and lights, and the pages planned for Milestone 11
+- [HARDWARE.md](HARDWARE.md): the MK3's USB protocol
+- [UI_TESTING.md](UI_TESTING.md): how to see and drive the UI on the board
 
 ## Input
 
@@ -31,8 +35,9 @@ applies:
 2. The open overlay takes all knobs.
 3. While a macro waits for a target, the knob becomes that target and does not move.
 4. In `MIX / FX`, knobs 5 to 8 are the effects of the shown page.
-5. In `SEQ`, the knobs edit the selected step and the pattern.
-6. Otherwise the knob belongs to the selected track: `TurnTrackKnob`.
+5. In `SAMPLER`, they do nothing until the track plays a file.
+6. In `SEQ`, the knobs edit the selected step and the pattern.
+7. Otherwise the knob belongs to the selected track: `TurnTrackKnob`.
 
 `TurnTrackKnob` is also where a turn becomes a lock of the selected step (`EVENTS`), is recorded into the steps
 (`AUTO`), or clears the locks of that knob (`ERASE` held). A change that comes from
@@ -46,7 +51,7 @@ pixels.** Views never read a clock, `App` or any static state. This is what make
 `UiLoop` fills a new `UiState` for each frame from the `Model` atomics and the snapshots, calls `Ui::Render`, and
 then fills a `PanelState` for the lights.
 
-What is shown is decided in `Ui::PageFor`, in this order:
+What is shown is decided in `PageFor` in `Ui.cpp`, in this order:
 
 1. `perform`: the pad effects on the right screen.
 2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER, FILE or MACRO.
@@ -68,7 +73,7 @@ flowchart LR
     b -- failed --> all["Send everything<br/>next time"]
 ```
 
-- A **page** is a list of up to 18 widgets (`kMaxWidgets`) for one screen. A **widget** is a fixed area, a draw
+- A **page** is a list of up to 20 widgets (`kMaxWidgets`) for one screen. A **widget** is a fixed area, a draw
   function, a key function and an index, which lets four knobs share one function.
 - The **key** is a hash of every value that changes the widget's pixels. If a value is missing, the controller keeps
   an old picture. If there are too many, the widget is only drawn too often.
@@ -85,8 +90,26 @@ Two traps with keys:
 
 - `Key::Add` hashes the bytes of its argument. Add single values, not a struct, because the gaps between
   its members can hold anything.
-- A key that uses a pointer or an index must also contain what it leads to. `EncoderKey` adds the bank and number
-  of a SoundFont preset, because the same knob position is another preset in another font.
+- A key that uses a pointer or an index must also contain what it leads to. The same position of `PRESET` is another
+  sound in another font. Knobs are safe, because their key contains the text that is shown.
+
+### How a page is built
+
+`MakePage` gives every page the same parts, from top to bottom:
+
+| Part | From |
+|---|---|
+| Names of the four buttons above the screen | `theme::DrawKeys` |
+| Title bar, with the track, modes, tempo and beat | `TitleOf` of the view, drawn by `theme::DrawTitle` |
+| Picture | The view's own widgets, inside `theme::kPicture` |
+| Four knobs | `KnobOf` of the view, drawn by `theme::DrawKnob` |
+
+`TitleOf` and `KnobOf` only return *what* to show. The drawing and the key are both made from that result, so they
+cannot disagree. `Ui::KnobOf` returns the same knobs to `UiLoop`, for the values and names that the simulator and web
+page show.
+
+`src/ui/Theme.h` has the colours, the grid of four columns of 120 pixels, and parts such as panels, lists and
+segments. Use these instead of new ones.
 
 ## Lights
 
@@ -122,6 +145,8 @@ sent in chunks of 16 KB.
 
 > `Mk3Usb::ShowPanel` returns early if the pad lights did not change. A change of only the button lights, such as
 > `MUTE` or `AUTO`, is then sent later, together with the next change of a pad light.
+>
+> Task 11a in [UI_PLAN.md](UI_PLAN.md) will replace the light rules of all three backends with one function.
 
 ### Web protocol
 
@@ -153,11 +178,12 @@ sends the full screens again.
 
 ### Add a widget or page
 
-1. Write the draw function in a view file. It may draw only inside its area and use only `UiState`.
+1. Write the draw function in a view file, with the parts in `Theme.h`. It may draw only inside its area and use only
+   `UiState`. A new page also needs `TitleOf` and `KnobOf`.
 2. Write the key function in `Ui.cpp` with every value the drawing uses.
-3. Add both to a page in `Ui::PageFor`. A new view or overlay also needs a value in `View` or `Overlay` and a line at
-   the end of `PageFor`. Something else that selects a page has to be part of `newView` in `Ui::Render`, as
-   `fxPage` and `perform` are.
+3. Add both to a page in `PageFor`, with `MakePage`. A new view or overlay also needs a value in `View` or `Overlay`, a
+   line at the end of `PageFor` and one in `KnobsOf`. Something else that selects a page has to be part of
+   `newView` in `Ui::Render`, as `fxPage` and `perform` are.
 4. If it needs new state, add it to `UiState`, and to `Model` or a snapshot, and copy it in `UiLoop`.
 5. Set all new state at random in `TestRandom` in `ui_test`. It compares partial updates with a full redraw, pixel by
    pixel, and so finds a value that is missing in a key. It can only find it if the test changes that value.

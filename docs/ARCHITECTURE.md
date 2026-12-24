@@ -169,14 +169,14 @@ These functions must return quickly. A slow one delays the next note.
 The board has 64 MB and no swap. With our own image, 36 to 39 MB are free after boot (Milestone 6a). The
 largest user is the sample pool with a limit of 28 MB, so everything else has to stay small and predictable.
 
-Sizes on the Cortex-A7, from `sizeof` at commit 575cbf7:
+Sizes on the Cortex-A7, from `sizeof` at commit a3d291b:
 
 | Type | Bytes | Comment |
 |---|---|---|
-| `App` | 1,296,960 | One, allocated in `main`. Contains the next three |
+| `App` | 1,299,264 | One, allocated in `main`. Contains the next three |
 | `SampleLoader` | 615,104 | Mostly three triple-buffered `FileList`s of 67,596 bytes |
 | `AudioCore` | 512,000 | Contains 17 `EngineStorage`: 2 for each track, 1 for the preview |
-| `Ui` | 496 | Its four framebuffers of 255 KB are on the heap |
+| `Ui` | 528 | Its four framebuffers of 255 KB are on the heap |
 | `EngineStorage` | 25,456 | As large as the largest engine, `PlaitsVoice` |
 | `PatternState` | 9,300 | Three per `Snapshot` |
 | `SeqTrackPattern`, `SeqStep` | 1,156 and 18 | 64 steps |

@@ -206,9 +206,16 @@ copy, because harmonics would make the picture jump.
 ## CPU
 
 Only measurements on the board count. Timing under QEMU means nothing. Rough figures from the owner's board runs, as
-a share of the 2.67 ms period: eight Plaits tracks about 36 %, with delay and Clouds 54 to 58 %, and with the
-pump and seven pad effects held as well 69 %. The screens need about 15 % at 30 fps. Details are in [ROADMAP.md](ROADMAP.md) and
-[measurements](measurements). `App::AudioLoad` gives the smoothed load, which the web controller shows.
+a share of the 2.67 ms period:
+
+| Load | Audio thread |
+|---|---|
+| Eight Plaits tracks | About 36 % |
+| With delay and Clouds | 54 to 58 % |
+| With delay, Clouds in `STRETCH`, pump and seven pad effects held | 69 % |
+
+The screens need about 15 % at 30 fps. Details are in [ROADMAP.md](ROADMAP.md) and [measurements](measurements).
+`App::AudioLoad` gives the smoothed load, which the web controller shows.
 
 A new effect that is always on should cost only a few percent. Look at the *peak* of a block too. `SPECTRAL` was
 fine on average and peaked at 119.9 %.
