@@ -16,6 +16,7 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser) |
 | `boardtest/README.md` | Before changing the board test. The owner runs it himself |
+| `docs/UI_TESTING.md` | Before reviewing or testing the UI. How to see and drive it on the board |
 
 ## Build and test
 
@@ -69,6 +70,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
 | `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
+| `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from JetBrains Mono |
 
 ## Rules

@@ -1,5 +1,11 @@
 name: build
-on: [push, pull_request, workflow_dispatch]
+on:
+  # Skip changes that only touch docs. A change that also touches anything else still runs.
+  push:
+    paths-ignore: ['docs/**', '**.md', LICENSE]
+  pull_request:
+    paths-ignore: ['docs/**', '**.md', LICENSE]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
