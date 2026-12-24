@@ -111,7 +111,20 @@ struct PatternState {
     bool playing = false;
     uint32_t revision = 0;
     uint32_t restartCounter = 0;
+    uint32_t switchId = 0;  // the last PatternSwitch that is part of this
     NoteRepeatState repeat{};
+};
+
+// Patterns that take over at a step that has not come yet. The input thread hands them over ahead of time, because
+// it only notices a step after the step has started. The audio thread switches exactly there and plays these until a
+// PatternState with the same switchId arrives.
+struct PatternSwitch {
+    uint32_t id = 0;  // counts up, 0 = never used
+    uint32_t atStep = 0;
+    uint8_t trackMask = 0;  // which tracks change
+    bool setMutes = false;
+    uint8_t muted = 0;  // what is silent from then on, with solo taken into account
+    SeqTrackPattern tracks[kNumTracks];
 };
 
 const StepLock* FindLock(const SeqStep& step, int slot);  // null if there is none
@@ -166,8 +179,21 @@ public:
 
     void Reset();
 
+    // The pattern that plays on a track: the one of the switch between its step and its PatternState.
+    const SeqTrackPattern& TrackOf(const PatternState& pattern, const PatternSwitch& next, int track) const {
+        const bool switched = next.id == switchedId_ && int32_t(next.id - pattern.switchId) > 0;
+        return switched && (next.trackMask >> track & 1) ? next.tracks[track] : pattern.tracks[track];
+    }
+    uint32_t SwitchedId() const { return switchedId_; }  // of the last switch that took place
+
     template <typename EmitFn>
     void AdvanceBlock(const PatternState& pattern, size_t frames, EmitFn&& emit) {
+        static const PatternSwitch none;
+        AdvanceBlock(pattern, none, frames, emit);
+    }
+
+    template <typename EmitFn>
+    void AdvanceBlock(const PatternState& pattern, const PatternSwitch& next, size_t frames, EmitFn&& emit) {
         const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
         const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
         const double stepSamples = double(kSampleRate) * 60.0 / (double(bpm) * 4.0);
@@ -229,8 +255,10 @@ public:
 
         while (sampleCursor_ >= nextStepSample_) {
             stepDisplay_ = globalStep_;
+            if (next.id != switchedId_ && int32_t(next.id - pattern.switchId) > 0 && globalStep_ >= next.atStep)
+                switchedId_ = next.id;
             for (int t = 0; t < kNumTracks; ++t) {
-                const SeqTrackPattern& trk = pattern.tracks[t];
+                const SeqTrackPattern& trk = TrackOf(pattern, next, t);
                 const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
                 const int s = int(globalStep_ % uint32_t(len));
                 const SeqStep& step = trk.steps[s];
@@ -368,6 +396,7 @@ private:
     }
 
     bool wasPlaying_ = false;
+    uint32_t switchedId_ = 0;  // stays when the sequencer is reset
     uint32_t globalStep_ = 0;
     uint32_t stepDisplay_ = 0;
     uint32_t lastRestartCounter_ = 0;

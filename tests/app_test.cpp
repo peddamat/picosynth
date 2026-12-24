@@ -541,6 +541,65 @@ static void TestProjectSamples() {
     fs::remove_all(folder);
 }
 
+// Two scenes of one bar each, the first with a note in the middle, the second with one on its first step. If the switch
+// comes after that step has started, the note is a whole bar late.
+static void TestSceneChain() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_chain_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "a.monad", std::ios::binary)
+        << "monad-project 2\ntempo bpm=200 swing=0\nsong scene=1 quantize=bar chain=on muted=none\n"
+           "scene 1 muted=none bars=1 chain=on patterns=1,1,1,1,1,1,1,1\n"
+           "scene 2 muted=none bars=1 chain=on patterns=2,1,1,1,1,1,1,1\n"
+           "scene 3 chain=off\nscene 4 chain=off\nscene 5 chain=off\nscene 6 chain=off\nscene 7 chain=off\nscene 8 chain=off\n"
+           "track 1 engine=drum\nparam 1 length=0\nstep 1 1 9 note=42 vel=127\nstep 1 2 1 note=42 vel=127\nend\n";
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true}, record{false};
+    std::vector<int> onsets;  // in frames
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        int frame = 0, quiet = 0;
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            for (size_t i = 0; record && i < kAudioFrames; ++i, ++frame) {
+                const bool loud = std::fabs(out[i * 2]) > 0.02f;
+                if (loud && quiet > 6000) onsets.push_back(frame);
+                quiet = loud ? 0 : quiet + 1;
+            }
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    mk3.Press(Button::File);
+    waitFor("the project", [&] {
+        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
+    record = true;
+    mk3.Press(Button::Play);
+    waitFor("four bars and a bit", [&] { return mk3.step >= 66; });
+    app->Stop();
+    running = false;
+    audio.join();
+    constexpr int kStep = 3600;  // frames at 200 BPM
+    const int expected[] = {8, 16, 40, 48};
+    CHECK(onsets.size() == 4, "%d notes", int(onsets.size()));
+    for (int i = 1; i < 4; ++i) {
+        const int steps = expected[i] - expected[0], frames = onsets[size_t(i)] - onsets[0];
+        CHECK(std::abs(frames - steps * kStep) < 300, "note %d came after %.2f steps, not %d", i + 1, double(frames) / kStep, steps);
+    }
+    std::filesystem::remove_all(folder);
+}
+
 // Makes a bundle with DUPLICATE in the FILE screen, and opens it where neither the project nor its sample exists.
 static void TestBundle() {
     namespace fs = std::filesystem;
@@ -991,7 +1050,7 @@ int main() {
         {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
-        {"project samples", TestProjectSamples}, {"bundle", TestBundle}};
+        {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

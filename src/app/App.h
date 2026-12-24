@@ -7,6 +7,7 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <thread>
@@ -96,9 +97,30 @@ private:
     void PublishBank();
     void SyncActiveTrackToBank(int track);
     void RequestPatternSlot(int track, int slot);
+    void TakePatternSlot(int track, int slot);
     void ApplyPatternSlot(int track, int slot);
     void RequestScene(int sceneIdx);
     void ApplyScene(int sceneIdx);
+    // Patterns or a scene that start at a later step.
+    struct PlannedSwitch {
+        uint32_t atStep = 0;
+        uint32_t revision = 0;  // of the patterns, because an edit has to be sent again
+        uint8_t solo = 0;       // decides with the scene what is silent
+        int8_t scene = -1;
+        int8_t pattern[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
+
+        bool Any() const {
+            bool any = scene >= 0;
+            for (int8_t p : pattern) any = any || p >= 0;
+            return any;
+        }
+        bool operator!=(const PlannedSwitch& o) const {
+            return atStep != o.atStep || revision != o.revision || solo != o.solo || scene != o.scene ||
+                   std::memcmp(pattern, o.pattern, sizeof pattern) != 0;
+        }
+    };
+    PlannedSwitch PlanSwitch() const;
+    void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
@@ -256,7 +278,8 @@ private:
     int recordingTrack_ = 0;
     uint32_t recordedStep_ = 0;  // the last step they were written into
     uint32_t rngState_ = 0xC0FFEE11u;
-    uint32_t lastQuantStep_ = 0;
+    PatternSwitch nextSwitch_;  // the last one that went to the audio thread
+    PlannedSwitch planned_;     // what it does. Empty once it is done
     uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[4] = {};

@@ -119,7 +119,10 @@ public:
     void Process(float* stereo, size_t frames);
 
     // Input thread safe: latest sequencer step index published by the audio thread.
-    uint32_t SeqStep() const { return seqStep_.load(std::memory_order_relaxed); }
+    uint32_t SeqStep() const { return seqStep_.load(std::memory_order_acquire); }
+    // Hands over patterns ahead of their step. SwitchedId says when they play, and is never behind SeqStep.
+    void SetPatternSwitch(const PatternSwitch& next);
+    uint32_t SwitchedId() const { return switchedId_.load(std::memory_order_acquire); }
 
     // UI thread only.
     const AudioSnapshot& ReadSnapshot() { return snapshot_.Read(); }
@@ -191,6 +194,7 @@ private:
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
     Snapshot<PatternState> pattern_;
+    Snapshot<PatternSwitch> switch_;
     Sequencer seq_;
     Track tracks_[kNumTracks];
     Preview preview_;
@@ -236,6 +240,7 @@ private:
     bool scopeWasSilent_ = false;
     uint32_t sequence_ = 0;
     uint32_t lastSeqStep_ = 0;
+    std::atomic<uint32_t> switchedId_{0};
     bool lastSeqPlaying_ = false;
     float scopeBuffer_[kScopePoints] = {};
     float scopeShown_[kScopePoints] = {};  // the last complete picture
