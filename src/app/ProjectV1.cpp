@@ -14,6 +14,7 @@ namespace {
 // In the order of EngineId.
 constexpr const char* kEngineKeys[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont"};
 constexpr int kNumEngineKeys = int(sizeof kEngineKeys / sizeof kEngineKeys[0]);
+constexpr int kV1Steps = 16;
 static_assert(kNumEngineKeys <= kNumEngines && kNumParams == 8 && kNumProjectFx == 16 && kNumTracks == 8,
               "version 1 files hold exactly this many values");
 
@@ -128,13 +129,13 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
     } else if (key == "pattern") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
-        f.Int(pattern.length, 1, kSeqSteps);
-        f.Int(pattern.euclidK, 0, kSeqSteps);
-        f.Int(pattern.euclidRotate, 0, kSeqSteps - 1);
+        f.Int(pattern.length, 1, kV1Steps);
+        f.Int(pattern.euclidK, 0, kV1Steps);
+        f.Int(pattern.euclidRotate, 0, kV1Steps - 1);
     } else if (key == "step") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
-        SeqStep& s = pattern.steps[f.Index(kSeqSteps)];
+        SeqStep& s = pattern.steps[f.Index(kV1Steps)];
         f.Int(s.active, 0, 1);
         f.Int(s.note, 0, 127);
         f.Int(s.velocity, 0, 127);
@@ -151,7 +152,7 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
     } else if (key == "locks") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
-        SeqStep& s = pattern.steps[f.Index(kSeqSteps)];
+        SeqStep& s = pattern.steps[f.Index(kV1Steps)];
         ClearLocks(s);
         int count = 0;
         f.Int(count, 1, kStepLocks);

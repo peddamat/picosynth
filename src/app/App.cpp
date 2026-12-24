@@ -1390,14 +1390,18 @@ void App::ServicePage() {
     const int track = model_.track.load(relaxed);
     const SeqTrackPattern& trk = pattern_.tracks[track];
     int page = std::min(model_.seqPage.load(relaxed), PageCount(trk) - 1);
-    if (model_.follow.load(relaxed) && pattern_.playing)
+    const bool following = model_.follow.load(relaxed) && pattern_.playing;
+    if (following)
         page = int(core_.SeqStep() % uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))))) / kPageSteps;
     model_.seqPage.store(page, relaxed);
-    const int last = SelectableSteps(trk) - 1;
-    if (model_.selectedStep[track].load(relaxed) > last) {
-        model_.selectedStep[track].store(last, relaxed);
-        ReadStepKnobs(track, last);
-    }
+    const int selected = model_.selectedStep[track].load(relaxed);
+    int step = std::min(selected, SelectableSteps(trk) - 1);
+    // Another track shows the same page, and its selected step comes to it.
+    if (track != pageTrack_ && !following) step = page * kPageSteps + step % kPageSteps;
+    pageTrack_ = track;
+    if (step == selected) return;
+    model_.selectedStep[track].store(step, relaxed);
+    ReadStepKnobs(track, step);
 }
 
 void App::InputLoop() {
@@ -1416,6 +1420,14 @@ void App::InputLoop() {
 
 // Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
 static float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
+// Turns a knob for a value that has steps. It remembers movements smaller than one of them, unless the value is now
+// another one, because of another step, track, length or project.
+static float TurnStepped(float& knob, float value, int steps, float change) {
+    const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
+    if (at(knob) != at(value)) knob = value;
+    return knob = Clamp01(knob + change);
+}
 
 void App::SetKnob(int track, int slot, float value) {
     KnobOf(model_, track, slot).store(value, std::memory_order_relaxed);
@@ -1770,10 +1782,9 @@ void App::Handle(const InputEvent& e) {
                 SeqTrackPattern& trk = pattern_.tracks[track];
                 int sel = model_.selectedStep[track].load(relaxed);
                 if (slot < 4) {
-                    // The range of STEP depends on the number of pages, which may have changed.
-                    if (slot == 0 && int(seqEnc_[track][0] * float(SelectableSteps(trk) - 1) + 0.5f) != sel) ReadStepKnobs(track, sel);
-                    seqEnc_[track][slot] = std::min(1.0f, std::max(0.0f, seqEnc_[track][slot] + e.value));
-                    const float v = seqEnc_[track][slot];
+                    const int positions[4] = {SelectableSteps(trk) - 1, 127, 100, kSeqSteps - 1};
+                    const float v = TurnStepped(seqEnc_[track][slot], SeqEncoderValue(slot, pattern_, track, sel),
+                                                positions[slot], e.value);
                     if (slot == 0) {
                         sel = int(v * float(SelectableSteps(trk) - 1) + 0.5f);
                         SelectStep(track, sel);
@@ -1815,25 +1826,22 @@ void App::Handle(const InputEvent& e) {
                 } else {
                     const int g = slot - 4;
                     if (g == 0) {
-                        // The knob remembers movements that are smaller than one position, for this note only.
-                        const auto at = [](float knob) { return int(knob * float(kGatePositions - 1) + 0.5f); };
-                        SeqStep& st = trk.steps[sel];
-                        if (at(noteKnob_) != GatePosition(st.gate)) noteKnob_ = SeqEncoderValue(4, pattern_, track, sel);
-                        noteKnob_ = std::min(1.0f, std::max(0.0f, noteKnob_ + e.value));
-                        st.gate = uint16_t(GateAt(at(noteKnob_)));
+                        const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
+                                                    kGatePositions - 1, e.value);
+                        trk.steps[sel].gate = uint16_t(GateAt(int(v * float(kGatePositions - 1) + 0.5f)));
                     } else if (g == 1) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
                     } else if (g == 2) {
-                        const float cur = SeqEncoderValue(6, pattern_, track, sel);
-                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
-                        const int k = int(next * float(kSeqSteps) + 0.5f);
-                        trk.euclidK = uint8_t(std::min<int>(trk.length, std::max(0, k)));
+                        const float v = TurnStepped(noteKnobs_[1], SeqEncoderValue(6, pattern_, track, sel), trk.length,
+                                                    e.value * 1.5f);
+                        trk.euclidK = uint8_t(v * float(trk.length) + 0.5f);
                         ApplyEuclidean(trk);
                     } else {
-                        const float cur = SeqEncoderValue(7, pattern_, track, sel);
-                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
-                        trk.euclidRotate = uint8_t(std::min(kSeqSteps - 1, std::max(0, int(next * 15.0f + 0.5f))));
+                        const int most = std::max(1, int(trk.length) - 1);
+                        const float v = TurnStepped(noteKnobs_[2], SeqEncoderValue(7, pattern_, track, sel), most,
+                                                    e.value * 1.5f);
+                        trk.euclidRotate = uint8_t(v * float(most) + 0.5f);
                         if (trk.euclidK > 0) ApplyEuclidean(trk);
                     }
                 }
