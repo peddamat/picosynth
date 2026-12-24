@@ -366,6 +366,7 @@ body.learning .chassis{cursor:crosshair}
 
   <div class="midi-bar mono">
     <button id="midi-connect">CONNECT MIDI</button>
+    <button id="midi-pads" hidden>KEYS AS PADS</button>
     <button id="midi-learn" hidden>LEARN</button>
     <button id="midi-clear" hidden>RESET MAP</button>
     <span id="midi-status"></span>
@@ -1051,6 +1052,24 @@ const midiDown = new Map();    // source -> what to send when the bound button o
 const midiLast = new Map();    // source -> last knob value, 0..127
 let sustain = false, pitchHeld = false;
 
+// KEYS AS PADS: 16 keys in a row act as the pads, so they follow PAD, KEYBOARD, CHORDS and STEP.
+const PADS_STORE = 'monad-midi-pads';
+let padKeys = null, padArming = false;  // padKeys: { ch, note } of pad 1
+try { padKeys = JSON.parse(localStorage.getItem(PADS_STORE)); } catch (_) {}
+
+function setPadKeys(keys) {
+  releaseMidi();
+  padKeys = keys;
+  padArming = false;
+  try { localStorage.setItem(PADS_STORE, JSON.stringify(keys)); } catch (_) {}
+  renderMidi();
+}
+
+function padKeyTarget(ch, note) {
+  if (!padKeys || ch !== padKeys.ch || note < padKeys.note || note > padKeys.note + 15) return undefined;
+  return 'pad:' + (note - padKeys.note);
+}
+
 const midiEl = id => document.getElementById(id);
 
 function targetName(t) {
@@ -1090,15 +1109,19 @@ function renderMidi() {
     chip.addEventListener('click', () => { releaseMidi(); delete bindings[src]; saveBindings(); });
     list.appendChild(chip);
   }
+  const pads = midiEl('midi-pads');
+  pads.hidden = !midiAccess;
+  pads.classList.toggle('on', padArming || !!padKeys);
+  pads.textContent = padKeys ? 'KEYS AS PADS: NOTES ' + padKeys.note + '–' + (padKeys.note + 15) : 'KEYS AS PADS';
   midiEl('midi-learn').classList.toggle('on', learning);
   midiEl('midi-learn').hidden = !midiAccess;
-  midiEl('midi-clear').hidden = !midiAccess || !Object.keys(bindings).length;
+  midiEl('midi-clear').hidden = !midiAccess || !(Object.keys(bindings).length || padKeys);
   if (!midiAccess) return;
   const names = [...midiAccess.inputs.values()].filter(p => p.state === 'connected').map(p => p.name);
   midiEl('midi-status').textContent = learning
     ? (learnTarget ? 'Now move or press a control on the keyboard for ' + targetName(learnTarget)
                    : 'Click a control on the page')
-    : (names.join(', ') || 'No MIDI device found');
+    : padArming ? 'Press the key that should be pad 1' : (names.join(', ') || 'No MIDI device found');
 }
 
 function setLearnTarget(target, el) {
@@ -1111,6 +1134,7 @@ function setLearnTarget(target, el) {
 
 function setLearning(on) {
   releaseMidi();
+  padArming = false;
   learning = on;
   document.body.classList.toggle('learning', on);
   setLearnTarget('', null);
@@ -1143,12 +1167,15 @@ function midiPress(src, target, value, isNote) {
     const off = midiDown.get(src);
     midiDown.delete(src);
     if (off) send(off);
+    if (off.startsWith('ph:')) { litPads.delete(Number(off.split(':')[1])); syncPadLit(); }
     return;
   }
   const [kind, n] = target.split(':');
   if (kind === 'pad') {
     send('ph:' + n + ':' + (isNote ? (value / 127).toFixed(3) : '0.85'));
     midiDown.set(src, 'ph:' + n + ':0');
+    litPads.add(Number(n));
+    syncPadLit();
   } else {
     send('b:' + n + ':1');
     midiDown.set(src, HOLD_BUTTONS.includes(Number(n)) ? 'b:' + n + ':0' : '');
@@ -1185,7 +1212,11 @@ function noteOff(key) {
 
 function releaseMidi() {
   for (const key of [...midiNotes.keys()]) noteOff(key);
-  for (const off of midiDown.values()) if (off) send(off);
+  for (const off of midiDown.values()) {
+    if (off) send(off);
+    if (off.startsWith('ph:')) litPads.delete(Number(off.split(':')[1]));
+  }
+  syncPadLit();
   midiDown.clear();
   midiLast.clear();
   sustain = false;
@@ -1213,7 +1244,12 @@ function onMidi(e) {
     return;
   }
 
-  const target = bindings[src];
+  if (padArming) {
+    if (isNote && value) setPadKeys({ ch, note: Math.min(a, 112) });
+    return;
+  }
+
+  const target = bindings[src] || (isNote ? padKeyTarget(ch, a) : undefined);
   if (type === 0xE0) {  // the pitch wheel plays the Smart Strip unless it was mapped
     if (!target || target === 'strip') midiStrip(value === 8192 ? -1 : value / 16383);
   } else if (target) {
@@ -1269,8 +1305,14 @@ async function connectMidi() {
 }
 
 midiEl('midi-connect').addEventListener('click', connectMidi);
+midiEl('midi-pads').addEventListener('click', () => {
+  if (padKeys) { setPadKeys(null); return; }
+  if (learning) setLearning(false);
+  padArming = !padArming;
+  renderMidi();
+});
 midiEl('midi-learn').addEventListener('click', () => setLearning(!learning));
-midiEl('midi-clear').addEventListener('click', () => { releaseMidi(); bindings = {}; saveBindings(); });
+midiEl('midi-clear').addEventListener('click', () => { setPadKeys(null); bindings = {}; saveBindings(); });
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && learning) setLearning(false); });
 window.addEventListener('pagehide', releaseMidi);
 renderMidi();

@@ -69,6 +69,9 @@ track 2 and so on.
 
 ### MIDI keyboard on the web page
 
+To use keys as the pads, press `KEYS AS PADS` and then the key that should be pad 1. That key and the next 15 then
+do what the pads do, including `REC`, `NOTE REPEAT` and `ERASE`. The other keys still play notes.
+
 Plug the keyboard into the computer that shows the web page, press `CONNECT MIDI` and allow it. Keys play the
 selected track, the sustain pedal holds notes and the pitch wheel works the Smart Strip. To map a knob, slider,
 button or pad: press `LEARN`, click the control on the page, then move the one on the keyboard. Knobs map to
