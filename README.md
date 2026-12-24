@@ -42,6 +42,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
 | `Space` | Start or stop the sequencer |
+| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
 | `N` | Next engine on the track |
 | `L` | Solo (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
@@ -50,7 +51,6 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
-| `O` | In the project list: put the saved project and its samples into a bundle |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
@@ -83,6 +83,9 @@ knobs that the pattern moves. `ERASE` + a knob removes its recording from the pa
 `SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
 tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how
 far each target moves, up or down, and `ERASE` + a knob removes a target, or all targets of a macro.
+On the `PATTERN` screen, the key `MIX 1+2 TO 3` puts the rhythm of pattern 1 and the notes of pattern 2 into pattern 3.
+The first is the current pattern, and `COPY TO` sets the last. If that one has steps already, the key wants a second press.
+
 A scene is a pattern for each track, the muted tracks and a length in bars. `SCENE` shows all 8, and pads 1-8 play them.
 There, `DUPLICATE` + a pad stores what plays now in that scene, and `ERASE` + a pad empties it. The knobs change the
 scene with the coloured frame: its bars, whether it is in the song, and the pattern and mute of each track. The `SCENE`
@@ -90,11 +93,12 @@ knob picks another one without playing it. `SELECT` plays all scenes that are in
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the
-project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
+project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
+next free number. If something is not saved, `OPEN` wants a second press. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
 `/mnt/sd/PROJECTS`). To give one another name, rename its file.
 The last 5 versions before the current one stay in `.history` in that folder. To go back to one, copy it out of there.
-A bundle is a folder with a project and all of its samples, to hand on or to back up. `O` in the project list
-(`DUPLICATE` on the controller) makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
+project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.
 Three demo songs are in `demos`. Start with `--bundles demos` from the main folder of the source, then `P` lists them.

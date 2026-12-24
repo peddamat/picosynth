@@ -31,6 +31,11 @@ Title TitleOf(const UiState& s, int screen) {
         t.color = kNotice;
         return t;
     }
+    if (s.asked == Action::MixPatterns) {
+        std::snprintf(t.detail, sizeof t.detail, "Pattern %d has steps! Press again.", (s.bank.dupTarget & 3) + 1);
+        t.color = kNotice;
+        return t;
+    }
     std::snprintf(t.detail, sizeof t.detail, "%s", s.bank.songChain ? "SONG: plays the scenes in order"
                                                    : scenes ? "pads 1-8 choose"
                                                                          : "");

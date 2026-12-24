@@ -10,6 +10,7 @@
 #include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "ui/Actions.h"
 #include "ui/Rect.h"
 #include "ui/UiState.h"
 
@@ -71,6 +72,8 @@ struct PanelState {
     uint8_t seqStepNote = 48;
     uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
+    ActionKey keys[kActionKeys] = {};       // above the right screen
+    bool shiftKeys = false;                 // SHIFT is held and the page has other actions for it
     char knobNames[kNumEncoders][16] = {};  // as on the screens, empty without a function. For the simulators
 };
 

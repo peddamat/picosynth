@@ -79,6 +79,9 @@ uint64_t TitleState(const UiState& s, int screen);  // for the key: all of it th
 void DrawKeys(Framebuffer& fb, const UiState& s, int screen);
 uint64_t KeysState(const UiState& s, int screen);
 
+// Under the picture: what the keys above the right screen do with SHIFT.
+void ShiftKeys(Framebuffer& fb, int baseline, Overlay page);
+
 void Caption(Framebuffer& fb, int x, int baseline, const char* text, Color color = kDim);
 // A choice of a few. available: bit per choice.
 void Segments(Framebuffer& fb, const Rect& r, const char* const* names, int count, int active, Color accent,

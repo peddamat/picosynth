@@ -166,6 +166,8 @@ static void TestRandom(unsigned seed) {
                     s.lockActive = !s.lockActive;
                     s.eventsMode = !s.eventsMode;
                     s.dupHeld = !s.dupHeld;
+                    s.shiftHeld = random(3) == 0;
+                    s.asked = random(2) ? Action::None : Action(random(int(Action::MixPatterns) + 1));
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
                     break;
@@ -235,7 +237,7 @@ static void TestRandom(unsigned seed) {
                 }
                 case 30: {
                     ProjectState& p = g_sampler.project;
-                    p.status = ProjectState::Status(random(10));
+                    p.status = ProjectState::Status(random(9));
                     std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
                     std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
                     std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
@@ -484,7 +486,7 @@ static void WritePictures(const std::string& folder) {
     std::snprintf(project.tracks[5].file, 32, "General_User.sf2");
     std::snprintf(project.rows[2].name, sizeof project.rows[2].name, "BUNDLE " MONAD_BULLET " Night Bus");
     project.tracks[4].load = ProjectState::Load::Waiting, project.tracks[5].load = ProjectState::Load::Missing;
-    project.status = ProjectState::Status::Confirm;
+    s.asked = Action::OpenProject;
     s.overlay = Overlay::File;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);

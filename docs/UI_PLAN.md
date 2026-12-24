@@ -1,6 +1,6 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a is done, 11b is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a and 11b are done, 11c is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -62,8 +62,8 @@ table.
 | Task | Result | Needs | Size | Status |
 |---|---|---|---|---|
 | 11a | One function decides all lights | | L | Done |
-| 11b | Action keys | | M | Next |
-| 11c | Step page | 11b | L | |
+| 11b | Action keys | | M | Done |
+| 11c | Step page | 11b | L | Next |
 | 11d | The printed `SHIFT` words | 11b, 11c | L | |
 | 11e | Song page | 11b | L | |
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | |
@@ -83,11 +83,12 @@ simulator and the web page only translate the result. The reasons are under "Lig
 `TestLights` in `app_test` presses every button and pad on every page and compares what happens with the light. A new
 page or function has to be added to its setups and to `LightsFor`, or the test fails.
 
-### 11b. Action keys
+### 11b. Action keys (done)
 
-A page names up to four actions, and four more for `SHIFT`. Pages without any keep `PLAY`, `ENGINE` and `MUTE`. `FILE`
-(`file.png`) is the first to use them: `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `PATTERN` gets a
-key for mixing two patterns, so that `DUPLICATE` is free for 11d.
+A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Pages without any keep `PLAY`,
+`ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
+`VERSIONS` follow in 11f, `RENAME` and `DELETE` in 11g. `PATTERN` has a key for mixing two patterns, so that `DUPLICATE`
+is free for 11d. The reasons are under "Action keys" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` saves, opens and bundles a project with the keys alone, and a key that asks for a second press
 does nothing after one.

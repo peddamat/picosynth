@@ -150,8 +150,8 @@ BUNDLES/Night Bus/Night Bus.monad
 BUNDLES/Night Bus/samples/breaks/amen.wav
 ```
 
-A bundle is a plain folder holding the project and every file it uses. In the `FILE` screen, `DUPLICATE` makes one from
-the current project, which has to be saved first.
+A bundle is a plain folder holding the project and every file it uses. In the `FILE` screen, `SHIFT` + `BUNDLE` makes one
+from the current project, which has to be saved first.
 
 - Each file has the same path below `samples` as in the project, and is checked against its checksum while copying. If
   one is missing or different, no bundle is made, and an older one of that name stays.

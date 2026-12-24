@@ -168,6 +168,26 @@ void App::RequestPatternSlot(int track, int slot) {
     }
 }
 
+// The rhythm of this pattern with the notes of the next one.
+void App::MixPatterns() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    const int active = bank_.activePat[track] & 3, to = bank_.dupTarget & 3;
+    const SeqTrackPattern& notes = patternBank_[track][MixSource(active)];
+    if (!TrackPatternHasSteps(pattern_.tracks[track]) || !TrackPatternHasSteps(notes)) return;
+    SeqTrackPattern mixed;
+    WeavePatterns(pattern_.tracks[track], notes, mixed);
+    if (to == active) {
+        KeepForUndo(track, pattern_.tracks[track]);
+        pattern_.tracks[track] = mixed;
+        PublishPattern();
+        return;
+    }
+    if (TrackPatternHasSteps(patternBank_[track][to]) && !Confirmed(Action::MixPatterns)) return;
+    patternBank_[track][to] = mixed;
+    SlotOverwritten(track, to);
+    ApplyPatternSlot(track, to);
+}
+
 void App::ApplyScene(int sceneIdx) {
     sceneIdx &= 7;
     const SceneSlot& sc = scenes_[sceneIdx];
@@ -1328,24 +1348,15 @@ void App::MakeBundle() {
 
 void App::LoadSelectedProject() {
     if (projectBusy_ || selectedProjectName_[0] == 0) return;
-    ProjectState::Status& status = sampler_.project.status;
-    if (status != ProjectState::Status::Confirm && WriteProject(CollectProject()) != savedProject_) {
-        status = ProjectState::Status::Confirm;
-    } else {
-        projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
-        if (projectBusy_) status = ProjectState::Status::Loading;
-    }
+    if (WriteProject(CollectProject()) != savedProject_ && !Confirmed(Action::OpenProject)) return;
+    projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
+    if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
     PublishSampler();
 }
 
 void App::ServiceProjects() {
     ProjectState& state = sampler_.project;
     bool changed = false;
-    if (state.status == ProjectState::Status::Confirm &&
-        Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::File) {
-        state.status = ProjectState::Status::Idle;  // the question is no longer on the screen
-        changed = true;
-    }
     ProjectResult result{};
     while (loader_.PopProject(result)) {
         const std::unique_ptr<ProjectData> project(result.project);
@@ -1771,9 +1782,48 @@ void App::PublishMacros() {
     uiMacros_.Publish();
 }
 
+// For what cannot be undone: false the first time, and then the screen and the key ask for a second press.
+bool App::Confirmed(Action action) {
+    const bool again = Action(model_.asked.load(std::memory_order_relaxed)) == action;
+    model_.asked.store(uint8_t(again ? Action::None : action), std::memory_order_relaxed);
+    return again;
+}
+
+void App::RunAction(Action action) {
+    if (Action(model_.asked.load(std::memory_order_relaxed)) != action)
+        model_.asked.store(uint8_t(Action::None), std::memory_order_relaxed);
+    const auto press = [this](Button b) { Handle({InputEvent::Type::Button, uint8_t(b), 1.0f}); };
+    switch (action) {
+        case Action::None: break;
+        case Action::Play: press(Button::Play); break;
+        case Action::Engine: press(Button::Engine); break;
+        case Action::Mute: press(Button::Mute); break;
+        case Action::OpenProject: LoadSelectedProject(); break;
+        case Action::SaveProject: SaveProject(false); break;
+        case Action::MakeBundle: MakeBundle(); break;
+        case Action::SaveAsNew: SaveProject(true); break;
+        case Action::MixPatterns: MixPatterns(); break;
+    }
+}
+
+// Anything else that is done on the controller answers a question with no. Notes from outside do not.
+static bool Declines(const InputEvent& e) {
+    switch (e.type) {
+        case InputEvent::Type::EncoderTurn:
+        case InputEvent::Type::NavTurn:
+        case InputEvent::Type::StepToggle: return true;
+        case InputEvent::Type::PadHit: return e.value > 0.0f;
+        case InputEvent::Type::Button:
+            return e.value >= 0.5f && e.index != uint8_t(Button::Shift) && e.index != uint8_t(Button::NavPush) &&
+                   (e.index < uint8_t(Button::Action1) || e.index > uint8_t(Button::Action4));
+        default: return false;
+    }
+}
+
 void App::Handle(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
+    if (Declines(e)) model_.asked.store(uint8_t(Action::None), relaxed);
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             const int view = model_.view.load(relaxed);
@@ -2100,21 +2150,8 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.index == uint8_t(Button::Duplicate)) {
                 const bool down = e.value >= 0.5f;
-                if (down && Overlay(model_.overlay.load(relaxed)) == Overlay::File) {
-                    MakeBundle();
-                    break;
-                }
                 dupHeld_ = down;
                 model_.dupHeld.store(down, relaxed);
-                if (down && shiftHeld_) {
-                    const int nextSlot = (int(bank_.activePat[track]) + 1) % kPatternSlots;
-                    const int dst = int(bank_.dupTarget) & 3;
-                    WeavePatterns(pattern_.tracks[track], patternBank_[track][nextSlot], patternBank_[track][dst]);
-                    SlotOverwritten(track, dst);
-                    if (TrackPatternHasSteps(patternBank_[track][dst]))
-                        bank_.filledMask[track] |= uint8_t(1u << dst);
-                    ApplyPatternSlot(track, dst);
-                }
                 break;
             }
             if (e.index == uint8_t(Button::Erase)) {
@@ -2341,6 +2378,9 @@ void App::Handle(const InputEvent& e) {
                 model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
             } else if (e.index == uint8_t(Button::OctaveUp)) {
                 model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
+            } else if (e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)) {
+                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), model_.patternFocus.load(relaxed),
+                                   e.index - int(Button::Action1), shiftHeld_));
             } else if (e.index == uint8_t(Button::NavPush)) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
                 if (overlay == Overlay::Macro) {
@@ -2350,10 +2390,7 @@ void App::Handle(const InputEvent& e) {
                 } else if (overlay == Overlay::Transport) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
                 } else if (overlay == Overlay::File) {
-                    if (shiftHeld_)
-                        SaveProject(true);
-                    else
-                        LoadSelectedProject();
+                    RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
                 } else if (overlay == Overlay::Browser && sampler_.browser.type == BrowserState::Dx7) {
                     if (BankReady()) {
                         sources_[track].patch = dx7Bank_->voices[voice_];
@@ -2433,6 +2470,7 @@ void App::ReadUi(UiState& s) {
     s.octave = model_.octave.load(relaxed);
     s.rec = model_.rec.load(relaxed);
     s.follow = model_.follow.load(relaxed);
+    s.shiftHeld = model_.shiftHeld.load(relaxed);
     s.eraseHeld = model_.eraseHeld.load(relaxed);
     s.noteRepeat = model_.noteRepeat.load(relaxed);
     s.repeatRate = RepeatRate(model_.repeatRate.load(relaxed));
@@ -2448,6 +2486,7 @@ void App::ReadUi(UiState& s) {
     s.stepFull = model_.stepFull.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.patternFocus = model_.patternFocus.load(relaxed);
+    s.asked = Action(model_.asked.load(relaxed));
     s.macros = uiMacros_.Read();
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
     const Macro& macro = s.macros.macros[s.macros.selected];
@@ -2501,7 +2540,9 @@ PanelState App::PanelFor(const UiState& s) {
     panel.automation = s.automation;
     panel.macroAssign = s.macros.assigning;
     panel.dupHeld = s.dupHeld;
-    panel.shiftHeld = model_.shiftHeld.load(relaxed);
+    panel.shiftHeld = s.shiftHeld;
+    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay, s.patternFocus);
+    for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
     panel.performHeld = model_.performHeld.load(relaxed);
     panel.padsHeld = model_.padsHeld.load(relaxed);
     panel.canUndo = s.bank.hasUndo;

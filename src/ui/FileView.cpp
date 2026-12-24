@@ -31,11 +31,11 @@ Title TitleOf(const UiState& s, int screen) {
         case ProjectState::Status::Loaded: status = "Loaded", t.color = kPlay; break;
         case ProjectState::Status::LoadedPart: status = "Partly loaded. Saves as a new project.", t.color = kNotice; break;
         case ProjectState::Status::Saved: status = "Saved", t.color = kPlay; break;
-        case ProjectState::Status::Confirm: status = "Changes are not saved! Push again to load.", t.color = kNotice; break;
         case ProjectState::Status::Bundling: status = "Making a bundle", t.color = kNotice; break;
         case ProjectState::Status::Bundled: status = "Bundle made", t.color = kPlay; break;
         case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
+    if (s.asked == Action::OpenProject) status = "Changes are not saved! Press OPEN again.", t.color = kNotice;
     std::snprintf(t.detail, sizeof t.detail, "%s", status);
     return t;
 }
@@ -53,7 +53,7 @@ void DrawList(Framebuffer& fb, const UiState& s, int) {
     fb.Fill(kList, kBlack);
     if (p.rowCount == 0) {
         if (p.listRead)
-            sampler::Empty(fb, kList, "NO PROJECTS YET", "SHIFT + FILE saves this one.");
+            sampler::Empty(fb, kList, "NO PROJECTS YET", "SAVE keeps this one.");
         else
             sampler::Empty(fb, kList, "READING THE FOLDER");
         return;
@@ -83,12 +83,8 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
 void DrawHelp(Framebuffer& fb, const UiState&, int) {
     fb.Fill(kHelp, kBlack);
     fb.Fill({kLeft, kHelp.y + 8, kWidth, 1}, kRaised);
-    constexpr int kHalf = kLeft + 2 * kColumnW;
-    Hint(fb, kLeft, kHelp.y + 28, "PUSH 4D", "load the project");
-    Hint(fb, kHalf, kHelp.y + 28, "SHIFT + FILE", "save");
-    Hint(fb, kLeft, kHelp.y + 49, "DUPLICATE", "make a bundle");
-    Hint(fb, kHalf, kHelp.y + 49, "SHIFT + PUSH 4D", "save as new");
-    Hint(fb, kLeft, kHelp.y + 70, "FILE", "close");
+    Caption(fb, kLeft, kHelp.y + 28, "THE KEYS WITH SHIFT");
+    ShiftKeys(fb, kHelp.y + 49, Overlay::File);
 }
 
 }  // namespace file

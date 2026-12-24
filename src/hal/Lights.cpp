@@ -22,6 +22,15 @@ Held HeldButton(const PanelState& s) {
 
 bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Pattern && s.patternFocus == 1; }
 
+Light KeyLight(const PanelState& s, int key, Light::Level ready) {
+    switch (s.keys[key].state) {
+        case ActionKey::Ready: return {Light::kWhite, ready};
+        case ActionKey::On: return {Light::kWhite, Light::Bright};
+        case ActionKey::Asks: return {Light::kWhite, s.beat ? Light::Bright : Light::Off};
+        default: return {};
+    }
+}
+
 // Only what works together with the held button is lit, and bright, because off and dim look alike in daylight.
 void LightHeld(const PanelState& s, Held held, PanelLights& l) {
     const auto light = [&l](Button b, bool works = true) {
@@ -42,7 +51,6 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
         case Held::Shift:
             light(Button::Shift);
             light(Button::Erase);
-            light(Button::Duplicate, s.overlay != Overlay::File);  // mixes two patterns
             light(Button::StripPerform);
             light(Button::File);
             light(Button::Macro);
@@ -50,6 +58,8 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             light(Button::Variation, s.canUndo);
             light(Button::PagePrev, s.octave > 0);
             light(Button::PageNext, s.octave < 7);
+            for (int k = 0; k < kActionKeys && s.shiftKeys; ++k)
+                l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;
         case Held::Nothing: break;
     }
@@ -101,6 +111,8 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::StripMod, !s.perform && s.stripMode == StripMode::Mod);
     light(Button::StripPerform, s.perform || s.stripMode == StripMode::Perform);
     light(Button::StripNotes, !s.perform && s.stripMode == StripMode::Notes);
+
+    for (int k = 0; k < kActionKeys; ++k) l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Dim);
 
     light(Button::PrevTrack);
     light(Button::NextTrack);

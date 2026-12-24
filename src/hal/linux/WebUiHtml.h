@@ -338,6 +338,7 @@ body.learning .chassis{cursor:crosshair}
     <button id="midi-pads" hidden>KEYS AS PADS</button>
     <button id="midi-learn" hidden>LEARN</button>
     <button id="midi-clear" hidden>RESET MAP</button>
+    <button id="btn-dirty">SHOW REDRAWS</button>
     <span id="midi-status"></span>
     <span id="midi-maps"></span>
   </div>
@@ -381,10 +382,10 @@ body.learning .chassis{cursor:crosshair}
               <button class="soft-btn" data-btn="3"><span class="soft-lbl mono">4 MIX/FX</span></button>
             </div>
             <div class="grid4" id="soft-r">
-              <button class="soft-btn" id="btn-play" data-btn="14" data-led="#38E070"><span class="soft-lbl mono">PLAY</span></button>
-              <button class="soft-btn" id="btn-engine" data-btn="5"><span class="soft-lbl mono">ENGINE</span></button>
-              <button class="soft-btn" id="btn-mute" data-btn="4"><span class="soft-lbl mono">MUTE</span></button>
-              <button class="soft-btn" id="btn-dirty" style="--led:#FBBF24"><span class="soft-lbl mono">DIRTY</span></button>
+              <button class="soft-btn" data-btn="54"><span class="soft-lbl mono" data-key="0">&nbsp;</span></button>
+              <button class="soft-btn" data-btn="55"><span class="soft-lbl mono" data-key="1">&nbsp;</span></button>
+              <button class="soft-btn" data-btn="56"><span class="soft-lbl mono" data-key="2">&nbsp;</span></button>
+              <button class="soft-btn" data-btn="57"><span class="soft-lbl mono" data-key="3">&nbsp;</span></button>
             </div>
           </div>
           <div class="grid2">
@@ -490,7 +491,7 @@ body.learning .chassis{cursor:crosshair}
   </section>
 
   <div class="hints mono">
-    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Q (hold): Perform | R: Auto | C (hold): Erase | Tab: Dirty</span>
+    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Q (hold): Perform | R: Auto | C (hold): Erase | Tab: Redraws</span>
     <span>Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
   </div>
 </main>
@@ -516,6 +517,7 @@ const panel = {
   seqMask: 0, seqLen: 16, seqPage: 0, seqPages: 1, seqSel: 0, seqStep: 0, seqNote: 'C3',
   padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
   lights: { buttons: '', pads: '', strip: '' },
+  keys: ['PLAY', 'ENGINE', 'MUTE', ''],
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
   audioLoad: 0, kbPerSec: 0, audioDesc: '---'
@@ -868,6 +870,8 @@ function renderPads() {
 const lightEls = [...document.querySelectorAll('[data-btn],[data-hold-btn],[data-light]')]
   .map(el => [el, Number(el.dataset.btn || el.dataset.holdBtn || el.dataset.light)]);
 
+const keyEls = [...document.querySelectorAll('[data-key]')];
+
 function renderPanel() {
   const accent = COLORS[panel.track] || COLORS[0];
   document.documentElement.style.setProperty('--active-accent', accent);
@@ -879,7 +883,8 @@ function renderPanel() {
     b.classList.toggle('muted', ((panel.muted >> i) & 1) === 1);
     b.classList.toggle('soloed', ((panel.solo >> i) & 1) === 1);
   });
-  document.getElementById('btn-dirty').classList.toggle('led-on', dirtyOn);
+  keyEls.forEach((el, i) => { el.textContent = panel.keys[i] || '\u00a0'; });
+  document.getElementById('btn-dirty').classList.toggle('on', dirtyOn);
   document.querySelectorAll('[data-pm]').forEach(b => {
     b.classList.toggle('overlay-ring', Number(b.dataset.pm) === panel.padMode && panel.overlay === 1);
   });
