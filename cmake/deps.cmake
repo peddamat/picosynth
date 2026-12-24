@@ -161,6 +161,39 @@ else()
     target_compile_options(plaits_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdio")
 endif()
 
+# --- Mutable Instruments Clouds (MIT), from the same repository.
+# Its window.h lost "done_ = false" in a clean-up of double assignments. Without it no window ever plays
+# and STRETCH stays silent.
+set(_clouds_window_h ${eurorack_SOURCE_DIR}/clouds/dsp/window.h)
+file(READ ${_clouds_window_h} _text)
+string(REPLACE "    phase_ = 0;\n    regenerated_ = false;" "    phase_ = 0;\n    done_ = false;\n    regenerated_ = false;"
+    _patched "${_text}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_clouds_window_h} "${_patched}")
+endif()
+if(NOT _patched MATCHES "phase_ = 0;\n    done_ = false;")
+    message(FATAL_ERROR "The Clouds window.h patch no longer applies")
+endif()
+# Its correlator shifts a 32-bit word by 32 when the bit offset is 0. That is undefined: ARM gives the 0 it
+# needs, but x86 does not shift at all, so the simulator could pick other STRETCH matches than the board.
+set(_clouds_correlator ${eurorack_SOURCE_DIR}/clouds/dsp/correlator.cc)
+file(READ ${_clouds_correlator} _text)
+string(REPLACE ">> (32 - offset_bits)" ">> 1 >> (31 - offset_bits)" _patched "${_text}")
+if(NOT _patched STREQUAL _text)
+    file(WRITE ${_clouds_correlator} "${_patched}")
+endif()
+if(NOT _patched MATCHES ">> 1 >> \\(31 - offset_bits\\)")
+    message(FATAL_ERROR "The Clouds correlator.cc patch no longer applies")
+endif()
+file(GLOB_RECURSE _clouds_sources ${eurorack_SOURCE_DIR}/clouds/dsp/*.cc)
+add_library(clouds_used STATIC ${_clouds_sources} ${eurorack_SOURCE_DIR}/clouds/resources.cc)
+target_link_libraries(clouds_used PUBLIC plaits_used)  # stmlib, include folder and definitions
+if(MSVC)
+    target_compile_options(clouds_used PRIVATE /w /FIcstddef /FIcstdio)
+else()
+    target_compile_options(clouds_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdio")
+endif()
+
 # --- Google MSFA DX7 engine (Apache 2.0).
 FetchContent_Declare(msfa
     GIT_REPOSITORY https://github.com/google/music-synthesizer-for-android.git

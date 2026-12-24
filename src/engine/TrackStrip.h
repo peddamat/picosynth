@@ -22,7 +22,7 @@ public:
     void Process(float* left, float* right, size_t frames);  // right is null on mono tracks
 
     bool Active() const { return !bypassEnvelope_ && stage_ != Stage::Idle; }
-    float FxSend() const { return fxSend_; }  // stored only, until the FX bus exists (Milestone 5)
+    float FxSend() const { return fxSend_; }  // SEND A in the mixer
 
 private:
     void JumpToTargets();

@@ -22,6 +22,17 @@ void Line(std::string& out, const char* format, Args... args) {
     out += '\n';
 }
 
+template <size_t N>
+std::string Numbers(const float (&values)[N]) {
+    std::string out;
+    for (float v : values) {
+        char number[32];
+        std::snprintf(number, sizeof number, " %.9g", double(v));
+        out += number;
+    }
+    return out;
+}
+
 // Takes one line apart. After the first bad value every call fails.
 class Fields {
 public:
@@ -133,6 +144,11 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p) {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Float(track.level, 0.0f, 1.0f);
         f.Float(track.pan, 0.0f, 1.0f);
+    } else if (key == "sendb") {
+        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
+        f.Float(track.sendB, 0.0f, 1.0f);
+    } else if (key == "fx") {
+        for (float& v : p.fx) f.Float(v, 0.0f, 1.0f);
     } else if (key == "file") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Int(track.downmix, 0, 1);
@@ -191,16 +207,13 @@ std::string WriteProject(const ProjectData& p) {
         for (uint8_t slot : s.patternIdx) slots += " " + std::to_string(slot + 1);
         Line(out, "scene %d %d %d %d%s", i + 1, int(s.mutedMask), int(s.bars), int(s.inChain), slots.c_str());
     }
+    Line(out, "fx%s", Numbers(p.fx).c_str());
     for (int t = 0; t < kNumTracks; ++t) {
         const ProjectTrack& track = p.tracks[t];
-        std::string params;
-        for (float v : track.params) {
-            char number[32];
-            std::snprintf(number, sizeof number, " %.9g", double(v));
-            params += number;
-        }
+        const std::string params = Numbers(track.params);
         Line(out, "track %d %s %d%s", t + 1, kEngineKeys[int(track.engine)], track.activePattern + 1, params.c_str());
         Line(out, "mix %d %.9g %.9g", t + 1, double(track.level), double(track.pan));
+        Line(out, "sendb %d %.9g", t + 1, double(track.sendB));
         if (track.file[0]) Line(out, "file %d %d %s", t + 1, int(track.downmix), track.file);
         if (track.hasPatch) {
             std::string hex;
@@ -229,7 +242,7 @@ std::string WriteProject(const ProjectData& p) {
 
 LoadError ReadProject(const std::string& text, ProjectData& project) {
     auto parsed = std::make_unique<ProjectData>();
-    bool first = true, complete = false;
+    bool first = true, complete = false, effects = false;
     for (size_t at = 0; at < text.size() && !complete;) {
         const size_t newline = text.find('\n', at);
         if (newline == std::string::npos) break;  // cut off
@@ -247,11 +260,15 @@ LoadError ReadProject(const std::string& text, ProjectData& project) {
         } else if (key == "end") {
             complete = true;
         } else {
+            effects |= key == "fx";
             ReadLine(key, fields, *parsed);
             if (!fields.Ok()) return LoadError::BadProject;
         }
     }
     if (!complete) return LoadError::BadProject;
+    // FX SEND did nothing before the effects existed, but it was stored as 25 %.
+    if (!effects)
+        for (ProjectTrack& track : parsed->tracks) track.params[kFxSend] = 0.0f;
     project = *parsed;
     return LoadError::None;
 }

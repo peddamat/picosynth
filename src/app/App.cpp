@@ -30,6 +30,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
         model_.selectedStep[t] = 0;
         model_.level[t] = kDefaultLevel;
         model_.pan[t] = kDefaultPan;
+        model_.sendB[t] = 0.0f;
         pendingEngine_[t] = -1;
         for (int s = 0; s < kPatternSlots; ++s) {
             patternBank_[t][s] = SeqTrackPattern{};
@@ -55,6 +56,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
         else if (sc == 2) scenes_[sc].mutedMask = 0x08u;
         else if (sc == 3) scenes_[sc].mutedMask = 0x01u;
     }
+    for (int i = 0; i < kNumFxParams; ++i) model_.fx[i] = DefaultFxParam(i);
     bank_.sceneFilledMask = 0x0Fu;
     for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
     PublishPattern();
@@ -674,7 +676,7 @@ void App::HandleBrowserEncoder(int slot, float change) {
 }
 
 void App::RequestPreview(std::chrono::milliseconds delay) {
-    if (!BrowserFile()) return;
+    if (!BrowserFile() && sampler_.listRead) return;  // a list that is still being read may bring one
     preview_.wanted = true;  // ServicePreview sends it
     preview_.due = Clock::now() + delay;
     DropPreview();
@@ -710,7 +712,7 @@ void App::ServicePreview() {
     if (Clock::now() < preview_.due || loadingTrack_ >= 0 || core_.PreviewBusy()) return;
     const char* name = BrowserFile();
     if (!name) {
-        preview_.wanted = false;
+        if (sampler_.listRead) preview_.wanted = false;
         return;
     }
     if (sampler_.browser.type == BrowserState::Dx7) {
@@ -929,6 +931,7 @@ ProjectData App::CollectProject() const {
     p.quantize = bank_.quantize;
     p.songChain = bank_.songChain;
     std::copy(scenes_, scenes_ + kNumScenes, p.scenes);
+    for (int i = 0; i < kNumFxParams; ++i) p.fx[i] = model_.fx[i].load(relaxed);
     for (int t = 0; t < kNumTracks; ++t) {
         ProjectTrack& track = p.tracks[t];
         const TrackSource& source = sources_[t];
@@ -936,6 +939,7 @@ ProjectData App::CollectProject() const {
         for (int i = 0; i < kNumParams; ++i) track.params[i] = model_.params[t][i].load(relaxed);
         track.level = model_.level[t].load(relaxed);
         track.pan = model_.pan[t].load(relaxed);
+        track.sendB = model_.sendB[t].load(relaxed);
         std::memcpy(track.file, source.file, sizeof track.file);
         track.downmix = source.downmix;
         track.hasPatch = source.hasPatch;
@@ -972,6 +976,11 @@ void App::ApplyProject(const ProjectData& p) {
     model_.lockActive.store(false, relaxed);
     brain_ = p.brain;
     PublishBrain();
+
+    for (int i = 0; i < kNumFxParams; ++i) {
+        model_.fx[i].store(p.fx[i], relaxed);
+        SendToAudio({AudioEvent::Type::Fx, 0, uint8_t(i), p.fx[i]});
+    }
 
     bank_.activeScene = p.activeScene;
     bank_.queuedScene = -1;
@@ -1017,6 +1026,8 @@ void App::ApplyProject(const ProjectData& p) {
         model_.pan[t].store(track.pan, relaxed);
         SendToAudio({AudioEvent::Type::TrackLevel, uint8_t(t), 0, track.level});
         SendToAudio({AudioEvent::Type::TrackPan, uint8_t(t), 0, track.pan});
+        model_.sendB[t].store(track.sendB, relaxed);
+        SendToAudio({AudioEvent::Type::TrackSendB, uint8_t(t), 0, track.sendB});
     }
     PublishPattern();
     for (int t = 0; t < kNumTracks; ++t)
@@ -1291,17 +1302,24 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
-            if (view == int(View::Mix) && slot < 2) {
-                std::atomic<float>& value = slot == 0 ? model_.level[track] : model_.pan[track];
-                const float next = std::min(1.0f, std::max(0.0f, value.load(relaxed) + e.value));
+            if (view == int(View::Mix) && slot != 2) {
+                using Type = AudioEvent::Type;
+                const int fx = model_.fxPage.load(relaxed) * 4 + slot - 4;
+                std::atomic<float>& value = slot == 0   ? model_.level[track]
+                                            : slot == 1 ? model_.pan[track]
+                                            : slot == 3 ? model_.sendB[track]
+                                                        : model_.fx[fx];
+                float next = std::min(1.0f, std::max(0.0f, value.load(relaxed) + e.value));
+                if (slot >= 4 && fx == kFxFreeze) next = e.value > 0.0f ? 1.0f : 0.0f;  // a switch
                 value.store(next, relaxed);
-                SendToAudio({slot == 0 ? AudioEvent::Type::TrackLevel : AudioEvent::Type::TrackPan, uint8_t(track), 0, next});
+                if (slot >= 4)
+                    SendToAudio({Type::Fx, 0, uint8_t(fx), next});
+                else
+                    SendToAudio({slot == 0 ? Type::TrackLevel : slot == 1 ? Type::TrackPan : Type::TrackSendB,
+                                 uint8_t(track), 0, next});
                 break;
             }
-            if (view == int(View::Mix)) {
-                if (slot != 2) break;
-                slot = kFxSend;  // SEND A is the same knob as on the SOUND page
-            }
+            if (view == int(View::Mix)) slot = kFxSend;  // SEND A is the same knob as on the SOUND page
             if (view != int(View::Seq)) {
                 if (model_.eventsMode.load(relaxed)) {
                     const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
@@ -1464,8 +1482,7 @@ void App::Handle(const InputEvent& e) {
                 model_.selectedStep[track].store(next, relaxed);
                 seqEnc_[track][0] = float(next) / float(kSeqSteps - 1);
             } else {
-                const int next = (track + dir + kNumTracks) % kNumTracks;
-                Handle({InputEvent::Type::Button, uint8_t(int(Button::Track1) + next), 1.0f});
+                model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
             }
             break;
         }
@@ -1752,7 +1769,10 @@ void App::UiLoop() {
         for (int t = 0; t < kNumTracks; ++t) {
             s.level[t] = model_.level[t].load(relaxed);
             s.pan[t] = model_.pan[t].load(relaxed);
+            s.sendB[t] = model_.sendB[t].load(relaxed);
         }
+        for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = model_.fx[i].load(relaxed);
+        s.fxPage = model_.fxPage.load(relaxed);
         s.padMode = PadMode(model_.padMode.load(relaxed));
         s.overlay = Overlay(model_.overlay.load(relaxed));
         s.fixedVel = model_.fixedVel.load(relaxed);

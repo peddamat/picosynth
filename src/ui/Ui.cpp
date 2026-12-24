@@ -378,7 +378,19 @@ uint64_t MixBarKey(const UiState& s, int bar) { return Key().Add(s.track).Add(mi
 uint64_t MixEncoderKey(const UiState& s, int slot) {
     char text[16] = {};
     mix::FormatParam(slot, s, text, sizeof text);
-    return Key().Add(s.track).Add(mix::KnobUsed(slot) && s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text);
+    return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text);
+}
+uint64_t MixHeaderRightKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.fxPage).Add(FxModeIndex(s.fx[kFxMode])).Add(mix::RepeatMs(s));
+}
+uint64_t MixPictureKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.fxPage < 2);
+    if (s.fxPage < 2)
+        for (int i = kFxPosition; i <= kFxTexture; ++i) k.Add(s.fx[i]);
+    else
+        k.Add(mix::RepeatMs(s)).Add(s.fx[kDelayFeedback]).Add(s.fx[kDelayWidth]);
+    return k.Add(FreezeOn(s.fx[kFxFreeze]));
 }
 uint64_t FileHelpKey(const UiState&, int) { return Key(); }
 uint64_t BrowserEncoderKey(const UiState& s, int slot) {
@@ -390,7 +402,9 @@ uint64_t BrowserEncoderKey(const UiState& s, int slot) {
 
 }  // namespace
 
-const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
+const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
+    const View view = state.view;
+    const Overlay overlay = state.overlay;
     static const Page patternPages[2] = {
         {{{pat::kHeader, pat::DrawHeaderLeft, PatternHeaderLeftKey, 0},
           {pat::kPatternGrid, pat::DrawPatternGrid, PatternGridKey, 0},
@@ -540,7 +554,7 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
           {EncoderRect(2), mix::DrawEncoder, MixEncoderKey, 2},
           {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 3}},
          13},
-        {{{mix::kHeader, mix::DrawHeaderRight, TrackKey, 0},
+        {{{mix::kHeader, mix::DrawHeaderRight, MixHeaderRightKey, 0},
           {mix::BarRect(0), mix::DrawBar, MixBarKey, 0},
           {mix::BarRect(1), mix::DrawBar, MixBarKey, 1},
           {mix::BarRect(2), mix::DrawBar, MixBarKey, 2},
@@ -550,6 +564,13 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
           {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 7}},
          8},
     };
+    static const Page effectPage = {{{mix::kHeader, mix::DrawHeaderRight, MixHeaderRightKey, 0},
+                                     {mix::kPicture, mix::DrawPicture, MixPictureKey, 0},
+                                     {EncoderRect(0), mix::DrawEncoder, MixEncoderKey, 4},
+                                     {EncoderRect(1), mix::DrawEncoder, MixEncoderKey, 5},
+                                     {EncoderRect(2), mix::DrawEncoder, MixEncoderKey, 6},
+                                     {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 7}},
+                                    6};
     if (overlay == Overlay::Pad) return padPages[screen];
     if (overlay == Overlay::Transport) return transportPages[screen];
     if (overlay == Overlay::Pattern) return patternPages[screen];
@@ -558,7 +579,7 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     if (view == View::Sampler) return samplerPages[screen];
-    return mixPages[screen];
+    return screen == 1 && state.fxPage != mix::kReturnsPage ? effectPage : mixPages[screen];
 }
 
 Ui::Ui()
@@ -571,13 +592,15 @@ void Ui::Invalidate() {
 }
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
-    const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_;
+    const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
+                         state.fxPage != shownFxPage_;
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
+    shownFxPage_ = state.fxPage;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
-        const Page& page = PageFor(state.view, state.overlay, screen);
+        const Page& page = PageFor(state, screen);
         DirtyRects dirty;
 
         if (newView) {

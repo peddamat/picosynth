@@ -49,27 +49,29 @@ int BarLength(const UiState& s, int bar) {
     return int(std::max(0.0f, part) * float(kBarW) + 0.5f);
 }
 
-const char* ParamName(int slot) {
-    static const char* const names[8] = {"LEVEL", "PAN", "SEND A", "SEND B", "", "", "", ""};
-    return names[slot & 7];
-}
+int FxSlotOf(int slot, const UiState& s) { return s.fxPage * 4 + slot - 4; }
 
-bool KnobUsed(int slot) { return slot < 3; }
+const char* ParamName(int slot, const UiState& s) {
+    static const char* const names[4] = {"LEVEL", "PAN", "SEND A", "SEND B"};
+    return slot < 4 ? names[slot] : FxParamName(FxSlotOf(slot, s));
+}
 
 float EncoderValue(int slot, const UiState& s) {
     if (slot == 0) return s.level[s.track];
     if (slot == 1) return s.pan[s.track];
-    return slot == 2 ? s.params[kFxSend] : 0.0f;
+    if (slot == 2) return s.params[kFxSend];
+    return slot == 3 ? s.sendB[s.track] : s.fx[FxSlotOf(slot, s)];
 }
 
 void FormatParam(int slot, const UiState& s, char* text, size_t size) {
-    text[0] = 0;
     if (slot == 0)
         FormatLevel(s.level[s.track], text, size);
     else if (slot == 1)
         FormatPan(s.pan[s.track], text, size);
-    else if (slot == 2)
-        monad::FormatParam(s.engine, kFxSend, s.params[kFxSend], text, size);
+    else if (slot < 4)  // both sends look alike
+        monad::FormatParam(s.engine, kFxSend, EncoderValue(slot, s), text, size);
+    else
+        FormatFxParam(FxSlotOf(slot, s), EncoderValue(slot, s), text, size);
 }
 
 void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
@@ -79,7 +81,77 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
 }
 
 void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
-    Header(fb, "MASTER", "LIMITER -0.3 dBFS", kTrackColors[s.track]);
+    static const char* const names[kNumFxPages] = {"CLOUDS", "CLOUDS 2", "DELAY", "RETURNS & MASTER"};
+    char text[32];
+    if (s.fxPage < 2)
+        std::snprintf(text, sizeof text, "SEND A " MONAD_BULLET " %s", FxModeName(FxModeIndex(s.fx[kFxMode])));
+    else if (s.fxPage == 2)
+        std::snprintf(text, sizeof text, "SEND B " MONAD_BULLET " %d ms", RepeatMs(s));
+    else
+        std::snprintf(text, sizeof text, "LIMITER -0.3 dBFS");
+    Header(fb, names[s.fxPage], text, kTrackColors[s.track]);
+    for (int i = 0; i < kNumFxPages; ++i)
+        fb.Fill({kScreenW / 2 - 22 + i * 12, 11, 6, 6}, i == s.fxPage ? kText : 0x334155);
+}
+
+int RepeatMs(const UiState& s) {
+    const float bpm = s.pattern ? s.pattern->bpm : 120.0f;
+    return int(DelaySteps(s.fx[kDelayTime]) * 15000.0f / std::max(kSeqMinBpm, bpm) + 0.5f);
+}
+
+// Shows what the knobs do, not the real grains. Those would have to be redrawn and sent all the time.
+static void DrawGrains(Framebuffer& fb, const UiState& s) {
+    const Color accent = kTrackColors[s.track];
+    const float position = s.fx[kFxPosition], size = s.fx[kFxSize], density = s.fx[kFxDensity], texture = s.fx[kFxTexture];
+    const auto shade = [&](int percent) {
+        Color c = 0;
+        for (int shift = 0; shift < 24; shift += 8) c |= ((accent >> shift & 255) * Color(percent) / 100) << shift;
+        return c;
+    };
+    const float right = float(kPicture.x + kPicture.w - 16), width = float(kPicture.w - 32);
+    const float playhead = right - position * width;  // the newest sound is on the right
+    const int count = 4 + int(std::fabs(density - 0.5f) * 2.0f * 44.0f);
+    uint32_t random = 12345;
+    const auto next = [&] {
+        random = random * 1103515245u + 12345u;
+        return float(random >> 16 & 0x7FFF) / 32767.0f - 0.5f;
+    };
+    for (int i = 0; i < count; ++i) {
+        const float x = playhead + next() * (24.0f + size * 120.0f), y = 111.0f + next() * (30.0f + texture * 76.0f);
+        const float radius = 2.0f + size * 9.0f;
+        fb.Disc(std::max(28.0f, std::min(452.0f, x)), y, radius, shade(30 + (i * 37) % 60));
+    }
+    fb.Fill({int(playhead), kPicture.y + 1, 1, kPicture.h - 2}, 0xE2E8F0);
+    if (FreezeOn(s.fx[kFxFreeze])) fb.Text(kFontBodyBold, kPicture.x + 10, kPicture.y + 18, "FREEZE", 0x7DD3FC);
+}
+
+static void DrawRepeats(Framebuffer& fb, const UiState& s) {
+    constexpr int middle = kPicture.y + kPicture.h / 2, left = kPicture.x + 16, height = 60;
+    constexpr float kPixelsPerMs = 0.105f;  // four seconds across
+    const float feedback = 0.95f * s.fx[kDelayFeedback], width = s.fx[kDelayWidth];
+    fb.Fill({kPicture.x + 1, middle, kPicture.w - 2, 1}, 0x334155);
+    fb.Text(kFontSmall, kPicture.x + 6, kPicture.y + 14, "L", kDim);
+    fb.Text(kFontSmall, kPicture.x + 6, kPicture.y + kPicture.h - 6, "R", kDim);
+    fb.Fill({left, middle - height / 2, 3, height}, 0xE2E8F0);  // the note itself
+    float level = 1.0f;
+    for (int i = 1; i < 64; ++i, level *= feedback) {
+        const int x = left + int(float(i * RepeatMs(s)) * kPixelsPerMs);
+        if (x > kPicture.x + kPicture.w - 8) break;
+        const float loud = level * 0.5f * (1.0f + width), quiet = level * 0.5f * (1.0f - width);
+        const int up = int((i & 1 ? loud : quiet) * float(height)), down = int((i & 1 ? quiet : loud) * float(height));
+        if (up + down < 1) break;
+        fb.Fill({x, middle - up, 4, up}, kTrackColors[s.track]);
+        fb.Fill({x, middle + 1, 4, down}, kTrackColors[s.track]);
+    }
+}
+
+void DrawPicture(Framebuffer& fb, const UiState& s, int) {
+    fb.Fill(kPicture, 0x0C0E15);
+    fb.Outline(kPicture, 0x1B2030);
+    if (s.fxPage < 2)
+        DrawGrains(fb, s);
+    else
+        DrawRepeats(fb, s);
 }
 
 void DrawChannel(Framebuffer& fb, const UiState& s, int track) {
@@ -122,7 +194,7 @@ void DrawBar(Framebuffer& fb, const UiState& s, int bar) {
 void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
     char text[16];
     FormatParam(slot, s, text, sizeof text);
-    browser::DrawKnob(fb, s, slot, KnobUsed(slot), EncoderValue(slot, s), text, ParamName(slot));
+    browser::DrawKnob(fb, s, slot, true, EncoderValue(slot, s), text, ParamName(slot, s));
 }
 
 }  // namespace mix

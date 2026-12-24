@@ -14,7 +14,7 @@ constexpr int kMaxFileName = 128;  // bytes of UTF-8 with the closing zero
 struct ProjectTrack {
     EngineId engine = EngineId::DaisyVa;
     float params[kNumParams] = {};
-    float level = kDefaultLevel, pan = kDefaultPan;
+    float level = kDefaultLevel, pan = kDefaultPan, sendB = 0.0f;
     char file[kMaxFileName] = {};  // in the sample folder, empty if none
     bool downmix = false;
     bool hasPatch = false;
@@ -34,7 +34,12 @@ struct ProjectData {
     QuantizeMode quantize = QuantizeMode::Bar;
     bool songChain = false;
     SceneSlot scenes[kNumScenes];
+    float fx[kNumFxParams];  // DefaultFxParam
     ProjectTrack tracks[kNumTracks];
+
+    ProjectData() {
+        for (int i = 0; i < kNumFxParams; ++i) fx[i] = DefaultFxParam(i);
+    }
 };
 
 // One "key values..." per line. The same data always gives the same text.

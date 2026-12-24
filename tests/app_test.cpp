@@ -319,6 +319,13 @@ static void TestProjects() {
             mk3.Push(InputEvent::Type::EncoderTurn, 0, -0.1f);
             mk3.Push(InputEvent::Type::EncoderTurn, 1, 0.05f);
             waitFor("level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
+            mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.3f);
+            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            waitFor("DELAY page", [&] { return mk3.knob[4] == DefaultFxParam(kDelayTime) && mk3.knob[3] > 0.29f; });
+            mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.5f);
+            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
             mk3.Press(Button::ViewSound);
             shifted(Button::File);
             saved("PROJECT_001.monad");
@@ -351,8 +358,12 @@ static void TestProjects() {
         waitFor("voice 8 has algorithm 8", [&] { return std::fabs(mk3.knob[0] - 7.0f / 31.0f) < 0.001f; });
         mk3.Press(Button::ViewMix);
         waitFor("track 1 at 0 dB", [&] { return mk3.view == int(View::Mix) && mk3.knob[0] == kDefaultLevel; });
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);  // to track 2
+        mk3.Press(Button::NextTrack);
         waitFor("its level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
+        waitFor("its SEND B", [&] { return std::fabs(mk3.knob[3] - 0.3f) < 0.001f; });
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        waitFor("the delay", [&] { return std::fabs(mk3.knob[5] - DefaultFxParam(kDelayFeedback) - 0.5f) < 0.001f; });
 
         if (round == 0) {
             mk3.Press(Button::File);
