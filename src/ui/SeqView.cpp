@@ -143,7 +143,7 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
             fb.Fill({x + 4, 156 - barH, 20, barH}, isPlayhead ? 0xFFFFFF : accent);
         }
 
-        char num[8];
+        char num[12];
         std::snprintf(num, sizeof num, "%d", i + 1);
         const Color numColor = isPlayhead ? 0xFFFFFF : (inLen ? kDim : 0x282E3E);
         fb.TextCentered(kFontSmall, x + 14, 172, num, numColor);
@@ -224,13 +224,14 @@ void DrawEuclidRing(Framebuffer& fb, const UiState& s, int) {
         fb.Polyline(pts, ptsCount + 1, 1.5f, accent);
     }
 
+    const float large = len > 32 ? 3.0f : 4.0f, small = len > 32 ? 1.25f : 2.0f;
     for (int i = 0; i < len; ++i) {
         const float a = -kPi * 0.5f + (float(i) / float(len)) * 2.0f * kPi;
         const float px = cx + std::cos(a) * radius;
         const float py = cy + std::sin(a) * radius;
         const bool active = trk.steps[i].active;
         const bool isPh = i == playhead;
-        fb.Disc(px, py, active ? 4.0f : 2.0f, isPh ? 0xFFFFFF : (active ? accent : 0x334155));
+        fb.Disc(px, py, active ? large : small, isPh ? 0xFFFFFF : (active ? accent : 0x334155));
     }
 
     char label[24];

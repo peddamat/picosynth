@@ -616,7 +616,7 @@ static void TestNoteLength() {
 
 // Two scenes of one bar each, the first with a note in the middle, the second with one on its first step. If the switch
 // comes after that step has started, the note is a whole bar late.
-// The arrows and FOLLOW choose the 16 steps that the screen and the pads work on. With one page, they do nothing.
+// The arrows and FOLLOW choose the 16 steps that the screen and the pads work on.
 static void TestPages() {
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_page_test_" + std::to_string(std::random_device()()));
@@ -655,36 +655,47 @@ static void TestPages() {
     waitFor("step 4", [&] { return mk3.steps == 0x9 && mk3.selected == 3; });
     mk3.Press(Button::PagePrev);
     mk3.Press(Button::PageNext);
-    if constexpr (kPages == 1) {
-        step(5);
-        waitFor("still page 1", [&] { return mk3.steps == 0x29 && mk3.page == 0 && mk3.selected == 5 && mk3.follow == 1; });
-    } else {
-        waitFor("page 2", [&] { return mk3.page == 1 && mk3.steps == 0 && mk3.selected == 19 && mk3.follow == 0; });
-        step(0);
-        waitFor("step 17", [&] { return mk3.steps == 1 && mk3.selected == 16; });
-        mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
-        waitFor("back to step 16", [&] { return mk3.page == 0 && mk3.selected == 15; });
-        mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f / float(kSeqSteps - 1));
-        waitFor("step 17 with the knob", [&] { return mk3.page == 1 && mk3.selected == 16; });
-        mk3.Press(Button::Erase);
-        mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);
-        waitFor("erased", [&] { return mk3.steps == 0; });
-        mk3.Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
-        mk3.Press(Button(int(Button::Track1) + 1));
-        waitFor("a track with one page", [&] { return mk3.pages == 1 && mk3.page == 0; });
-        mk3.Press(Button::Track1);
+    waitFor("page 2", [&] { return mk3.page == 1 && mk3.steps == 0 && mk3.selected == 19 && mk3.follow == 0; });
+    step(0);
+    waitFor("step 17", [&] { return mk3.steps == 1 && mk3.selected == 16; });
+    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    waitFor("back to step 16", [&] { return mk3.page == 0 && mk3.selected == 15; });
+    mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f / float(kSeqSteps - 1));
+    waitFor("step 17 with the knob", [&] { return mk3.page == 1 && mk3.selected == 16; });
+    mk3.Press(Button::Erase);
+    mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);
+    waitFor("erased", [&] { return mk3.steps == 0; });
+    mk3.Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
+    mk3.Press(Button(int(Button::Track1) + 1));
+    waitFor("a track with one page", [&] { return mk3.pages == 1 && mk3.page == 0; });
+    mk3.Press(Button::PageNext);
+    step(6);
+    waitFor("the arrow did nothing", [&] { return mk3.selected == 6 && mk3.page == 0; });
+    mk3.Press(Button::Track1);
+    waitFor("the selection comes to the page", [&] { return mk3.pages == kPages && mk3.page == 0 && mk3.selected == 0; });
 
-        mk3.Press(Button::Follow);
-        mk3.Press(Button::Play);
-        for (int page : {1, 2, 0}) waitFor("following", [&] { return mk3.page == page && mk3.follow == 1; });
-        mk3.Press(Button::PageNext);
-        waitFor("chosen by hand", [&] { return mk3.page == 1 && mk3.follow == 0; });
-        const uint32_t now = mk3.step;
-        waitFor("two pages later", [&] { return mk3.step > now + 2 * kPageSteps; });
-        CHECK(mk3.page == 1);
-        mk3.Push(InputEvent::Type::EncoderTurn, 3, -1.0f);  // LENGTH
-        waitFor("shortened", [&] { return mk3.pages == 1 && mk3.page == 0 && mk3.selected < kPageSteps; });
-    }
+    mk3.Press(Button::Follow);
+    mk3.Press(Button::Play);
+    for (int page : {1, 2, 0}) waitFor("following", [&] { return mk3.page == page && mk3.follow == 1; });
+    mk3.Press(Button::PageNext);
+    waitFor("chosen by hand", [&] { return mk3.page == 1 && mk3.follow == 0; });
+    const uint32_t now = mk3.step;
+    waitFor("two pages later", [&] { return mk3.step > now + 2 * kPageSteps; });
+    CHECK(mk3.page == 1);
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, -1.0f);  // LENGTH
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, 15.0f / float(kSeqSteps - 1));
+    waitFor("shortened", [&] { return mk3.pages == 1 && mk3.page == 0 && mk3.selected < kPageSteps; });
+
+    // Many small turns add up, also where one step of the knob is small.
+    const auto shows = [&](int knob, float value) {
+        return [&mk3, knob, value] { return std::fabs(mk3.knob[knob] - value) < 0.001f; };
+    };
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, 1.0f);
+    waitFor("the full length", [&] { return mk3.pages == kPages; });
+    for (int i = 0; i < 30; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 6, 0.1f / 1.5f / float(kSeqSteps));
+    waitFor("EUCLID K 3", shows(6, 3.0f / float(kSeqSteps)));
+    for (int i = 0; i < 50; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 7, 0.1f / 1.5f / float(kSeqSteps - 1));
+    waitFor("ROTATE 5", shows(7, 5.0f / float(kSeqSteps - 1)));
     app->Stop();
     running = false;
     audio.join();
@@ -904,8 +915,10 @@ static void TestAutomation() {
     run(false);
     p = save();
     CHECK(locked(*p, kCutoff) == 16 && LockedSlots(p->tracks[0].patterns[0]) == 1u << kCutoff);
-    for (const SeqStep& s : p->tracks[0].patterns[0].steps)
+    for (int i = 0; i < 16; ++i) {
+        const SeqStep& s = p->tracks[0].patterns[0].steps[i];
         CHECK(std::fabs(FindLock(s, kCutoff)->Value01() - cutoff) < 0.003f && LockCount(s) == 1);
+    }
 
     // A new pass replaces only the steps where the knob moves.
     run(true);
@@ -915,7 +928,7 @@ static void TestAutomation() {
     run(false);
     p = save();
     int changed = 0;
-    for (const SeqStep& s : p->tracks[0].patterns[0].steps) changed += FindLock(s, kCutoff)->Value01() > cutoff + 0.2f;
+    for (int i = 0; i < 16; ++i) changed += FindLock(p->tracks[0].patterns[0].steps[i], kCutoff)->Value01() > cutoff + 0.2f;
     CHECK(changed >= 1 && changed < 16, "%d", changed);
 
     // The mixer's knobs. The fifth knob finds no room and changes nothing that is there.

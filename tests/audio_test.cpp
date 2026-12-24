@@ -738,7 +738,7 @@ static void TestSequencer() {
         CHECK(Peak(Render(*c, 4800)) == 0.0f, "sequencer must stay silent when stopped");
     }
 
-    // Exact 16th-note timing at 124 BPM (5806.45 samples/step) with zero drift over 16 steps.
+    // Exact 16th-note timing at 124 BPM (5806.45 samples/step) with zero drift over the longest pattern.
     {
         Sequencer seq;
         PatternState pat{};
@@ -750,10 +750,11 @@ static void TestSequencer() {
             pat.tracks[0].steps[s].note = uint8_t(48 + s);
             pat.tracks[0].steps[s].gate = 4;
         }
+        pat.tracks[0].length = kSeqSteps;
         const double stepSamples = double(kSampleRate) * 60.0 / (124.0 * 4.0);
         int onsets[kSeqSteps] = {};
         int onsetCount = 0;
-        for (int sample = 0; sample < 100000 && onsetCount < kSeqSteps; sample += int(kControlFrames)) {
+        for (int sample = 0; sample < 400000 && onsetCount < kSeqSteps; sample += int(kControlFrames)) {
             seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
                 if (tr.noteOn && tr.track == 0 && onsetCount < kSeqSteps) onsets[onsetCount++] = sample;
             });
@@ -764,6 +765,30 @@ static void TestSequencer() {
             CHECK(std::fabs(double(onsets[s]) - expected) <= double(kControlFrames),
                   "step %d fired at %d, expected %.1f", s, onsets[s], expected);
         }
+    }
+
+    // Conditions count passes of the whole pattern, and the last step belongs to it.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 200.0f;
+        pat.playing = true;
+        pat.tracks[0].length = kSeqSteps;
+        SeqStep& last = pat.tracks[0].steps[kSeqSteps - 1];
+        last.active = true, last.condA = 2, last.condB = 2;
+        std::vector<uint32_t> hits;
+        while (seq.StepCount() < 4 * kSeqSteps)
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn) hits.push_back(seq.StepCount());
+            });
+        CHECK(hits.size() == 2 && hits[0] == 2 * kSeqSteps - 1 && hits[1] == 4 * kSeqSteps - 1, "%d hits", int(hits.size()));
+
+        SeqTrackPattern euc{};
+        euc.length = kSeqSteps, euc.euclidK = 21, euc.euclidRotate = kSeqSteps - 1;
+        ApplyEuclidean(euc);
+        int active = 0;
+        for (const SeqStep& s : euc.steps) active += s.active;
+        CHECK(active == 21);
     }
 
     // Swing delays odd steps (1, 3, ...) without shifting even steps.

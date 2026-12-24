@@ -10,7 +10,7 @@
 
 namespace monad {
 
-constexpr int kSeqSteps = 16;
+constexpr int kSeqSteps = 64;   // a power of two
 constexpr int kPageSteps = 16;  // what the pads and the step grid show at a time
 constexpr int kPatternSlots = 4;
 constexpr int kNumScenes = 8;

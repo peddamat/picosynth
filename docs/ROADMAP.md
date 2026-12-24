@@ -21,12 +21,12 @@ Each task should keep all tests passing and add tests of its own.
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
-| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** 9a and 9b done |
+| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** 9a to 9c done |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
-2. **9c and 9d**, as planned.
+2. **9d**, as planned.
 3. **2b**, then **6b**, when the Maschine MK3 is here.
 4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
 
@@ -261,8 +261,10 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
    and with a change of pattern. Not yet tried on the board.
 2. **9b. Pages:** **Done.** The screen and the pads show 16 steps at a time. The arrow buttons choose them, and so
    does selecting a step on another page. `FOLLOW` turns the page with the playhead until a page is chosen by hand.
-   Tracks stay on the 4D encoder and the group buttons. There is one page until 9c.
-3. **9c. 64 steps:** longer patterns in the sequencer, the views and the project file.
+   Tracks stay on the 4D encoder and the group buttons.
+3. **9c. 64 steps:** **Done.** `LENGTH` goes from 1 to 64 steps for each track, in the sequencer, the views and the
+   project file. New steps are empty. Scenes and `BAR` still count 16 steps. To be measured on the board: 8 tracks of
+   64 steps while turning knobs with `AUTO`.
 4. **9d. Comfort:** `REC` stores note lengths, and a pattern can be doubled.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas

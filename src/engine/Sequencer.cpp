@@ -158,11 +158,11 @@ void InitDefaultPatterns(PatternState& state) {
     state.tracks[2].steps[15].velocity = 85;
 
     // Track 3: Euclidean 5/16 lead with subtle melodic movement.
-    static constexpr uint8_t kLeadNotes[kSeqSteps] = {
+    static constexpr uint8_t kLeadNotes[16] = {
         60, 62, 63, 65, 67, 63, 60, 65, 67, 63, 70, 67, 65, 63, 62, 60,
     };
     for (int s = 0; s < kSeqSteps; ++s) {
-        state.tracks[3].steps[s].note = kLeadNotes[s];
+        state.tracks[3].steps[s].note = kLeadNotes[s % 16];
     }
     state.tracks[3].euclidK = 5;
     state.tracks[3].euclidRotate = 0;
@@ -318,9 +318,9 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
         case 5:
             return Clamp01(pattern.swing / kSeqMaxSwing);
         case 6:
-            return Clamp01(float(trk.euclidK) / float(kSeqSteps));
+            return Clamp01(float(trk.euclidK) / float(len));
         case 7:
-            return Clamp01(float(trk.euclidRotate) / float(kSeqSteps - 1));
+            return Clamp01(float(trk.euclidRotate) / float(std::max(1, len - 1)));
         default:
             return 0.0f;
     }

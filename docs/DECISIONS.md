@@ -238,8 +238,19 @@ changed, and the owner approved the plan with them on 20 December 2026.
 ## Pages of steps (Milestone 9b)
 
 - **The selected step is on the page that was chosen last.** Turning the page moves the selection along, and selecting
-  a step turns the page, so the knobs change something that can be seen. Only `FOLLOW` shows another page.
+  a step turns the page, so the knobs change something that can be seen. Another track shows the same page, and its
+  selection comes to it. Only `FOLLOW` shows another page than the one with the selected step.
 - **Choosing a page turns `FOLLOW` off** while the sequencer plays. Otherwise it would turn back with the next step.
 - **Only pages that the pattern reaches can be chosen.** A 16-step pattern works as if there were no pages, and
   `STEP` keeps its fine range there.
 - **The arrows are for pages in every view**, not only in `SEQ`, because the pads can show steps in all of them.
+
+## 64 steps (Milestone 9c)
+
+- **Every pattern has room for 64 steps**, whatever its length. Fixed arrays need no allocation, and the whole
+  pattern goes to the audio thread as before. One edit copies about 28 KB instead of 6 KB, on the input thread.
+- **Position 1 of a pattern is not where it was switched on.** `step = global step % length`, so tracks of different
+  lengths keep their places. A 64-step pattern that starts in bar 2 starts at step 17.
+- **The version 1 reader keeps its own limit of 16 steps.** Files of that version can hold no more, so more is damage.
+- **Knobs with steps remember small turns** (`TurnStepped`), unless the value changed elsewhere. `LENGTH` would
+  otherwise jump after a change of pattern, and `EUCLID K` would never move with slow turns.

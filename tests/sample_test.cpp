@@ -779,10 +779,11 @@ static ProjectData RandomProject(std::minstd_rand& random) {
         LimitDx7Patch(t.patch);
         t.activePattern = uint8_t(pick(kPatternSlots));
         for (SeqTrackPattern& pattern : t.patterns) {
-            pattern.length = uint8_t(1 + pick(16)), pattern.euclidK = uint8_t(pick(17)), pattern.euclidRotate = uint8_t(pick(16));
+            pattern.length = uint8_t(1 + pick(kSeqSteps)), pattern.euclidK = uint8_t(pick(kSeqSteps + 1));
+            pattern.euclidRotate = uint8_t(pick(kSeqSteps));
             for (SeqStep& s : pattern.steps) {
                 if (pick(2)) continue;
-                s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint8_t(1 + pick(16)), uint8_t(1 + pick(4)),
+                s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint16_t(1 + pick(kMaxGate)), uint8_t(1 + pick(4)),
                      uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), {}, pick(2) != 0};
                 for (int l = pick(6); l > 0; --l) SetLock(s, pick(kNumLockSlots), part());
             }
@@ -958,9 +959,9 @@ static void TestProjectFormat() {
     // What a later version may write is left out, and reported.
     const std::string tooLong = "file 1 path=\"" + std::string(100, 'a') + "/" + std::string(100, 'b') + "\"";
     for (const char* newer : {"colour 1 2 3", "colour a=\"", "tempo groove=3", "track 9 engine=dx7", "track 1 engine=organ",
-                              "param 1 warmth=0.5", "track 1 engine=plaits\nparam 1 model=vowel", "step 1 1 17 note=48",
+                              "param 1 warmth=0.5", "track 1 engine=plaits\nparam 1 model=vowel", "step 1 1 65 note=48",
                               "step 1 5 1 note=48", "step 1 1 1 note=48,51,55", "step 1 1 1 gate=65", "step 1 1 1 nudge=-0.08",
-                              "step 1 1 1 ratchet=8", "step 1 1 1 cond=first", "step 1 1 1 lock.warmth=1", "pattern 1 1 length=32",
+                              "step 1 1 1 ratchet=8", "step 1 1 1 cond=first", "step 1 1 1 lock.warmth=1", "pattern 1 1 length=65",
                               "step 1 1 1 lock.pan=0 lock.level=0 lock.sendb=0 lock.reso=0 lock.cutoff=0", "scene 9 bars=1",
                               "scene 1 patterns=1,1,1,1,1,1,1,1,1", "scene 1 patterns=5", "song muted=1,9", "fx clouds.mode=spectral",
                               "fx pump.source=9", "file 1 path=\"a.wav\" sha256=00", tooLong.c_str(),
@@ -970,6 +971,22 @@ static void TestProjectFormat() {
         CHECK(read(head2 + newer + "\nend\n") == LoadError::None && back->fromNewer, "%s", newer);
     CHECK(read(head2 + "step 1 1 1 note=50,53 gate=65\nend\n") == LoadError::None &&
           back->tracks[0].patterns[0].steps[0].note == 50 && back->tracks[0].patterns[0].steps[0].gate == kMaxGate);
+    CHECK(read(head2 + "pattern 1 1 length=64 euclid=64 rotate=63\nstep 1 1 64 note=50\nend\n") == LoadError::None &&
+          !back->fromNewer && back->tracks[0].patterns[0].length == 64 && back->tracks[0].patterns[0].steps[63].active);
+    CHECK(read(head + "pattern 1 1 17 0 0\nend\n") == LoadError::BadProject, "version 1 had 16 steps");
+    // The largest project must stay below what SampleLoader reads.
+    auto full = std::make_unique<ProjectData>();
+    for (ProjectTrack& t : full->tracks)
+        for (SeqTrackPattern& pattern : t.patterns) {
+            pattern.length = kSeqSteps;
+            for (SeqStep& s : pattern.steps) {
+                s = {100, 100, 77, kMaxGate - 1, 3, 4, 3, {}, true};
+                for (int l = 0; l < kStepLocks; ++l) SetLock(s, kNumLockSlots - 1 - l, 0.123f);
+            }
+        }
+    const std::string largest = WriteProject(*full);
+    CHECK(read(largest) == LoadError::None && WriteProject(*back) == largest && largest.size() < (1u << 20), "%d bytes",
+          int(largest.size()));
     for (int gate : {1, 15, 16, 17, 56, 1000, kMaxGate}) {
         const std::string length = std::to_string(float(gate) / 16.0f);
         CHECK(read(head2 + "step 1 1 1 note=50 gate=" + length + "\nend\n") == LoadError::None && !back->fromNewer &&
