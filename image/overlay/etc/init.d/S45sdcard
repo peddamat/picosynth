@@ -1,10 +1,12 @@
 #!/bin/sh
 # Mount a microSD card at /mnt/sd if present (for sample storage and file transfers in host mode).
+# The slot is mmcblk1 on the Pico Mini B. The kernel looks for a card only at boot, so insert it first.
 
 case "$1" in
 start)
     mkdir -p /mnt/sd
-    for dev in /dev/mmcblk0p1 /dev/mmcblk0; do
+    mountpoint -q /mnt/sd && exit 0
+    for dev in /dev/mmcblk1p1 /dev/mmcblk1 /dev/mmcblk0p1 /dev/mmcblk0; do
         if [ -b "$dev" ]; then
             mount -o noatime "$dev" /mnt/sd 2>/dev/null && exit 0
         fi
