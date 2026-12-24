@@ -10,6 +10,12 @@ constexpr Rect kWave{12, 38, 456, 144};
 constexpr Rect kFiles{12, 38, 456, 116};
 constexpr Rect kPool{12, 156, 456, 28};
 
+// The part of a SoundFont's preset list that fits on the screen, around the selected one.
+struct PresetRows {
+    int first, end, selected;
+};
+PresetRows VisiblePresets(const UiState&);
+
 void DrawHeaderLeft(Framebuffer&, const UiState&, int);
 void DrawHeaderRight(Framebuffer&, const UiState&, int);
 void DrawWave(Framebuffer&, const UiState&, int);

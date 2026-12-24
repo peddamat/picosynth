@@ -1,4 +1,4 @@
-// The WAV reader, the sample pool, the sampler engine and the loader thread.
+// The WAV reader, the sample pool, the sampler and SoundFont engines and the loader thread.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "MakeSoundFont.h"
 #include "app/SampleLoader.h"
 #include "check.h"
 #include "engine/AudioCore.h"
@@ -73,9 +74,9 @@ static std::string MakeWav(const WavSpec& spec, const std::vector<float>& values
     return file + body;
 }
 
-static SamplePtr Read(const std::string& file, SamplePool& pool, WavError& error, bool downmix = false) {
+static SamplePtr Read(const std::string& file, SamplePool& pool, LoadError& error, bool downmix = false) {
     std::istringstream in(file, std::ios::binary);
-    WavOptions options;
+    LoadOptions options;
     options.downmix = downmix;
     return ReadWav(in, pool, options, error);
 }
@@ -92,9 +93,9 @@ static void TestWavFormats() {
                     spec.tag = tag, spec.bits = bits, spec.channels = channels, spec.rate = 44100;
                     spec.extensible = (variant & 1) != 0, spec.oddChunk = (variant & 2) != 0;
                     SamplePool pool;
-                    WavError error = WavError::ReadFailed;
+                    LoadError error = LoadError::ReadFailed;
                     const SamplePtr s = Read(MakeWav(spec, values), pool, error);
-                    CHECK(s && error == WavError::None, "%d bit, %d channels: %s", bits, channels, WavErrorText(error));
+                    CHECK(s && error == LoadError::None, "%d bit, %d channels: %s", bits, channels, LoadErrorText(error));
                     CHECK(s->frames == values.size() / size_t(channels) && s->channels == channels && s->sampleRate == 44100);
                     for (size_t i = 0; i < values.size(); ++i)
                         CHECK(s->Data()[i] == int(std::lrint(values[i] * 32768.0f)), "value %d", int(i));
@@ -104,7 +105,7 @@ static void TestWavFormats() {
     WavSpec f;
     f.tag = 3, f.bits = 32;
     SamplePool pool;
-    WavError error;
+    LoadError error;
     const SamplePtr s = Read(MakeWav(f, {2.0f, -2.0f, std::nanf(""), INFINITY, 1.0f}), pool, error);
     CHECK(s && s->Data()[0] == 32767 && s->Data()[1] == -32768 && s->Data()[2] == 0 && s->Data()[3] == 0 && s->Data()[4] == 32767);
 
@@ -123,12 +124,12 @@ static void TestWavMalformed() {
     const std::string good = MakeWav(spec, std::vector<float>(64, 0.25f));
     const size_t dataAt = good.find("data") + 8;
     SamplePool pool;
-    WavError error;
+    LoadError error;
     // Cut off anywhere: a clear error, or the frames that are really there.
     for (size_t n = 0; n < good.size(); ++n) {
         const SamplePtr s = Read(good.substr(0, n), pool, error);
         if (n < dataAt + 4)
-            CHECK(!s && error != WavError::None, "%d bytes", int(n));
+            CHECK(!s && error != LoadError::None, "%d bytes", int(n));
         else
             CHECK(s && s->frames == (n - dataAt) / 4, "%d bytes", int(n));
     }
@@ -148,9 +149,9 @@ static void TestWavMalformed() {
 
     WavSpec eight;
     eight.bits = 24, eight.rate = 1000;
-    CHECK(!Read(MakeWav(eight, {0.0f}), pool, error) && error == WavError::Unsupported);
-    CHECK(!Read(MakeWav(WavSpec{}, {}), pool, error) && error == WavError::Empty);
-    CHECK(!ReadWavFile("no/such/file.wav", pool, {}, error) && error == WavError::CannotOpen);
+    CHECK(!Read(MakeWav(eight, {0.0f}), pool, error) && error == LoadError::Unsupported);
+    CHECK(!Read(MakeWav(WavSpec{}, {}), pool, error) && error == LoadError::Empty);
+    CHECK(!ReadWavFile("no/such/file.wav", pool, {}, error) && error == LoadError::CannotOpen);
 }
 
 static void TestPool() {
@@ -160,8 +161,8 @@ static void TestPool() {
     CHECK(!pool.Allocate(2000, 2), "8000 more bytes must not fit");
     CHECK(pool.Used() == a->bytes, "a refused sample must not count");
     CHECK(!pool.Allocate(0xFFFFFFFFu, 2) && !pool.Allocate(0, 1) && !pool.Allocate(10, 3));
-    WavError error;
-    CHECK(!Read(MakeWav(WavSpec{}, std::vector<float>(4000, 0.0f)), pool, error) && error == WavError::PoolFull);
+    LoadError error;
+    CHECK(!Read(MakeWav(WavSpec{}, std::vector<float>(4000, 0.0f)), pool, error) && error == LoadError::PoolFull);
     a.reset();
     CHECK(pool.Used() == 0 && pool.Allocate(2000, 2));
 }
@@ -436,6 +437,193 @@ static LoadResult NextResult(SampleLoader& loader) {
     return r;
 }
 
+// ---- SoundFonts.
+
+static SoundFontPtr ReadFont(const std::string& file, SamplePool& pool, LoadError& error, size_t* needed = nullptr) {
+    std::istringstream in(file, std::ios::binary);
+    LoadOptions options;
+    options.name = "font.sf2";
+    options.bytesNeeded = needed;
+    return ReadSoundFont(in, pool, options, error);
+}
+
+// BANK and PRESET values that select one preset of MakeSoundFont.h.
+static void SelectPreset(SoundFontVoice& v, int index) {
+    v.SetParam(0, index < 2 ? 0.0f : index == 2 ? 0.5f : 1.0f);
+    v.SetParam(1, index == 1 ? 1.0f : 0.0f);
+}
+static void SetupFont(SoundFontVoice& v, int preset) {
+    v.Init(float(kSampleRate));
+    for (int p = 0; p < kNumParams; ++p) v.SetParam(p, DefaultParam(EngineId::SoundFont, 0, p));
+    SelectPreset(v, preset);
+}
+static void RenderSides(SoundFontVoice& v, size_t blocks, std::vector<float>& left, std::vector<float>& right) {
+    left.resize(blocks * kControlFrames), right.resize(blocks * kControlFrames);
+    for (size_t b = 0; b < blocks; ++b) v.ProcessStereo(&left[b * kControlFrames], &right[b * kControlFrames], kControlFrames);
+}
+static float PeakLevel(const std::vector<float>& x) {
+    float p = 0;
+    for (float s : x) p = std::max(p, std::fabs(s));
+    return p;
+}
+
+static void TestFontReading() {
+    const std::string file = SoundFontMaker::Make();
+    SamplePool pool;
+    LoadError error;
+    size_t needed = 0;
+    {
+        const SoundFontPtr font = ReadFont(file, pool, error, &needed);
+        CHECK(font && error == LoadError::None, "%s", LoadErrorText(error));
+        CHECK(font->name == "font.sf2" && font->bytes == needed && pool.Used() == needed);
+        const size_t samples = size_t(SoundFontMaker::kLength + 46) * 2 * 2;
+        CHECK(needed >= samples && needed < samples + 4000, "samples must stay 16-bit: %d bytes", int(needed));
+
+        const FontPresets& p = font->presets;
+        const int banks[4] = {0, 0, 8, 128}, numbers[4] = {0, 5, 5, 0};
+        const char* const names[4] = {"Sine", "Stereo", "Filter", "Kit"};
+        CHECK(p.count == 4);
+        for (int i = 0; i < 4; ++i)
+            CHECK(p.entries[i].bank == banks[i] && p.entries[i].number == numbers[i] &&
+                  std::string(p.entries[i].name) == names[i], "preset %d", i);
+        // Every knob position is a preset that exists, and every preset can be reached.
+        int reached = 0;
+        for (int b = 0; b <= 20; ++b)
+            for (int n = 0; n <= 20; ++n) reached |= 1 << FontPresetIndex(p, float(b) / 20.0f, float(n) / 20.0f);
+        CHECK(reached == 15);
+        char text[16];
+        const float params[kNumParams] = {1.0f, 0.3f, 0.5f, 1.0f};
+        FormatFontParam(p, 0, params, text, sizeof text);
+        CHECK(std::string(text) == "BK 128");
+        FormatFontParam(p, 1, params, text, sizeof text);
+        CHECK(std::string(text) == "000");
+    }
+    CHECK(pool.Used() == 0);
+    SamplePool small(needed - 1);
+    CHECK(!ReadFont(file, small, error, &needed) && error == LoadError::PoolFull && needed > small.Limit());
+    CHECK(small.Used() == 0);
+
+    std::string packed = file;  // mark the first sample as compressed, like an .sf3
+    packed[packed.rfind("shdr") + 8 + 44] = 0x11;
+    CHECK(!ReadFont(packed, pool, error) && error == LoadError::Unsupported);
+}
+
+// Damaged files: an error, or a font that plays without reading outside its memory (run this with ASan).
+static void TestFontMalformed() {
+    const std::string good = SoundFontMaker::Make();
+    const size_t samplesAt = good.find("smpl") + 8, tablesAt = good.find("pdta");
+    SamplePool pool;
+    LoadError error;
+    int loaded = 0, refused = 0;
+    const auto attempt = [&](const std::string& file) {
+        const SoundFontPtr font = ReadFont(file, pool, error);
+        if (!font) {
+            CHECK(error != LoadError::None);
+            ++refused;
+            return;
+        }
+        ++loaded;
+        SoundFontVoice v(font);
+        SetupFont(v, 0);
+        std::vector<float> left, right;
+        for (int i = 0; i < 4; ++i) {
+            SelectPreset(v, i);
+            for (int note : {0, 36, 60, 127}) v.NoteOn(uint8_t(note), 1.0f);
+            RenderSides(v, 20, left, right);
+            for (size_t n = 0; n < left.size(); ++n) CHECK(std::isfinite(left[n]) && std::isfinite(right[n]));
+        }
+    };
+    for (size_t n = 0; n < good.size(); n += n > samplesAt + 8 && n + 100 < tablesAt ? 97 : 1) attempt(good.substr(0, n));
+    CHECK(loaded == 0, "a cut-off file has no complete tables");
+    refused = 0;
+    for (size_t n = 0; n < good.size(); n = n == samplesAt ? tablesAt : n + 1)
+        for (int v : {0, 1, 127, 255}) {
+            std::string bad = good;
+            bad[n] = char(v);
+            attempt(bad);
+        }
+    CHECK(loaded > 100 && refused > 100, "%d loaded, %d refused", loaded, refused);
+    CHECK(pool.Used() == 0);
+}
+
+static void TestFontPlaying() {
+    SamplePool pool;
+    LoadError error;
+    const SoundFontPtr font = ReadFont(SoundFontMaker::Make(), pool, error);
+    std::vector<float> left, right;
+
+    for (int note : {36, 60, 67, 84})
+        for (float detune : {0.0f, 0.5f, 1.0f}) {
+            SoundFontVoice v(font);
+            SetupFont(v, 0);
+            v.SetParam(2, detune);
+            v.NoteOn(uint8_t(note), 1.0f);
+            const double expected = 480.0 * std::pow(2.0, (note - 60 + detune - 0.5) / 12.0);
+            const double cents = 1200.0 * std::log2(MeasureHz(Render(v, 600)) / expected);
+            CHECK(std::fabs(cents) < 1.0, "note %d: %.2f cents off", note, cents);
+        }
+    {
+        SoundFontVoice v(font);
+        SetupFont(v, 0);
+        v.NoteOn(60, 1.0f);
+        v.SetPitchBend(2.0f);
+        Render(v, 100);
+        const double cents = 1200.0 * std::log2(MeasureHz(Render(v, 600)) / (480.0 * std::pow(2.0, 2.0 / 12.0)));
+        CHECK(std::fabs(cents) < 1.0, "bend %.2f cents off", cents);
+    }
+
+    // Hard left and hard right, then both in the middle.
+    SoundFontVoice s(font);
+    SetupFont(s, 1);
+    s.NoteOn(60, 1.0f);
+    RenderSides(s, 300, left, right);
+    CHECK(std::fabs(MeasureHz(left) - 480.0) < 1.0 && std::fabs(MeasureHz(right) - 960.0) < 1.0);
+    CHECK(std::fabs(PeakLevel(left) - SoundFontMaker::kLevel) < 0.01f, "level %f", double(PeakLevel(left)));
+    s.SetParam(3, 0.0f);
+    RenderSides(s, 10, left, right);
+    CHECK(left == right && PeakLevel(left) > 0.1f, "STEREO at 0 is mono");
+
+    // BANK and PRESET leave a sounding note alone, and its key still ends it.
+    SelectPreset(s, 3);
+    CHECK(s.IsActive());
+    s.NoteOff(60);
+    RenderSides(s, 60, left, right);
+    CHECK(!s.IsActive(), "note-off after PRESET");
+
+    // Four notes at most, and no clicks from steals, repeats, releases or a panic.
+    SoundFontVoice v(font);
+    SetupFont(v, 0);
+    std::vector<float> x;
+    const auto add = [&](size_t blocks) {
+        const auto y = Render(v, blocks);
+        x.insert(x.end(), y.begin(), y.end());
+    };
+    for (int i = 0; i < 9; ++i) v.NoteOn(uint8_t(56 + i), 1.0f), add(60);
+    CHECK(PeakLevel(Render(v, 300)) < 4.05f * 0.7072f * SoundFontMaker::kLevel, "too many notes at once");
+    x.clear();
+    for (int i = 0; i < 9; ++i) v.NoteOn(uint8_t(56 + i), 1.0f), add(60);
+    v.NoteOn(60, 1.0f);
+    v.NoteOn(60, 1.0f);
+    add(20);
+    v.NoteOff(60);
+    add(20);
+    v.Panic();
+    add(60);
+    CHECK(!v.IsActive(), "panic must silence everything");
+    const float natural = 0.7072f * SoundFontMaker::kLevel * 6.2832f * 480.0f / 48000.0f * 1.26f;
+    CHECK(MaxStep(x) < 8 * natural + 0.1f, "click of %f", double(MaxStep(x)));
+
+    v.SetParam(kDecay, 0.0f);
+    v.NoteOn(60, 1.0f);
+    Render(v, 120);
+    CHECK(!v.IsActive(), "DECAY must end the note");
+
+    SoundFontVoice none;
+    SetupFont(none, 0);
+    none.NoteOn(60, 1.0f);
+    CHECK(!none.IsActive() && Render(none, 1)[0] == 0.0f);
+}
+
 static void TestOverview() {
     SamplePool pool;
     for (uint32_t frames : {1u, 5u, 448u, 1000u, 100000u}) {
@@ -466,6 +654,7 @@ static void TestLoader() {
     WriteFile(folder / "._A.wav", "junk");
     WriteFile(folder / "notes.txt", "junk");
     WriteFile(folder / "broken.wav", "junk");
+    WriteFile(folder / "d.SF2", SoundFontMaker::Make());
 
     SamplePool pool(20000);
     {
@@ -476,45 +665,61 @@ static void TestLoader() {
         CHECK(loader.RequestList());
         WaitFor([&] { return loader.Files().revision == 1; }, "file list");
         const FileList& list = loader.Files();
-        CHECK(list.folderFound && list.count == 4, "%d files", list.count);
+        CHECK(list.folderFound && list.count == 5, "%d files", list.count);
         CHECK(std::string(list.files[0].name) == "A.wav" && std::string(list.files[1].name) == "b.WAV" &&
-              std::string(list.files[2].name) == "broken.wav" && std::string(list.files[3].name) == "c\xC3\xBC.wav");
+              std::string(list.files[2].name) == "broken.wav" && std::string(list.files[3].name) == "c\xC3\xBC.wav" && std::string(list.files[4].name) == "d.SF2");
         CHECK(list.files[0].bytes == wav.size());
 
         CHECK(loader.RequestLoad(3, 7, "A.wav", false));
         const LoadResult first = NextResult(loader);
-        CHECK(first.track == 3 && first.serial == 7 && first.error == WavError::None && first.sample);
-        CHECK((*first.sample)->name == "A.wav" && (*first.sample)->channels == 2 && loader.Percent() == 100);
-        CHECK(first.bytesNeeded == (*first.sample)->bytes);
+        CHECK(first.track == 3 && first.serial == 7 && first.error == LoadError::None && first.file);
+        CHECK(first.file->sample->name == "A.wav" && first.file->sample->channels == 2 && loader.Percent() == 100);
+        CHECK(first.bytesNeeded == first.file->sample->bytes);
 
         // The same file again must not take RAM twice, but its mono version is another sample.
         const size_t used = pool.Used();
         loader.RequestLoad(4, 1, "A.wav", false);
         const LoadResult again = NextResult(loader);
-        CHECK(again.sample && *again.sample == *first.sample && pool.Used() == used);
+        CHECK(again.file && *again.file == *first.file && pool.Used() == used);
         loader.RequestLoad(4, 2, "A.wav", true);
         const LoadResult mono = NextResult(loader);
-        CHECK(mono.sample && (*mono.sample)->channels == 1 && pool.Used() > used);
+        CHECK(mono.file && mono.file->sample->channels == 1 && pool.Used() > used);
 
         // A changed file is read again.
         WriteFile(folder / "A.wav", MakeWav(stereo, std::vector<float>(400, 0.5f)));
         loader.RequestLoad(4, 3, "A.wav", false);
         const LoadResult changed = NextResult(loader);
-        CHECK(changed.sample && (*changed.sample)->frames == 200);
+        CHECK(changed.file && changed.file->sample->frames == 200);
 
         loader.RequestLoad(0, 1, "c\xC3\xBC.wav", false);
         const LoadResult full = NextResult(loader);
-        CHECK(!full.sample && full.error == WavError::PoolFull && full.bytesNeeded == first.bytesNeeded);
+        CHECK(!full.file && full.error == LoadError::PoolFull && full.bytesNeeded == first.bytesNeeded);
         loader.RequestLoad(0, 1, "broken.wav", false);
-        CHECK(NextResult(loader).error == WavError::NotWav);
+        CHECK(NextResult(loader).error == LoadError::NotWav);
         loader.RequestLoad(0, 1, "gone.wav", false);
-        CHECK(NextResult(loader).error == WavError::CannotOpen);
+        CHECK(NextResult(loader).error == LoadError::CannotOpen);
 
-        delete first.sample;
-        delete again.sample;
-        delete mono.sample;
-        delete changed.sample;
+        delete first.file;
+        delete again.file;
+        delete mono.file;
+        delete changed.file;
         CHECK(pool.Used() == 0, "the loader must not keep samples alive");
+
+        // A SoundFont is kept once too. There is no mono version of it.
+        SamplePool roomy;
+        SampleLoader fonts(roomy);
+        fonts.SetFolder(folder.u8string());
+        fonts.Start();
+        fonts.RequestLoad(1, 1, "d.SF2", false);
+        fonts.RequestLoad(2, 1, "d.SF2", true);
+        const LoadResult font = NextResult(fonts), same = NextResult(fonts);
+        CHECK(font.file && font.file->font && !font.file->sample && *font.file == *same.file && fonts.Percent() == 100);
+        CHECK(font.file->font->name == "d.SF2" && font.file->Bytes() == roomy.Used());
+        delete font.file;
+        delete same.file;
+        CHECK(roomy.Used() == 0);
+        fonts.Stop();
+
         loader.RequestLoad(0, 1, "b.WAV", false);  // nobody takes this one: Stop has to
         WaitFor([&] { return pool.Used() > 0; }, "load");
     }
@@ -541,6 +746,9 @@ int main() {
     TestNotesAndClicks();
     TestExtremes();
     TestStereoPath();
+    TestFontReading();
+    TestFontMalformed();
+    TestFontPlaying();
     TestOverview();
     TestLoader();
     std::puts("sample_test ok");

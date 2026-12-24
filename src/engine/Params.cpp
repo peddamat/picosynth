@@ -6,12 +6,13 @@
 namespace monad {
 
 const char* EngineName(EngineId engine) {
-    static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM", "MSFA DX7", "SAMPLER"};
+    static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM",
+                                                    "MSFA DX7", "SAMPLER", "SOUNDFONT"};
     const int i = int(engine);
     return i >= 0 && i < kNumEngines ? names[i] : names[0];
 }
 
-// The sampler is left out: it can only play on a track that has a sample (see App::NextEngine).
+// Sampler and SoundFont are left out: they need a track with a loaded file (see App::NextEngine).
 bool EngineAvailable(EngineId engine) {
     return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::DaisyDrum ||
            engine == EngineId::MsfaDx7;
@@ -26,6 +27,7 @@ const char* ParamName(EngineId engine, int slot) {
         {"TUNE", "DECAY", "PUNCH", "NOISE"},
         {"ALGO", "RATIO", "INDEX", "FEEDBACK"},
         {"START", "END", "SLICES", "PITCH"},
+        {"BANK", "PRESET", "DETUNE", "STEREO"},
     };
     const int e = int(engine);
     return engineNames[e >= 0 && e < kNumEngines ? e : 0][slot & 3];
@@ -51,6 +53,35 @@ int Dx7FeedbackIndex(float v) {
 int SampleSlices(float v) {
     const int i = 1 + int(v * 15.0f + 0.5f);
     return i < 1 ? 1 : i > 16 ? 16 : i;
+}
+
+float FontDetuneCents(float v) { return std::floor((v - 0.5f) * 100.0f + 0.5f); }
+
+int FontPresetIndex(const FontPresets& font, float bank01, float preset01) {
+    if (font.count <= 0) return 0;
+    const auto step = [](float v, int count) {
+        const int i = int(v * float(count - 1) + 0.5f);
+        return i < 0 ? 0 : i >= count ? count - 1 : i;
+    };
+    const auto starts = [&](int i) { return i == 0 || font.entries[i].bank != font.entries[i - 1].bank; };
+    int banks = 0;
+    for (int i = 0; i < font.count; ++i) banks += starts(i);
+    int first = 0;
+    for (int skip = step(bank01, banks); skip > 0; --skip)
+        do ++first;
+        while (!starts(first));
+    int end = first + 1;
+    while (end < font.count && !starts(end)) ++end;
+    return first + step(preset01, end - first);
+}
+
+void FormatFontParam(const FontPresets& font, int slot, const float params[kNumParams], char* text, size_t size) {
+    if (font.count <= 0 || slot > 1) {
+        FormatParam(EngineId::SoundFont, slot, params[slot], text, size);
+        return;
+    }
+    const FontPresets::Entry& entry = font.entries[FontPresetIndex(font, params[0], params[1])];
+    std::snprintf(text, size, slot == 0 ? "BK %d" : "%03d", int(slot == 0 ? entry.bank : entry.number));
 }
 
 float SamplePitchSemitones(float v) { return std::floor((v - 0.5f) * 24.0f + 0.5f); }
@@ -126,6 +157,9 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
             std::snprintf(text, size, "%+dst", int(SamplePitchSemitones(v)));
             return;
         }
+    } else if (engine == EngineId::SoundFont && slot == 2) {
+        std::snprintf(text, size, "%+dct", int(FontDetuneCents(v)));
+        return;
     }
     std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f));
 }
@@ -145,6 +179,10 @@ float DefaultParam(EngineId engine, int track, int slot) {
     }
     if (engine == EngineId::Sampler) {
         const float values[kNumParams] = {0.0f, 1.0f, 0.0f, 0.50f, 1.0f, 0.0f, 1.0f, 0.25f};
+        return values[slot];
+    }
+    if (engine == EngineId::SoundFont) {
+        const float values[kNumParams] = {0.0f, 0.0f, 0.50f, 1.0f, 1.0f, 0.0f, 1.0f, 0.25f};
         return values[slot];
     }
     const float t = float(track);

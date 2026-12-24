@@ -44,7 +44,7 @@ void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
 void DrawEngineStrip(Framebuffer& fb, const UiState& s, int) {
     for (int i = 0; i < kNumEngines; ++i) {
         const EngineId id = EngineId(i);
-        const Rect cell{12 + i * 92, 35, 88, 20};
+        const Rect cell{12 + i * 77, 35, 71, 20};
         const bool active = id == s.engine;
         const bool available = EngineAvailable(id);
         fb.Fill(cell, 0x12151F);
@@ -123,7 +123,10 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
            touched ? 0xFFFFFF : accent);
 
     char text[16];
-    FormatParam(s.engine, slot, value, text, sizeof text);
+    if (s.engine == EngineId::SoundFont && s.sampler)
+        FormatFontParam(s.sampler->font, slot, s.params, text, sizeof text);
+    else
+        FormatParam(s.engine, slot, value, text, sizeof text);
     fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
     fb.TextCentered(kFontBodyBold, cx, 262, ParamName(s.engine, slot), touched ? accent : kDim);
 }

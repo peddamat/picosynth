@@ -6,6 +6,21 @@
 
 namespace monad {
 
+const char* LoadErrorText(LoadError error) {
+    switch (error) {
+        case LoadError::None: return "OK";
+        case LoadError::CannotOpen: return "CANNOT OPEN FILE";
+        case LoadError::NotWav: return "NOT A WAV FILE";
+        case LoadError::NotSoundFont: return "NOT A GOOD SF2 FILE";
+        case LoadError::Unsupported: return "UNSUPPORTED FORMAT";
+        case LoadError::Empty: return "NO AUDIO IN FILE";
+        case LoadError::PoolFull: return "NOT ENOUGH SAMPLE RAM";
+        case LoadError::ReadFailed: return "READ ERROR";
+        case LoadError::Cancelled: return "CANCELLED";
+    }
+    return "";
+}
+
 void BuildOverview(Sample& sample) {
     const int channels = sample.channels;
     for (int c = 0; c < kOverviewColumns; ++c) {
@@ -28,15 +43,26 @@ uint64_t SamplePool::BytesFor(uint32_t frames, int channels) {
     return (uint64_t(frames) + kSamplePadBefore + kSamplePadAfter) * uint64_t(channels) * sizeof(int16_t);
 }
 
-std::shared_ptr<Sample> SamplePool::Allocate(uint32_t frames, int channels) {
-    const uint64_t wanted = BytesFor(frames, channels);
-    if (wanted == 0 || wanted > limit_) return nullptr;
-    const size_t bytes = size_t(wanted);
-
+bool SamplePool::Take(uint64_t bytes) {
+    if (bytes > limit_) return false;
     size_t used = used_->load(std::memory_order_relaxed);
     do {
-        if (bytes > limit_ - used) return nullptr;
-    } while (!used_->compare_exchange_weak(used, used + bytes, std::memory_order_relaxed));
+        if (size_t(bytes) > limit_ - used) return false;
+    } while (!used_->compare_exchange_weak(used, used + size_t(bytes), std::memory_order_relaxed));
+    return true;
+}
+
+std::shared_ptr<void> SamplePool::Reserve(uint64_t bytes) {
+    if (!Take(bytes)) return nullptr;
+    return std::shared_ptr<void>(this, [used = used_, bytes](void*) {
+        used->fetch_sub(size_t(bytes), std::memory_order_relaxed);
+    });
+}
+
+std::shared_ptr<Sample> SamplePool::Allocate(uint32_t frames, int channels) {
+    const uint64_t wanted = BytesFor(frames, channels);
+    if (wanted == 0 || !Take(wanted)) return nullptr;
+    const size_t bytes = size_t(wanted);
 
     // From here the destructor gives the bytes back.
     auto sample = std::make_shared<Sample>();

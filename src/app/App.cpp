@@ -4,8 +4,10 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 
-#include "engine/WavReader.h"
+#include "engine/SampleVoice.h"
+#include "engine/SoundFont.h"
 
 namespace monad {
 
@@ -441,46 +443,58 @@ void App::ServiceEngineSwaps() {
 bool App::StartEngineSwap(int track, EngineId engine) {
     float params[kNumParams];
     for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[track][p].load(std::memory_order_relaxed);
-    if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackSample_[track]);
+    if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackFile_[track].sample);
+    if (engine == EngineId::SoundFont)
+        return core_.BeginSwap<SoundFontVoice>(track, params, trackFile_[track].font);
     return core_.SwapEngine(track, engine, params);
 }
 
 EngineId App::NextEngine(int track, EngineId current) const {
     for (int step = 1; step <= kNumEngines; ++step) {
         const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
-        if (candidate == EngineId::Sampler ? trackSample_[track] != nullptr : EngineAvailable(candidate))
+        const LoadedFile& file = trackFile_[track];
+        if (candidate == EngineId::Sampler     ? file.sample != nullptr
+            : candidate == EngineId::SoundFont ? file.font != nullptr
+                                               : EngineAvailable(candidate))
             return candidate;
     }
     return current;
 }
 
-bool App::LoadWav(int track, const std::string& path, bool downmix, std::string& error) {
+bool App::LoadFile(int track, const std::string& path, bool downmix, std::string& error) {
     if (running_ || track < 0 || track >= kNumTracks) {
         error = "CANNOT LOAD NOW";
         return false;
     }
-    WavOptions options;
+    LoadOptions options;
     options.downmix = downmix;
-    WavError result = WavError::None;
-    SamplePtr sample = ReadWavFile(path, samplePool_, options, result);
-    if (!sample) {
-        error = WavErrorText(result);
+    LoadError result = LoadError::None;
+    options.name = path.substr(path.find_last_of("/\\") + 1);
+    std::ifstream in(path, std::ios::binary);
+    LoadedFile file;
+    if (in)
+        file = ReadSampleFile(in, samplePool_, options, result);
+    else
+        result = LoadError::CannotOpen;
+    if (!file) {
+        error = LoadErrorText(result);
         return false;
     }
-    AssignSample(track, std::move(sample));
+    AssignFile(track, std::move(file));
     return true;
 }
 
-void App::AssignSample(int track, SamplePtr sample) {
-    trackSample_[track] = std::move(sample);
-    // A track that already plays samples keeps its knobs, so files can be tried in the same slices.
-    if (model_.engine[track] == uint8_t(EngineId::Sampler)) {
-        RequestEngineSwap(track, EngineId::Sampler);
+void App::AssignFile(int track, LoadedFile file) {
+    const EngineId engine = file.font ? EngineId::SoundFont : EngineId::Sampler;
+    trackFile_[track] = std::move(file);
+    // A track that already plays this kind of file keeps its knobs, so files can be tried in the same slices.
+    if (model_.engine[track] == uint8_t(engine)) {
+        RequestEngineSwap(track, engine);
         return;
     }
-    model_.engine[track] = uint8_t(EngineId::Sampler);
-    for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = DefaultParam(EngineId::Sampler, track, p);
-    RequestEngineSwap(track, EngineId::Sampler);
+    model_.engine[track] = uint8_t(engine);
+    for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = DefaultParam(engine, track, p);
+    RequestEngineSwap(track, engine);
     // A swap sets up the engine only. The filter after it belongs to the track.
     for (int p = 0; p < kNumParams; ++p)
         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
@@ -512,35 +526,36 @@ void App::LoadSelectedFile(bool downmix) {
 }
 
 void App::HandleLoadResult(const LoadResult& result) {
-    SamplePtr sample;
-    if (result.sample) {
-        sample = std::move(*result.sample);
-        delete result.sample;
+    LoadedFile file;
+    if (result.file) {
+        file = std::move(*result.file);
+        delete result.file;
     }
     const int track = result.track & 7;
     TrackLoad& load = loads_[track];
     loadingTrack_ = -1;
     if (result.serial != load.serial) return;  // another file was picked since
 
-    if (sample) {
-        AssignSample(track, std::move(sample));
+    if (file) {
+        AssignFile(track, std::move(file));
         sampler_.status = SamplerState::Status::Idle;
         return;
     }
-    // If only the old sample is in the way, it has to go first. The track is silent until then.
-    const SamplePtr& old = trackSample_[track];
-    if (result.error == WavError::PoolFull && old && result.bytesNeeded > 0) {
+    // If only the old file is in the way, it has to go first. The track is silent until then.
+    const LoadedFile& old = trackFile_[track];
+    if (result.error == LoadError::PoolFull && old && result.bytesNeeded > 0) {
         bool shared = false;
-        for (int t = 0; t < kNumTracks; ++t) shared = shared || (t != track && trackSample_[t] == old);
-        if (!shared && samplePool_.Used() - old->bytes + result.bytesNeeded <= samplePool_.Limit()) {
+        for (int t = 0; t < kNumTracks; ++t) shared = shared || (t != track && trackFile_[t] == old);
+        if (!shared && samplePool_.Used() - old.Bytes() + result.bytesNeeded <= samplePool_.Limit()) {
             load.wanted = load.unloadFirst = true;
-            trackSample_[track].reset();
-            if (model_.engine[track] == uint8_t(EngineId::Sampler)) RequestEngineSwap(track, EngineId::Sampler);
+            trackFile_[track] = {};
+            const EngineId engine = EngineId(model_.engine[track].load(std::memory_order_relaxed));
+            if (engine == EngineId::Sampler || engine == EngineId::SoundFont) RequestEngineSwap(track, engine);
             return;
         }
     }
     sampler_.status = SamplerState::Status::Error;
-    std::snprintf(sampler_.message, sizeof sampler_.message, "%s", WavErrorText(result.error));
+    std::snprintf(sampler_.message, sizeof sampler_.message, "%s", LoadErrorText(result.error));
 }
 
 // Input thread, every 20 ms or sooner.
@@ -585,17 +600,20 @@ void App::ServiceLoader() {
         changed = true;
     }
     const int track = model_.track.load(std::memory_order_relaxed);
-    if (changed || track != samplerTrack_ || trackSample_[track].get() != samplerShown_ ||
+    if (changed || track != samplerTrack_ || trackFile_[track].Id() != samplerShown_ ||
         sampler_.poolUsed != uint32_t(samplePool_.Used()))
         PublishSampler();
 }
 
 void App::PublishSampler() {
     const int track = model_.track.load(std::memory_order_relaxed);
-    const Sample* sample = trackSample_[track].get();
+    const LoadedFile& file = trackFile_[track];
+    const Sample* sample = file.sample.get();
     SamplerState& s = sampler_;
     samplerTrack_ = track;
-    samplerShown_ = sample;
+    samplerShown_ = file.Id();
+    static const FontPresets none;
+    s.font = file.font ? file.font->presets : none;
     std::memset(s.name, 0, sizeof s.name);
     s.frames = sample ? sample->frames : 0;
     s.sampleRate = sample ? sample->sampleRate : 0;
@@ -604,6 +622,7 @@ void App::PublishSampler() {
         std::strncpy(s.name, sample->name.c_str(), sizeof s.name - 1);
         s.overview = sample->overview;
     } else {
+        if (file.font) std::strncpy(s.name, file.font->name.c_str(), sizeof s.name - 1);
         s.overview = {};
     }
 

@@ -6,7 +6,7 @@
 
 namespace monad {
 
-enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, Count };
+enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Count };
 constexpr int kNumEngines = int(EngineId::Count);
 
 enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kNumParams };
@@ -17,6 +17,21 @@ bool EngineAvailable(EngineId engine);
 const char* ParamName(EngineId engine, int slot);
 void FormatParam(EngineId engine, int slot, float value01, char* text, size_t size);
 float DefaultParam(EngineId engine, int track, int slot);
+
+// The sounds in a SoundFont, sorted by bank and number. What BANK and PRESET can reach depends on the
+// font, so both the engine and the screen need this list.
+constexpr int kMaxFontPresets = 512;
+struct FontPresets {
+    struct Entry {
+        uint16_t bank = 0, number = 0;
+        char name[21] = {};
+    };
+    int count = 0;
+    Entry entries[kMaxFontPresets];
+};
+// BANK steps through the banks that exist, PRESET through the presets in that bank. 0 if there are none.
+int FontPresetIndex(const FontPresets& font, float bank01, float preset01);
+void FormatFontParam(const FontPresets& font, int slot, const float params[kNumParams], char* text, size_t size);
 
 inline const char* ParamName(int slot) { return ParamName(EngineId::DaisyVa, slot); }
 inline void FormatParam(int slot, float value01, char* text, size_t size) {
@@ -42,6 +57,8 @@ float Dx7RatioMult(float value01);    // 0.25 .. 4.0 (0.5 -> 1.0x)
 
 int SampleSlices(float value01);            // 1 .. 16
 float SamplePitchSemitones(float value01);  // -12 .. +12, whole semitones
+
+float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 
 constexpr float kAttackSeconds = 0.002f;
 

@@ -31,8 +31,8 @@ public:
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
-    // Before Start only: reads a WAV file and puts it on a track. On failure error says why.
-    bool LoadWav(int track, const std::string& path, bool downmix, std::string& error);
+    // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
+    bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
 
     // Give this to AudioBackend::Start, with the App as user pointer.
     static void AudioCallback(void* app, float* stereo, size_t frames);
@@ -91,7 +91,7 @@ private:
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
     EngineId NextEngine(int track, EngineId current) const;
-    void AssignSample(int track, SamplePtr sample);
+    void AssignFile(int track, LoadedFile file);
     void SelectFile(int direction);
     void LoadSelectedFile(bool downmix);
     void ServiceLoader();
@@ -105,11 +105,11 @@ private:
     Mk3Backend& mk3_;
     SamplePool samplePool_;
     SampleLoader loader_{samplePool_};
-    SamplePtr trackSample_[kNumTracks];  // input thread, null = no sample
+    LoadedFile trackFile_[kNumTracks];  // input thread
     struct TrackLoad {
         uint32_t serial = 0;       // of the newest request. Results of older ones are thrown away
         bool wanted = false;       // not sent to the loader yet
-        bool unloadFirst = false;  // waiting for the old sample to leave RAM
+        bool unloadFirst = false;  // waiting for the old file to leave RAM
         bool downmix = false;
         char name[kMaxFileName] = {};
     };
@@ -121,7 +121,7 @@ private:
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
     int samplerTrack_ = -1;      // what sampler_ was last filled for
-    const Sample* samplerShown_ = nullptr;
+    const void* samplerShown_ = nullptr;
     AudioCore core_;
     Ui ui_;
     Model model_;

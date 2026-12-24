@@ -242,6 +242,39 @@ else()
     target_compile_options(msfa_used PRIVATE -O3 -ffast-math -w "SHELL:-include cstddef -include cstdint -include cstdio")
 endif()
 
+# --- TinySoundFont (MIT).
+FetchContent_Declare(tinysoundfont
+    GIT_REPOSITORY https://github.com/schellingb/TinySoundFont.git
+    GIT_TAG a3621a19c6504885cd9583e6e26c35bc954fc8ec
+    SOURCE_SUBDIR do-not-add)
+FetchContent_MakeAvailable(tinysoundfont)
+
+# It turns 16-bit samples into floats when it loads a file. Keep them 16-bit, in half the RAM, and scale
+# them while playing. One silent sample goes after the last, because interpolation reads one too far.
+set(_tsf_h ${tinysoundfont_SOURCE_DIR}/tsf.h)
+file(READ ${_tsf_h} _patched)
+function(patch_tsf from to)
+    string(FIND "${_patched}" "${from}" _at)
+    if(_at EQUAL -1)
+        message(FATAL_ERROR "The TinySoundFont 16-bit patch no longer applies: ${from}")
+    endif()
+    string(REPLACE "${from}" "${to}" _patched "${_patched}")
+    set(_patched "${_patched}" PARENT_SCOPE)
+endfunction()
+if(NOT _patched MATCHES "monad: 16-bit samples")
+    patch_tsf("float* fontSamples;" "short* fontSamples; /* monad: 16-bit samples */")
+    patch_tsf("float* input = f->fontSamples;" "const short* input = f->fontSamples;")
+    patch_tsf("val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);"
+              "val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha) * (1.0f / 32767.0f);")
+    patch_tsf("(float*)TSF_MALLOC(*pSmplCount * sizeof(float));"
+              "(float*)TSF_MALLOC(((size_t)*pSmplCount + 1) * sizeof(short));")
+    patch_tsf("for (res = *pFloatBuffer, out = res + *pSmplCount, in = (short*)res + *pSmplCount; out != res;)"
+              "((short*)*pFloatBuffer)[*pSmplCount] = 0; (void)res; (void)out; (void)in;")
+    patch_tsf("*(--out) = (float)(*(--in) / 32767.0);" "")
+    patch_tsf("res->fontSamples = floatBuffer;" "res->fontSamples = (short*)floatBuffer;")
+    file(WRITE ${_tsf_h} "${_patched}")
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     FetchContent_Declare(tinyalsa
         GIT_REPOSITORY https://github.com/tinyalsa/tinyalsa.git

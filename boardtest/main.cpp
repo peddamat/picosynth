@@ -211,11 +211,8 @@ int TestCpu(bool quick) {
     SayCost("DAISY VA + FILTER", Measure(*MakeDaisyVoice()));
     for (int i = 0; i < 3; ++i) SayCost((std::string("DAISY ") + DaisyDrumName(i)).c_str(), Measure(*MakeDaisyDrum(i)));
     SayCost("MSFA DX7, 1 NOTE", Measure(*MakeMsfa()));
-    if (LoadPtr tsf = MakeTsf())
-        SayCost("TINYSOUNDFONT, 1 VOICE", Measure(*tsf));
-    else
-        Say("  TINYSOUNDFONT did not start\n");
-
+    SayCost("SOUNDFONT, 1 NOTE", Measure(*MakeSoundFont(1)));
+    SayCost("SOUNDFONT, 4 NOTES", Measure(*MakeSoundFont(4)));
     SayCost("SAMPLER, 4 STEREO VOICES", Measure(*MakeSampler()));
 
     int heaviest = 0;

@@ -5,13 +5,16 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <sstream>
 #include <thread>
 #include <vector>
 
+#include "MakeSoundFont.h"
 #include "check.h"
 #include "engine/AudioCore.h"
 #include "engine/Harmony.h"
 #include "engine/Params.h"
+#include "engine/SoundFont.h"
 
 using namespace monad;
 
@@ -20,10 +23,20 @@ static thread_local bool guard = false;
 static thread_local int heapCalls = 0;
 #ifdef MONAD_HOOK_MALLOC  // set by CMake
 extern "C" void* __libc_malloc(size_t);
+extern "C" void* __libc_calloc(size_t, size_t);
+extern "C" void* __libc_realloc(void*, size_t);
 extern "C" void __libc_free(void*);
 extern "C" void* malloc(size_t n) {
     if (guard) ++heapCalls;
     return __libc_malloc(n);
+}
+extern "C" void* calloc(size_t n, size_t size) {
+    if (guard) ++heapCalls;
+    return __libc_calloc(n, size);
+}
+extern "C" void* realloc(void* p, size_t n) {
+    if (guard) ++heapCalls;
+    return __libc_realloc(p, n);
 }
 extern "C" void free(void* p) {
     if (guard) ++heapCalls;
@@ -286,6 +299,10 @@ static void TestNoHeap() {
     SamplePool pool;
     std::shared_ptr<Sample> sample = pool.Allocate(9600, 2);
     for (int i = 0; i < 9600 * 2; ++i) sample->Data()[i] = int16_t((i * 577) % 20000 - 10000);
+    std::istringstream file(SoundFontMaker::Make(), std::ios::binary);
+    LoadError error;
+    const SoundFontPtr font = ReadSoundFont(file, pool, {}, error);
+    CHECK(font);
     Core c = std::make_unique<AudioCore>();
     float out[kAudioFrames * 2];
     float params[kNumParams];
@@ -319,7 +336,7 @@ static void TestNoHeap() {
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
-                const int kind = (i / 16) % 6;
+                const int kind = (i / 16) % 7;
                 if (kind == 0)
                     c->BeginSwap<TestToneVoice>(t, params);
                 else if (kind == 1)
@@ -328,6 +345,8 @@ static void TestNoHeap() {
                     c->SwapEngine(t, EngineId::DaisyDrum, params);
                 else if (kind == 4)
                     c->BeginSwap<SampleVoice>(t, params, sample);
+                else if (kind == 5)
+                    c->BeginSwap<SoundFontVoice>(t, params, font);
                 else if (kind == 3)
                     c->SwapEngine(t, EngineId::MsfaDx7, params);
                 else

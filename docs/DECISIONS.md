@@ -112,3 +112,13 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **A new file keeps the knobs of a track that already plays samples**, so files can be compared in the
   same slices.
 - **The original pitch is at note 48**, not 60. It is in reach at the default octave (`K` on the web page).
+- **SoundFonts: TinySoundFont, patched to keep 16-bit samples.** Its output differs from the original by
+  less than 1e-7. `ReadSoundFont` checks every table in the file first, because TinySoundFont uses their
+  contents as indexes without checking them. It is then handed a new, tidy file with only those tables.
+- **SoundFont polyphony is 4 notes on 16 internal voices**, because stereo sounds take two voices a note.
+  A fifth note fades out a released note first, otherwise the oldest, in 10 ms.
+- **`BANK` and `PRESET` step through the sounds the font really has.** Fixed 0-127 ranges would leave most
+  of the knob's travel silent. The same step of a pattern can therefore pick another sound in another font.
+- **`DECAY` works on top of a SoundFont's own envelope.** At `HOLD` the font alone decides.
+- **A track holds one file**, a WAV or a SoundFont. Loading the other kind takes the first one out of RAM.
+- **Compressed SoundFonts (`.sf3`) are refused**, since they would need an Ogg decoder and grow in RAM.

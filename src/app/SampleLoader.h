@@ -1,5 +1,5 @@
 // The fourth thread: everything that touches sample files. It lists the sample folder and reads WAV
-// files, so slow storage never holds up the controller, the screens or the sound.
+// and SoundFont files, so slow storage never holds up the controller, the screens or the sound.
 //
 //   input thread --(LoadRequest ring)--> loader thread
 //   loader thread --(LoadResult ring)--> input thread
@@ -15,6 +15,7 @@
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
 #include "engine/Sample.h"
+#include "engine/SoundFont.h"
 #include "engine/WavReader.h"
 
 namespace monad {
@@ -34,12 +35,27 @@ struct FileList {
     SampleFile files[kMaxFiles] = {};
 };
 
+// What a file on a track turned into: one of the two, or neither.
+struct LoadedFile {
+    SamplePtr sample;
+    SoundFontPtr font;
+
+    explicit operator bool() const { return sample || font; }
+    bool operator==(const LoadedFile& o) const { return sample == o.sample && font == o.font; }
+    const void* Id() const { return sample ? static_cast<const void*>(sample.get()) : font.get(); }
+    size_t Bytes() const { return sample ? sample->bytes : font ? font->bytes : 0; }
+};
+
+// By the end of the name: .sf2 is a SoundFont, anything else is read as WAV.
+bool IsSoundFontName(const std::string& name);
+LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error);
+
 struct LoadResult {
     uint8_t track;
     uint32_t serial;
-    WavError error;
+    LoadError error;
     size_t bytesNeeded;  // sample RAM the file takes, 0 if unknown
-    SamplePtr* sample;   // owned by whoever pops it, null on error
+    LoadedFile* file;    // owned by whoever pops it, null on error
 };
 
 class SampleLoader {
@@ -73,6 +89,7 @@ private:
     // The same file on several tracks is kept in RAM once.
     struct Known {
         std::weak_ptr<const Sample> sample;
+        std::weak_ptr<const SoundFont> font;
         std::string name;
         bool downmix;
         uint64_t size;

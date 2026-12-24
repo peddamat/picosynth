@@ -48,11 +48,14 @@ uint64_t FilterKey(const UiState& s, int) {
 }
 uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.params[kDecay]); }
 uint64_t EncoderKey(const UiState& s, int slot) {
-    return Key()
-        .Add(s.track)
-        .Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0))
-        .Add(s.params[slot])
-        .Add(s.touchedEncoder == slot);
+    Key k;
+    k.Add(s.track).Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0)).Add(s.params[slot]).Add(s.touchedEncoder == slot);
+    if (s.engine == EngineId::SoundFont && slot < 2 && s.sampler) {
+        const FontPresets& font = s.sampler->font;
+        const FontPresets::Entry& entry = font.entries[FontPresetIndex(font, s.params[0], s.params[1])];
+        k.Add(font.count > 0).Add(entry.bank).Add(entry.number);
+    }
+    return k;
 }
 
 void DrawPlaceholder(Framebuffer& fb, const UiState& s, int screen) {
@@ -300,13 +303,21 @@ const SamplerState& SamplerOf(const UiState& s) {
 }
 uint64_t SamplerHeaderLeftKey(const UiState& s, int) {
     const SamplerState& p = SamplerOf(s);
-    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[2]).Add(p.name).Add(p.frames).Add(p.channels);
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[2]).Add(p.name).Add(p.frames).Add(p.channels)
+        .Add(p.font.count);
 }
 uint64_t SamplerHeaderRightKey(const UiState& s, int) { return Key().Add(s.track).Add(SamplerOf(s).folder); }
 uint64_t SamplerWaveKey(const UiState& s, int) {
     const SamplerState& p = SamplerOf(s);
-    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[0]).Add(s.params[1]).Add(s.params[2])
-        .Add(p.frames).Add(p.overview);
+    Key k;
+    k.Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[0]).Add(s.params[1]).Add(s.params[2])
+        .Add(p.frames).Add(p.overview).Add(p.font.count);
+    if (p.font.count > 0) {
+        const sampler::PresetRows rows = sampler::VisiblePresets(s);
+        for (int i = rows.first; i < rows.end; ++i)
+            k.Add(p.font.entries[i].bank).Add(p.font.entries[i].number).Add(p.font.entries[i].name);
+    }
+    return k;
 }
 uint64_t SamplerFilesKey(const UiState& s, int) {
     const SamplerState& p = SamplerOf(s);

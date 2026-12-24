@@ -76,8 +76,8 @@ int Usage(FILE* out) {
                  "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
-                 "  --samples DIR where the SAMPLER view looks for WAV files (default /mnt/sd/SAMPLES)\n"
-                 "  --wav FILE    play a WAV file on the next track, up to 8 times\n"
+                 "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
+                 "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
                  "  --help        show this help\n");
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
-        if (!app->LoadWav(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
+        if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
     }
 
     std::unique_ptr<AudioBackend> audio;
