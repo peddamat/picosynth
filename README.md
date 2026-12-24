@@ -1,14 +1,21 @@
 # MONAD-PICO
 
 Standalone groovebox for a Luckfox Pico Mini B with a Maschine MK3 as controller, screens and
-sound card. This is Milestone 1: the program running on a desktop, with a simulated MK3, one sound
-engine and the `SOUND` view.
+sound card. It has eight tracks, six sound engines, a step sequencer, a sampler, a mixer with effects, and projects.
+
+It runs on the Luckfox, where a web page can take the place of the MK3, and as a simulator on Windows and Linux. The
+code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` has the status.
 
 ## Documentation
 
 | File | Contents |
 |---|---|
 | `docs/ROADMAP.md` | Status, next tasks, open questions |
+| `docs/ARCHITECTURE.md` | How the program works: layers, threads, data flows, memory. Start here to work on the code |
+| `docs/AUDIO_ENGINE.md` | Sequencer, engines, mixer and effects |
+| `docs/UI_AND_INPUT.md` | Controls, screens, lights and controller backends |
+| `docs/STORAGE.md` | Samples, projects and bundles |
+| `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
@@ -17,7 +24,7 @@ engine and the `SOUND` view.
 ## Build and run
 
 You need Git, CMake 3.16 or newer and a C++17 compiler. On Windows, that is Visual Studio Build
-Tools with "Desktop development with C++". The first configure downloads SDL2, PortAudio and DaisySP.
+Tools with "Desktop development with C++". The first configure downloads all libraries, such as SDL2 and DaisySP.
 
 ```
 cmake -S . -B build
@@ -112,6 +119,8 @@ in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secur
 
 ## How it works
 
+This is the short version. `docs/ARCHITECTURE.md` has the whole one.
+
 ```
 input thread --- AudioEvent queue ---> audio thread (48 kHz, 128 frames)
      |                                      |
@@ -125,17 +134,17 @@ input thread <--- requests, results, file list ---> sample loader thread
 | Folder | Contents |
 |---|---|
 | `src/core` | Lock-free queue, snapshot, constants |
-| `src/engine` | `VoiceEngine` interface, test engine, filter and envelope, mixer |
+| `src/engine` | Sound engines behind the `VoiceEngine` interface, sequencer, filter and envelope, mixer, effects |
 | `src/ui` | RGB565 renderer, dirty rects, the views |
-| `src/hal` | `AudioBackend` and `Mk3Backend`, with the desktop versions |
-| `src/app` | Connects the threads, loads samples in the background |
+| `src/hal` | `AudioBackend` and `Mk3Backend`, with the versions for the desktop and for Linux (ALSA, MK3, web page) |
+| `src/app` | Connects the threads, loads samples in the background, reads and writes projects |
 | `boardtest` | Program that measures the Luckfox (Milestone 2a), see its README |
 
 Rules worth keeping:
 
 - **Audio thread:** no memory allocation, locks, files or USB. `audio_test` fails if it allocates.
 - **Parameters:** slots 0-3 belong to the engine. 4-7 are cutoff, resonance, decay and FX send on
-  every track. FX send is stored but silent until the FX bus exists.
+  every track. FX send is `SEND A` of the mixer and goes to Clouds.
 - **Screens:** a widget draws only inside its own area and lists everything it shows in its key.
   `ui_test` compares thousands of partial updates with full redraws.
 - **MK3 transfers must never be cut short.** The controller's screens then stay locked until it is
@@ -155,12 +164,13 @@ cmake --build build-arm
 QEMU_CPU=cortex-a7 qemu-arm build-arm/audio_test
 ```
 
-`cmake/deps.cmake` patches one DaisySP header. DaisySP uses ARMv8 instructions on every ARM CPU,
-and the Cortex-A7 does not have them.
+`cmake/deps.cmake` patches some of the libraries. For example, DaisySP uses ARMv8 instructions on every ARM CPU,
+and the Cortex-A7 does not have them. `docs/BUILD_AND_TEST.md` lists the patches.
 
 ## Licences
 
-This project is MIT. DaisySP, TinySoundFont and PortAudio are MIT, SDL2 is zlib, and Barlow Semi Condensed (baked in as
-bitmaps) is under the SIL Open Font License in `third_party/`. DaisySP's separate LGPL part is not
+This project is MIT. DaisySP, Mutable Instruments' Plaits, Clouds and stmlib, TinySoundFont and PortAudio are MIT,
+MSFA is Apache 2.0, TinyALSA is BSD and SDL2 is zlib. Barlow Semi Condensed (baked in as bitmaps) is under the SIL Open
+Font License in `third_party/`. DaisySP's separate LGPL part is not
 used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as
 documentation, and do not copy their code into this project.

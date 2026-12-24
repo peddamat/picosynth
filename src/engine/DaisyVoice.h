@@ -1,4 +1,4 @@
-// Milestone 1 test engine: two detuned DaisySP oscillators plus a sub, into a wavefolder.
+// The DAISY VA engine: two detuned DaisySP oscillators plus a sub, into a wavefolder.
 // Monophonic, last note wins. Filter and envelope are in TrackStrip.
 #pragma once
 #include "Effects/wavefolder.h"

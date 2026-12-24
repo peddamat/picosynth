@@ -12,6 +12,7 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 | File | When |
 |---|---|
 | `docs/ROADMAP.md` | Always. Where things stand, what is next, and which tasks need hardware |
+| `docs/ARCHITECTURE.md` | Before changing code. How it works, with links to a document for each part |
 | `docs/DECISIONS.md` | Before changing the design. Why things are the way they are |
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |
@@ -64,12 +65,12 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | Path | Contents |
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
-| `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `Sample`, `WavReader`, `SampleVoice` and `SoundFont` (sample RAM, never allocated on the audio thread), `AudioCore` (8 tracks, mix, scope, meters), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
-| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `SoundView`, `SamplerView`, `BrowserView`, `FileView`, `MixView`, `MacroView`, `PerformView`, baked font |
-| `src/hal` | `AudioBackend` and `Mk3Backend` interfaces, `Lights` (what every light on the controller shows); `desktop/` has the SDL2 and PortAudio versions |
+| `src/engine` | `VoiceEngine` interface and the engines: `DaisyVoice`, `PlaitsVoice`, `DaisyDrumVoice`, `Dx7Voice`, `SampleVoice`, `SoundFont`. `Sample`, `WavReader` and `Dx7Bank` (files in RAM, never allocated on the audio thread), `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope, meters), `Sequencer` (patterns, step locks, clock), `Harmony` (scales and chords), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
+| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `SoundView`, `SeqView`, `SamplerView`, `MixView`, `PadView`, `TransportView`, `PatternView`, `BrowserView`, `FileView`, `MacroView`, `PerformView`, baked font |
+| `src/hal` | `AudioBackend` and `Mk3Backend` interfaces, `Lights` (what every light on the controller shows). `desktop/` has the SDL2 and PortAudio versions, `linux/` has ALSA, the MK3 over USB (`Mk3Usb`, `Mk3Protocol`) and the web controller (`WebMk3`) |
 | `src/app` | `App`: starts the input and UI threads and connects everything. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
-| `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test` (no framework, see `tests/check.h`) |
+| `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test`, and on Linux `mk3_test` and `web_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `demos` | Demo songs, each a bundle. Made by `tools/make_demos.py`, do not edit them by hand |
@@ -85,9 +86,9 @@ These are not style preferences. Each one prevents a failure that is hard to fin
    and `TrackStrip`. Engines get their memory once at start-up. Samples are
    allocated and freed by other threads (see `Sample.h`), and the audio thread only reads them. `audio_test`'s `TestNoHeap` catches
    allocation, so send any new event type or engine through it.
-2. **Threads talk only through the existing channels.** Input to audio: `SpscRing<AudioEvent>`.
-   Audio to UI: `Snapshot<AudioSnapshot>`. Input to UI: the atomics in `App::Model`. Never share a
-   mutex with the audio thread.
+2. **Threads talk only through the existing channels.** Input to audio: `SpscRing<AudioEvent>`
+   and `Snapshot`s of the patterns. Audio to UI: `Snapshot<AudioSnapshot>`. Input to UI: the atomics in
+   `App::Model` and `Snapshot`s. `docs/ARCHITECTURE.md` lists them all. Never share a mutex with the audio thread.
 3. **Parameters.** `SetParam` slots 0-3 belong to the engine and 4-7 are cutoff, resonance, decay
    and FX send on every track. Ranges and display text live in `src/engine/Params.cpp`, and both DSP
    and UI must use them, so the screen always shows what the sound does.
@@ -109,7 +110,7 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 10. **Fixed audio format.** 48 kHz, 128-frame periods, 16-frame control blocks (`src/core/Config.h`).
     The output must not depend on the sound card's buffer size (`audio_test` checks this).
 11. **Portable C++17.** `src/` builds with GCC, Clang, MSVC and MinGW. POSIX and Linux APIs belong
-    in `boardtest/` or in a future `src/hal/linux/`, never in shared code.
+    in `boardtest/` or `src/hal/linux/`, never in shared code.
 12. **Style.** 4-space indent, lines up to about 120 characters, `PascalCase` functions and types,
     `trailing_` members. Comments say why, not what. Match the surrounding code.
 

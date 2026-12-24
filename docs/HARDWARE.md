@@ -1,8 +1,9 @@
 # Hardware facts
 
 Facts only, with their status and source. **Verified** means checked on real hardware, by the
-source named. **Reference** means read from another project and not yet confirmed. Nothing here is
-verified by this project yet: the owner has no MK3, and the Luckfox results are pending.
+source named. **Reference** means read from another project and not yet confirmed. This project has measured
+the Luckfox on the owner's board. It has verified nothing about the MK3 yet, because the owner does not have one, so
+"verified" there means by the project named.
 
 Encdr and maschine-fl are GPL-3. Use these facts, never their code.
 
@@ -169,7 +170,7 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
 
 From `LuckfoxTECH/luckfox-pico` (pinned commit `824b817f`), board config
 `project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk`, and
-verified against the owner's stock board:
+verified against the owner's stock board. Our own image (`image/`) makes all of these changes:
 
 | Setting | Stock / SDK default | Needed |
 |---|---|---|
