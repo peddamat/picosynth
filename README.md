@@ -8,7 +8,7 @@ engine and the `SOUND` view.
 
 | File | Contents |
 |---|---|
-| `docs/ROADMAP.md` | Status, next tasks, open questions |
+| `docs/ROADMAP.md` | Next tasks, what is still to check, what is done |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
