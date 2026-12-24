@@ -1,3 +1,6 @@
 *.sh text eol=lf
 *.cmd text eol=crlf
 tests/projects/* text eol=lf
+demos/**/*.monad text eol=lf
+*.wav binary
+*.sf2 binary

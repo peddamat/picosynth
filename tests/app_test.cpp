@@ -855,7 +855,9 @@ static void TestMacros() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     CHECK(near(0, kDefaultLevel) && mk3.macroAssign);
     overlay(Button::Macro, Overlay::Macro);
-    CHECK(!mk3.macroAssign && near(0, 0.0f) && near(4, 0.75f) && near(5, 0.75f) && near(6, 0.0f), "two targets at +50 %%");
+    waitFor("two targets at +50 %", [&] {  // the panel shows the overlay a moment before its knobs
+        return !mk3.macroAssign && near(0, 0.0f) && near(4, 0.75f) && near(5, 0.75f) && near(6, 0.0f);
+    });
 
     // Depths, then the macro. LEVEL runs into its end and comes back.
     turn(5, 0.25f);

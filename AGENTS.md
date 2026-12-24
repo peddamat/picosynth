@@ -27,7 +27,7 @@ PortAudio, DaisySP, Mutable Instruments, MSFA, TinySoundFont and TinyALSA again 
 | Folder | What | Commands |
 |---|---|---|
 | `build` | Desktop simulator and tests (Linux) | `cmake --build build && ctest --test-dir build --output-on-failure` |
-| `build-arm` | Cortex-A7 tests and the board test | `cmake --build build-arm && for t in ring_test audio_test sample_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done` |
+| `build-arm` | Cortex-A7 tests and the board test | `cmake --build build-arm && for t in ring_test audio_test sample_test ui_test app_test demo_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done` |
 | `build-tsan` | Tests under ThreadSanitizer | `cmake --build build-tsan && setarch -R ctest --test-dir build-tsan --output-on-failure` |
 
 To create one from scratch, copy the matching `cmake -S . -B ...` line from the setup steps.
@@ -47,7 +47,7 @@ folders above there. Use the presets in `CMakePresets.json`, which build in
 cmake --preset desktop && cmake --build --preset desktop && ctest --preset desktop
 cmake --preset tsan && cmake --build --preset tsan && setarch -R ctest --preset tsan
 cmake --preset arm && cmake --build --preset arm
-for t in ring_test audio_test sample_test ui_test app_test; do
+for t in ring_test audio_test sample_test ui_test app_test demo_test; do
     QEMU_CPU=cortex-a7 qemu-arm ~/picosynth-build/picosynth/arm/$t
 done
 ```
@@ -68,9 +68,11 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces; `desktop/` has the SDL2 and PortAudio versions |
 | `src/app` | `App`: starts the input and UI threads and connects everything. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
-| `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test` (no framework, see `tests/check.h`) |
+| `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
+| `demos` | Demo songs, each a bundle. Made by `tools/make_demos.py`, do not edit them by hand |
+| `tools/make_demos.py` | Composes the demo songs and computes their samples. `demo_test FOLDER` renders them as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from JetBrains Mono |
 
 ## Rules

@@ -1,7 +1,7 @@
 # Project file format, version 2
 
 Status: approved by the owner on 23 December 2026. **The format itself (8a), samples with a checksum and
-save history (8b), and bundles (8c) are done.** Demo songs (8d) are not.
+save history (8b), and bundles (8c) are done.** Demo songs (8d) exist, but the owner has not listened to them yet.
 
 ## Why a version 2
 
@@ -148,10 +148,12 @@ the current project, which has to be saved first.
 
 Demos are ordinary bundles, so they need no format of their own.
 
-- Several short songs in different styles, which together use every engine, slicing, step locks, conditions,
+- Three short songs in different styles are in `demos/`: `Tidal Shelf` (house), `Solder and Salt` (electro) and
+  `Paper Weather` (slow and swung). They together use every engine, slicing, step locks, conditions,
   ratchets, swing, scene chaining, the Clouds modes, the delay and `Pump`.
-- A test loads every demo, fails on a missing sample or a bad line, renders it and checks that it is not silent.
-- Samples are rendered by us or CC0. Sample RAM is about 28 MB.
+- `demo_test` loads every demo, fails on a missing sample or a bad line, renders it and checks that every scene of the
+  chain plays, that no bar is silent and that all features above are used.
+- `tools/make_demos.py` writes the songs and computes their samples, so nothing is copied from anywhere.
 - On the device they are part of the image (Milestone 6b), copied to the card when missing.
 - Someone has to listen: a demo is done when the owner likes how it sounds.
 
