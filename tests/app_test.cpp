@@ -10,6 +10,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "MakeSoundFont.h"
@@ -400,7 +401,8 @@ static void TestAutomation() {
     std::thread audio([&] {
         float out[kAudioFrames * 2];
         while (running) {
-            App::AudioCallback(app.get(), out, kAudioFrames);
+            // Windows sleeps much longer than asked, so one period per sleep would take minutes.
+            for (int i = 0; i < 2; ++i) App::AudioCallback(app.get(), out, kAudioFrames);
             std::this_thread::sleep_for(std::chrono::microseconds(500));
         }
     });
@@ -636,12 +638,16 @@ static void TestPerform() {
 }
 
 int main() {
-    TestPerform();
-    TestAutomation();
-    TestLockAfterEngine();
-    TestSampler();
-    TestBrowser();
-    TestProjects();
+    const std::pair<const char*, void (*)()> tests[] = {
+        {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}};
+    for (const auto& test : tests) {
+        const auto start = std::chrono::steady_clock::now();
+        std::printf("%s\n", test.first);
+        std::fflush(stdout);  // so that a crash shows where it happened
+        test.second();
+        std::printf("  %.1f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    }
     ScriptedMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     std::atomic<bool> running{true};
