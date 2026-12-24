@@ -122,17 +122,20 @@ does not know everything in it, and saves a new file.
    per engine, and the render test.
 2. **10b.** `SOUND` in `BROWSER`: audition, keep, restore, name on the `SOUND` view and in projects.
 3. **10c.** Names of the `6-OP` patches.
-4. **10d.** Lengthen the `DAISY DRUM` kick. In a trial rendering it fell 40 dB in 0.08 s, 0.14 s at full `DECAY`, and
-   sat about 14 dB below the snare. Reproduce it first, and find out whether our wrapper or DaisySP causes it.
+4. **10d. Done** ([PR #47](https://github.com/peddamat/picosynth/pull/47), merged 24 December 2026). The `DAISY DRUM`
+   kick was a click because DaisySP's port scales two of its values wrongly. It is now Plaits' 808 kick. The closed
+   and open hi-hat had the same kind of fault and are now Plaits' too. The snare is unchanged: its filter values look
+   doubtful in the same way, but this has not been looked into.
 5. **10e.** End Plaits `CHIPTUNE` notes. In a trial rendering all 24 settings tried still sounded 3 s after release.
    From reading the code, the wrapper leaves the envelope amount at 0. Reproduce it first.
 6. **10f.** Upgrade `DAISY VA` (below).
 7. **10g.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
    them to WAV files. Claude writes and measures them, but cannot hear them. **The owner listens and rejects.** Comes
-   after 10d to 10f, which change what the sounds can do.
+   after 10d to 10f, which change what the sounds can do. Kits
+   tried before 10d have to be redone.
 8. **10h. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
 
-10d and 10e change how existing projects and demo songs sound. 10f must not.
+10d changed how existing projects and demo songs sound, and 10e will too. 10f must not.
 
 ## `DAISY VA` upgrade (10f)
 
