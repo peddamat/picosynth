@@ -225,7 +225,7 @@ changed, and the owner approved the plan with them on 20 December 2026.
 ## Visual design (24 December 2026)
 
 The screens no longer follow the look of `docs/design/mk3_pico_groovebox.html`. The mockup is still right about what
-each view contains.
+each view contains. `docs/design/screens/` has pictures of the four views, written by `ui_test`.
 
 - **Four columns of 120 pixels on each screen**, because the MK3 has four buttons above and four knobs below each one.
   A knob's name, value and bar are above the knob, and the top row names the button above it.
