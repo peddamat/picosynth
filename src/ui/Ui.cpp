@@ -5,6 +5,7 @@
 #include "hal/Mk3Backend.h"
 #include "ui/BrowserView.h"
 #include "ui/FileView.h"
+#include "ui/MacroView.h"
 #include "ui/MixView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
@@ -399,6 +400,29 @@ uint64_t MixPictureKey(const UiState& s, int) {
         k.Add(mix::RepeatMs(s)).Add(s.fx[kDelayFeedback]).Add(s.fx[kDelayWidth]);
     return k.Add(FreezeOn(s.fx[kFxFreeze]));
 }
+uint64_t MacroHeaderKey(const UiState& s, int) { return Key().Add(s.track).Add(s.macros.selected); }
+uint64_t MacroColumnKey(const UiState& s, int i) {
+    const Macro& m = s.macros.macros[i];
+    Key k;
+    k.Add(s.track).Add(s.macros.selected == i).Add(m.count);
+    for (int t = 0; t < m.count; ++t)
+        k.Add(m.targets[t].track).Add(m.targets[t].slot).Add(s.engines[m.targets[t].track]).Add(m.targets[t].depth);
+    return k;
+}
+uint64_t MacroRowKey(const UiState& s, int target) {
+    const macro::Row row = macro::RowOf(s, target);
+    const MacroTarget& t = s.macros.macros[s.macros.selected].targets[target];
+    return Key().Add(row.used).Add(row.knob).Add(row.from).Add(row.to).Add(t.track).Add(t.slot).Add(s.engines[t.track]);
+}
+uint64_t MacroHelpKey(const UiState&, int) { return Key(); }
+uint64_t MacroEncoderKey(const UiState& s, int slot) {
+    Key k;
+    k.Add(s.track).Add(s.touchedEncoder == slot).Add(macro::EncoderValue(slot, s));
+    if (slot < 4) return k;
+    const Macro& m = s.macros.macros[s.macros.selected];
+    const MacroTarget& t = m.targets[slot - 4];
+    return k.Add(slot - 4 < m.count).Add(t.track).Add(t.slot).Add(s.engines[t.track]);
+}
 uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 uint64_t FileHelpKey(const UiState&, int) { return Key(); }
@@ -548,6 +572,29 @@ const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
           {file::kHelp, file::DrawHelp, FileHelpKey, 0}},
          3},
     };
+    static const Page macroPages[2] = {
+        {{{macro::kHeader, macro::DrawHeaderLeft, MacroHeaderKey, 0},
+          {macro::ColumnRect(0), macro::DrawColumn, MacroColumnKey, 0},
+          {macro::ColumnRect(1), macro::DrawColumn, MacroColumnKey, 1},
+          {macro::ColumnRect(2), macro::DrawColumn, MacroColumnKey, 2},
+          {macro::ColumnRect(3), macro::DrawColumn, MacroColumnKey, 3},
+          {EncoderRect(0), macro::DrawEncoder, MacroEncoderKey, 0},
+          {EncoderRect(1), macro::DrawEncoder, MacroEncoderKey, 1},
+          {EncoderRect(2), macro::DrawEncoder, MacroEncoderKey, 2},
+          {EncoderRect(3), macro::DrawEncoder, MacroEncoderKey, 3}},
+         9},
+        {{{macro::kHeader, macro::DrawHeaderRight, MacroHeaderKey, 0},
+          {macro::RowRect(0), macro::DrawRow, MacroRowKey, 0},
+          {macro::RowRect(1), macro::DrawRow, MacroRowKey, 1},
+          {macro::RowRect(2), macro::DrawRow, MacroRowKey, 2},
+          {macro::RowRect(3), macro::DrawRow, MacroRowKey, 3},
+          {macro::kHelp, macro::DrawHelp, MacroHelpKey, 0},
+          {EncoderRect(0), macro::DrawEncoder, MacroEncoderKey, 4},
+          {EncoderRect(1), macro::DrawEncoder, MacroEncoderKey, 5},
+          {EncoderRect(2), macro::DrawEncoder, MacroEncoderKey, 6},
+          {EncoderRect(3), macro::DrawEncoder, MacroEncoderKey, 7}},
+         10},
+    };
     static const Page mixPages[2] = {
         {{{mix::kHeader, mix::DrawHeaderLeft, MixHeaderLeftKey, 0},
           {mix::ChannelRect(0), mix::DrawChannel, MixChannelKey, 0},
@@ -605,6 +652,7 @@ const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
     if (overlay == Overlay::Pattern) return patternPages[screen];
     if (overlay == Overlay::Browser) return browserPages[screen];
     if (overlay == Overlay::File) return filePages[screen];
+    if (overlay == Overlay::Macro) return macroPages[screen];
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     if (view == View::Sampler) return samplerPages[screen];

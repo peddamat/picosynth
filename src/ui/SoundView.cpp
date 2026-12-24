@@ -32,6 +32,7 @@ void Header(Framebuffer& fb, const char* left, const char* right, Color accent) 
 }  // namespace
 
 int AutoBadge(const UiState& s) {
+    if (s.macros.assigning) return 4 + s.macros.selected * 4 + int(s.macros.note);
     const bool playing = s.pattern && s.pattern->playing;
     return s.stepFull ? 3 : !s.automation ? 0 : playing ? 2 : 1;
 }
@@ -40,6 +41,14 @@ void DrawAutoBadge(Framebuffer& fb, const UiState& s) {
     const int badge = AutoBadge(s);
     if (badge == 0) return;
     const Rect area{202, 5, 76, 17};
+    if (badge >= 4) {
+        static const char* const texts[4] = {"TURN KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
+        char text[16];
+        std::snprintf(text, sizeof text, texts[(badge - 4) % 4], (badge - 4) / 4 + 1);
+        fb.Fill(area, 0xFBBF24);
+        fb.TextCentered(kFontSmall, area.x + area.w / 2, 17, text, 0x11131B);
+        return;
+    }
     fb.Fill(area, badge == 1 ? 0x11131B : 0xFB7185);  // filled while it records
     fb.Outline(area, 0xFB7185);
     fb.TextCentered(kFontSmall, area.x + area.w / 2, 17, badge == 3 ? "STEP FULL" : "AUTO",

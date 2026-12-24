@@ -66,7 +66,8 @@ enum class Button : uint8_t {
     Browser = 48,
     File = 49,
     Auto = 50,
-    Last = Auto  // WebMk3 accepts numbers up to here
+    Macro = 51,
+    Last = Macro  // WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.

@@ -4,6 +4,7 @@
 
 #include "engine/Dx7Bank.h"
 #include "engine/Harmony.h"
+#include "engine/Macros.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 
@@ -36,6 +37,7 @@ struct ProjectData {
     SceneSlot scenes[kNumScenes];
     float fx[kNumFxParams];  // DefaultFxParam
     ProjectTrack tracks[kNumTracks];
+    Macro macros[kNumMacros];  // the knobs of the tracks are where the macros have put them
     char title[64] = {}, author[64] = {};  // UTF-8. Only kept, there is no way to change them here yet
     // Set by ReadProject if the file held something this program does not know, most likely because a later
     // version wrote it. That is missing from here, so saving over the file would lose it.

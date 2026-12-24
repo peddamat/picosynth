@@ -240,6 +240,7 @@ public:
     bool Ok() const { return ok_; }
     void ReadEngine(const std::string& line);
     void ReadLine(const std::string& line);
+    void Finish();
 
 private:
     void Damaged() { ok_ = false; }
@@ -308,6 +309,7 @@ private:
     void Track(const Field& f, ProjectTrack& track);
     void File(const Field& f, ProjectTrack& track);
     void Step(const Field& f, SeqStep& s, EngineId engine);
+    void Target(const Field& f, Macro& macro);
 
     ProjectData& p_;
     bool ok_ = true;
@@ -408,6 +410,47 @@ void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
     }
 }
 
+constexpr float kNoRest = 1000.0f;  // the file did not say
+
+// NAME=TRACK:DEPTH:REST. The name depends on the engine of that track. See MacroTarget.
+void Reader::Target(const Field& f, Macro& macro) {
+    const size_t first = f.value.find(':');
+    if (first == std::string::npos) return Newer();
+    size_t second = f.value.find(':', first + 1);
+    int number = 0;
+    Int(f.value.substr(0, first), number, 1, kNumTracks, Room);
+    MacroTarget target;
+    target.rest = kNoRest;
+    Float(f.value.substr(first + 1, second == std::string::npos ? second : second - first - 1), target.depth, -1.0f, 1.0f);
+    if (second != std::string::npos) {
+        const size_t third = f.value.find(':', ++second);
+        if (third != std::string::npos) Newer();
+        Float(f.value.substr(second, third == std::string::npos ? third : third - second), target.rest, kMinMacroRest,
+              kMaxMacroRest);
+    }
+    if (!ok_ || number == 0) return;
+    target.track = uint8_t(number - 1);
+    int slot = 0;
+    while (slot < kNumLockSlots && f.name != SlotName(p_.tracks[target.track].engine, slot)) ++slot;
+    target.slot = uint8_t(slot);
+    if (slot == kNumLockSlots || !AddTarget(macro, target)) Newer();
+}
+
+// Without a rest position, the macros have put the knob where the file says it is.
+void Reader::Finish() {
+    for (Macro& macro : p_.macros)
+        for (int i = 0; i < macro.count; ++i) {
+            MacroTarget& t = macro.targets[i];
+            if (t.rest != kNoRest) continue;
+            const ProjectTrack& track = p_.tracks[t.track];
+            const float knob = t.slot < kNumParams    ? track.params[t.slot]
+                               : t.slot == kLockLevel ? track.level
+                               : t.slot == kLockPan   ? track.pan
+                                                      : track.sendB;
+            t.rest = knob - MacroOffset(p_.macros, t.track, t.slot);
+        }
+}
+
 size_t KeyEnd(const std::string& line) { return std::min(line.find(' '), line.size()); }
 
 // The engine decides which names the knobs of a track have, so these are read before everything else.
@@ -428,7 +471,7 @@ void Reader::ReadLine(const std::string& line) {
     const size_t end = KeyEnd(line);
     const std::string key = line.substr(0, end);
     static constexpr const char* kKeys[] = {"meta", "tempo", "repeat", "key", "song", "scene", "fx",
-                                            "track", "param", "file", "patch", "pattern", "step"};
+                                            "track", "param", "file", "patch", "pattern", "step", "macro"};
     bool known = false;
     for (const char* k : kKeys) known |= key == k;
     if (key.empty()) return;
@@ -496,6 +539,13 @@ void Reader::ReadLine(const std::string& line) {
             Choice choice;
             if (slot == kNumFxParams) Newer();
             else Knob(f.value, p_.fx[slot], FxChoiceOf(slot, choice) ? &choice : nullptr);
+        }
+    } else if (key == "macro") {
+        if (!Which(r, {kNumMacros})) return;
+        Macro& macro = p_.macros[r.which[0] - 1];
+        for (const Field& f : r.fields) {
+            if (f.name == "value") Float(f.value, macro.value, 0.0f, 1.0f);
+            else Target(f, macro);
         }
     } else if (key == "pattern" || key == "step") {
         const bool step = key == "step";
@@ -579,8 +629,8 @@ bool IsPlainFileName(const std::string& name) {
     return true;
 }
 
-// Knobs are always written, even where they have their default. Only steps and patterns leave defaults out,
-// because there are many of them.
+// Knobs are always written, even where they have their default. Steps and patterns leave defaults out, because
+// there are many of them, and so do unused macros.
 std::string WriteProject(const ProjectData& p) {
     std::string out;
     out.reserve(16384);
@@ -632,6 +682,18 @@ std::string WriteProject(const ProjectData& p) {
             if (std::strncmp(kFx[i], group, std::strlen(group)) != 0) continue;
             if (FxChoiceOf(i, choice)) line.Pick(kFx[i], choice, p.fx[i]);
             else line.Float(kFx[i], p.fx[i]);
+        }
+    }
+    for (int i = 0; i < kNumMacros; ++i) {
+        const Macro& macro = p.macros[i];
+        if (macro.count == 0 && macro.value == 0.0f) continue;  // so older programs still know everything in the file
+        LineWriter line(out, "macro", {i + 1});
+        line.Float("value", macro.value);
+        for (int k = 0; k < macro.count; ++k) {
+            const MacroTarget& target = macro.targets[k];
+            char text[64];
+            std::snprintf(text, sizeof text, "%d:%.9g:%.9g", target.track + 1, double(target.depth), double(target.rest));
+            line.Add(SlotName(p.tracks[target.track].engine, target.slot), text);
         }
     }
     for (int t = 0; t < kNumTracks; ++t) {
@@ -705,6 +767,7 @@ LoadError ReadProject(const std::string& text, ProjectData& project) {
         if (!ForEachLine(text, [&](const std::string& line) { return reader.ReadEngine(line), reader.Ok(); }) ||
             !ForEachLine(text, [&](const std::string& line) { return reader.ReadLine(line), reader.Ok(); }))
             return LoadError::BadProject;
+        reader.Finish();
     }
     project = *parsed;
     return LoadError::None;

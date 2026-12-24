@@ -73,6 +73,7 @@ scene 1 muted=4,5 bars=4 chain=on patterns=1,1,1,1,1,1,1,1
 fx clouds.mode=stretch clouds.position=0.4
 fx delay.time=1/8d delay.feedback=0.4
 fx pump.source=1 pump.release=0.5
+macro 1 value=0.6 cutoff=1:0.5:0.6 level=3:-0.25:0.75
 track 1 engine=sampler pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
 param 1 start=0 end=1 slices=8 pitch=0 cutoff=0.9 reso=0 decay=1 fxsend=0
 file 1 path="amen.wav" mono=off
@@ -84,15 +85,21 @@ end
 ```
 
 `pattern` and `step` name the track, the pattern and the step. `gate` is in steps. `patch 1 dx7=...` holds the 128
-bytes of a DX7 voice. The names of the first four knobs depend on the engine, as on the screen.
+bytes of a DX7 voice. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
+that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
+can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
+from those. The names of the first four knobs depend on the engine, as on the screen.
 
 ### Rules
 
 - **Named values, absent means default.** Adding a field never breaks an old file. Changing a default needs a new
-  version number. Knobs are always written. Only steps and patterns leave out what has its default.
+  version number. Knobs are always written. Steps and patterns leave out what has its default, and unused macros are
+  left out, so an older program can still save over a project that has none.
 - **Choices are stored by what they pick** (`clouds.mode=stretch`, `model=modal`, `pitch=-5`), never as a knob
   position. These names are separate from the ones on the screen and must never change their meaning. `SHAPE` is
   not a choice: the sound changes between the names on the screen.
+- **The depth and rest of a macro are knob positions**, also for a choice, because a macro sweeps across the choices.
+  The choice itself is stored by name and stays, until the macro is moved.
 - **Continuous values stay 0 to 1.** `BANK` and `PRESET` of a SoundFont are stored like that too, because the
   choice depends on the font.
 - **Nothing unknown is overwritten.** If a file holds something this version does not know, it loads without it,

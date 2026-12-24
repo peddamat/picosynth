@@ -392,17 +392,19 @@ void TestControlReports() {
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Duplicate) && Near(ev[0].value, 0.0f));
     }
 
-    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10.
+    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10. MACRO is bit 0x01 of byte 7.
     {
         dec.Reset();
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
+        r[7] = 0x01;
         r[8] = 0x04 | 0x10 | 0x20;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 3 && ev[0].index == uint8_t(monad::Button::Browser));
+        CHECK(ev.size() == 4 && ev[0].index == uint8_t(monad::Button::Browser));
         CHECK(ev[1].index == uint8_t(monad::Button::File));
         CHECK(ev[2].index == uint8_t(monad::Button::Auto));
+        CHECK(ev[3].index == uint8_t(monad::Button::Macro));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -671,10 +673,10 @@ void TestPadLedReport() {
         // pattern, duplicate, lock, events, auto.
         for (int lit : {11, 3, 14, 17, 20, 42, 57, 49, 46, 51, 52, 55, 25, 53})
             CHECK(btn[lit] == 127, "LED %d", lit);
-        // Channel, mixer, browser, file, display 1, rec, pad mode, mute.
-        for (int dim : {1, 4, 5, 9, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
-        // Settings, macro and the 4D encoder's lights have no function.
-        for (int off : {10, 12, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
+        // Channel, mixer, browser, file, macro, display 1, rec, pad mode, mute.
+        for (int dim : {1, 4, 5, 9, 12, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
+        // Settings and the 4D encoder's lights have no function.
+        for (int off : {10, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
         CHECK(btn[30] == uint8_t((10 << 2) | 3));  // group A is selected, in blue
         CHECK(btn[6] == 68);                       // sampling: dim white
 
@@ -685,6 +687,13 @@ void TestPadLedReport() {
         st.overlay = monad::Overlay::File;
         monad::BuildMk3ButtonLedReport(st, btn);
         CHECK(btn[9] == 127 && btn[5] == 16);
+        st.overlay = monad::Overlay::Macro;
+        monad::BuildMk3ButtonLedReport(st, btn);
+        CHECK(btn[12] == 127 && btn[9] == 16);
+        st.overlay = monad::Overlay::None;
+        st.macroAssign = true;
+        monad::BuildMk3ButtonLedReport(st, btn);
+        CHECK(btn[12] == 127, "a macro waits for a knob");
     }
 }
 

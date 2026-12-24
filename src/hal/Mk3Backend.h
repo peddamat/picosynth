@@ -45,6 +45,7 @@ struct PanelState {
     bool lockActive = false;
     bool eventsMode = false;
     bool automation = false;
+    bool macroAssign = false;
     bool dupHeld = false;
     uint8_t activePat = 0;
     uint8_t activeScene = 0;

@@ -22,6 +22,7 @@
 #include "hal/linux/WebUiHtml.h"
 #include "ui/BrowserView.h"
 #include "ui/FileView.h"
+#include "ui/MacroView.h"
 
 namespace monad {
 
@@ -509,6 +510,7 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.lockActive != lastSentPanel_.lockActive ||
                        state.eventsMode != lastSentPanel_.eventsMode ||
                        state.automation != lastSentPanel_.automation ||
+                       state.macroAssign != lastSentPanel_.macroAssign ||
                        state.dupHeld != lastSentPanel_.dupHeld ||
                        state.activePat != lastSentPanel_.activePat ||
                        state.activeScene != lastSentPanel_.activeScene ||
@@ -1133,7 +1135,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     char seqNote[16];
     FormatNoteName(panel_.seqStepNote, panel_.engine, seqNote, sizeof(seqNote));
 
-    char mid[736];
+    char mid[768];
     std::snprintf(mid, sizeof(mid),
                   "\",\"touched\":%d,\"muted\":%u,\"solo\":%u,\"padMode\":%d,\"padOverlay\":%s,\"overlay\":%d,"
                   "\"fixedVel\":%s,\"octave\":%u,\"root\":\"%s\",\"scale\":\"%s\",\"chord\":\"%s\","
@@ -1141,7 +1143,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                   "\"repeatRate\":%d,\"stripMode\":%d,\"stripPos\":%.3f,\"masterVolume\":%.3f,"
                   "\"transportFocus\":%u,\"lockActive\":%s,\"eventsMode\":%s,\"dupHeld\":%s,"
                   "\"activePat\":%u,\"activeScene\":%u,\"songChain\":%s,\"seqMask\":%u,\"seqLen\":%u,"
-                  "\"automation\":%s,\"perform\":%s,\"throwHeld\":%u,\"throwAmount\":%.3f,"
+                  "\"automation\":%s,\"macroAssign\":%s,\"perform\":%s,\"throwHeld\":%u,\"throwAmount\":%.3f,"
                   "\"seqSel\":%u,\"seqStep\":%u,\"seqNote\":\"",
                   panel_.touchedEncoder, unsigned(panel_.mutedTracks), unsigned(panel_.soloTracks),
                   int(panel_.padMode), panel_.overlay == Overlay::Pad ? "true" : "false", int(panel_.overlay),
@@ -1156,6 +1158,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                   panel_.dupHeld ? "true" : "false", unsigned(panel_.activePat), unsigned(panel_.activeScene),
                   panel_.songChain ? "true" : "false",
                   unsigned(panel_.seqActiveMask), unsigned(panel_.seqLength), panel_.automation ? "true" : "false",
+                  panel_.macroAssign ? "true" : "false",
                   panel_.perform ? "true" : "false",
                   unsigned(panel_.throwHeld), double(panel_.throwAmount), unsigned(panel_.seqSelectedStep),
                   unsigned(panel_.seqStep));
@@ -1188,6 +1191,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
         out.push_back('"');
         const char* pName = panel_.overlay == Overlay::Browser ? browser::ParamName(i)
                             : panel_.overlay == Overlay::File ? file::ParamName(i)
+                            : panel_.overlay == Overlay::Macro ? macro::ParamName(i)
                             : panel_.overlay == Overlay::Pad
                                 ? PadOverlayParamName(i)
                                 : (panel_.overlay == Overlay::Transport

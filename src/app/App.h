@@ -144,6 +144,24 @@ private:
     void EraseAutomation(int track, int slot);
     void StopAutomation();
     void ServiceAutomation();
+    // The knobs that steps can lock and macros can move: the 8 parameters of the track, LEVEL, PAN and SEND B.
+    template <typename AnyModel>
+    static auto& KnobOf(AnyModel& model, int track, int slot) {
+        return slot < kNumParams    ? model.params[track][slot]
+               : slot == kLockLevel ? model.level[track]
+               : slot == kLockPan   ? model.pan[track]
+                                    : model.sendB[track];
+    }
+    float Knob(int track, int slot) const { return KnobOf(model_, track, slot).load(std::memory_order_relaxed); }
+    void SetKnob(int track, int slot, float value);
+    void UpdateRests(Macro (&macros)[kNumMacros]) const;
+    void HoldMacros();
+    void MoveTargets(const Macro& macro);
+    void AssignMacro(int slot);
+    void RemoveMacroTarget(Macro& macro, int index);
+    void TurnMacroKnob(int slot, float change);
+    void HandleMacroButton();
+    void PublishMacros();
 
     Mk3Backend& mk3_;
     SamplePool samplePool_;
@@ -218,6 +236,10 @@ private:
     Snapshot<PatternBankSummary> uiBank_;
     float lockParams_[kNumTracks][kNumParams] = {};
     bool lockActive_ = false;
+    MacroState macros_;
+    Snapshot<MacroState> uiMacros_;
+    // Where a macro last put each knob. If the knob is somewhere else, something else has moved it since.
+    float macroPut_[kNumTracks][kNumLockSlots] = {};
     bool dupHeld_ = false;
     struct KnobRecording {  // a knob that AUTO is writing into the steps
         bool on = false;

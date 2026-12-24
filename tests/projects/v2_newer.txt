@@ -78,3 +78,5 @@ track 8 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 5
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0
   pattern 4 length 16 euclid 0 0
+macro 1 at 0.000
+  track 1 CUTOFF depth 0.500 from 0.900

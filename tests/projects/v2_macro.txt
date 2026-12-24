@@ -1,0 +1,93 @@
+bpm 118.00 swing 0.100 repeat 1/16 0.650 0.880
+key C MINOR 7TH follow ff
+scene 1 quantize 1 BAR chain 0 muted 00
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+fx POSITION 30%
+fx SIZE 50%
+fx DENSITY 78%
+fx TEXTURE 60%
+fx MODE GRANULAR
+fx PITCH +0st
+fx FEEDBACK 20%
+fx REVERB 40%
+fx TIME 1/8D
+fx FEEDBACK 40%
+fx TONE LP20
+fx WIDTH 100%
+fx CLOUDS 0.0dB
+fx DELAY 0.0dB
+fx DLY>CLDS 0%
+fx FREEZE OFF
+fx SOURCE TRK 1
+fx RELEASE 224ms
+track 1 DAISY VA pattern 1, SHAPE SAW, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 560Hz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 2 PLAITS pattern 1, MODEL SWARM, HARMONICS 35%, TIMBRE 53%, MORPH 35%, CUTOFF 6.9kHz, RESO 15%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 3 DAISY DRUM pattern 1, TUNE +0.0st, DECAY 45%, PUNCH 60%, NOISE 55%, CUTOFF 10.2kHz, RESO 10%, DECAY 1010ms, FX SEND 0%
+  level 6.0dB pan L50 send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 4 MSFA DX7 pattern 1, ALGO ALG 4, RATIO 1.00x, INDEX 50%, FEEDBACK FB 6, CUTOFF 9.2kHz, RESO 10%, DECAY 1010ms, FX SEND 60%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 5 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 6 SOUNDFONT pattern 1, BANK 0%, PRESET 20%, DETUNE +0ct, STEREO 100%, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 7 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 701Hz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 8 PLAITS pattern 1, MODEL VA, HARMONICS 35%, TIMBRE 50%, MORPH 35%, CUTOFF 6.9kHz, RESO 15%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.900 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+macro 1 at 0.600
+  track 1 CUTOFF depth 0.500 from 0.300
+  track 2 TIMBRE depth -0.450 from 0.800
+  track 3 LEVEL depth 0.600 from 0.750
+  track 4 FX SEND depth 1.000 from 0.000
+macro 2 at 1.000
+  track 1 CUTOFF depth -0.200 from 0.300
+  track 2 MODEL depth 0.250 from 0.350
+  track 3 PAN depth -0.500 from 0.500
+  track 8 SEND B depth 0.800 from 0.100
+macro 3 at 0.250
+macro 4 at 0.000
+  track 5 SLICES depth 1.000 from 0.000
+  track 5 PITCH depth -0.500 from 0.500
+  track 4 ALGO depth 0.300 from 0.100
+  track 6 PRESET depth 0.500 from 0.200

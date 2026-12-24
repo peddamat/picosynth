@@ -787,6 +787,11 @@ static ProjectData RandomProject(std::minstd_rand& random) {
             }
         }
     }
+    for (Macro& macro : p.macros) {
+        macro.value = part() * float(pick(2));
+        for (int i = pick(6); i > 0; --i)
+            AddTarget(macro, {uint8_t(pick(kNumTracks)), uint8_t(pick(kNumLockSlots)), part() * 2.0f - 1.0f, part() * 3.0f - 1.0f});
+    }
     return p;
 }
 
@@ -851,6 +856,16 @@ static std::string DescribeProject(const ProjectData& p) {
                 }
                 out += "\n";
             }
+        }
+    }
+    for (int i = 0; i < kNumMacros; ++i) {
+        const Macro& macro = p.macros[i];
+        if (macro.count == 0 && macro.value == 0.0f) continue;
+        add("macro %d at %.3f\n", i + 1, double(macro.value));
+        for (int k = 0; k < macro.count; ++k) {
+            const MacroTarget& t = macro.targets[k];
+            add("  track %d %s depth %.3f from %.3f\n", t.track + 1, LockName(p.tracks[t.track].engine, t.slot),
+                double(t.depth), double(t.rest));
         }
     }
     return out;
@@ -939,7 +954,9 @@ static void TestProjectFormat() {
                               "step 1 1 1 lock.pan=0 lock.level=0 lock.sendb=0 lock.reso=0 lock.cutoff=0", "scene 9 bars=1",
                               "scene 1 patterns=1,1,1,1,1,1,1,1,1", "scene 1 patterns=5", "song muted=1,9", "fx clouds.mode=spectral",
                               "fx pump.source=9", "file 1 path=\"breaks/amen.wav\"", "file 1 path=\"a.wav\" crc32=8c1f02aa",
-                              "key scale=phrygian", "patch 1 dx9=00"})
+                              "key scale=phrygian", "patch 1 dx9=00", "macro 5 value=1", "macro 1 curve=2",
+                              "macro 1 cutoff=9:0.5", "macro 1 cutoff=1", "macro 1 cutoff=1:0.5:0.2:log", "macro 1 timbre=1:0.5",
+                              "macro 1 cutoff=1:0.5 reso=1:0.5 decay=1:0.5 level=1:0.5 pan=1:0.5"})
         CHECK(read(head2 + newer + "\nend\n") == LoadError::None && back->fromNewer, "%s", newer);
     CHECK(read(head2 + "step 1 1 1 note=50,53 gate=3.5\nend\n") == LoadError::None &&
           back->tracks[0].patterns[0].steps[0].note == 50 && back->tracks[0].patterns[0].steps[0].gate == 16);
@@ -950,8 +967,19 @@ static void TestProjectFormat() {
                             "pattern 1 1 length=0", "scene 1 patterns=1,,1", "scene 1 bars=0", "song muted=0", "meta title=\"open",
                             "meta title=\"a\"b", "meta title=\"a\\", "file 1 path=\"../secret.wav\"", "file 1 path=\"/etc/passwd\"",
                             "file 1 path=\"a/../../b.wav\"", "file 1 path=\"C:x.wav\"", "file 1 path=\"a\\\\b.wav\"", "file 1 path=\"\"",
-                            "patch 1 dx7=00ff"})
+                            "patch 1 dx7=00ff", "macro value=1", "macro 0 value=1", "macro 1 value=2", "macro 1 cutoff=0:0.5",
+                            "macro 1 cutoff=1:1.5", "macro 1 cutoff=1:", "macro 1 cutoff=1:0.5:", "macro 1 cutoff=1:0.5:9",
+                            "macro 1 cutoff=1:nan"})
         CHECK(read(head2 + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
+
+    // Names of targets depend on the engine of their track, wherever that line is. Without a rest position it
+    // follows from where the knob is.
+    CHECK(read(head2 + "macro 1 value=0.5 timbre=2:-0.4 level=3:1:0.2\nmacro 2 value=1 timbre=2:0.1\n"
+                       "track 2 engine=plaits\nparam 2 timbre=0.5\nend\n") == LoadError::None && !back->fromNewer);
+    CHECK(back->macros[0].count == 2 && back->macros[0].targets[0].track == 1 && back->macros[0].targets[0].slot == 2);
+    CHECK(std::fabs(back->macros[0].targets[0].rest - 0.6f) < 1e-6f && std::fabs(back->macros[1].targets[0].rest - 0.6f) < 1e-6f);
+    CHECK(back->macros[0].targets[1].slot == kLockLevel && back->macros[0].targets[1].rest == 0.2f);
+    CHECK(WriteProject(ProjectData()).find("macro") == std::string::npos, "older programs can save a project without macros");
 
     // Every step of every knob that has steps comes back as the same one.
     for (int engine = 0; engine < kNumEngines; ++engine)
@@ -989,7 +1017,7 @@ static void TestSavedProjects() {
         CHECK(p->fromNewer == (name.find("newer") != std::string::npos), "%s", name.c_str());
         CHECK(ReadProject(WriteProject(*p), *again) == LoadError::None && DescribeProject(*again) == expected, "%s", name.c_str());
     }
-    CHECK(count >= 6);
+    CHECK(count >= 7);
 }
 
 static ProjectResult NextProject(SampleLoader& loader) {

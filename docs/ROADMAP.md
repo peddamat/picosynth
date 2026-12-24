@@ -14,7 +14,7 @@ plan changes.
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a to 5d done) |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done** (macros not yet tried on the board) |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress** (8a done) |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
@@ -178,7 +178,10 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 4. **5d. `AUTO`:** **Done.** With `AUTO` on and the sequencer playing, a turned knob is written into every step that
    passes until it is let go. A step holds up to 4 locks and needs no note. `LEVEL`, `PAN` and `SEND B` can be
    locked too, also in `EVENTS`. `ERASE` + a knob clears it from the pattern. Projects store all of it.
-5. **5e. `MACRO`:** 4 macro knobs with up to 4 targets each.
+5. **5e. `MACRO`:** **Done.** An overlay with 4 macro knobs. Each moves up to 4 knobs on any tracks, by a depth of
+   -100 % to +100 %: the 8 knobs of the `SOUND` page, `LEVEL`, `PAN` and `SEND B`. `SHIFT` + `MACRO`, then turning
+   knobs, adds them to the selected macro. `ERASE` + a knob in the overlay removes them. Projects store all of it.
+   Not yet tried on the board.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)
 
