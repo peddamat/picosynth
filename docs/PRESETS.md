@@ -18,9 +18,14 @@ their names adds no new data to the binary.
 
 ## What a sound is
 
-The engine, its four knobs, `CUTOFF`, `RESO`, `DECAY`, and for DX7 the 128-byte voice.
+The engine, its four knobs, `CUTOFF`, `RESO`, `DECAY`, a level trim, and for DX7 the 128-byte voice.
 
-It does **not** contain `FX SEND`, level, pan, send B, pump, mute or patterns. Those belong to the mix and the song, so
+The **trim** evens out loudness between sounds, so that auditioning does not favour the louder one and no filter has
+to be closed just to make a sound quieter. It is -12 to +12 dB, 0 dB if absent, and separate from the mixer's level.
+It is applied to the track ahead of that level, and has no knob. Loading a sound sets it and `ENGINE` puts it back to
+0 dB.
+
+It does **not** contain `FX SEND`, the mixer's level, pan, send B, pump, mute or patterns. Those belong to the mix and the song, so
 trying sounds does not upset them.
 
 ## Workflow
@@ -92,14 +97,14 @@ Factory sounds are a text file in the repository, `presets/factory.sounds`, buil
 the project format, with choices stored by name:
 
 ```
-sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5
+sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5 trim=-3
 ```
 
 A DX7 sound adds `dx7=` with the 128 bytes, as the `patch` record does. User sounds (later) are the same lines in files
 under `SOUNDS/`.
 
-A project adds `sound="Rubber Bass"` to its `track` record, only for the header and the list's dot. The knobs stay in
-`param`, so a changed or removed factory sound never changes a song. An older program loads such a project, says that it
+A project adds `sound="Rubber Bass"` and `trim=-3` to its `track` record. The name is only for the header and the
+list's dot. The knobs stay in `param` and the trim in `track`, so a changed or removed factory sound never changes a song. An older program loads such a project, says that it
 does not know everything in it, and saves a new file.
 
 ## Engine details
@@ -113,12 +118,20 @@ does not know everything in it, and saves a new file.
 
 ## Tasks (one PR each)
 
-1. **10a.** File format, built-in factory list with an `Init` sound per engine, and the render test.
+1. **10a.** File format with `trim`, the trim in the track and in projects, a built-in factory list with an `Init` sound
+   per engine, and the render test.
 2. **10b.** `SOUND` in `BROWSER`: audition, keep, restore, name on the `SOUND` view and in projects.
 3. **10c.** Names of the `6-OP` patches.
-4. **10d.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
-   them to WAV files. Claude writes and measures them, but cannot hear them. **The owner listens and rejects.**
-5. **10e. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
+4. **10d.** Lengthen the `DAISY DRUM` kick. In a trial rendering it fell 40 dB in 0.08 s, 0.14 s at full `DECAY`, and
+   sat about 14 dB below the snare. Reproduce it first, and find out whether our wrapper or DaisySP causes it.
+5. **10e.** End Plaits `CHIPTUNE` notes. In a trial rendering all 24 settings tried still sounded 3 s after release.
+   From reading the code, the wrapper leaves the envelope amount at 0. Reproduce it first.
+6. **10f.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
+   them to WAV files. Claude writes and measures them, but cannot hear them. **The owner listens and rejects.** Comes
+   after 10d and 10e, which change what the sounds can do.
+7. **10g. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
+
+10d and 10e change how existing projects and demo songs sound.
 
 ## Open for the owner
 
