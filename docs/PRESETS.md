@@ -101,6 +101,8 @@ placeholders. The keys above the right screen are task 11b of `UI_PLAN.md`.
 Factory sounds are a text file in the repository, `presets/factory.sounds`, built into the binary. It uses the names of
 the project format, with choices stored by name:
 
+The first line is `monad-sounds 1` and the last `end`. `PROJECT_FORMAT.md` has the rules.
+
 ```
 sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5 trim=-3 about="Short and round."
 ```
@@ -123,8 +125,10 @@ does not know everything in it, and saves a new file.
 
 ## Tasks (one PR each)
 
-1. **10a.** File format with `trim` and `about`, the trim in the track and in projects, a built-in factory list with an
-   `Init` sound per engine, and the render test.
+1. **10a. Done** (24 December 2026). File format with `trim` and `about`, the trim in the track and in projects, a
+   built-in factory list with an `Init` sound per synth engine, and the render test (`audio_test`), which wants the
+   loudest 400 ms within -21.5 dB ± 3 and peaks below -1 dB. It measures plain RMS, so a low bass counts as louder
+   than it is heard: 10h has to judge the trims by ear too.
 2. **10b.** The sound page with the synth tabs: audition, `USE IT`, `UNDO`, `DONE`, name on the `SOUND` view and in
    projects. Needs 11b.
 3. **10c.** The `SAMPLER` tab and the `.syx` voices. The page replaces the old `BROWSER`.

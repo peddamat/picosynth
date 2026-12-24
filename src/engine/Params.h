@@ -62,6 +62,9 @@ float SamplePitchSemitones(float value01);  // -12 .. +12, whole semitones
 constexpr float kDefaultLevel = 0.75f;  // 0 dB
 constexpr float kDefaultPan = 0.5f;
 float LevelGain(float value01);  // silent .. +6 dB
+// Evens out the loudness of sounds. It comes with a sound, has no knob and works on top of the mixer's level.
+constexpr float kMaxTrimDb = 12.0f;
+float TrimGain(float db);
 // One side gets quieter and the other never louder, so the middle leaves the sound as it is.
 void PanGains(float value01, float& left, float& right);
 void FormatLevel(float value01, char* text, size_t size);

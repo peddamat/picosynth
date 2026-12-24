@@ -320,6 +320,14 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   song would go on from there.
 - **Emptying the scene that plays changes nothing that is heard.**
 
+## Sounds and their level trim (Milestone 10a)
+
+- **The trim is not the mixer's level.** It is a second gain on the track, so loading a sound does not move a fader,
+  and a mix survives trying sounds. It comes before both sends and the meter. `ENGINE`, a new DX7 voice and a sample
+  file put it back to 0 dB, because the sound it belonged to is gone.
+- **The factory sounds are one text file, built into the program as bytes** (`cmake/embed_text.cmake`). Nothing has
+  to be installed on the card, and MSVC limits the length of a string literal.
+
 ## 808 kick and hi-hat (24 December 2026)
 
 - **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the

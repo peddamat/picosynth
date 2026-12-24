@@ -36,6 +36,10 @@ endif()
 include(cmake/deps.cmake)
 find_package(Threads REQUIRED)
 
+include(cmake/embed_text.cmake)
+set(FACTORY_SOUNDS_CPP ${CMAKE_CURRENT_BINARY_DIR}/FactorySounds.cpp)
+monad_embed_sounds(${CMAKE_CURRENT_SOURCE_DIR}/presets/factory.sounds ${FACTORY_SOUNDS_CPP})
+
 # Everything that also runs on the Luckfox.
 set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/DaisyDrumVoice.cpp
                 src/engine/DaisyVoice.cpp
@@ -46,6 +50,7 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/Checksum.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/SampleLoader.cpp
+    ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/Lights.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp

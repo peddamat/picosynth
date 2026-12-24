@@ -129,7 +129,7 @@ void AudioCore::RestoreSlots(int track, uint16_t slots) {
 }
 
 void AudioCore::SetMixGains(Track& tr) {
-    const float level = LevelGain(tr.level);
+    const float level = LevelGain(tr.level) * tr.trimGain;
     float side[2];
     PanGains(tr.pan, side[0], side[1]);
     for (int c = 0; c < 2; ++c) {
@@ -415,6 +415,10 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         case AudioEvent::Type::TrackPump:
             t.pump = e.value;
+            break;
+        case AudioEvent::Type::TrackTrim:
+            t.trimGain = TrimGain(e.value);
+            SetMixGains(t);
             break;
         case AudioEvent::Type::Throw: {
             const int id = e.index & (kNumThrows - 1);

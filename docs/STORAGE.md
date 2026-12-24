@@ -71,6 +71,11 @@ A project stores the path, size and CRC-32 of each file. If the file at the path
 is none, a different file at the right path is loaded and reported (`LoadResult::changed`). The project then keeps
 the original checksum.
 
+## Factory sounds
+
+`presets/factory.sounds` is not on the card: the build puts it into the program (`cmake/embed_text.cmake`), and
+`ReadSounds` in `Project.cpp` reads it. So far only the tests use it.
+
 ## Projects
 
 ```mermaid

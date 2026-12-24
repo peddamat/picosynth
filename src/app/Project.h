@@ -17,6 +17,7 @@ struct ProjectTrack {
     EngineId engine = EngineId::DaisyVa;
     float params[kNumParams] = {};
     float level = kDefaultLevel, pan = kDefaultPan, sendB = 0.0f, pump = 0.0f;
+    float trim = 0.0f;  // dB, of the sound the track has
     char file[kMaxFileName] = {};  // path below the sample folder, empty if none
     FileCheck check;               // of that file. Not known in projects from before 8b
     bool downmix = false;

@@ -10,11 +10,13 @@
 #include <vector>
 
 #include "app/ProjectParts.h"
+#include "app/Sounds.h"
 
 namespace monad {
 
 namespace {
 constexpr int kVersion = 2;
+constexpr int kSoundsVersion = 1;
 
 // ---- Names in the file ---------------------------------------------------------------------------
 // They are separate from the names on the screen, so those can change. A name that was ever saved must keep
@@ -244,6 +246,14 @@ bool StaysBelow(const std::string& path) {
     return true;
 }
 
+bool ParseFloat(const std::string& text, float& value, float lowest, float highest) {
+    char* end = nullptr;
+    const float v = std::strtof(text.c_str(), &end);
+    if (text.empty() || *end != 0 || !(v >= lowest && v <= highest)) return false;
+    value = v;
+    return true;
+}
+
 // Each function sets the value only if the text is good. Two things can be wrong with it: it can be damaged,
 // which refuses the file, or it can be more than this version can do, which only sets project.fromNewer.
 class Reader {
@@ -254,6 +264,7 @@ public:
     void ReadEngine(const std::string& line);
     void ReadLine(const std::string& line);
     void Finish();
+    void Knob(const std::string& text, float& value, const Choice* c);
 
 private:
     void Damaged() { ok_ = false; }
@@ -271,10 +282,7 @@ private:
         value = T(v);
     }
     void Float(const std::string& text, float& value, float lowest, float highest) {
-        char* end = nullptr;
-        const float v = std::strtof(text.c_str(), &end);
-        if (text.empty() || *end != 0 || !(v >= lowest && v <= highest)) return Damaged();
-        value = v;
+        if (!ParseFloat(text, value, lowest, highest)) Damaged();
     }
     template <typename T, size_t N>
     void Name(const std::string& text, T& value, const char* const (&names)[N]) {
@@ -284,20 +292,6 @@ private:
                 return;
             }
         Newer();
-    }
-    void Knob(const std::string& text, float& value, const Choice* c) {
-        if (!c) return Float(text, value, 0.0f, 1.0f);
-        int i = -1;
-        if (c->names) {
-            for (int n = 0; n < c->count; ++n)
-                if (text == c->names[n]) i = n;
-            if (i < 0) return Newer();
-        } else {
-            int number = c->first - 1;
-            Int(text, number, c->first, c->first + c->count - 1, Room);
-            i = number - c->first;
-        }
-        if (i >= 0) value = c->Position(i);
     }
     template <size_t N>
     void Text(const std::string& text, char (&value)[N]) {
@@ -327,6 +321,21 @@ private:
     ProjectData& p_;
     bool ok_ = true;
 };
+
+void Reader::Knob(const std::string& text, float& value, const Choice* c) {
+    if (!c) return Float(text, value, 0.0f, 1.0f);
+    int i = -1;
+    if (c->names) {
+        for (int n = 0; n < c->count; ++n)
+            if (text == c->names[n]) i = n;
+        if (i < 0) return Newer();
+    } else {
+        int number = c->first - 1;
+        Int(text, number, c->first, c->first + c->count - 1, Room);
+        i = number - c->first;
+    }
+    if (i >= 0) value = c->Position(i);
+}
 
 void Reader::Tracks(const std::string& text, uint8_t& mask) {
     uint8_t read = 0;
@@ -364,6 +373,7 @@ void Reader::Track(const Field& f, ProjectTrack& track) {
     else if (f.name == "pan") Float(f.value, track.pan, 0.0f, 1.0f);
     else if (f.name == "sendb") Float(f.value, track.sendB, 0.0f, 1.0f);
     else if (f.name == "pump") Float(f.value, track.pump, 0.0f, 1.0f);
+    else if (f.name == "trim") Float(f.value, track.trim, -kMaxTrimDb, kMaxTrimDb);
     else Newer();
 }
 
@@ -607,6 +617,67 @@ void Reader::ReadLine(const std::string& line) {
     }
 }
 
+// One "sound" line. False if it is damaged. A sound of an unknown engine is left out.
+bool ReadSound(const std::string& line, SoundList& list) {
+    const size_t end = KeyEnd(line);
+    if (end == 0) return true;
+    if (line.compare(0, end, "sound") != 0) return list.fromNewer = true;
+    Record r;
+    if (!Split(line, end, r) || !r.which.empty()) return false;
+
+    Sound sound;
+    const char* const* engine = nullptr;
+    const std::string* patch = nullptr;
+    for (const Field& f : r.fields) {
+        if (f.name == "engine") {
+            engine = std::find_if(std::begin(kEngines), std::end(kEngines), [&](const char* e) { return f.value == e; });
+            if (engine == std::end(kEngines)) return list.fromNewer = true;
+            sound.engine = EngineId(engine - std::begin(kEngines));
+        } else if (f.name == "dx7") {
+            patch = &f.value;
+        }
+    }
+    if (!engine) return false;
+    if (patch) {
+        ProjectTrack track;
+        if (!ReadPatchHex(*patch, track)) return false;
+        sound.patch = track.patch;
+        sound.hasPatch = true;
+    }
+    for (int i = 0; i < kFxSend; ++i)
+        sound.params[i] = patch && i < 4 ? Dx7PatchParam(sound.patch, i) : DefaultParam(sound.engine, 0, i);
+
+    bool good = true;
+    for (const Field& f : r.fields) {
+        if (f.name == "engine" || f.name == "dx7") continue;
+        if (f.name == "name" || f.name == "category" || f.name == "about") {
+            for (char c : f.value) good &= uint8_t(c) >= 32;
+            if (f.name == "name") sound.name = f.value;
+            else if (f.name == "category") sound.category = f.value;
+            else sound.about = f.value;
+        } else if (f.name == "trim") {
+            good &= ParseFloat(f.value, sound.trim, -kMaxTrimDb, kMaxTrimDb);
+        } else {
+            int slot = 0;
+            while (slot < kFxSend && f.name != SlotName(sound.engine, slot)) ++slot;
+            Choice choice;
+            if (slot == kFxSend) list.fromNewer = true;
+            else if (!ChoiceOf(sound.engine, slot, choice)) good &= ParseFloat(f.value, sound.params[slot], 0.0f, 1.0f);
+            else {
+                // The reader of projects knows how choices are stored.
+                ProjectData scratch;
+                Reader reader(scratch);
+                reader.Knob(f.value, sound.params[slot], &choice);
+                good &= reader.Ok();
+                list.fromNewer |= scratch.fromNewer;
+            }
+        }
+    }
+    if (!good || sound.name.empty() || sound.name.size() >= size_t(kMaxSoundName)) return false;
+    list.sounds.push_back(std::move(sound));
+    return true;
+}
+
 int HexDigit(char c) {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
@@ -730,6 +801,7 @@ std::string WriteProject(const ProjectData& p) {
             line.Float("pan", track.pan);
             line.Float("sendb", track.sendB);
             line.Float("pump", track.pump);
+            if (track.trim != 0.0f) line.Float("trim", track.trim);  // so older programs still know everything
         }
         {
             LineWriter line(out, "param", {t + 1});
@@ -773,6 +845,20 @@ std::string WriteProject(const ProjectData& p) {
     }
     out += "end\n";  // shows that the file is complete
     return out;
+}
+
+LoadError ReadSounds(const std::string& text, SoundList& list) {
+    const std::string mark = "monad-sounds ";
+    const std::string first = text.substr(0, std::min<size_t>(text.find_first_of("\r\n"), 64));
+    int version = 0;
+    if (first.compare(0, mark.size(), mark) != 0 || !ToInt(first.substr(mark.size()), version) || version < 1)
+        return LoadError::BadProject;
+    if (version > kSoundsVersion) return LoadError::Unsupported;
+    SoundList parsed;
+    if (!ForEachLine(text, [&](const std::string& line) { return ReadSound(line, parsed); }))
+        return LoadError::BadProject;
+    list = std::move(parsed);
+    return LoadError::None;
 }
 
 LoadError ReadProject(const std::string& text, ProjectData& project) {

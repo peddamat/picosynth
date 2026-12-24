@@ -90,6 +90,10 @@ float LevelGain(float v) {
     return 2.0f * std::pow(v, 2.4094208f);                   // 1 at kDefaultLevel
 }
 
+float TrimGain(float db) {
+    return std::pow(10.0f, (db < -kMaxTrimDb ? -kMaxTrimDb : db > kMaxTrimDb ? kMaxTrimDb : db) / 20.0f);
+}
+
 void PanGains(float v, float& left, float& right) {
     left = right = 1.0f;
     if (std::fabs(v - kDefaultPan) < 0.005f) return;
