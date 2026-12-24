@@ -3,8 +3,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <mutex>
+#include <random>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "app/App.h"
 #include "check.h"
@@ -39,7 +45,112 @@ struct ScriptedMk3 final : Mk3Backend {
     }
 };
 
+// Input comes from the test, one event at a time.
+struct QueueMk3 final : Mk3Backend {
+    std::mutex mutex;
+    std::vector<InputEvent> events;
+    std::atomic<int> engine{-1}, view{-1};
+
+    void Push(InputEvent::Type type, int index, float value) {
+        std::lock_guard<std::mutex> lock(mutex);
+        events.push_back({type, uint8_t(index), value});
+    }
+    void Press(Button b) { Push(InputEvent::Type::Button, int(b), 1.0f); }
+    bool ReadInput(InputEvent& e, int) override {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!events.empty()) {
+                e = events.front();
+                events.erase(events.begin());
+                return true;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return false;
+    }
+    bool Blit(int, const Rect&, const uint16_t*, int) override { return true; }
+    void ShowPanel(const PanelState& p) override {
+        engine = int(p.engine);
+        view = p.view;
+    }
+};
+
+// 16-bit mono at a constant level, which passes through the low-pass filter unchanged.
+static void WriteLevelWav(const std::filesystem::path& path, int16_t level, uint32_t frames) {
+    std::string s = "RIFF....WAVEfmt ";
+    const auto put = [&s](uint32_t v, int bytes) {
+        for (int i = 0; i < bytes; ++i) s.push_back(char(v >> (8 * i) & 255));
+    };
+    put(16, 4), put(1, 2), put(1, 2), put(48000, 4), put(96000, 4), put(2, 2), put(16, 2);
+    s += "data";
+    put(frames * 2, 4);
+    for (uint32_t i = 0; i < frames; ++i) put(uint16_t(level), 2);
+    std::ofstream(path, std::ios::binary).write(s.data(), std::streamsize(s.size()));
+}
+
+// Picks files in the SAMPLER view and loads them while the track plays.
+static void TestSampler() {
+    // Several builds may run their tests at the same time, so each run needs its own folder.
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_app_test_" + std::to_string(std::random_device()()));
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    constexpr uint32_t kFrames = 480000;
+    WriteLevelWav(folder / "1_up.wav", 12000, kFrames);
+    WriteLevelWav(folder / "2_down.wav", -12000, kFrames);
+
+    QueueMk3 mk3;
+    // Room for one of the files only, so the second has to push out the first.
+    auto app = std::make_unique<App>(mk3, size_t(kFrames) * 2 * 3 / 2);
+    app->SetSampleFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::atomic<float> last{0.0f};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            last = out[0];
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    // Files load in the background, so a push may come before the list. Keep trying, like a person would.
+    const auto playUntil = [&](const char* what, bool load, float sign) {
+        for (int i = 0; i < 200; ++i) {
+            // More pushes than the loader's queue has places must not lose the last one.
+            for (int k = 0; load && i == 0 && k < 40; ++k) mk3.Press(Button::NavPush);
+            mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
+            for (int k = 0; k < 40; ++k) {
+                if (last * sign > 0.1f) return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+        CHECK(false, "never heard: %s", what);
+    };
+    mk3.Press(Button::ViewSampler);
+    waitFor("view", [&] { return mk3.view == int(View::Sampler); });
+    mk3.Press(Button::NavPush);
+    waitFor("first sample", [&] {
+        if (mk3.engine == int(EngineId::Sampler)) return true;
+        mk3.Press(Button::NavPush);
+        return false;
+    });
+    playUntil("first file", false, 1.0f);
+    mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    playUntil("second file, in place of the first", true, -1.0f);
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
 int main() {
+    TestSampler();
     ScriptedMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     std::atomic<bool> running{true};

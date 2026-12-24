@@ -6,6 +6,7 @@
 #include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "ui/SamplerState.h"
 
 namespace monad {
 
@@ -45,6 +46,7 @@ struct UiState {
     uint8_t patternFocus = 0;
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
+    const SamplerState* sampler = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
 

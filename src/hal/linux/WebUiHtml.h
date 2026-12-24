@@ -972,6 +972,8 @@ window.addEventListener('keydown', e => {
     if (!e.repeat) send('b:' + (Number(e.key[1]) - 1) + ':1');
     return;
   }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); send('nt:' + (e.key === 'ArrowDown' ? 1 : -1)); return; }
+  if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) send('b:25:1'); return; }
   if (e.repeat) return;
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '8') { send('b:' + (5 + Number(k)) + ':1'); return; }

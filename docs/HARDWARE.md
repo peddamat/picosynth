@@ -127,7 +127,10 @@ flat areas. Verified (maschine-fl, in daily use).
 
 - Our own image (Milestone 6a, measured 23 December 2026): kernel `5.10.160 PREEMPT`, `MemTotal`
   54.5 MB, about 39 MB available without `monad-pico`. FAT and exFAT are built in. A 26 MB file reads
-  from the SPI NAND in 7.8 s, about 3.3 MB/s. microSD is not tested yet.
+  from the SPI NAND in 7.8 s, about 3.3 MB/s.
+- microSD on our image: the slot is `/dev/mmcblk1`. A 128 GB SDXC card with exFAT works and is mounted at
+  `/mnt/sd` (the SDK also mounts it at `/mnt/sdcard`). A card is only found at boot, so power-cycle after
+  inserting one.
 
 ### Power: read before wiring
 

@@ -53,6 +53,7 @@ const char* WavErrorText(WavError error) {
         case WavError::Empty: return "NO AUDIO IN FILE";
         case WavError::PoolFull: return "NOT ENOUGH SAMPLE RAM";
         case WavError::ReadFailed: return "READ ERROR";
+        case WavError::Cancelled: return "CANCELLED";
     }
     return "";
 }
@@ -100,15 +101,18 @@ SamplePtr ReadWav(std::istream& in, SamplePool& pool, const WavOptions& options,
     if (frames == 0) return fail(WavError::Empty);
     const bool mix = options.downmix && format.channels == 2;
     const int channels = mix ? 1 : int(format.channels);
+    if (options.bytesNeeded) *options.bytesNeeded = size_t(SamplePool::BytesFor(frames, channels));
     std::shared_ptr<Sample> sample = pool.Allocate(frames, channels);
     if (!sample) return fail(WavError::PoolFull);
     sample->sampleRate = format.rate;
+    sample->name = options.name;
 
     constexpr uint32_t kChunkFrames = 512;
     uint8_t buffer[kChunkFrames * 8];  // small: this runs on a thread with a small stack
     const uint32_t width = format.bits / 8;
     int16_t* out = sample->Data();
     for (uint32_t done = 0; done < frames;) {
+        if (options.keepGoing && !*options.keepGoing) return fail(WavError::Cancelled);
         const uint32_t count = std::min(kChunkFrames, frames - done);
         if (!ReadExactly(in, buffer, size_t(count) * format.blockAlign)) return fail(WavError::ReadFailed);
         const uint8_t* p = buffer;
@@ -127,7 +131,9 @@ SamplePtr ReadWav(std::istream& in, SamplePool& pool, const WavOptions& options,
             }
         }
         done += count;
+        if (options.percent) options.percent->store(int(uint64_t(done) * 100 / frames), std::memory_order_relaxed);
     }
+    BuildOverview(*sample);
     error = WavError::None;
     return sample;
 }
@@ -138,13 +144,12 @@ SamplePtr ReadWavFile(const std::string& path, SamplePool& pool, const WavOption
         error = WavError::CannotOpen;
         return nullptr;
     }
-    SamplePtr sample = ReadWav(in, pool, options, error);
-    if (sample) {
+    WavOptions named = options;
+    if (named.name.empty()) {
         const size_t slash = path.find_last_of("/\\");
-        // Nobody else has seen the sample yet.
-        const_cast<Sample&>(*sample).name = slash == std::string::npos ? path : path.substr(slash + 1);
+        named.name = slash == std::string::npos ? path : path.substr(slash + 1);
     }
-    return sample;
+    return ReadWav(in, pool, named, error);
 }
 
 }  // namespace monad

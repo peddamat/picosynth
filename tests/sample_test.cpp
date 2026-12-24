@@ -1,12 +1,18 @@
-// The WAV reader, the sample pool and the sampler engine.
+// The WAV reader, the sample pool, the sampler engine and the loader thread.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "app/SampleLoader.h"
 #include "check.h"
 #include "engine/AudioCore.h"
 #include "engine/Params.h"
@@ -221,13 +227,13 @@ static void TestPitch() {
     SamplePool pool;
     for (uint32_t rate : {22050u, 44100u, 48000u, 96000u}) {
         const auto sample = SineSample(pool, 440.0, rate, rate * 3);
-        for (int note : {36, 55, 60, 67, 72})
+        for (int note : {24, 43, 48, 55, 60})
             for (float knob : {0.0f, 0.5f, 1.0f}) {
                 SampleVoice v(sample);
                 Setup(v);
                 v.SetParam(3, knob);
                 v.NoteOn(uint8_t(note), 1.0f);
-                const double expected = 440.0 * std::pow(2.0, (note - 60 + (knob - 0.5f) * 24.0) / 12.0);
+                const double expected = 440.0 * std::pow(2.0, (note - kSampleRootNote + (knob - 0.5f) * 24.0) / 12.0);
                 const double cents = 1200.0 * std::log2(MeasureHz(Render(v, 600)) / expected);
                 CHECK(std::fabs(cents) < 1.0, "%d Hz file, note %d: %.2f cents off", int(rate), note, cents);
             }
@@ -273,13 +279,13 @@ static void TestNotesAndClicks() {
     };
     // Steals, retriggers, a release and a panic. Nine notes in a row, but only 4 may play.
     for (int i = 0; i < 9; ++i) {
-        v.NoteOn(uint8_t(56 + i), 1.0f);
+        v.NoteOn(uint8_t(kSampleRootNote - 4 + i), 1.0f);
         add(20);
     }
-    v.NoteOn(60, 1.0f);
-    v.NoteOn(60, 1.0f);
+    v.NoteOn(kSampleRootNote, 1.0f);
+    v.NoteOn(kSampleRootNote, 1.0f);
     add(20);
-    v.NoteOff(60);
+    v.NoteOff(kSampleRootNote);
     add(20);
     v.Panic();
     add(20);
@@ -295,7 +301,7 @@ static void TestNotesAndClicks() {
     Setup(e);
     e.SetParam(0, 0.5025f);
     e.SetParam(1, 0.6025f);
-    e.NoteOn(60, 1.0f);
+    e.NoteOn(kSampleRootNote, 1.0f);
     Render(e, 10);
     const auto tail = Render(e, 400);
     float worst = 0;
@@ -305,14 +311,14 @@ static void TestNotesAndClicks() {
     // One slice: release ends the note, and DECAY shortens it.
     SampleVoice r(sample);
     Setup(r);
-    r.NoteOn(48, 1.0f);
+    r.NoteOn(36, 1.0f);
     Render(r, 300);
     CHECK(r.IsActive());
-    r.NoteOff(48);
+    r.NoteOff(36);
     Render(r, 400);
     CHECK(!r.IsActive(), "must stop after the release");
     r.SetParam(kDecay, 0.0f);
-    r.NoteOn(48, 1.0f);
+    r.NoteOn(36, 1.0f);
     Render(r, 300);
     CHECK(!r.IsActive(), "DECAY must end the note");
 }
@@ -342,7 +348,7 @@ static void TestExtremes() {
         }
     SampleVoice none;
     Setup(none);
-    none.NoteOn(60, 1.0f);
+    none.NoteOn(kSampleRootNote, 1.0f);
     CHECK(!none.IsActive() && Render(none, 1)[0] == 0.0f);
 }
 
@@ -370,7 +376,7 @@ static void TestStereoPath() {
     const auto sample = SineSample(pool, 300.0, 48000, 48000, 2);  // sound on the left only
     {
         auto c = SamplerCore(sample);
-        c->Send({AudioEvent::Type::NoteOn, 0, 60, 1.0f});
+        c->Send({AudioEvent::Type::NoteOn, 0, kSampleRootNote, 1.0f});
         const auto x = RenderCore(*c, 9600);
         float left = 0, right = 0;
         for (size_t i = 0; i < x.size(); i += 2) {
@@ -405,6 +411,125 @@ static void TestStereoPath() {
     CHECK(sample.use_count() == 1, "engines must let go of the sample");
 }
 
+// ---- The loader thread, on real files.
+
+namespace fs = std::filesystem;
+
+static void WriteFile(const fs::path& path, const std::string& bytes) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(bytes.data(), std::streamsize(bytes.size()));
+    CHECK(out.good());
+}
+
+template <typename Condition>
+static void WaitFor(Condition done, const char* what) {
+    for (int i = 0; i < 4000; ++i) {
+        if (done()) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(false, "timed out: %s", what);
+}
+
+static LoadResult NextResult(SampleLoader& loader) {
+    LoadResult r{};
+    WaitFor([&] { return loader.PopResult(r); }, "load result");
+    return r;
+}
+
+static void TestOverview() {
+    SamplePool pool;
+    for (uint32_t frames : {1u, 5u, 448u, 1000u, 100000u}) {
+        const auto s = pool.Allocate(frames, 2);
+        for (uint32_t i = 0; i < frames; ++i) {
+            s->Data()[2 * i] = i < frames / 2 ? 32767 : 0;
+            s->Data()[2 * i + 1] = -32768;
+        }
+        BuildOverview(*s);
+        CHECK(s->overview.low[0] == -127 && s->overview.low[kOverviewColumns - 1] == -127);
+        if (frames > 1) CHECK(s->overview.high[0] == 126 && s->overview.high[kOverviewColumns - 1] == 0);
+    }
+}
+
+static void TestLoader() {
+    // Several builds may run their tests at the same time, so each run needs its own folder.
+    const std::string unique = std::to_string(std::random_device()());
+    const fs::path folder = fs::temp_directory_path() / fs::u8path("monad_sample_test_\xC3\xBC" + unique);
+    fs::remove_all(folder);
+    fs::create_directories(folder / "sub.wav");  // a folder with a tempting name
+    const std::vector<float> values(4000, 0.25f);
+    WavSpec stereo;
+    stereo.channels = 2;
+    const std::string wav = MakeWav(stereo, values);
+    WriteFile(folder / "b.WAV", wav);
+    WriteFile(folder / "A.wav", wav);
+    WriteFile(folder / fs::u8path("c\xC3\xBC.wav"), wav);
+    WriteFile(folder / "._A.wav", "junk");
+    WriteFile(folder / "notes.txt", "junk");
+    WriteFile(folder / "broken.wav", "junk");
+
+    SamplePool pool(20000);
+    {
+        SampleLoader loader(pool);
+        loader.SetFolder(folder.u8string());
+        CHECK(loader.Files().revision == 0);
+        loader.Start();
+        CHECK(loader.RequestList());
+        WaitFor([&] { return loader.Files().revision == 1; }, "file list");
+        const FileList& list = loader.Files();
+        CHECK(list.folderFound && list.count == 4, "%d files", list.count);
+        CHECK(std::string(list.files[0].name) == "A.wav" && std::string(list.files[1].name) == "b.WAV" &&
+              std::string(list.files[2].name) == "broken.wav" && std::string(list.files[3].name) == "c\xC3\xBC.wav");
+        CHECK(list.files[0].bytes == wav.size());
+
+        CHECK(loader.RequestLoad(3, 7, "A.wav", false));
+        const LoadResult first = NextResult(loader);
+        CHECK(first.track == 3 && first.serial == 7 && first.error == WavError::None && first.sample);
+        CHECK((*first.sample)->name == "A.wav" && (*first.sample)->channels == 2 && loader.Percent() == 100);
+        CHECK(first.bytesNeeded == (*first.sample)->bytes);
+
+        // The same file again must not take RAM twice, but its mono version is another sample.
+        const size_t used = pool.Used();
+        loader.RequestLoad(4, 1, "A.wav", false);
+        const LoadResult again = NextResult(loader);
+        CHECK(again.sample && *again.sample == *first.sample && pool.Used() == used);
+        loader.RequestLoad(4, 2, "A.wav", true);
+        const LoadResult mono = NextResult(loader);
+        CHECK(mono.sample && (*mono.sample)->channels == 1 && pool.Used() > used);
+
+        // A changed file is read again.
+        WriteFile(folder / "A.wav", MakeWav(stereo, std::vector<float>(400, 0.5f)));
+        loader.RequestLoad(4, 3, "A.wav", false);
+        const LoadResult changed = NextResult(loader);
+        CHECK(changed.sample && (*changed.sample)->frames == 200);
+
+        loader.RequestLoad(0, 1, "c\xC3\xBC.wav", false);
+        const LoadResult full = NextResult(loader);
+        CHECK(!full.sample && full.error == WavError::PoolFull && full.bytesNeeded == first.bytesNeeded);
+        loader.RequestLoad(0, 1, "broken.wav", false);
+        CHECK(NextResult(loader).error == WavError::NotWav);
+        loader.RequestLoad(0, 1, "gone.wav", false);
+        CHECK(NextResult(loader).error == WavError::CannotOpen);
+
+        delete first.sample;
+        delete again.sample;
+        delete mono.sample;
+        delete changed.sample;
+        CHECK(pool.Used() == 0, "the loader must not keep samples alive");
+        loader.RequestLoad(0, 1, "b.WAV", false);  // nobody takes this one: Stop has to
+        WaitFor([&] { return pool.Used() > 0; }, "load");
+    }
+    CHECK(pool.Used() == 0, "Stop must free results nobody took");
+
+    SampleLoader missing(pool);
+    missing.SetFolder((folder / "no such folder").u8string());
+    missing.Start();
+    missing.RequestList();
+    WaitFor([&] { return missing.Files().revision == 1; }, "missing folder");
+    CHECK(!missing.Files().folderFound && missing.Files().count == 0);
+    missing.Stop();
+    fs::remove_all(folder);
+}
+
 int main() {
     EnableFlushToZero();
     TestWavFormats();
@@ -416,5 +541,7 @@ int main() {
     TestNotesAndClicks();
     TestExtremes();
     TestStereoPath();
+    TestOverview();
+    TestLoader();
     std::puts("sample_test ok");
 }

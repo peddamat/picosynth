@@ -1,3 +1,5 @@
+#include <sys/resource.h>
+
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -74,6 +76,7 @@ int Usage(FILE* out) {
                  "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
+                 "  --samples DIR where the SAMPLER view looks for WAV files (default /mnt/sd/SAMPLES)\n"
                  "  --wav FILE    play a WAV file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -90,6 +93,7 @@ int main(int argc, char** argv) {
     int card = -1;
     bool noAudio = false, downmix = false;
     std::vector<std::string> wavs;
+    std::string samples = "/mnt/sd/SAMPLES";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -117,6 +121,8 @@ int main(int argc, char** argv) {
         } else if (is("--card") && i + 1 < argc) {
             card = std::atoi(argv[++i]);
             if (card < 0) return Usage(stderr);
+        } else if (is("--samples") && i + 1 < argc) {
+            samples = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--downmix")) {
@@ -164,6 +170,9 @@ int main(int argc, char** argv) {
     }
 
     auto app = std::make_unique<App>(*backend);
+    app->SetSampleFolder(samples);
+    // On Linux this changes the calling thread only, not the whole process.
+    app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
         if (!app->LoadWav(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());

@@ -34,10 +34,15 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Z` / `X` | Octave down / up |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view, mute |
+| Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
-`--wav FILE` plays a WAV file on track 1. Repeat it for more tracks. `SLICES` cuts it up for the pads.
+The `SAMPLER` view (`F3`) lists the WAV files in `--samples FOLDER` (default: `samples`, on the Luckfox
+`/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a sample up for the pads.
+Note 48, the C one octave below middle C, plays it at its original pitch: `K` at the Luckfox web page's
+default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
+track 2 and so on.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
 
 ## How it works
@@ -48,15 +53,17 @@ input thread --- AudioEvent queue ---> audio thread (48 kHz, 128 frames)
      +--- Model (atomics) ---> UI thread <--+--- AudioSnapshot
                                   |
                                   +--- changed rectangles ---> Mk3Backend::Blit
+
+input thread <--- requests, results, file list ---> sample loader thread
 ```
 
 | Folder | Contents |
 |---|---|
 | `src/core` | Lock-free queue, snapshot, constants |
 | `src/engine` | `VoiceEngine` interface, test engine, filter and envelope, mixer |
-| `src/ui` | RGB565 renderer, dirty rects, `SOUND` view |
+| `src/ui` | RGB565 renderer, dirty rects, the views |
 | `src/hal` | `AudioBackend` and `Mk3Backend`, with the desktop versions |
-| `src/app` | Connects the threads |
+| `src/app` | Connects the threads, loads samples in the background |
 | `boardtest` | Program that measures the Luckfox (Milestone 2a), see its README |
 
 Rules worth keeping:

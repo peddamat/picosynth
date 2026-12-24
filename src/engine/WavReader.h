@@ -1,6 +1,7 @@
 // Reads WAV files into 16-bit samples. Never call this from the audio thread.
 // PCM 16 and 24 bit and 32-bit float, mono or stereo, 8 to 192 kHz.
 #pragma once
+#include <atomic>
 #include <istream>
 #include <string>
 
@@ -8,11 +9,16 @@
 
 namespace monad {
 
-enum class WavError { None, CannotOpen, NotWav, Unsupported, Empty, PoolFull, ReadFailed };
+enum class WavError { None, CannotOpen, NotWav, Unsupported, Empty, PoolFull, ReadFailed, Cancelled };
 const char* WavErrorText(WavError error);
 
 struct WavOptions {
     bool downmix = false;  // stereo to mono, for half the RAM
+    std::string name;      // for the screen
+    // Optional, for a caller on another thread.
+    const std::atomic<bool>* keepGoing = nullptr;  // reading stops when this turns false
+    std::atomic<int>* percent = nullptr;
+    size_t* bytesNeeded = nullptr;  // set as soon as it is known, also when the pool is full
 };
 
 // The stream must be seekable: its real length is checked before any memory is reserved, because

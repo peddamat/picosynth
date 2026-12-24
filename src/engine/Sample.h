@@ -9,6 +9,12 @@
 
 namespace monad {
 
+// The outline of the whole sample for the screen: lowest and highest value of each column, +-127.
+constexpr int kOverviewColumns = 448;
+struct SampleOverview {
+    int8_t low[kOverviewColumns] = {}, high[kOverviewColumns] = {};
+};
+
 // Silent frames around the audio, so interpolation needs no bounds checks at the ends.
 constexpr uint32_t kSamplePadBefore = 1, kSamplePadAfter = 2;
 
@@ -28,10 +34,13 @@ struct Sample {
     uint32_t sampleRate = 48000;
     uint8_t channels = 1;
     size_t bytes = 0;
+    SampleOverview overview;
 
     std::unique_ptr<int16_t[]> storage;
     std::shared_ptr<std::atomic<size_t>> poolUsed;
 };
+
+void BuildOverview(Sample& sample);  // after the audio data is complete
 
 using SamplePtr = std::shared_ptr<const Sample>;
 
@@ -46,6 +55,9 @@ public:
 
     // Any thread except audio. Returns null when it does not fit. The audio data is not initialised.
     std::shared_ptr<Sample> Allocate(uint32_t frames, int channels);
+
+    // RAM such a sample takes, 0 if it is not possible at all.
+    static uint64_t BytesFor(uint32_t frames, int channels);
 
     size_t Used() const { return used_->load(std::memory_order_relaxed); }
     size_t Limit() const { return limit_; }
