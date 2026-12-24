@@ -74,6 +74,8 @@ struct AudioEvent {
         NoteOff,
         Param,
         Mute,
+        TrackLevel,  // value: 0..1, see LevelGain
+        TrackPan,    // value: 0..1, see PanGains
         ScopeTrack,
         SwapEngine,
         Panic,

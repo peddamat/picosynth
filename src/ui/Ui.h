@@ -36,7 +36,7 @@ private:
         uint64_t (*key)(const UiState&, int index);
         int index;
     };
-    static constexpr int kMaxWidgets = 8;
+    static constexpr int kMaxWidgets = 13;
     struct Page {
         Widget widgets[kMaxWidgets];
         int count;

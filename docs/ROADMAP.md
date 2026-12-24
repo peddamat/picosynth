@@ -14,7 +14,7 @@ plan changes.
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Planned, waiting for approval |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a done) |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
 ## Milestone 1: what exists
@@ -158,9 +158,11 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    `SHIFT` + push saves a new one. Loading over unsaved changes asks for a second push. DX7 `.syx` banks
    are the browser's third list. Files cannot be deleted or renamed on the device for now.
 
-### Milestone 5: Mix and FX (proposed, one PR per task)
+### Milestone 5: Mix and FX (one PR per task, plan and details in PR #22)
 
-1. **5a. Mixer:** level, pan and meter per track, master limiter, left screen of `MIX / FX`.
+1. **5a. Mixer:** **Done.** Level (up to +6 dB), pan and meter per track, look-ahead limiter at -0.3 dBFS.
+   Projects store level and pan. The right screen shows output and limiter until 5b. Measured on the board
+   with 8 Plaits tracks: 1.4 to 3.5 points more audio CPU than before (about 36 % in total).
 2. **5b. FX buses:** `SEND A` to Clouds, `SEND B` to a tempo-synced delay, right screen of `MIX / FX`.
 3. **5c. `Pump` and throws:** sidechain ducker per track, momentary effects on the pads while `PERFORM`
    is held.

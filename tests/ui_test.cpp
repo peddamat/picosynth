@@ -54,6 +54,8 @@ static UiState Default(int track) {
     UiState s;
     s.track = track;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(track, p);
+    for (float& v : s.level) v = kDefaultLevel;
+    for (float& v : s.pan) v = kDefaultPan;
     InitDefaultPatterns(g_pattern);
     s.pattern = &g_pattern;
     s.audio = &g_audio;
@@ -69,7 +71,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(36)) {
+            switch (random(40)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -258,6 +260,13 @@ static void TestRandom() {
                     g_sampler.selectedFile = random(300);
                     std::snprintf(g_sampler.message, sizeof g_sampler.message, "ERROR %d", random(10));
                     break;
+                case 36: s.mutedTracks = uint8_t(random(256)); s.soloTracks = random(2) ? 0 : uint8_t(random(256)); break;
+                case 37: s.level[random(8)] = float(random(101)) * 0.01f; s.pan[random(8)] = float(random(101)) * 0.01f; break;
+                case 38:  // without a new scope picture
+                    g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
+                    g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
+                    g_audio.limiterGain = random(2) ? 1.0f : 0.05f + float(random(95)) * 0.01f;
+                    break;
                 default: {
                     float& v = s.params[random(kNumParams)];
                     v = random(5) == 0 ? float(random(2)) : std::min(1.0f, std::max(0.0f, v + float(random(21) - 10) * 0.01f));
@@ -310,6 +319,12 @@ static void TestCost() {
     g_audio.seqStep = 1;
     ++g_audio.sequence;
     BytesFor(ui, panel, s, "SEQ playhead advance");
+    s.view = View::Mix;
+    BytesFor(ui, panel, s, "switch to MIX view");
+    for (float& m : g_audio.meter) m = 0.5f;
+    BytesFor(ui, panel, s, "8 meters jump up");
+    for (float& m : g_audio.meter) m *= 0.9f;
+    CHECK(BytesFor(ui, panel, s, "8 meters fall for one frame") < 20000);
 }
 
 static void WritePictures(const std::string& folder) {
@@ -349,6 +364,19 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sampler_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sampler_right.ppm", panel.screens[1]);
+
+    s.view = View::Mix;
+    for (int t = 0; t < 8; ++t) {
+        g_audio.meter[t] = std::pow(10.0f, -float(4 + t * 5 % 17) / 20.0f);
+        s.level[t] = 0.55f + float(t * 3 % 8) * 0.05f;
+        s.pan[t] = 0.5f + float(t % 3 - 1) * 0.2f;
+    }
+    g_audio.output[0] = 0.8f, g_audio.output[1] = 0.6f, g_audio.limiterGain = 0.7f;
+    s.mutedTracks = 0x20, s.touchedEncoder = 1;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smix_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/smix_right.ppm", panel.screens[1]);
+    s.view = View::Sampler, s.touchedEncoder = -1;
 
     s.overlay = Overlay::Browser;
     BrowserState& b = g_sampler.browser;

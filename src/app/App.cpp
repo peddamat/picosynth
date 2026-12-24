@@ -10,6 +10,7 @@
 #include "engine/SoundFont.h"
 #include "ui/BrowserView.h"
 #include "ui/FileView.h"
+#include "ui/MixView.h"
 
 namespace monad {
 
@@ -27,6 +28,8 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     for (int t = 0; t < kNumTracks; ++t) {
         model_.engine[t] = uint8_t(EngineId::DaisyVa);
         model_.selectedStep[t] = 0;
+        model_.level[t] = kDefaultLevel;
+        model_.pan[t] = kDefaultPan;
         pendingEngine_[t] = -1;
         for (int s = 0; s < kPatternSlots; ++s) {
             patternBank_[t][s] = SeqTrackPattern{};
@@ -931,6 +934,8 @@ ProjectData App::CollectProject() const {
         const TrackSource& source = sources_[t];
         track.engine = EngineId(model_.engine[t].load(relaxed));
         for (int i = 0; i < kNumParams; ++i) track.params[i] = model_.params[t][i].load(relaxed);
+        track.level = model_.level[t].load(relaxed);
+        track.pan = model_.pan[t].load(relaxed);
         std::memcpy(track.file, source.file, sizeof track.file);
         track.downmix = source.downmix;
         track.hasPatch = source.hasPatch;
@@ -1008,6 +1013,10 @@ void App::ApplyProject(const ProjectData& p) {
         RequestEngineSwap(t, track.engine);
         for (int i = 0; i < kNumParams; ++i)
             SendToAudio({AudioEvent::Type::Param, uint8_t(t), uint8_t(i), track.params[i]});
+        model_.level[t].store(track.level, relaxed);
+        model_.pan[t].store(track.pan, relaxed);
+        SendToAudio({AudioEvent::Type::TrackLevel, uint8_t(t), 0, track.level});
+        SendToAudio({AudioEvent::Type::TrackPan, uint8_t(t), 0, track.pan});
     }
     PublishPattern();
     for (int t = 0; t < kNumTracks; ++t)
@@ -1151,7 +1160,7 @@ void App::Handle(const InputEvent& e) {
         case InputEvent::Type::EncoderTurn: {
             const int view = model_.view.load(relaxed);
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-            const int slot = e.index & 7;
+            int slot = e.index & 7;
             if (overlay == Overlay::Browser) {
                 HandleBrowserEncoder(slot, e.value);
                 break;
@@ -1282,7 +1291,18 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
-            if (view == int(View::Sound) || view == int(View::Sampler)) {
+            if (view == int(View::Mix) && slot < 2) {
+                std::atomic<float>& value = slot == 0 ? model_.level[track] : model_.pan[track];
+                const float next = std::min(1.0f, std::max(0.0f, value.load(relaxed) + e.value));
+                value.store(next, relaxed);
+                SendToAudio({slot == 0 ? AudioEvent::Type::TrackLevel : AudioEvent::Type::TrackPan, uint8_t(track), 0, next});
+                break;
+            }
+            if (view == int(View::Mix)) {
+                if (slot != 2) break;
+                slot = kFxSend;  // SEND A is the same knob as on the SOUND page
+            }
+            if (view != int(View::Seq)) {
                 if (model_.eventsMode.load(relaxed)) {
                     const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
                     SeqStep& st = pattern_.tracks[track].steps[sel];
@@ -1299,7 +1319,7 @@ void App::Handle(const InputEvent& e) {
                     param.store(value, relaxed);
                     SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
                 }
-            } else if (view == int(View::Seq)) {
+            } else {
                 SeqTrackPattern& trk = pattern_.tracks[track];
                 int sel = model_.selectedStep[track].load(relaxed);
                 if (slot < 4) {
@@ -1443,6 +1463,9 @@ void App::Handle(const InputEvent& e) {
                 const int next = (model_.selectedStep[track].load(relaxed) + dir + kSeqSteps) % kSeqSteps;
                 model_.selectedStep[track].store(next, relaxed);
                 seqEnc_[track][0] = float(next) / float(kSeqSteps - 1);
+            } else {
+                const int next = (track + dir + kNumTracks) % kNumTracks;
+                Handle({InputEvent::Type::Button, uint8_t(int(Button::Track1) + next), 1.0f});
             }
             break;
         }
@@ -1689,6 +1712,8 @@ void App::Handle(const InputEvent& e) {
                     Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
                 } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                     if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
+                } else if (model_.view.load(relaxed) == int(View::Mix)) {
+                    Handle({InputEvent::Type::Button, uint8_t(shiftHeld_ ? Button::Solo : Button::Mute), 1.0f});
                 } else {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
                 }
@@ -1722,7 +1747,12 @@ void App::UiLoop() {
         const uint8_t muted = model_.muted.load(relaxed);
         const uint8_t solo = model_.solo.load(relaxed);
         s.muted = muted >> s.track & 1;
+        s.mutedTracks = muted;
         s.soloTracks = solo;
+        for (int t = 0; t < kNumTracks; ++t) {
+            s.level[t] = model_.level[t].load(relaxed);
+            s.pan[t] = model_.pan[t].load(relaxed);
+        }
         s.padMode = PadMode(model_.padMode.load(relaxed));
         s.overlay = Overlay(model_.overlay.load(relaxed));
         s.fixedVel = model_.fixedVel.load(relaxed);
@@ -1813,6 +1843,8 @@ void App::UiLoop() {
         } else if (s.view == View::Seq) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);
+        } else if (s.view == View::Mix) {
+            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = mix::EncoderValue(i, s);
         } else {
             std::copy(s.params, s.params + kNumEncoders, panel.encoders);
         }
