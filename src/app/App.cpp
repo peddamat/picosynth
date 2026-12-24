@@ -1247,6 +1247,9 @@ void App::InputLoop() {
     }
 }
 
+// Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
+static float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
 // One of the knobs that steps can lock: the 8 parameters of the track, LEVEL, PAN and SEND B.
 void App::TurnTrackKnob(int slot, int encoder, float change) {
     const auto relaxed = std::memory_order_relaxed;
@@ -1259,18 +1262,17 @@ void App::TurnTrackKnob(int slot, int encoder, float change) {
                                : slot == kLockLevel ? model_.level[track]
                                : slot == kLockPan   ? model_.pan[track]
                                                     : model_.sendB[track];
-    const auto turned = [change](float from) { return std::min(1.0f, std::max(0.0f, from + change)); };
 
     if (model_.eventsMode.load(relaxed)) {
         SeqStep& st = pattern_.tracks[track].steps[model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1)];
         const StepLock* lock = FindLock(st, slot);
-        const float value = turned(lock ? lock->Value01() : knob.load(relaxed));
+        const float value = Clamp01((lock ? lock->Value01() : knob.load(relaxed)) + change);
         model_.stepFull.store(!SetLock(st, slot, value), relaxed);
         PublishPattern();
         return;
     }
 
-    const float value = turned(knob.load(relaxed));
+    const float value = Clamp01(knob.load(relaxed) + change);
     knob.store(value, relaxed);
     if (slot < kNumParams)
         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
