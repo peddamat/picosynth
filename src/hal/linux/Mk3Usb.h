@@ -26,6 +26,7 @@ public:
     ~Mk3Usb() override;
 
     static bool IsConnected();
+    static bool FindHidraw(std::string& path);
 
     bool Open(std::string& error);
     void Close();
@@ -34,10 +35,19 @@ public:
     bool Blit(int screen, const Rect& area, const uint16_t* pixels, int stride) override;
     void ShowPanel(const PanelState& state) override;
 
+    // For the board test. ReadReport waits up to timeoutMs and returns the size of the report, or 0. SendReport is
+    // only for the light reports 0x80 and 0x81: unknown ones may change settings or touch the firmware.
+    int ReadReport(uint8_t* data, size_t size, int timeoutMs);
+    bool SendReport(const uint8_t* data, size_t size);
+    void UseRle(bool on) { options_.useRle = on; }  // UI thread
+    bool Gone() const { return gone_; }             // input thread: unplugged
+
 private:
     Options options_;
     int hidFd_ = -1;
     int usbFd_ = -1;
+    bool gone_ = false;
+    bool blitFailed_ = false;  // said so already
     bool ifaceClaimed_ = false;
     Mk3HidDecoder decoder_;
     std::deque<InputEvent> pending_;

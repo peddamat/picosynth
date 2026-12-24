@@ -23,3 +23,8 @@ private:
 int PlaySound(int seconds);
 // Gives the calling thread real-time priority. False without root rights.
 bool RealTime(int priority);
+
+// Mk3Test.cpp
+int TestMk3();
+// The same with a simulated MK3 that does what it is asked. Writes the screens as PPM pictures if folder is not empty.
+int TestMk3Fake(const char* folder);

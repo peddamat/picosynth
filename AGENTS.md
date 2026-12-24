@@ -123,6 +123,6 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - He runs everything that needs hardware himself. Give him exact commands, say what output to send
   back, and put power or wiring warnings before the steps (see the power section of
   `docs/HARDWARE.md`).
-- Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter and a powered USB hub. He does
-  **not** have the Maschine MK3 yet, so MK3 code cannot be tested on hardware.
+- Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter, a powered USB hub and, since 24 December
+  2026, the Maschine MK3. MK3 code has not run on it yet: the test is part 3 of `boardtest/README.md`.
 - He uses the simulator on Windows and Linux.

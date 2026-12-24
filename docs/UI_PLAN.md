@@ -203,7 +203,8 @@ disagree.
 
 ## 5. To check on the real MK3
 
-Nothing here has been on an MK3. Sizes and distances were measured on a photo, to about 1 or 2 mm. Part of 2b:
+Nothing here has been on an MK3. Sizes and distances were measured on a photo, to about 1 or 2 mm. Part of 2b.
+`boardtest mk3` asks 1 to 4, the others need the groovebox itself:
 
 1. Is `(colour << 2) | 0` off or dim?
 2. Which track colours look alike? Sky blue, blue, turquoise and green are close in the palette of the MK3.
