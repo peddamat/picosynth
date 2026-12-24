@@ -74,6 +74,20 @@ default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the
 track 2 and so on.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
 
+### MIDI keyboard on the web page
+
+To use keys as the pads, press `KEYS AS PADS` and then the key that should be pad 1. That key and the next 15 then
+do what the pads do, including `REC`, `NOTE REPEAT` and `ERASE`. The other keys still play notes.
+
+Plug the keyboard into the computer that shows the web page, press `CONNECT MIDI` and allow it. Keys play the
+selected track, the sustain pedal holds notes and the pitch wheel works the Smart Strip. To map a knob, slider,
+button or pad: press `LEARN`, click the control on the page, then move the one on the keyboard. Knobs map to
+the 8 encoders, the Smart Strip or the 4D turn. The map is saved in the browser; click an entry to remove it.
+
+Browsers allow MIDI only on `localhost` and HTTPS pages. For a page served by the Luckfox, either forward the
+port (`ssh -L 8080:localhost:8080 root@<board>`, then open `http://localhost:8080`), or add `http://<board>:8080`
+in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
+
 ## How it works
 
 ```

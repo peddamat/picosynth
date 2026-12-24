@@ -324,6 +324,19 @@ h1 span{color:#64748b}
   margin-top:8px;font-size:10px;color:#64748b;padding:0 4px;
   display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;
 }
+.midi-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;padding:0 4px;
+  font-size:11px;color:#94a3b8;
+}
+.midi-bar button,.midi-chip{
+  font:inherit;color:#e2e8f0;background:#1b1e26;border:1px solid #363c4a;border-radius:4px;
+  padding:3px 8px;cursor:pointer;
+}
+.midi-bar button.on{border-color:#fbbf24;color:#fbbf24}
+.midi-chip:hover{border-color:#fb7185;text-decoration:line-through}
+#midi-maps{display:flex;flex-wrap:wrap;gap:4px}
+body.learning .chassis{cursor:crosshair}
+.learn-target{outline:2px solid #fbbf24;outline-offset:2px}
 @media(max-width:960px){
   .upper,.lower{grid-template-columns:1fr}
   .center-col{grid-template-columns:repeat(3,1fr)}
@@ -349,6 +362,15 @@ h1 span{color:#64748b}
       <span>AUDIO: <b id="t-aud">---</b></span>
       <span>KEY: <b id="t-key">C MINOR O2</b></span>
     </div>
+  </div>
+
+  <div class="midi-bar mono">
+    <button id="midi-connect">CONNECT MIDI</button>
+    <button id="midi-pads" hidden>KEYS AS PADS</button>
+    <button id="midi-learn" hidden>LEARN</button>
+    <button id="midi-clear" hidden>RESET MAP</button>
+    <span id="midi-status"></span>
+    <span id="midi-maps"></span>
   </div>
 
   <div class="rear-knobs">
@@ -626,6 +648,7 @@ for (let i = 0; i < 8; i++) {
   col.className = 'enc-col';
   const well = document.createElement('div');
   well.className = 'enc-well';
+  well.dataset.midi = 'enc:' + i;
   well.innerHTML =
     '<svg class="enc-svg" viewBox="0 0 48 48">' +
     '<circle cx="24" cy="24" r="19" fill="none" stroke="#232732" stroke-width="2.5" stroke-dasharray="89.5 120" transform="rotate(135 24 24)" stroke-linecap="round"/>' +
@@ -766,6 +789,7 @@ for (let i = 0; i < 8; i++) {
     '<span class="grp-badges"><span class="badge-s">S</span><span class="badge-m">M</span></span>' +
     '<span class="grp-bar"></span>';
   b.addEventListener('click', () => send('b:' + (6 + i) + ':1'));
+  b.dataset.midi = 'b:' + (6 + i);
   grpContainer.appendChild(b);
   grpEls.push(b);
 }
@@ -780,6 +804,7 @@ for (let row = 0; row < 4; row++) {
     p.className = 'pad mono';
     p.innerHTML = '<span class="pad-main"></span><span class="pad-sub"></span>';
     padGrid.appendChild(p);
+    p.dataset.midi = 'pad:' + idx;
     padEls[idx] = { el: p, main: p.querySelector('.pad-main'), sub: p.querySelector('.pad-sub') };
     p.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -1016,6 +1041,291 @@ window.addEventListener('keyup', e => {
 
 window.addEventListener('blur', releaseAll);
 
+// --- MIDI keyboard (Web MIDI) ---
+// The browser reads the keyboard and sends the same commands as the mouse, so the server needs nothing new.
+// A binding maps a source ('cc:channel:number', 'note:channel:number' or 'pb:channel') to a target.
+const MIDI_STORE = 'monad-midi-map';
+// Buttons that act while held: SHIFT and every hold button on the page.
+const HOLD_BUTTONS = [26, ...[...document.querySelectorAll('[data-hold-btn]')].map(b => Number(b.dataset.holdBtn))];
+let bindings = {};
+try { bindings = JSON.parse(localStorage.getItem(MIDI_STORE)) || {}; } catch (_) {}
+
+let midiAccess = null, learning = false, learnTarget = '', learnEl = null;
+const midiNotes = new Map();   // 'channel:note' -> note that is sounding
+const midiSustained = new Set();
+const midiDown = new Map();    // source -> what to send when the bound button or pad is let go
+const midiLast = new Map();    // source -> last knob value, 0..127
+let sustain = false, pitchHeld = false;
+
+// KEYS AS PADS: 16 keys in a row act as the pads, so they follow PAD, KEYBOARD, CHORDS and STEP.
+const PADS_STORE = 'monad-midi-pads';
+let padKeys = null, padArming = false;  // padKeys: { ch, note } of pad 1
+try { padKeys = JSON.parse(localStorage.getItem(PADS_STORE)); } catch (_) {}
+
+function setPadKeys(keys) {
+  releaseMidi();
+  padKeys = keys;
+  padArming = false;
+  try { localStorage.setItem(PADS_STORE, JSON.stringify(keys)); } catch (_) {}
+  renderMidi();
+}
+
+function padKeyTarget(ch, note) {
+  if (!padKeys || ch !== padKeys.ch || note < padKeys.note || note > padKeys.note + 15) return undefined;
+  return 'pad:' + (note - padKeys.note);
+}
+
+const midiEl = id => document.getElementById(id);
+
+function targetName(t) {
+  const [kind, n] = t.split(':');
+  if (kind === 'enc') return 'KNOB ' + (Number(n) + 1);
+  if (kind === 'pad') return 'PAD ' + (Number(n) + 1);
+  if (kind === 'strip') return 'SMART STRIP';
+  if (kind === 'nav') return '4D TURN';
+  if (n >= 6 && n <= 13) return 'GROUP ' + GROUPS[n - 6];
+  const el = document.querySelector('[data-btn="' + n + '"] .btn-t, [data-hold-btn="' + n + '"] .btn-t, ' +
+                                    '[data-btn="' + n + '"] .soft-lbl');
+  if (el) return el.textContent.replace(/^\W*(\d )?/, '');
+  if (n === '26') return 'SHIFT';
+  return { 21: 'PREV TRACK', 22: 'NEXT TRACK', 23: 'OCT DOWN', 24: 'OCT UP', 25: '4D PUSH' }[n] || 'BUTTON ' + n;
+}
+
+function sourceName(src) {
+  const [kind, ch, n] = src.split(':');
+  const where = ' ch' + (Number(ch) + 1);
+  if (kind === 'pb') return 'PITCH WHEEL' + where;
+  return (kind === 'cc' ? 'CC ' : 'NOTE ') + n + where;
+}
+
+function saveBindings() {
+  try { localStorage.setItem(MIDI_STORE, JSON.stringify(bindings)); } catch (_) {}
+  renderMidi();
+}
+
+function renderMidi() {
+  const list = midiEl('midi-maps');
+  list.textContent = '';
+  for (const src of Object.keys(bindings)) {
+    const chip = document.createElement('button');
+    chip.className = 'midi-chip';
+    chip.textContent = sourceName(src) + ' → ' + targetName(bindings[src]);
+    chip.title = 'Click to remove';
+    chip.addEventListener('click', () => { releaseMidi(); delete bindings[src]; saveBindings(); });
+    list.appendChild(chip);
+  }
+  const pads = midiEl('midi-pads');
+  pads.hidden = !midiAccess;
+  pads.classList.toggle('on', padArming || !!padKeys);
+  pads.textContent = padKeys ? 'KEYS AS PADS: NOTES ' + padKeys.note + '–' + (padKeys.note + 15) : 'KEYS AS PADS';
+  midiEl('midi-learn').classList.toggle('on', learning);
+  midiEl('midi-learn').hidden = !midiAccess;
+  midiEl('midi-clear').hidden = !midiAccess || !(Object.keys(bindings).length || padKeys);
+  if (!midiAccess) return;
+  const names = [...midiAccess.inputs.values()].filter(p => p.state === 'connected').map(p => p.name);
+  midiEl('midi-status').textContent = learning
+    ? (learnTarget ? 'Now move or press a control on the keyboard for ' + targetName(learnTarget)
+                   : 'Click a control on the page')
+    : padArming ? 'Press the key that should be pad 1' : (names.join(', ') || 'No MIDI device found');
+}
+
+function setLearnTarget(target, el) {
+  if (learnEl) learnEl.classList.remove('learn-target');
+  learnTarget = target;
+  learnEl = el || null;
+  if (learnEl) learnEl.classList.add('learn-target');
+  renderMidi();
+}
+
+function setLearning(on) {
+  releaseMidi();
+  padArming = false;
+  learning = on;
+  document.body.classList.toggle('learning', on);
+  setLearnTarget('', null);
+}
+
+// While learning, a click on the page picks a target and does not reach the control.
+function learnClick(e) {
+  if (!learning || !e.target.closest('.chassis')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.type !== 'pointerdown') return;
+  const el = e.target.closest('[data-midi],[data-btn],[data-hold-btn],#smart-ribbon,#nav-enc,#t-shift');
+  if (!el) return;
+  let target = el.dataset.midi;
+  if (!target) {
+    if (el.id === 'smart-ribbon') target = 'strip';
+    else if (el.id === 'nav-enc') target = 'nav';
+    else if (el.id === 't-shift') target = 'b:26';
+    else target = 'b:' + (el.dataset.btn || el.dataset.holdBtn);
+  }
+  setLearnTarget(target, el);
+}
+['pointerdown', 'pointerup', 'click'].forEach(t => document.addEventListener(t, learnClick, true));
+
+// Buttons and pads. value is 0..127.
+function midiPress(src, target, value, isNote) {
+  const down = isNote ? value > 0 : value >= 64;
+  if (down === midiDown.has(src)) return;
+  if (!down) {
+    const off = midiDown.get(src);
+    midiDown.delete(src);
+    if (off) send(off);
+    if (off.startsWith('ph:')) { litPads.delete(Number(off.split(':')[1])); syncPadLit(); }
+    return;
+  }
+  const [kind, n] = target.split(':');
+  if (kind === 'pad') {
+    send('ph:' + n + ':' + (isNote ? (value / 127).toFixed(3) : '0.85'));
+    midiDown.set(src, 'ph:' + n + ':0');
+    litPads.add(Number(n));
+    syncPadLit();
+  } else {
+    send('b:' + n + ':1');
+    midiDown.set(src, HOLD_BUTTONS.includes(Number(n)) ? 'b:' + n + ':0' : '');
+  }
+}
+
+// Knobs, sliders and wheels. The page's encoders are endless, so a knob sends how far it moved.
+// The two ends send a full turn, which brings a knob and its parameter back together.
+function midiTurn(src, target, value) {
+  const last = midiLast.get(src);
+  midiLast.set(src, value);
+  if (target === 'nav') {
+    if (last !== undefined && (value >> 2) !== (last >> 2)) send('nt:' + (value > last ? 1 : -1));
+    return;
+  }
+  let d = last === undefined ? 0 : (value - last) / 127;
+  if (value === 0) d = -1;
+  if (value === 127) d = 1;
+  if (d !== 0) send('et:' + target.split(':')[1] + ':' + d.toFixed(4));
+}
+
+function midiStrip(pos) {  // pos 0..1, or -1 to let go
+  pitchHeld = pos >= 0;
+  send('sr:' + (pos < 0 ? '-1' : pos.toFixed(3)));
+}
+
+function noteOff(key) {
+  const note = midiNotes.get(key);
+  if (note === undefined) return;
+  midiNotes.delete(key);
+  midiSustained.delete(key);
+  send('off:' + note);
+}
+
+function releaseMidi() {
+  for (const key of [...midiNotes.keys()]) noteOff(key);
+  for (const off of midiDown.values()) {
+    if (off) send(off);
+    if (off.startsWith('ph:')) litPads.delete(Number(off.split(':')[1]));
+  }
+  syncPadLit();
+  midiDown.clear();
+  midiLast.clear();
+  sustain = false;
+  if (pitchHeld) midiStrip(-1);
+}
+
+function onMidi(e) {
+  const [status, a = 0, b = 0] = e.data;
+  const type = status & 0xF0, ch = status & 0x0F;
+  const isNote = type === 0x90 || type === 0x80;
+  let src, value;
+  if (isNote) { src = 'note:' + ch + ':' + a; value = type === 0x90 ? b : 0; }
+  else if (type === 0xB0) { src = 'cc:' + ch + ':' + a; value = b; }
+  else if (type === 0xE0) { src = 'pb:' + ch; value = (b << 7) | a; }  // 0..16383, centre 8192
+  else return;
+
+  if (learning) {
+    if (!learnTarget || (isNote && !value)) return;
+    const continuous = learnTarget === 'strip' || learnTarget === 'nav' || learnTarget.startsWith('enc:');
+    if (isNote && continuous) return;  // a key cannot turn a knob
+    if (type === 0xE0 && learnTarget !== 'strip') return;
+    bindings[src] = learnTarget;
+    saveBindings();
+    setLearnTarget('', null);
+    return;
+  }
+
+  if (padArming) {
+    if (isNote && value) setPadKeys({ ch, note: Math.min(a, 112) });
+    return;
+  }
+
+  const target = bindings[src] || (isNote ? padKeyTarget(ch, a) : undefined);
+  if (type === 0xE0) {  // the pitch wheel plays the Smart Strip unless it was mapped
+    if (!target || target === 'strip') midiStrip(value === 8192 ? -1 : value / 16383);
+  } else if (target) {
+    if (target === 'strip') midiStrip(value / 127);
+    else if (target === 'nav' || target.startsWith('enc:')) midiTurn(src, target, value);
+    else midiPress(src, target, value, isNote);
+  } else if (isNote) {
+    const key = ch + ':' + a;
+    noteOff(key);  // struck again while the pedal holds it
+    if (value) {
+      midiNotes.set(key, a);
+      send('on:' + a + ':' + (value / 127).toFixed(3));
+    }
+  } else if (a === 64) {  // sustain pedal
+    sustain = value >= 64;
+    if (!sustain) for (const key of [...midiSustained]) noteOff(key);
+  }
+}
+
+// A note-off under the pedal is kept until the pedal comes up.
+function onMidiMessage(e) {
+  const [status, a = 0, b = 0] = e.data;
+  const off = (status & 0xF0) === 0x80 || ((status & 0xF0) === 0x90 && b === 0);
+  const key = (status & 0x0F) + ':' + a;
+  if (off && sustain && !learning && midiNotes.has(key)) midiSustained.add(key);
+  else onMidi(e);
+}
+
+function scanMidi() {
+  for (const input of midiAccess.inputs.values()) input.onmidimessage = onMidiMessage;
+  renderMidi();
+}
+
+async function connectMidi() {
+  if (!navigator.requestMIDIAccess) {
+    midiEl('midi-status').textContent = window.isSecureContext
+      ? 'This browser has no Web MIDI. Use Chrome, Edge or Firefox.'
+      : 'MIDI is blocked on this address. Open the page as localhost, or see the README.';
+    return;
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess();
+  } catch (err) {
+    midiEl('midi-status').textContent = 'MIDI was not allowed: ' + err.message;
+    return;
+  }
+  midiAccess.onstatechange = e => {
+    if (e.port.type === 'input' && e.port.state === 'disconnected') releaseMidi();
+    scanMidi();
+  };
+  midiEl('midi-connect').hidden = true;
+  scanMidi();
+}
+
+midiEl('midi-connect').addEventListener('click', connectMidi);
+midiEl('midi-pads').addEventListener('click', () => {
+  if (padKeys) { setPadKeys(null); return; }
+  if (learning) setLearning(false);
+  padArming = !padArming;
+  renderMidi();
+});
+midiEl('midi-learn').addEventListener('click', () => setLearning(!learning));
+midiEl('midi-clear').addEventListener('click', () => { setPadKeys(null); bindings = {}; saveBindings(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && learning) setLearning(false); });
+window.addEventListener('pagehide', releaseMidi);
+renderMidi();
+// Connect without a click if the browser already has permission.
+if (navigator.permissions) {
+  navigator.permissions.query({ name: 'midi' }).then(p => { if (p.state === 'granted') connectMidi(); }, () => {});
+}
+
 // --- WebSocket Connection ---
 const wsLed = document.getElementById('ws-led');
 function connect() {
@@ -1042,6 +1352,7 @@ function connect() {
   ws.onclose = () => {
     wsLed.classList.remove('on');
     releaseAll();
+    releaseMidi();
     setTimeout(connect, 1500);
   };
   ws.onerror = () => ws.close();
