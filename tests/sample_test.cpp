@@ -754,6 +754,8 @@ static ProjectData RandomProject(std::minstd_rand& random) {
     p.swing = part() * kSeqMaxSwing;
     p.repeatRate = RepeatRate(pick(int(RepeatRate::Count)));
     p.repeatGate = part(), p.repeatVelocity = part();
+    if (pick(2)) std::snprintf(p.title, sizeof p.title, "A \"title\" \\ = %d \xC3\xBC", pick(100));
+    if (pick(2)) std::snprintf(p.author, sizeof p.author, "Someone %d", pick(100));
     p.brain = {uint8_t(pick(12)), ScaleId(pick(int(ScaleId::Count))), ChordType(pick(int(ChordType::Count))), uint8_t(pick(256))};
     p.muted = uint8_t(pick(256));
     p.activeScene = uint8_t(pick(kNumScenes));
@@ -768,7 +770,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
         t.engine = EngineId(pick(kNumEngines));
         for (float& v : t.params) v = part();
         t.level = part(), t.pan = part(), t.sendB = part(), t.pump = part();
-        if (pick(2)) std::snprintf(t.file, sizeof t.file, "a file %d \xC3\xBC.wav", pick(100));
+        if (pick(2)) std::snprintf(t.file, sizeof t.file, "a \"file\" = %d \xC3\xBC.wav", pick(100));
         if (t.file[0]) t.downmix = pick(2) != 0;
         t.hasPatch = pick(2) != 0;
         if (t.hasPatch)
@@ -788,6 +790,72 @@ static ProjectData RandomProject(std::minstd_rand& random) {
     return p;
 }
 
+// Every value of a project as the screen shows it. Saved with the projects in tests/projects, so a changed
+// range, default or name shows up as a failing test instead of as songs that sound different.
+static std::string DescribeProject(const ProjectData& p) {
+    std::string out;
+    char text[64];
+    const auto add = [&](const char* format, auto... args) {
+        char line[256];
+        std::snprintf(line, sizeof line, format, args...);
+        out += line;
+    };
+    add("bpm %.2f swing %.3f repeat %s %.3f %.3f\n", double(p.bpm), double(p.swing), RepeatRateName(p.repeatRate),
+        double(p.repeatGate), double(p.repeatVelocity));
+    add("key %s %s %s follow %02x\n", RootName(p.brain.root), ScaleName(p.brain.scale), ChordTypeName(p.brain.chord),
+        unsigned(p.brain.followMask));
+    add("scene %d quantize %s chain %d muted %02x\n", p.activeScene + 1, QuantizeModeName(p.quantize), int(p.songChain),
+        unsigned(p.muted));
+    for (const SceneSlot& s : p.scenes) {
+        add("  muted %02x bars %d chain %d patterns", unsigned(s.mutedMask), int(s.bars), int(s.inChain));
+        for (uint8_t slot : s.patternIdx) add(" %d", slot + 1);
+        out += "\n";
+    }
+    for (int i = 0; i < kNumFxParams; ++i) {
+        FormatFxParam(i, p.fx[i], text, sizeof text);
+        add("fx %s %s\n", FxParamName(i), text);
+    }
+    for (int t = 0; t < kNumTracks; ++t) {
+        const ProjectTrack& track = p.tracks[t];
+        add("track %d %s pattern %d", t + 1, EngineName(track.engine), track.activePattern + 1);
+        for (int i = 0; i < kNumParams; ++i) {
+            FormatParam(track.engine, i, track.params[i], text, sizeof text);
+            add(", %s %s", ParamName(track.engine, i), text);
+        }
+        FormatLevel(track.level, text, sizeof text);
+        add("\n  level %s", text);
+        FormatPan(track.pan, text, sizeof text);
+        add(" pan %s send b %.3f pump %.3f file '%s' mono %d", text, double(track.sendB), double(track.pump), track.file,
+            int(track.downmix));
+        unsigned sum = 0;
+        for (uint8_t b : track.patch.bytes) sum = sum * 31u + b;
+        add(" patch %d %08x\n", int(track.hasPatch), track.hasPatch ? sum : 0u);
+        for (int slot = 0; slot < kPatternSlots; ++slot) {
+            const SeqTrackPattern& pattern = track.patterns[slot];
+            add("  pattern %d length %d euclid %d %d\n", slot + 1, int(pattern.length), int(pattern.euclidK),
+                int(pattern.euclidRotate));
+            for (int i = 0; i < kSeqSteps; ++i) {
+                const SeqStep& s = pattern.steps[i];
+                if (!s.active && LockCount(s) == 0) continue;
+                add("    %d: %s %d %d%% gate %d cond %d:%d x%d", i + 1, s.active ? "note" : "none", int(s.note),
+                    int(s.prob), int(s.gate), int(s.condA), int(s.condB), int(s.ratchet));
+                add(" vel %d", int(s.velocity));
+                for (int l = 0; l < kNumLockSlots; ++l) {
+                    const StepLock* lock = FindLock(s, l);
+                    if (!lock) continue;
+                    if (l < kNumParams)
+                        FormatParam(track.engine, l, lock->Value01(), text, sizeof text);
+                    else
+                        std::snprintf(text, sizeof text, "%d", int(lock->value));
+                    add(" %s=%s", LockName(track.engine, l), text);
+                }
+                out += "\n";
+            }
+        }
+    }
+    return out;
+}
+
 static void TestProjectFormat() {
     std::minstd_rand random(9);
     auto p = std::make_unique<ProjectData>(), back = std::make_unique<ProjectData>();
@@ -798,12 +866,13 @@ static void TestProjectFormat() {
         *back = {};
         CHECK(ReadProject(text, *back) == LoadError::None);
         CHECK(WriteProject(*back) == text);
-        // The text itself must not leave anything out.
+        // The text itself must not leave anything out. Knobs with steps move to the middle of their step.
+        CHECK(!back->fromNewer && DescribeProject(*back) == DescribeProject(*p));
+        CHECK(std::strcmp(back->title, p->title) == 0 && std::strcmp(back->author, p->author) == 0);
         CHECK(back->bpm == p->bpm && back->tracks[7].params[7] == p->tracks[7].params[7]);
         CHECK(back->tracks[6].level == p->tracks[6].level && back->tracks[6].pan == p->tracks[6].pan &&
-              back->tracks[6].sendB == p->tracks[6].sendB && back->fx[15] == p->fx[15]);
-    CHECK(back->tracks[6].pump == p->tracks[6].pump && back->fx[kPumpRelease] == p->fx[kPumpRelease]);
-        CHECK(std::memcmp(back->tracks[3].patterns, p->tracks[3].patterns, sizeof p->tracks[3].patterns) == 0);
+              back->tracks[6].sendB == p->tracks[6].sendB && back->fx[kFxReverb] == p->fx[kFxReverb]);
+        CHECK(back->tracks[6].pump == p->tracks[6].pump && back->fx[kPumpRelease] == p->fx[kPumpRelease]);
         CHECK(std::strcmp(back->tracks[5].file, p->tracks[5].file) == 0);
         CHECK(back->tracks[2].hasPatch == p->tracks[2].hasPatch &&
               std::memcmp(back->tracks[2].patch.bytes, p->tracks[2].patch.bytes, kDx7PatchBytes) == 0);
@@ -837,20 +906,90 @@ static void TestProjectFormat() {
     CHECK(read(head + "step 1 1 1 1 48 100 100 8 1 1 1 4 99\nstep 1 1 2 0 48 100 100 8 1 1 1 4 99\nend\n") == LoadError::None);
     CHECK(back->tracks[0].patterns[0].steps[0].locks[0].slot == kCutoff && back->tracks[0].patterns[0].steps[0].locks[0].value == 99);
     CHECK(LockCount(back->tracks[0].patterns[0].steps[1]) == 0, "a lock without a note did nothing in older versions");
-    // Older versions read the step line only, so a single lock on a note must stay there.
-    CHECK(WriteProject(*back).find("locks ") == std::string::npos);
     CHECK(read(head + "locks 2 1 3 2 4 10 9 20\nend\n") == LoadError::None && LockCount(back->tracks[1].patterns[0].steps[2]) == 2);
     const std::string effects = "fx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1\n";
     CHECK(read(head + effects + track + "end\n") == LoadError::None && back->tracks[0].params[kFxSend] == 0.25f);
     CHECK(read("monad-project 1\r\nbpm 90\r\nend\r\n") == LoadError::None && back->bpm == 90.0f, "edited on Windows");
-    CHECK(read(head + "colour 1 2 3\nend\n") == LoadError::None, "a later version may add keys");
-    CHECK(read("monad-project 2\nend\n") == LoadError::Unsupported);
+    CHECK(!back->fromNewer);
+    CHECK(read(head + "colour 1 2 3\nend\n") == LoadError::None && back->fromNewer);
+    CHECK(read(head + "\nend\n") == LoadError::None && !back->fromNewer, "an empty line is nothing new");
+    CHECK(read("monad-project 3\nend\n") == LoadError::Unsupported);
     for (const char* bad : {"bpm nan", "bpm 1e9", "bpm", "track 9 dx7 1 0 0 0 0 0 0 0 0", "track 1 organ 1 0 0 0 0 0 0 0 0",
                             "track 1 dx7 1 0 0 0", "step 1 1 17 1 48 1 1 1 1 1 1 0 0", "file 1 0 ../secret.wav", "file 1 0 ",
                             "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff", "mix 1 2 0", "mix 1 0.5", "sendb 1 2", "locks 1 1 1 5 0 0 1 0 2 0 3 0 4 0", "locks 1 1 1 1 11 0", "locks 1 1 1 1 4 256", "locks 1 1 1 2 4 0 4 0",
                             "locks 1 1 1 2 4 0", "locks 1 1 1 0", "step 1 1 1 1 48 1 1 1 1 1 1 8 0",
                             "fx 0 0 0", "pump 0 0 0"})
         CHECK(read(head + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
+
+    // Version 2. What is absent has its default, also the knobs, which depend on the engine.
+    const std::string head2 = "monad-project 2\n";
+    CHECK(read(head2 + "param 3 cutoff=0.5\ntrack 3 engine=sampler\n\nend\n") == LoadError::None && !back->fromNewer);
+    CHECK(back->tracks[2].params[kCutoff] == 0.5f && back->tracks[2].params[1] == 1.0f && back->tracks[2].level == kDefaultLevel);
+    CHECK(back->tracks[0].params[kCutoff] == DefaultParam(EngineId::DaisyVa, 0, kCutoff));
+    CHECK(read(head2 + "meta title=\"A \\\"b\\\" \\\\ c=d\"\nend\r\n") == LoadError::None && std::string(back->title) == "A \"b\" \\ c=d");
+    CHECK(read(head2 + "step 1 1 4 note=40 gate=1 cond=2:3 lock.pan=0\nend\n") == LoadError::None && !back->fromNewer);
+    const SeqStep& step = back->tracks[0].patterns[0].steps[3];
+    CHECK(step.active && step.note == 40 && step.gate == 16 && step.condA == 2 && step.condB == 3 && FindLock(step, kLockPan));
+
+    // What a later version may write is left out, and reported.
+    for (const char* newer : {"colour 1 2 3", "colour a=\"", "tempo groove=3", "track 9 engine=dx7", "track 1 engine=organ",
+                              "param 1 warmth=0.5", "track 1 engine=plaits\nparam 1 model=vowel", "step 1 1 17 note=48",
+                              "step 1 5 1 note=48", "step 1 1 1 note=48,51,55", "step 1 1 1 gate=3.5", "step 1 1 1 nudge=-0.08",
+                              "step 1 1 1 ratchet=8", "step 1 1 1 cond=first", "step 1 1 1 lock.warmth=1", "pattern 1 1 length=32",
+                              "step 1 1 1 lock.pan=0 lock.level=0 lock.sendb=0 lock.reso=0 lock.cutoff=0", "scene 9 bars=1",
+                              "scene 1 patterns=1,1,1,1,1,1,1,1,1", "scene 1 patterns=5", "song muted=1,9", "fx clouds.mode=spectral",
+                              "fx pump.source=9", "file 1 path=\"breaks/amen.wav\"", "file 1 path=\"a.wav\" crc32=8c1f02aa",
+                              "key scale=phrygian", "patch 1 dx9=00"})
+        CHECK(read(head2 + newer + "\nend\n") == LoadError::None && back->fromNewer, "%s", newer);
+    CHECK(read(head2 + "step 1 1 1 note=50,53 gate=3.5\nend\n") == LoadError::None &&
+          back->tracks[0].patterns[0].steps[0].note == 50 && back->tracks[0].patterns[0].steps[0].gate == 16);
+    for (const char* bad : {"tempo bpm=nan", "tempo bpm=1e9", "tempo bpm=", "tempo bpm", "tempo bpm=90x", "tempo =90", "tempo 1 bpm=90",
+                            "track engine=dx7", "track 0 engine=dx7", "track 1 2 engine=dx7", "track 1 level=2", "track -1 level=1",
+                            "param 1 cutoff=-0.1", "step 1 1 note=48", "step 1 1 1 note=128", "step 1 1 1 note=",
+                            "step 1 1 1 vel=-1", "step 1 1 1 gate=nan", "step 1 1 1 cond=0:2", "step 1 1 1 lock.pan=2",
+                            "pattern 1 1 length=0", "scene 1 patterns=1,,1", "scene 1 bars=0", "song muted=0", "meta title=\"open",
+                            "meta title=\"a\"b", "meta title=\"a\\", "file 1 path=\"../secret.wav\"", "file 1 path=\"/etc/passwd\"",
+                            "file 1 path=\"a/../../b.wav\"", "file 1 path=\"C:x.wav\"", "file 1 path=\"a\\\\b.wav\"", "file 1 path=\"\"",
+                            "patch 1 dx7=00ff"})
+        CHECK(read(head2 + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
+
+    // Every step of every knob that has steps comes back as the same one.
+    for (int engine = 0; engine < kNumEngines; ++engine)
+        for (int i = 0; i <= 250; ++i) {  // finer than any knob has steps
+            *p = {};
+            p->tracks[0].engine = EngineId(engine);
+            for (float& v : p->tracks[0].params) v = float(i) / 250.0f;
+            for (float& v : p->fx) v = float(i) / 250.0f;
+            SeqStep& s = p->tracks[0].patterns[0].steps[0];
+            for (int slot = 0; slot < kStepLocks; ++slot) SetLock(s, slot, float(i) / 250.0f);
+            CHECK(ReadProject(WriteProject(*p), *back) == LoadError::None && DescribeProject(*back) == DescribeProject(*p),
+                  "engine %d, %d", engine, i);
+        }
+}
+
+static std::string FileText(const std::filesystem::path& path);
+
+// Projects that were saved once must always load the same. If one of these fails after a change to a range, a
+// default or a name, old songs would sound different too: read the old files so that they do not.
+// "sample_test describe FILE" and "sample_test convert FILE" print what is in a project.
+static void TestSavedProjects() {
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(MONAD_TEST_PROJECTS)) {
+        if (entry.path().extension() != ".monad") continue;
+        ++count;
+        const std::string name = entry.path().filename().u8string();
+        const std::string expected = FileText(std::filesystem::path(entry.path()).replace_extension(".txt"));
+        auto p = std::make_unique<ProjectData>(), again = std::make_unique<ProjectData>();
+        CHECK(ReadProject(FileText(entry.path()), *p) == LoadError::None, "%s", name.c_str());
+        const std::string text = DescribeProject(*p);
+        size_t at = 0;
+        while (at < text.size() && at < expected.size() && text[at] == expected[at]) ++at;
+        const size_t line = text.rfind('\n', at ? at - 1 : 0) + 1;
+        CHECK(text == expected, "%s changed: '%s'", name.c_str(), text.substr(line, text.find('\n', at) - line).c_str());
+        CHECK(p->fromNewer == (name.find("newer") != std::string::npos), "%s", name.c_str());
+        CHECK(ReadProject(WriteProject(*p), *again) == LoadError::None && DescribeProject(*again) == expected, "%s", name.c_str());
+    }
+    CHECK(count >= 6);
 }
 
 static ProjectResult NextProject(SampleLoader& loader) {
@@ -1060,8 +1199,14 @@ static void TestLoader() {
     fs::remove_all(folder);
 }
 
-int main() {
+int main(int argc, char** argv) {
     EnableFlushToZero();
+    if (argc == 3) {
+        auto p = std::make_unique<ProjectData>();
+        if (ReadProject(FileText(argv[2]), *p) != LoadError::None) return 1;
+        std::fputs((std::string(argv[1]) == "convert" ? WriteProject(*p) : DescribeProject(*p)).c_str(), stdout);
+        return 0;
+    }
     TestWavFormats();
     TestWavMalformed();
     TestPool();
@@ -1077,6 +1222,7 @@ int main() {
     TestOverview();
     TestDx7Banks();
     TestProjectFormat();
+    TestSavedProjects();
     TestProjectFiles();
     TestPreviewVoice();
     TestPreviewLoading();

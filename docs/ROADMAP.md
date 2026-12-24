@@ -16,7 +16,7 @@ plan changes.
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a to 5d done) |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
-| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | Approved, not started |
+| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress** (8a done) |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
 
 ## Milestone 1: what exists
@@ -192,12 +192,11 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
 ### Milestone 8: Project format 2 and demo songs (one PR per task)
 
-Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026. No code yet. 8a comes before 5e,
-so that `MACRO` does not add more positional values. Milestone number 7 is left for the tracker synth
+Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026. Milestone number 7 is left for the tracker synth
 engines.
 
-1. **8a. Format version 2:** named fields, version 1 import, no silent loss of unknown fields, and saved test
-   projects that catch changed ranges.
+1. **8a. Format version 2:** **Done.** Named fields, version 1 import, no silent loss of unknown fields, and saved
+   test projects that catch changed ranges.
 2. **8b. Samples and history:** paths below `SAMPLES` with size and checksum, and the last 5 saves of each
    project.
 3. **8c. Bundles:** a project and its files in one folder, made from the `FILE` screen.

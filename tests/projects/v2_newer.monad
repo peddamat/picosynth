@@ -1,0 +1,15 @@
+monad-project 2
+meta title="Night Bus" author="Sam" mood=late
+tempo bpm=124 swing=0.12
+fx clouds.mode=stretch clouds.position=0.4 clouds.warmth=1
+track 1 engine=sampler level=0.8 pan=0.5
+param 1 cutoff=0.9 slices=8
+file 1 path="amen.wav" mono=off bytes=1058444 crc32=8c1f02aa
+track 2 engine=granular level=0.6
+pattern 1 1 length=32
+step 1 1 1 note=48 vel=108 gate=1
+step 1 1 5 note=48 gate=3.5 nudge=-0.08 lock.cutoff=0.3 lock.decay=0.6
+step 1 1 9 note=48,51,55 prob=75 cond=1:2
+step 1 1 20 note=48
+macro 1 cutoff=1:0.5
+end

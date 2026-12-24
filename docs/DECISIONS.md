@@ -128,8 +128,8 @@ changed, and the owner approved the plan with them on 20 December 2026.
   to be read completely, so a track that loads the same font next takes over that copy.
 - **A preview never stands in the way of a load.** It leaves RAM first, and one that is still being read is
   cancelled. If a preview does not fit, the browser says so and nothing is unloaded for it.
-- **A project is a text file** with one `key values` line per item. It can be compared and repaired by hand,
-  and an older program skips keys it does not know. `ReadProject` checks every value and needs the `end`
+- **A project is a text file** with one line per item, described in `docs/PROJECT_FORMAT.md`. It can be compared and
+  repaired by hand. A program loads what it knows of a newer file and never saves over it. `ReadProject` checks every value and needs the `end`
   line, so a damaged or cut-off file is refused as a whole and the current project stays.
 - **Projects name their samples and do not contain them.** If a file is missing, the track stays silent, the
   `FILE` screen says so, and saving again keeps the name. Only plain names are accepted, no paths.
@@ -170,7 +170,7 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Both sends come after level and mute**, and the tails go on when a track is muted.
 - **A new delay time fades in** instead of sliding, so changing the tempo does not bend the pitch.
 - **`FX SEND` starts at 0 %**, and projects from before the effects load with 0 % (the owner's decision). They
-  have no `fx` line, that is how `ReadProject` recognises them. `FX SEND` step locks are kept.
+  are version 1 files without an `fx` line, that is how `ReadProject` recognises them. `FX SEND` step locks are kept.
 - **`Pump` reacts to notes, not to sound.** Every note of the source track starts it in the same 16-frame block, so
   it adds no latency. It also works when the source is muted, and the source never ducks itself.
 - **A repeat starts on the beat.** Until then the part that will be repeated is still playing. Pressing a pad a
@@ -197,8 +197,8 @@ changed, and the owner approved the plan with them on 20 December 2026.
   do not report touch count as let go 300 ms after the last movement.
 - **With `EVENTS` on, knobs edit the selected step** and `AUTO` does not record.
 - **`ERASE` + a knob does not turn it.** Clearing a pattern or a step with `ERASE` also clears its locks.
-- **Projects keep one lock in the `step` line**, where older versions expect it, and write all of them in an extra
-  `locks` line if there are more. Old projects can contain locks on steps without a note. They did nothing then, so
+- **Version 1 projects keep one lock in the `step` line** and all of them in an extra `locks` line if there are more.
+  The oldest ones can contain locks on steps without a note. They did nothing then, so
   they are dropped when loading.
 - **`ENGINE` also sends the new engine's knob values to the audio thread**, which needs them when a lock ends. Before,
   the first four knobs went back to the values of the old engine.

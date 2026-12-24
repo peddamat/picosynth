@@ -1,216 +1,576 @@
+// The project file format, version 2. See docs/PROJECT_FORMAT.md. ProjectV1.cpp reads the older files.
 #include "app/Project.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <memory>
+#include <vector>
+
+#include "app/ProjectParts.h"
 
 namespace monad {
 
 namespace {
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;
 
-// In the order of EngineId. Files use names, so the numbers may change.
-constexpr const char* kEngineKeys[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont"};
-static_assert(sizeof kEngineKeys / sizeof kEngineKeys[0] == size_t(kNumEngines), "name the new engine here");
-
-template <typename... Args>
-void Line(std::string& out, const char* format, Args... args) {
-    char line[320];
-    std::snprintf(line, sizeof line, format, args...);
-    out += line;
-    out += '\n';
-}
+// ---- Names in the file ---------------------------------------------------------------------------
+// They are separate from the names on the screen, so those can change. A name that was ever saved must keep
+// its meaning. Everything here is in the order of its enum, which may change.
 
 template <size_t N>
-std::string Numbers(const float (&values)[N]) {
-    std::string out;
-    for (float v : values) {
-        char number[32];
-        std::snprintf(number, sizeof number, " %.9g", double(v));
-        out += number;
-    }
-    return out;
+constexpr int CountOf(const char* const (&)[N]) {
+    return int(N);
 }
 
-// Takes one line apart. After the first bad value every call fails.
-class Fields {
-public:
-    explicit Fields(const std::string& line) : at_(line.c_str()) {}
+constexpr const char* kEngines[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont"};
+constexpr const char* kEngineParams[][4] = {
+    {"shape", "detune", "fold", "sub"},        {"model", "harmonics", "timbre", "morph"},
+    {"tune", "length", "punch", "noise"},      {"algo", "ratio", "index", "feedback"},
+    {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"}};
+constexpr const char* kTrackParams[] = {"cutoff", "reso", "decay", "fxsend"};
+constexpr const char* kMixerLocks[] = {"level", "pan", "sendb"};
+constexpr const char* kFx[] = {
+    "clouds.position", "clouds.size", "clouds.density", "clouds.texture", "clouds.mode", "clouds.pitch",
+    "clouds.feedback", "clouds.reverb", "delay.time", "delay.feedback", "delay.tone", "delay.width",
+    "clouds.level", "delay.level", "delay.toclouds", "clouds.freeze", "pump.source", "pump.release"};
+constexpr const char* kModels[] = {
+    "va-vcf", "phase-dist", "6op-a", "6op-b", "6op-c", "terrain", "strings", "chiptune",
+    "va", "waveshaper", "2op-fm", "formant", "harmonic", "wavetable", "chord", "speech",
+    "swarm", "noise", "particle", "string", "modal", "bassdrum", "snare", "hihat"};
+constexpr const char* kCloudsModes[] = {"granular", "stretch", "loop"};
+constexpr const char* kDelayTimes[] = {"1/32", "1/16t", "1/16", "1/8t", "1/16d", "1/8",
+                                       "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2"};
+constexpr const char* kOffOn[] = {"off", "on"};
+constexpr const char* kRates[] = {"1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"};
+constexpr const char* kQuantize[] = {"off", "bar", "1/2", "1/4"};
+constexpr const char* kRoots[] = {"c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"};
+constexpr const char* kScales[] = {"chromatic", "major", "minor", "dorian", "minor-pentatonic", "major-pentatonic",
+                                   "harmonic-minor"};
+constexpr const char* kChords[] = {"triad", "7th", "sus2", "sus4", "power"};
+static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof kEngineParams[0] == size_t(kNumEngines) &&
+                  4 + CountOf(kTrackParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
+                  CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
+                  CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
+                  CountOf(kRates) == int(RepeatRate::Count) && CountOf(kQuantize) == int(QuantizeMode::Count) &&
+                  CountOf(kScales) == int(ScaleId::Count) && CountOf(kChords) == int(ChordType::Count),
+              "name the new one here");
 
-    std::string Word() {
-        while (*at_ == ' ') ++at_;
-        const char* start = at_;
-        while (*at_ && *at_ != ' ') ++at_;
-        return std::string(start, at_);
+const char* SlotName(EngineId engine, int slot) {
+    if (slot >= kNumParams) return kMixerLocks[slot - kNumParams];
+    return slot >= 4 ? kTrackParams[slot - 4] : kEngineParams[int(engine)][slot];
+}
+
+// A knob that picks one of a few things. The file holds what it picks and not the knob position, because the
+// position moves when there is one more to pick from.
+struct Choice {
+    int (*index)(float value01) = nullptr;  // the same function that the engine uses
+    int count = 0;
+    const char* const* names = nullptr;  // null: a number that starts at first
+    int first = 0;
+
+    float Position(int i) const { return float(i) / float(count - 1); }
+};
+
+bool ChoiceOf(EngineId engine, int slot, Choice& c) {
+    if (engine == EngineId::Plaits && slot == 0) {
+        c = {PlaitsModelIndex, kNumPlaitsModels, kModels, 0};
+    } else if (engine == EngineId::MsfaDx7 && slot == 0) {
+        c = {Dx7AlgoIndex, 32, nullptr, 1};
+    } else if (engine == EngineId::MsfaDx7 && slot == 3) {
+        c = {Dx7FeedbackIndex, 8, nullptr, 0};
+    } else if (engine == EngineId::Sampler && slot == 2) {
+        c = {[](float v) { return SampleSlices(v) - 1; }, 16, nullptr, 1};
+    } else if (engine == EngineId::Sampler && slot == 3) {
+        c = {[](float v) { return int(SamplePitchSemitones(v)) + 12; }, 25, nullptr, -12};
+    } else {
+        // Not SHAPE, which has names on the screen but no steps. BANK and PRESET depend on the font, which is
+        // not known here.
+        return false;
     }
-    std::string Rest() {
-        if (*at_ == ' ') ++at_;
-        return at_;
+    return true;
+}
+
+bool FxChoiceOf(int slot, Choice& c) {
+    switch (slot) {
+        case kFxMode: c = {FxModeIndex, kNumFxModes, kCloudsModes, 0}; return true;
+        case kFxPitch: c = {[](float v) { return int(CloudsPitchSemitones(v)) + 24; }, 49, nullptr, -24}; return true;
+        case kDelayTime: c = {DelayTimeIndex, kNumDelayTimes, kDelayTimes, 0}; return true;
+        case kFxFreeze: c = {[](float v) { return int(FreezeOn(v)); }, 2, kOffOn, 0}; return true;
+        case kPumpSource: c = {PumpSource, kNumTracks, nullptr, 1}; return true;
+        default: return false;
     }
-    template <typename T>
-    void Int(T& value, int lowest, int highest) {
-        char* end = nullptr;
-        const long v = std::strtol(at_, &end, 10);
-        if (end == at_ || v < lowest || v > highest) {
-            ok_ = false;
-            return;
+}
+
+// ---- Writing -------------------------------------------------------------------------------------
+
+// One line: a key, numbers that say which one it is, and fields.
+class LineWriter {
+public:
+    LineWriter(std::string& out, const char* key) : out_(out) { out_ += key; }
+    LineWriter(std::string& out, const char* key, std::initializer_list<int> which) : LineWriter(out, key) {
+        for (int i : which) out_ += " " + std::to_string(i);
+    }
+    ~LineWriter() { out_ += '\n'; }
+    LineWriter(const LineWriter&) = delete;
+    LineWriter& operator=(const LineWriter&) = delete;
+
+    void Add(const std::string& name, const std::string& value) { out_ += " " + name + "=" + value; }
+    void Int(const char* name, int v) { Add(name, std::to_string(v)); }
+    void Float(const std::string& name, float v) {
+        char number[32];
+        std::snprintf(number, sizeof number, "%.9g", double(v));  // nine digits bring back exactly the same float
+        Add(name, number);
+    }
+    void Lock(const std::string& name, uint8_t v) {
+        char number[32];
+        std::snprintf(number, sizeof number, "%.4g", double(v) / 255.0);
+        Add(name, number);
+    }
+    void Pick(const std::string& name, const Choice& c, float v) {
+        const int i = c.index(v);
+        Add(name, c.names ? c.names[i] : std::to_string(c.first + i));
+    }
+    void Text(const char* name, const char* text) {
+        std::string quoted = "\"";
+        for (; *text; ++text) {
+            if (*text == '"' || *text == '\\') quoted += '\\';
+            quoted += *text;
         }
-        at_ = end;
-        value = T(v);
+        Add(name, quoted + "\"");
     }
-    int Index(int count) {  // files count from 1
-        int v = 1;
-        Int(v, 1, count);
-        return v - 1;
+    void Tracks(const char* name, uint8_t mask) {
+        std::string list;
+        for (int t = 0; t < kNumTracks; ++t)
+            if (mask >> t & 1) list += (list.empty() ? "" : ",") + std::to_string(t + 1);
+        Add(name, list.empty() ? "none" : list);
     }
-    void Float(float& value, float lowest, float highest) {
-        char* end = nullptr;
-        const float v = std::strtof(at_, &end);
-        if (end == at_ || !(v >= lowest && v <= highest)) {
-            ok_ = false;
-            return;
-        }
-        at_ = end;
-        value = v;
-    }
-    void Fail() { ok_ = false; }
-    bool Ok() const { return ok_; }
 
 private:
-    const char* at_;
+    std::string& out_;
+};
+
+void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, int slot, int step) {
+    const SeqStep d;
+    const int locks = LockCount(s);
+    // What a step without a note would play is kept, because switching it on brings that back.
+    if (!s.active && locks == 0 && s.note == d.note && s.velocity == d.velocity && s.prob == d.prob &&
+        s.gate == d.gate && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet)
+        return;
+    LineWriter line(out, "step", {track, slot, step});
+    if (!s.active) line.Add("active", "off");
+    line.Int("note", s.note);
+    line.Int("vel", s.velocity);
+    if (s.prob != d.prob) line.Int("prob", s.prob);
+    if (s.gate != d.gate) line.Float("gate", float(s.gate) / 16.0f);
+    if (s.condA != d.condA || s.condB != d.condB) line.Add("cond", std::to_string(s.condA) + ":" + std::to_string(s.condB));
+    if (s.ratchet != d.ratchet) line.Int("ratchet", s.ratchet);
+    for (int l = 0; l < locks; ++l) {
+        const StepLock& lock = s.locks[l];
+        const std::string name = std::string("lock.") + SlotName(engine, lock.slot);
+        Choice choice;
+        if (ChoiceOf(engine, lock.slot, choice))
+            line.Pick(name, choice, lock.Value01());
+        else
+            line.Lock(name, lock.value);
+    }
+}
+
+// ---- Reading -------------------------------------------------------------------------------------
+
+struct Field {
+    std::string name, value;
+};
+struct Record {
+    std::vector<int> which;
+    std::vector<Field> fields;
+};
+
+bool ToInt(const std::string& text, int& value) {
+    char* end = nullptr;
+    const long v = std::strtol(text.c_str(), &end, 10);
+    if (text.empty() || *end != 0 || v < -1000000 || v > 1000000) return false;
+    value = int(v);
+    return true;
+}
+
+// False if the line is damaged.
+bool Split(const std::string& line, size_t at, Record& record) {
+    while (at < line.size()) {
+        if (line[at] == ' ') {
+            ++at;
+            continue;
+        }
+        const size_t stop = std::min(line.find_first_of(" =", at), line.size());
+        const std::string word = line.substr(at, stop - at);
+        at = stop;
+        if (at == line.size() || line[at] == ' ') {
+            int which = 0;
+            if (!record.fields.empty() || !ToInt(word, which) || which < 1) return false;
+            record.which.push_back(which);
+            continue;
+        }
+        ++at;
+        Field field{word, {}};
+        if (at < line.size() && line[at] == '"') {
+            for (++at; at < line.size() && line[at] != '"'; ++at) {
+                if (line[at] == '\\' && ++at == line.size()) return false;
+                field.value += line[at];
+            }
+            if (at++ >= line.size() || (at < line.size() && line[at] != ' ')) return false;
+        } else {
+            const size_t end = std::min(line.find(' ', at), line.size());
+            field.value = line.substr(at, end - at);
+            at = end;
+        }
+        if (field.name.empty() || (field.value.empty() && line[at - 1] != '"')) return false;
+        record.fields.push_back(std::move(field));
+    }
+    return true;
+}
+
+// Each function sets the value only if the text is good. Two things can be wrong with it: it can be damaged,
+// which refuses the file, or it can be more than this version can do, which only sets project.fromNewer.
+class Reader {
+public:
+    explicit Reader(ProjectData& project) : p_(project) {}
+
+    bool Ok() const { return ok_; }
+    void ReadEngine(const std::string& line);
+    void ReadLine(const std::string& line);
+
+private:
+    void Damaged() { ok_ = false; }
+    void Newer() { p_.fromNewer = true; }
+
+    // Room says that a later version may well allow more than highest.
+    enum Limit { Fixed, Room };
+    template <typename T>
+    void Int(const std::string& text, T& value, int lowest, int highest, Limit limit) {
+        int v = 0;
+        const size_t list = text.find(',');  // such as the notes of a chord
+        if (list != std::string::npos) Newer();
+        if (!ToInt(text.substr(0, list), v) || v < lowest || (v > highest && limit == Fixed)) return Damaged();
+        if (v > highest) return Newer();
+        value = T(v);
+    }
+    void Float(const std::string& text, float& value, float lowest, float highest) {
+        char* end = nullptr;
+        const float v = std::strtof(text.c_str(), &end);
+        if (text.empty() || *end != 0 || !(v >= lowest && v <= highest)) return Damaged();
+        value = v;
+    }
+    template <typename T, size_t N>
+    void Name(const std::string& text, T& value, const char* const (&names)[N]) {
+        for (size_t i = 0; i < N; ++i)
+            if (text == names[i]) {
+                value = T(i);
+                return;
+            }
+        Newer();
+    }
+    void Knob(const std::string& text, float& value, const Choice* c) {
+        if (!c) return Float(text, value, 0.0f, 1.0f);
+        int i = -1;
+        if (c->names) {
+            for (int n = 0; n < c->count; ++n)
+                if (text == c->names[n]) i = n;
+            if (i < 0) return Newer();
+        } else {
+            int number = c->first - 1;
+            Int(text, number, c->first, c->first + c->count - 1, Room);
+            i = number - c->first;
+        }
+        if (i >= 0) value = c->Position(i);
+    }
+    template <size_t N>
+    void Text(const std::string& text, char (&value)[N]) {
+        for (char c : text)
+            if (uint8_t(c) < 32) return Damaged();
+        if (text.size() >= N) return Newer();
+        std::memset(value, 0, N);
+        std::memcpy(value, text.data(), text.size());
+    }
+    void Tracks(const std::string& text, uint8_t& mask);
+    void Patterns(const std::string& text, uint8_t (&slots)[kNumTracks]);
+
+    // Whether the record is one that exists here, such as track 3.
+    bool Which(const Record& r, std::initializer_list<int> counts) {
+        if (r.which.size() != counts.size()) return Damaged(), false;
+        size_t i = 0;
+        for (int count : counts)
+            if (r.which[i++] > count) return Newer(), false;
+        return true;
+    }
+
+    void Track(const Field& f, ProjectTrack& track);
+    void File(const Field& f, ProjectTrack& track);
+    void Step(const Field& f, SeqStep& s, EngineId engine);
+
+    ProjectData& p_;
     bool ok_ = true;
 };
 
-bool IsDefault(const SeqStep& s) {
-    const SeqStep d;
-    return s.note == d.note && s.velocity == d.velocity && s.prob == d.prob && s.gate == d.gate &&
-           s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet &&
-           (!s.active || LockCount(s) == 0) && s.active == d.active;
+void Reader::Tracks(const std::string& text, uint8_t& mask) {
+    uint8_t read = 0;
+    for (size_t at = 0; text != "none" && at <= text.size();) {
+        const size_t comma = std::min(text.find(',', at), text.size());
+        int track = 0;
+        Int(text.substr(at, comma - at), track, 1, kNumTracks, Room);
+        if (!ok_) return;
+        if (track > 0) read = uint8_t(read | 1u << (track - 1));
+        at = comma + 1;
+    }
+    mask = read;
 }
 
-// The step line has room for one lock, from before there were four. Then only notes could have one.
-StepLock LockInStepLine(const SeqStep& s) {
-    if (s.active)
-        for (const StepLock& lock : s.locks)
-            if (lock.slot >= 0 && lock.slot < kNumParams) return lock;
-    return {};
+void Reader::Patterns(const std::string& text, uint8_t (&slots)[kNumTracks]) {
+    int t = 0;
+    for (size_t at = 0; at <= text.size(); ++t) {
+        const size_t comma = std::min(text.find(',', at), text.size());
+        int slot = 1;
+        Int(text.substr(at, comma - at), slot, 1, kPatternSlots, Room);
+        if (!ok_) return;
+        if (t < kNumTracks)
+            slots[t] = uint8_t(slot - 1);
+        else
+            Newer();
+        at = comma + 1;
+    }
+}
+
+void Reader::Track(const Field& f, ProjectTrack& track) {
+    if (f.name == "engine") return;  // see ReadEngine
+    int pattern = track.activePattern + 1;
+    if (f.name == "pattern") Int(f.value, pattern, 1, kPatternSlots, Room), track.activePattern = uint8_t(pattern - 1);
+    else if (f.name == "level") Float(f.value, track.level, 0.0f, 1.0f);
+    else if (f.name == "pan") Float(f.value, track.pan, 0.0f, 1.0f);
+    else if (f.name == "sendb") Float(f.value, track.sendB, 0.0f, 1.0f);
+    else if (f.name == "pump") Float(f.value, track.pump, 0.0f, 1.0f);
+    else Newer();
+}
+
+void Reader::File(const Field& f, ProjectTrack& track) {
+    if (f.name == "path") {
+        if (IsPlainFileName(f.value)) return Text(f.value, track.file);
+        // Folders come later. A path that leads out of the sample folder never does.
+        if (f.value.empty() || f.value[0] == '/' || f.value.find_first_of("\\:") != std::string::npos ||
+            f.value.find("..") != std::string::npos)
+            return Damaged();
+        char any[1024];
+        Text(f.value, any);
+        Newer();
+    } else if (f.name == "mono") {
+        Name(f.value, track.downmix, kOffOn);
+    } else {
+        Newer();
+    }
+}
+
+void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
+    if (f.name == "active") {
+        Name(f.value, s.active, kOffOn);
+    } else if (f.name == "note") {
+        Int(f.value, s.note, 0, 127, Fixed);
+    } else if (f.name == "vel") {
+        Int(f.value, s.velocity, 0, 127, Fixed);
+    } else if (f.name == "prob") {
+        Int(f.value, s.prob, 0, 100, Fixed);
+    } else if (f.name == "ratchet") {
+        Int(f.value, s.ratchet, 1, 4, Room);
+    } else if (f.name == "gate") {  // in steps, and held in sixteenths of one
+        float gate = 0.0f;
+        Float(f.value, gate, 0.0f, 100000.0f);
+        if (!ok_) return;
+        if (gate > 1.0f) Newer();
+        s.gate = uint8_t(std::max(1.0f, std::min(16.0f, gate * 16.0f + 0.5f)));
+    } else if (f.name == "cond") {
+        const size_t colon = f.value.find(':');
+        if (colon == std::string::npos) return Newer();
+        uint8_t a = 0, b = 0;
+        Int(f.value.substr(0, colon), a, 1, 4, Room);
+        Int(f.value.substr(colon + 1), b, 1, 4, Room);
+        if (a > 0 && b > 0) s.condA = a, s.condB = b;
+    } else if (f.name.compare(0, 5, "lock.") == 0) {
+        for (int slot = 0; slot < kNumLockSlots; ++slot) {
+            if (f.name.compare(5, std::string::npos, SlotName(engine, slot)) != 0) continue;
+            Choice choice;
+            float value = -1.0f;
+            Knob(f.value, value, ChoiceOf(engine, slot, choice) ? &choice : nullptr);
+            if (value >= 0.0f && !SetLock(s, slot, value)) Newer();  // more than kStepLocks
+            return;
+        }
+        Newer();
+    } else {
+        Newer();
+    }
+}
+
+size_t KeyEnd(const std::string& line) { return std::min(line.find(' '), line.size()); }
+
+// The engine decides which names the knobs of a track have, so these are read before everything else.
+void Reader::ReadEngine(const std::string& line) {
+    const size_t end = KeyEnd(line);
+    Record r;
+    if (line.compare(0, end, "track") != 0) return;
+    if (!Split(line, end, r)) return Damaged();
+    if (!Which(r, {kNumTracks})) return;
+    const int t = r.which[0] - 1;
+    ProjectTrack& track = p_.tracks[t];
+    for (const Field& f : r.fields)
+        if (f.name == "engine") Name(f.value, track.engine, kEngines);
+    for (int i = 0; i < kNumParams; ++i) track.params[i] = DefaultParam(track.engine, t, i);
+}
+
+void Reader::ReadLine(const std::string& line) {
+    const size_t end = KeyEnd(line);
+    const std::string key = line.substr(0, end);
+    static constexpr const char* kKeys[] = {"meta", "tempo", "repeat", "key", "song", "scene", "fx",
+                                            "track", "param", "file", "patch", "pattern", "step"};
+    bool known = false;
+    for (const char* k : kKeys) known |= key == k;
+    if (key.empty()) return;
+    if (!known) return Newer();
+    Record r;
+    if (!Split(line, end, r)) return Damaged();
+
+    if (key == "meta") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            if (f.name == "title") Text(f.value, p_.title);
+            else if (f.name == "author") Text(f.value, p_.author);
+            else Newer();
+        }
+    } else if (key == "tempo") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            if (f.name == "bpm") Float(f.value, p_.bpm, kSeqMinBpm, kSeqMaxBpm);
+            else if (f.name == "swing") Float(f.value, p_.swing, 0.0f, kSeqMaxSwing);
+            else Newer();
+        }
+    } else if (key == "repeat") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            if (f.name == "rate") Name(f.value, p_.repeatRate, kRates);
+            else if (f.name == "gate") Float(f.value, p_.repeatGate, 0.0f, 1.0f);
+            else if (f.name == "velocity") Float(f.value, p_.repeatVelocity, 0.0f, 1.0f);
+            else Newer();
+        }
+    } else if (key == "key") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            if (f.name == "root") Name(f.value, p_.brain.root, kRoots);
+            else if (f.name == "scale") Name(f.value, p_.brain.scale, kScales);
+            else if (f.name == "chord") Name(f.value, p_.brain.chord, kChords);
+            else if (f.name == "follow") Tracks(f.value, p_.brain.followMask);
+            else Newer();
+        }
+    } else if (key == "song") {
+        if (!Which(r, {})) return;
+        int scene = p_.activeScene + 1;
+        for (const Field& f : r.fields) {
+            if (f.name == "scene") Int(f.value, scene, 1, kNumScenes, Room);
+            else if (f.name == "quantize") Name(f.value, p_.quantize, kQuantize);
+            else if (f.name == "chain") Name(f.value, p_.songChain, kOffOn);
+            else if (f.name == "muted") Tracks(f.value, p_.muted);
+            else Newer();
+        }
+        p_.activeScene = uint8_t(scene - 1);
+    } else if (key == "scene") {
+        if (!Which(r, {kNumScenes})) return;
+        SceneSlot& scene = p_.scenes[r.which[0] - 1];
+        for (const Field& f : r.fields) {
+            if (f.name == "muted") Tracks(f.value, scene.mutedMask);
+            else if (f.name == "bars") Int(f.value, scene.bars, 1, 255, Room);
+            else if (f.name == "chain") Name(f.value, scene.inChain, kOffOn);
+            else if (f.name == "patterns") Patterns(f.value, scene.patternIdx);
+            else Newer();
+        }
+    } else if (key == "fx") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            int slot = 0;
+            while (slot < kNumFxParams && f.name != kFx[slot]) ++slot;
+            Choice choice;
+            if (slot == kNumFxParams) Newer();
+            else Knob(f.value, p_.fx[slot], FxChoiceOf(slot, choice) ? &choice : nullptr);
+        }
+    } else if (key == "pattern" || key == "step") {
+        const bool step = key == "step";
+        if (step ? !Which(r, {kNumTracks, kPatternSlots, kSeqSteps}) : !Which(r, {kNumTracks, kPatternSlots})) return;
+        ProjectTrack& track = p_.tracks[r.which[0] - 1];
+        SeqTrackPattern& pattern = track.patterns[r.which[1] - 1];
+        if (step) {
+            SeqStep s;
+            s.active = true;
+            for (const Field& f : r.fields) Step(f, s, track.engine);
+            pattern.steps[r.which[2] - 1] = s;
+            return;
+        }
+        for (const Field& f : r.fields) {
+            if (f.name == "length") Int(f.value, pattern.length, 1, kSeqSteps, Room);
+            else if (f.name == "euclid") Int(f.value, pattern.euclidK, 0, kSeqSteps, Room);
+            else if (f.name == "rotate") Int(f.value, pattern.euclidRotate, 0, kSeqSteps - 1, Room);
+            else Newer();
+        }
+    } else {
+        if (!Which(r, {kNumTracks})) return;
+        ProjectTrack& track = p_.tracks[r.which[0] - 1];
+        for (const Field& f : r.fields) {
+            if (key == "track") {
+                Track(f, track);
+            } else if (key == "file") {
+                File(f, track);
+            } else if (key == "patch") {
+                if (f.name != "dx7") Newer();
+                else if (!ReadPatchHex(f.value, track)) Damaged();
+            } else {
+                int slot = 0;
+                while (slot < kNumParams && f.name != SlotName(track.engine, slot)) ++slot;
+                Choice choice;
+                if (slot == kNumParams) Newer();
+                else Knob(f.value, track.params[slot], ChoiceOf(track.engine, slot, choice) ? &choice : nullptr);
+            }
+        }
+    }
 }
 
 int HexDigit(char c) {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
 
-void ReadPatch(const std::string& hex, ProjectTrack& track, Fields& f) {
-    if (hex.size() != size_t(kDx7PatchBytes) * 2) return f.Fail();
+// Calls use(line) for every line between the first and "end". False if use says so or if "end" is missing,
+// which means that the file was cut off.
+template <typename Use>
+bool ForEachLine(const std::string& text, Use&& use) {
+    bool first = true;
+    for (size_t at = 0; at < text.size();) {
+        const size_t newline = text.find('\n', at);
+        if (newline == std::string::npos) return false;
+        std::string line = text.substr(at, newline - at);
+        at = newline + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();  // edited on Windows
+        if (!first && line == "end") return true;
+        if (!first && !use(line)) return false;
+        first = false;
+    }
+    return false;
+}
+}  // namespace
+
+bool ReadPatchHex(const std::string& hex, ProjectTrack& track) {
+    if (hex.size() != size_t(kDx7PatchBytes) * 2) return false;
     for (size_t i = 0; i < size_t(kDx7PatchBytes); ++i) {
         const int high = HexDigit(hex[2 * i]), low = HexDigit(hex[2 * i + 1]);
-        if (high < 0 || low < 0) return f.Fail();
+        if (high < 0 || low < 0) return false;
         track.patch.bytes[i] = uint8_t(high << 4 | low);
     }
     LimitDx7Patch(track.patch);
     track.hasPatch = true;
+    return true;
 }
-
-void ReadLine(const std::string& key, Fields& f, ProjectData& p) {
-    if (key == "bpm") {
-        f.Float(p.bpm, kSeqMinBpm, kSeqMaxBpm);
-    } else if (key == "swing") {
-        f.Float(p.swing, 0.0f, kSeqMaxSwing);
-    } else if (key == "repeat") {
-        f.Int(p.repeatRate, 0, int(RepeatRate::Count) - 1);
-        f.Float(p.repeatGate, 0.0f, 1.0f);
-        f.Float(p.repeatVelocity, 0.0f, 1.0f);
-    } else if (key == "key") {
-        f.Int(p.brain.root, 0, 11);
-        f.Int(p.brain.scale, 0, int(ScaleId::Count) - 1);
-        f.Int(p.brain.chord, 0, int(ChordType::Count) - 1);
-        f.Int(p.brain.followMask, 0, 255);
-    } else if (key == "muted") {
-        f.Int(p.muted, 0, 255);
-    } else if (key == "song") {
-        p.activeScene = uint8_t(f.Index(kNumScenes));
-        f.Int(p.quantize, 0, int(QuantizeMode::Count) - 1);
-        f.Int(p.songChain, 0, 1);
-    } else if (key == "scene") {
-        SceneSlot& scene = p.scenes[f.Index(kNumScenes)];
-        f.Int(scene.mutedMask, 0, 255);
-        f.Int(scene.bars, 1, 255);
-        f.Int(scene.inChain, 0, 1);
-        for (uint8_t& pattern : scene.patternIdx) pattern = uint8_t(f.Index(kPatternSlots));
-    } else if (key == "track") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        const std::string engine = f.Word();
-        int found = -1;
-        for (int i = 0; i < kNumEngines; ++i)
-            if (engine == kEngineKeys[i]) found = i;
-        if (found < 0) return f.Fail();
-        track.engine = EngineId(found);
-        track.activePattern = uint8_t(f.Index(kPatternSlots));
-        for (float& v : track.params) f.Float(v, 0.0f, 1.0f);
-    } else if (key == "mix") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        f.Float(track.level, 0.0f, 1.0f);
-        f.Float(track.pan, 0.0f, 1.0f);
-    } else if (key == "sendb") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        f.Float(track.sendB, 0.0f, 1.0f);
-    } else if (key == "fx") {
-        for (int i = 0; i < kNumProjectFx; ++i) f.Float(p.fx[i], 0.0f, 1.0f);
-    } else if (key == "pump") {
-        f.Float(p.fx[kPumpSource], 0.0f, 1.0f);
-        f.Float(p.fx[kPumpRelease], 0.0f, 1.0f);
-        for (ProjectTrack& track : p.tracks) f.Float(track.pump, 0.0f, 1.0f);
-    } else if (key == "file") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        f.Int(track.downmix, 0, 1);
-        const std::string name = f.Rest();
-        if (!IsPlainFileName(name)) return f.Fail();
-        std::memset(track.file, 0, sizeof track.file);
-        std::memcpy(track.file, name.data(), name.size());
-    } else if (key == "patch") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        ReadPatch(f.Word(), track, f);
-    } else if (key == "pattern") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
-        f.Int(pattern.length, 1, kSeqSteps);
-        f.Int(pattern.euclidK, 0, kSeqSteps);
-        f.Int(pattern.euclidRotate, 0, kSeqSteps - 1);
-    } else if (key == "step") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
-        SeqStep& s = pattern.steps[f.Index(kSeqSteps)];
-        f.Int(s.active, 0, 1);
-        f.Int(s.note, 0, 127);
-        f.Int(s.velocity, 0, 127);
-        f.Int(s.prob, 0, 100);
-        f.Int(s.gate, 1, 16);
-        f.Int(s.condA, 1, 4);
-        f.Int(s.condB, 1, 4);
-        f.Int(s.ratchet, 1, 4);
-        StepLock lock;
-        f.Int(lock.slot, -1, kNumParams - 1);
-        f.Int(lock.value, 0, 255);
-        ClearLocks(s);
-        if (s.active && lock.slot >= 0) s.locks[0] = lock;
-    } else if (key == "locks") {
-        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
-        SeqStep& s = pattern.steps[f.Index(kSeqSteps)];
-        ClearLocks(s);
-        int count = 0;
-        f.Int(count, 1, kStepLocks);
-        for (int i = 0; i < count && f.Ok(); ++i) {
-            StepLock lock;
-            f.Int(lock.slot, 0, kNumLockSlots - 1);
-            f.Int(lock.value, 0, 255);
-            if (!f.Ok() || FindLock(s, lock.slot)) return f.Fail();
-            s.locks[i] = lock;
-        }
-    }
-}
-}  // namespace
 
 bool IsPlainFileName(const std::string& name) {
     if (name.empty() || name.size() >= size_t(kMaxFileName) || name == "." || name == "..") return false;
@@ -219,61 +579,104 @@ bool IsPlainFileName(const std::string& name) {
     return true;
 }
 
+// Knobs are always written, even where they have their default. Only steps and patterns leave defaults out,
+// because there are many of them.
 std::string WriteProject(const ProjectData& p) {
     std::string out;
-    out.reserve(8192);
-    // Nine digits bring back exactly the same float.
-    Line(out, "monad-project %d", kVersion);
-    Line(out, "bpm %.9g", double(p.bpm));
-    Line(out, "swing %.9g", double(p.swing));
-    Line(out, "repeat %d %.9g %.9g", int(p.repeatRate), double(p.repeatGate), double(p.repeatVelocity));
-    Line(out, "key %d %d %d %d", int(p.brain.root), int(p.brain.scale), int(p.brain.chord), int(p.brain.followMask));
-    Line(out, "muted %d", int(p.muted));
-    Line(out, "song %d %d %d", p.activeScene + 1, int(p.quantize), int(p.songChain));
+    out.reserve(16384);
+    out += "monad-project " + std::to_string(kVersion) + "\n";
+    if (p.title[0] || p.author[0]) {
+        LineWriter line(out, "meta");
+        if (p.title[0]) line.Text("title", p.title);
+        if (p.author[0]) line.Text("author", p.author);
+    }
+    {
+        LineWriter line(out, "tempo");
+        line.Float("bpm", p.bpm);
+        line.Float("swing", p.swing);
+    }
+    {
+        LineWriter line(out, "repeat");
+        line.Add("rate", kRates[int(p.repeatRate)]);
+        line.Float("gate", p.repeatGate);
+        line.Float("velocity", p.repeatVelocity);
+    }
+    {
+        LineWriter line(out, "key");
+        line.Add("root", kRoots[p.brain.root % 12]);
+        line.Add("scale", kScales[int(p.brain.scale)]);
+        line.Add("chord", kChords[int(p.brain.chord)]);
+        line.Tracks("follow", p.brain.followMask);
+    }
+    {
+        LineWriter line(out, "song");
+        line.Int("scene", p.activeScene + 1);
+        line.Add("quantize", kQuantize[int(p.quantize)]);
+        line.Add("chain", kOffOn[p.songChain]);
+        line.Tracks("muted", p.muted);
+    }
     for (int i = 0; i < kNumScenes; ++i) {
         const SceneSlot& s = p.scenes[i];
         std::string slots;
-        for (uint8_t slot : s.patternIdx) slots += " " + std::to_string(slot + 1);
-        Line(out, "scene %d %d %d %d%s", i + 1, int(s.mutedMask), int(s.bars), int(s.inChain), slots.c_str());
+        for (uint8_t slot : s.patternIdx) slots += (slots.empty() ? "" : ",") + std::to_string(slot + 1);
+        LineWriter line(out, "scene", {i + 1});
+        line.Tracks("muted", s.mutedMask);
+        line.Int("bars", s.bars);
+        line.Add("chain", kOffOn[s.inChain]);
+        line.Add("patterns", slots);
     }
-    float fx[kNumProjectFx], pump[2 + kNumTracks] = {p.fx[kPumpSource], p.fx[kPumpRelease]};
-    std::copy(p.fx, p.fx + kNumProjectFx, fx);
-    for (int t = 0; t < kNumTracks; ++t) pump[2 + t] = p.tracks[t].pump;
-    Line(out, "fx%s", Numbers(fx).c_str());
-    Line(out, "pump%s", Numbers(pump).c_str());
+    for (const char* group : {"clouds.", "delay.", "pump."}) {
+        LineWriter line(out, "fx");
+        for (int i = 0; i < kNumFxParams; ++i) {
+            Choice choice;
+            if (std::strncmp(kFx[i], group, std::strlen(group)) != 0) continue;
+            if (FxChoiceOf(i, choice)) line.Pick(kFx[i], choice, p.fx[i]);
+            else line.Float(kFx[i], p.fx[i]);
+        }
+    }
     for (int t = 0; t < kNumTracks; ++t) {
         const ProjectTrack& track = p.tracks[t];
-        const std::string params = Numbers(track.params);
-        Line(out, "track %d %s %d%s", t + 1, kEngineKeys[int(track.engine)], track.activePattern + 1, params.c_str());
-        Line(out, "mix %d %.9g %.9g", t + 1, double(track.level), double(track.pan));
-        Line(out, "sendb %d %.9g", t + 1, double(track.sendB));
-        if (track.file[0]) Line(out, "file %d %d %s", t + 1, int(track.downmix), track.file);
+        {
+            LineWriter line(out, "track", {t + 1});
+            line.Add("engine", kEngines[int(track.engine)]);
+            line.Int("pattern", track.activePattern + 1);
+            line.Float("level", track.level);
+            line.Float("pan", track.pan);
+            line.Float("sendb", track.sendB);
+            line.Float("pump", track.pump);
+        }
+        {
+            LineWriter line(out, "param", {t + 1});
+            for (int i = 0; i < kNumParams; ++i) {
+                Choice choice;
+                if (ChoiceOf(track.engine, i, choice)) line.Pick(SlotName(track.engine, i), choice, track.params[i]);
+                else line.Float(SlotName(track.engine, i), track.params[i]);
+            }
+        }
+        if (track.file[0]) {
+            LineWriter line(out, "file", {t + 1});
+            line.Text("path", track.file);
+            line.Add("mono", kOffOn[track.downmix]);
+        }
         if (track.hasPatch) {
             std::string hex;
             for (uint8_t b : track.patch.bytes) {
                 hex += "0123456789abcdef"[b >> 4];
                 hex += "0123456789abcdef"[b & 15];
             }
-            Line(out, "patch %d %s", t + 1, hex.c_str());
+            LineWriter(out, "patch", {t + 1}).Add("dx7", hex);
         }
         for (int slot = 0; slot < kPatternSlots; ++slot) {
             const SeqTrackPattern& pattern = track.patterns[slot];
-            Line(out, "pattern %d %d %d %d %d", t + 1, slot + 1, int(pattern.length), int(pattern.euclidK),
-                 int(pattern.euclidRotate));
-            for (int i = 0; i < kSeqSteps; ++i) {
-                const SeqStep& s = pattern.steps[i];
-                const StepLock first = LockInStepLine(s);
-                if (!IsDefault(s))
-                    Line(out, "step %d %d %d %d %d %d %d %d %d %d %d %d %d", t + 1, slot + 1, i + 1, int(s.active),
-                         int(s.note), int(s.velocity), int(s.prob), int(s.gate), int(s.condA), int(s.condB),
-                         int(s.ratchet), int(first.slot), int(first.value));
-                const int count = LockCount(s);
-                if (count == (first.slot >= 0 ? 1 : 0)) continue;
-                std::string locks;
-                for (int l = 0; l < count; ++l)
-                    locks += " " + std::to_string(s.locks[l].slot) + " " + std::to_string(s.locks[l].value);
-                Line(out, "locks %d %d %d %d%s", t + 1, slot + 1, i + 1, count, locks.c_str());
+            const SeqTrackPattern d;
+            if (pattern.length != d.length || pattern.euclidK != d.euclidK || pattern.euclidRotate != d.euclidRotate) {
+                LineWriter line(out, "pattern", {t + 1, slot + 1});
+                line.Int("length", pattern.length);
+                line.Int("euclid", pattern.euclidK);
+                line.Int("rotate", pattern.euclidRotate);
             }
+            for (int i = 0; i < kSeqSteps; ++i)
+                WriteStep(out, pattern.steps[i], track.engine, t + 1, slot + 1, i + 1);
         }
     }
     out += "end\n";  // shows that the file is complete
@@ -281,34 +684,28 @@ std::string WriteProject(const ProjectData& p) {
 }
 
 LoadError ReadProject(const std::string& text, ProjectData& project) {
+    const std::string mark = "monad-project ";
+    const std::string first = text.substr(0, std::min<size_t>(text.find_first_of("\r\n"), 64));
+    int version = 0;
+    if (first.compare(0, mark.size(), mark) != 0 || !ToInt(first.substr(mark.size()), version) || version < 1)
+        return LoadError::BadProject;
+    if (version > kVersion) return LoadError::Unsupported;
     auto parsed = std::make_unique<ProjectData>();
-    bool first = true, complete = false, effects = false;
-    for (size_t at = 0; at < text.size() && !complete;) {
-        const size_t newline = text.find('\n', at);
-        if (newline == std::string::npos) break;  // cut off
-        std::string line = text.substr(at, newline - at);
-        at = newline + 1;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        Fields fields(line);
-        const std::string key = fields.Word();
-        if (first) {
-            int version = 0;
-            fields.Int(version, 1, 1000000);
-            if (key != "monad-project" || !fields.Ok()) return LoadError::BadProject;
-            if (version > kVersion) return LoadError::Unsupported;
-            first = false;
-        } else if (key == "end") {
-            complete = true;
-        } else {
-            effects |= key == "fx";
-            ReadLine(key, fields, *parsed);
-            if (!fields.Ok()) return LoadError::BadProject;
-        }
+    if (version == 1) {
+        bool effects = false;
+        if (!ForEachLine(text, [&](const std::string& line) { return ReadProjectV1Line(line, *parsed, effects); }))
+            return LoadError::BadProject;
+        // FX SEND did nothing before the effects existed, but it was stored as 25 %.
+        if (!effects)
+            for (ProjectTrack& track : parsed->tracks) track.params[kFxSend] = 0.0f;
+    } else {
+        for (int t = 0; t < kNumTracks; ++t)
+            for (int i = 0; i < kNumParams; ++i) parsed->tracks[t].params[i] = DefaultParam(EngineId::DaisyVa, t, i);
+        Reader reader(*parsed);
+        if (!ForEachLine(text, [&](const std::string& line) { return reader.ReadEngine(line), reader.Ok(); }) ||
+            !ForEachLine(text, [&](const std::string& line) { return reader.ReadLine(line), reader.Ok(); }))
+            return LoadError::BadProject;
     }
-    if (!complete) return LoadError::BadProject;
-    // FX SEND did nothing before the effects existed, but it was stored as 25 %.
-    if (!effects)
-        for (ProjectTrack& track : parsed->tracks) track.params[kFxSend] = 0.0f;
     project = *parsed;
     return LoadError::None;
 }

@@ -1,0 +1,79 @@
+bpm 98.50 swing 0.200 repeat 1/16 0.650 0.880
+key C MINOR 7TH follow ff
+scene 2 quantize 1/2 chain 1 muted 00
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 8 chain 1 patterns 1 2 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+fx POSITION 30%
+fx SIZE 50%
+fx DENSITY 78%
+fx TEXTURE 60%
+fx MODE GRANULAR
+fx PITCH +0st
+fx FEEDBACK 20%
+fx REVERB 40%
+fx TIME 1/8D
+fx FEEDBACK 40%
+fx TONE LP20
+fx WIDTH 100%
+fx CLOUDS 0.0dB
+fx DELAY 0.0dB
+fx DLY>CLDS 0%
+fx FREEZE OFF
+fx SOURCE TRK 1
+fx RELEASE 224ms
+track 1 PLAITS pattern 1, MODEL BASS DRM, HARMONICS 40%, TIMBRE 50%, MORPH 60%, CUTOFF 5.2kHz, RESO 10%, DECAY 920ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 12 euclid 5 2
+    1: note 36 100% gate 8 cond 1:1 x1 vel 120
+    5: note 36 75% gate 4 cond 1:2 x3 vel 100 CUTOFF=525Hz
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 2 DAISY VA pattern 2, SHAPE SAW, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 1.7kHz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 3 DAISY VA pattern 1, SHAPE TRI, DETUNE 0.0ct, FOLD 0%, SUB 0%, CUTOFF 60Hz, RESO 0%, DECAY 20ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 4 DAISY VA pattern 1, SHAPE TRI, DETUNE 0.0ct, FOLD 0%, SUB 0%, CUTOFF 60Hz, RESO 0%, DECAY 20ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 5 DAISY VA pattern 1, SHAPE TRI, DETUNE 0.0ct, FOLD 0%, SUB 0%, CUTOFF 60Hz, RESO 0%, DECAY 20ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 6 DAISY VA pattern 1, SHAPE TRI, DETUNE 0.0ct, FOLD 0%, SUB 0%, CUTOFF 60Hz, RESO 0%, DECAY 20ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 7 DAISY VA pattern 1, SHAPE TRI, DETUNE 0.0ct, FOLD 0%, SUB 0%, CUTOFF 60Hz, RESO 0%, DECAY 20ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 8 DAISY VA pattern 1, SHAPE TRI, DETUNE 0.0ct, FOLD 0%, SUB 0%, CUTOFF 60Hz, RESO 0%, DECAY 20ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0

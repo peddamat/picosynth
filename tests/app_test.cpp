@@ -388,6 +388,66 @@ static void TestProjects() {
     std::filesystem::remove_all(folder);
 }
 
+// Saving a project that a later version wrote must not touch its file.
+static void TestNewerProject() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_newer_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    const auto textOf = [&](const char* name) {
+        std::ifstream in(folder / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string newer = "monad-project 2\nmeta title=\"Later\"\ntrack 1 engine=plaits warmth=1\nend\n";
+    std::ofstream(folder / "later.monad", std::ios::binary) << newer;
+
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto save = [&](const char* name) {
+        waitFor(name, [&] {
+            if (std::filesystem::exists(folder / name)) return true;
+            mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
+            mk3.Press(Button::File);
+            mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return false;
+        });
+    };
+    mk3.Press(Button::File);
+    waitFor("the newer project", [&] {
+        if (mk3.engine == int(EngineId::Plaits)) return true;
+        mk3.Press(Button::NavPush);
+        return false;
+    });
+    save("PROJECT_001.monad");
+    CHECK(textOf("later.monad") == newer);
+    const std::string first = textOf("PROJECT_001.monad");
+    CHECK(first.find("title=\"Later\"") != std::string::npos && first.find("engine=plaits") != std::string::npos);
+
+    // From then on it is a normal project, saved in place.
+    std::filesystem::remove(folder / "PROJECT_001.monad");
+    save("PROJECT_001.monad");
+    CHECK(textOf("PROJECT_001.monad") == first && !std::filesystem::exists(folder / "PROJECT_002.monad"));
+    app->Stop();
+    running = false;
+    audio.join();
+    std::filesystem::remove_all(folder);
+}
+
 // Records knobs into the steps, erases them, and looks at the result in saved projects.
 static void TestAutomation() {
     const std::filesystem::path folder =
@@ -640,7 +700,8 @@ static void TestPerform() {
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
         {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}};
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
+        {"newer project", TestNewerProject}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

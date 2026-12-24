@@ -36,17 +36,22 @@ struct ProjectData {
     SceneSlot scenes[kNumScenes];
     float fx[kNumFxParams];  // DefaultFxParam
     ProjectTrack tracks[kNumTracks];
+    char title[64] = {}, author[64] = {};  // UTF-8. Only kept, there is no way to change them here yet
+    // Set by ReadProject if the file held something this program does not know, most likely because a later
+    // version wrote it. That is missing from here, so saving over the file would lose it.
+    bool fromNewer = false;
 
     ProjectData() {
         for (int i = 0; i < kNumFxParams; ++i) fx[i] = DefaultFxParam(i);
     }
 };
 
-// One "key values..." per line. The same data always gives the same text.
+// Version 2, described in docs/PROJECT_FORMAT.md: one record per line, every value with its name. The same data
+// always gives the same text.
 std::string WriteProject(const ProjectData& project);
 
-// All or nothing: on failure project is unchanged. Unknown keys are skipped, so a later version can add
-// some. Every value is checked, because a project may come from anywhere.
+// Reads versions 1 and 2. All or nothing: on failure project is unchanged. Unknown records, fields and names
+// are skipped and set fromNewer. Every value is checked, because a project may come from anywhere.
 LoadError ReadProject(const std::string& text, ProjectData& project);
 
 // A plain file name, with nothing that would lead out of its folder.

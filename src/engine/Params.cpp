@@ -129,7 +129,7 @@ struct DelayTime {
 constexpr DelayTime kDelayTimes[] = {
     {"1/32", 0.5f}, {"1/16T", 2.0f / 3.0f}, {"1/16", 1.0f}, {"1/8T", 4.0f / 3.0f}, {"1/16D", 1.5f}, {"1/8", 2.0f},
     {"1/4T", 8.0f / 3.0f}, {"1/8D", 3.0f}, {"1/4", 4.0f}, {"1/2T", 16.0f / 3.0f}, {"1/4D", 6.0f}, {"1/2", 8.0f}};
-constexpr int kNumDelayTimes = int(sizeof kDelayTimes / sizeof kDelayTimes[0]);
+static_assert(sizeof kDelayTimes / sizeof kDelayTimes[0] == size_t(kNumDelayTimes), "count them");
 }  // namespace
 
 const char* FxParamName(int slot) {
@@ -154,7 +154,8 @@ const char* FxModeName(int mode) {
     return names[mode >= 0 && mode < kNumFxModes ? mode : 0];
 }
 float CloudsPitchSemitones(float v) { return std::floor((v - 0.5f) * 48.0f + 0.5f); }
-float DelaySteps(float v) { return kDelayTimes[StepOf(v, kNumDelayTimes)].steps; }
+int DelayTimeIndex(float v) { return StepOf(v, kNumDelayTimes); }
+float DelaySteps(float v) { return kDelayTimes[DelayTimeIndex(v)].steps; }
 float DelayLowPassHz(float v) { return 400.0f * std::pow(40.0f, 2.0f * v); }
 float DelayHighPassHz(float v) { return v <= 0.5f ? 20.0f : 20.0f * std::pow(100.0f, 2.0f * v - 1.0f); }
 bool FreezeOn(float v) { return v > 0.5f; }
@@ -179,7 +180,7 @@ void FormatFxParam(int slot, float v, char* text, size_t size) {
     switch (slot) {
         case kFxMode: std::snprintf(text, size, "%s", FxModeName(FxModeIndex(v))); break;
         case kFxPitch: std::snprintf(text, size, "%+dst", int(CloudsPitchSemitones(v))); break;
-        case kDelayTime: std::snprintf(text, size, "%s", kDelayTimes[StepOf(v, kNumDelayTimes)].name); break;
+        case kDelayTime: std::snprintf(text, size, "%s", kDelayTimes[DelayTimeIndex(v)].name); break;
         case kDelayTone:
             if (std::fabs(v - 0.5f) < 0.005f)
                 std::snprintf(text, size, "FLAT");

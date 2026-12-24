@@ -185,6 +185,8 @@ private:
     int selectedProject_ = 0;
     char selectedProjectName_[kMaxFileName] = {};
     char projectName_[kMaxFileName] = {};  // where SHIFT + FILE saves, empty for a new project
+    char projectTitle_[64] = {}, projectAuthor_[64] = {};
+    bool projectFromNewer_ = false;  // saving over its file would lose what this version cannot read
     std::string savedProject_;             // as it was last saved or loaded, to notice changes
     std::string savingProject_;
     bool projectBusy_ = false;

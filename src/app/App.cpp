@@ -1008,6 +1008,8 @@ ProjectData App::CollectProject() const {
     p.songChain = bank_.songChain;
     std::copy(scenes_, scenes_ + kNumScenes, p.scenes);
     for (int i = 0; i < kNumFxParams; ++i) p.fx[i] = model_.fx[i].load(relaxed);
+    std::memcpy(p.title, projectTitle_, sizeof p.title);
+    std::memcpy(p.author, projectAuthor_, sizeof p.author);
     for (int t = 0; t < kNumTracks; ++t) {
         ProjectTrack& track = p.tracks[t];
         const TrackSource& source = sources_[t];
@@ -1055,6 +1057,9 @@ void App::ApplyProject(const ProjectData& p) {
     model_.lockActive.store(false, relaxed);
     brain_ = p.brain;
     PublishBrain();
+    std::memcpy(projectTitle_, p.title, sizeof projectTitle_);
+    std::memcpy(projectAuthor_, p.author, sizeof projectAuthor_);
+    projectFromNewer_ = p.fromNewer;
 
     for (int i = 0; i < kNumFxParams; ++i) {
         model_.fx[i].store(p.fx[i], relaxed);
@@ -1130,7 +1135,7 @@ void App::SelectProject(int direction) {
 void App::SaveProject(bool asNew) {
     if (projectBusy_) return;
     savingProject_ = WriteProject(CollectProject());
-    projectBusy_ = loader_.RequestSaveProject(asNew ? "" : projectName_, savingProject_);
+    projectBusy_ = loader_.RequestSaveProject(asNew || projectFromNewer_ ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
     PublishSampler();
 }
@@ -1167,11 +1172,14 @@ void App::ServiceProjects() {
         }
         if (result.saved) {
             savedProject_ = savingProject_;
+            projectFromNewer_ = false;  // that went into a file of its own
         } else {
             ApplyProject(*project);
             savedProject_ = WriteProject(CollectProject());
         }
-        state.status = result.saved ? ProjectState::Status::Saved : ProjectState::Status::Loaded;
+        state.status = result.saved        ? ProjectState::Status::Saved
+                       : projectFromNewer_ ? ProjectState::Status::LoadedPart
+                                           : ProjectState::Status::Loaded;
         std::memcpy(projectName_, result.name, sizeof projectName_);
         std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
         seenProjects_ = 0;  // find the new selection in the list

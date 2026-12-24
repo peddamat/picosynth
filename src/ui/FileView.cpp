@@ -35,6 +35,7 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
         case ProjectState::Status::Loading: right = "LOADING", color = kBusy; break;
         case ProjectState::Status::Saving: right = "SAVING", color = kBusy; break;
         case ProjectState::Status::Loaded: right = "LOADED", color = kGood; break;
+        case ProjectState::Status::LoadedPart: right = "PARTLY LOADED. SAVES AS NEW", color = kBusy; break;
         case ProjectState::Status::Saved: right = "SAVED", color = kGood; break;
         case ProjectState::Status::Confirm: right = "NOT SAVED! PUSH AGAIN TO LOAD", color = kBusy; break;
         case ProjectState::Status::Error: right = p.message, color = kError; break;
