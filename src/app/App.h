@@ -81,6 +81,7 @@ private:
         std::atomic<bool> songChain{false};
         std::atomic<float> params[kNumTracks][kNumParams];
         std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks], pump[kNumTracks];
+        std::atomic<float> trim[kNumTracks];  // dB
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
         std::atomic<bool> perform{false};
@@ -92,6 +93,7 @@ private:
     void UiLoop();
     void Handle(const InputEvent& event);
     void SendToAudio(const AudioEvent& event);
+    void SetTrim(int track, float db);
     void SyncTrackMutes();
     void PublishPattern();
     void PublishBrain();

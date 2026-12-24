@@ -85,7 +85,8 @@ end
 ```
 
 `pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64. `patch 1 dx7=...` holds the 128
-bytes of a DX7 voice. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
+bytes of a DX7 voice. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
+written only when it is not 0. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
 that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
 can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
 from those. The names of the first four knobs depend on the engine, as on the screen.
@@ -122,6 +123,22 @@ from those. The names of the first four knobs depend on the engine, as on the sc
   checksum of the original until a file is loaded on that track by hand.
 - **Saves keep history.** Before a project is replaced, it is copied to `.history` as number 1, and the older ones
   move up to 5. Saving without a change adds none. To go back, copy one into `PROJECTS` on a computer.
+
+### Sounds
+
+A sound is an engine with its knobs (see `PRESETS.md`). The factory sounds are `presets/factory.sounds`, built into
+the program, and `src/app/Sounds.h` reads them:
+
+```
+monad-sounds 1
+sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5 trim=-3 about="Short and round."
+end
+```
+
+The knobs have the names and choices of `param`. `engine` and `name` are required, a name has up to 23 bytes, and a
+knob that is absent has its default (of track 1). `dx7=` holds a voice as in `patch`, and `algo` and `feedback` then
+follow the voice unless they are given. `fxsend` is not part of a sound. The rules above hold here too: a sound of an
+unknown engine is left out, unknown fields are reported, and damage refuses the file.
 
 ### Files on the card
 

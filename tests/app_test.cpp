@@ -456,6 +456,67 @@ static void TestNewerProject() {
     std::filesystem::remove_all(folder);
 }
 
+// The trim comes with a project, is saved with it, and goes when ENGINE takes the sound away.
+static void TestTrim() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_trim_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    const auto text = [&] {
+        std::ifstream in(folder / "PROJECT_001.monad", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    std::ofstream(folder / "PROJECT_001.monad", std::ios::binary)
+        << "monad-project 2\ntrack 1 engine=plaits trim=-6\nend\n";
+
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto saveUntil = [&](const char* what, auto done) {
+        waitFor(what, [&] {
+            if (done(text())) return true;
+            mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
+            mk3.Press(Button::File);
+            mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return false;
+        });
+    };
+    mk3.Press(Button::File);
+    waitFor("the project", [&] {
+        if (mk3.engine == int(EngineId::Plaits)) return true;
+        mk3.Press(Button::NavPush);
+        return false;
+    });
+    saveUntil("saved with its trim", [](const std::string& t) {
+        return t.find("tempo") != std::string::npos && t.find("trim=-6") != std::string::npos;
+    });
+    mk3.Press(Button::File);
+    waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
+    mk3.Press(Button::Engine);
+    waitFor("another engine", [&] { return mk3.engine != int(EngineId::Plaits); });
+    saveUntil("saved without a trim", [](const std::string& t) {
+        return !t.empty() && t.find("trim=") == std::string::npos;
+    });
+    app->Stop();
+    running = false;
+    audio.join();
+    std::filesystem::remove_all(folder);
+}
+
 // A project whose samples were moved or replaced: what it plays, what it saves, and that this alone is no
 // reason to ask about unsaved changes.
 static void TestProjectSamples() {
@@ -1405,7 +1466,7 @@ int main() {
     const std::pair<const char*, void (*)()> tests[] = {
         {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
-        {"newer project", TestNewerProject},
+        {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}};

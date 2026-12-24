@@ -142,6 +142,7 @@ private:
         VoiceEngine* slotPtr[2] = {};
         TrackStrip strip;
         float level = kDefaultLevel, pan = kDefaultPan;
+        float trimGain = 1.0f;            // of the sound, on top of the level
         Smoother mixGain[2];              // left, right
         float mixGainCur[2] = {1.0f, 1.0f};
         Smoother send[2];                 // SEND A and SEND B, after the level
