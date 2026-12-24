@@ -6,141 +6,126 @@
 namespace monad {
 namespace pad {
 
+using namespace theme;
+
 namespace {
-constexpr Color kPanel = 0x0C0E15, kPanelEdge = 0x1B2030, kText = 0xF1F5F9, kDim = 0x64748B;
-constexpr float kPi = 3.14159265f;
-
-int ClampTrack(int track) { return std::max(0, std::min(kNumTracks - 1, track)); }
-Color Accent(const UiState& s) { return kTrackColors[ClampTrack(s.track)]; }
-
-void Box(Framebuffer& fb, const Rect& r) {
-    fb.Fill(r, kPanel);
-    fb.Outline(r, kPanelEdge);
+const char* LongScaleName(ScaleId scale) {
+    static const char* const names[int(ScaleId::Count)] = {"CHROMATIC",  "MAJOR",      "MINOR",      "DORIAN",
+                                                           "MINOR PENTA", "MAJOR PENTA", "HARMONIC MINOR"};
+    return names[int(scale) < int(ScaleId::Count) ? int(scale) : 0];
 }
 
-void Header(Framebuffer& fb, const char* left, const char* right, Color accent) {
-    fb.Fill(kHeader, 0x11131B);
-    fb.Fill({0, 27, kScreenW, 1}, accent);
-    fb.Text(kFontHeader, 12, 18, left, kText);
-    fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
-}
+// In KEYBOARD and CHORDS the pads follow the key. In PAD they are plain semitones, or drums.
+bool UsesKey(const UiState& s) { return s.padMode == PadMode::Keyboard || s.padMode == PadMode::Chords; }
 }  // namespace
 
-void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
-    char status[48];
-    std::snprintf(status, sizeof status, "TRK %d " MONAD_BULLET " %s",
-                  ClampTrack(s.track) + 1, PadModeName(s.padMode));
-    Header(fb, "PAD MODE & SCALE", status, Accent(s));
-}
-
-void DrawLeftCard(Framebuffer& fb, const UiState& s, int) {
-    static constexpr const char* const kModeLabels[4] = {"PAD", "KEY", "CHORD", "STEP"};
-    const Color accent = Accent(s);
-    const int track = ClampTrack(s.track);
-
-    Box(fb, kLeftCard);
-
-    for (int i = 0; i < 4; ++i) {
-        const Rect pill{24 + i * 110, 46, 102, 28};
-        const bool active = int(s.padMode) == i;
-        fb.Fill(pill, 0x12151F);
-        if (active) fb.Fill(pill, accent, 42);
-        fb.Outline(pill, active ? accent : 0x232838);
-        fb.TextCentered(kFontBodyBold, pill.x + pill.w / 2, 64, kModeLabels[i],
-                        active ? 0xFFFFFF : kDim);
+Title TitleOf(const UiState& s, int screen) {
+    Title t;
+    if (screen == 0) {
+        std::snprintf(t.text, sizeof t.text, "PAD MODE");
+        return t;
     }
-
-    const Rect leftBlock{24, 88, 208, 80};
-    fb.Fill(leftBlock, 0x11141E);
-    fb.Outline(leftBlock, kPanelEdge);
-    fb.Text(kFontSmall, 34, 106, "KEY / SCALE", kDim);
-
-    char keyScale[40];
-    std::snprintf(keyScale, sizeof keyScale, "%s %s", RootName(s.brain.root),
-                  ScaleName(s.brain.scale));
-    fb.Text(kFontHeader, 34, 132, keyScale, kText);
-
-    char chordBuf[32];
-    std::snprintf(chordBuf, sizeof chordBuf, "CHORD: %s", ChordTypeName(s.brain.chord));
-    fb.Text(kFontBodyBold, 34, 155, chordBuf, accent);
-
-    const Rect rightBlock{248, 88, 208, 80};
-    fb.Fill(rightBlock, 0x11141E);
-    fb.Outline(rightBlock, kPanelEdge);
-    fb.Text(kFontSmall, 258, 106, "VELOCITY / BRAIN", kDim);
-
-    char velVal[16];
-    if (s.fixedVel)
-        std::snprintf(velVal, sizeof velVal, "ON (%d)", int(s.fixedVelocity * 127.0f + 0.5f));
-    else
-        std::snprintf(velVal, sizeof velVal, "OFF");
-    char velBuf[32];
-    std::snprintf(velBuf, sizeof velBuf, "FIXED VEL: %s", velVal);
-    fb.Text(kFontBodyBold, 258, 131, velBuf, s.fixedVel ? 0x34D399 : 0x94A3B8);
-
-    const bool follow = ((s.brain.followMask >> track) & 1u) != 0;
-    char followBuf[32];
-    std::snprintf(followBuf, sizeof followBuf, "FOLLOW BRAIN: %s", follow ? "YES" : "NO");
-    fb.Text(kFontBodyBold, 258, 155, followBuf, follow ? accent : kDim);
+    static const char* const what[4] = {"NOTES", "NOTES IN KEY", "CHORDS", "STEPS"};
+    std::snprintf(t.text, sizeof t.text, "%s",
+                  s.padMode == PadMode::Pad && s.engine == EngineId::DaisyDrum ? "DRUMS" : what[int(s.padMode) & 3]);
+    if (s.padMode != PadMode::Step) std::snprintf(t.detail, sizeof t.detail, "octave %d", s.octave);
+    return t;
 }
 
-void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
-    char status[48];
-    std::snprintf(status, sizeof status, "OCT %d " MONAD_BULLET " %s", s.octave,
-                  EngineName(s.engine));
-    Header(fb, "16-PAD MAP", status, Accent(s));
+Knob KnobOf(const UiState& s, int slot) {
+    static constexpr int steps[kNumEncoders] = {12, int(ScaleId::Count), int(ChordType::Count), 0, 8, 2, 2, kNumEngines};
+    Knob k = MakeKnob(PadOverlayParamName(slot),
+                      PadOverlayEncoderValue(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity, s.engine),
+                      steps[slot]);
+    FormatPadOverlayParam(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity, s.engine, k.text, sizeof k.text);
+    if (slot == 4) std::snprintf(k.text, sizeof k.text, "%d", s.octave);
+    if (slot == 6) std::snprintf(k.text, sizeof k.text, "%s", (s.brain.followMask >> s.track & 1) != 0 ? "ON" : "OFF");
+    if (slot == 7) std::snprintf(k.text, sizeof k.text, "%s", EngineLabel(s.engine));
+    return k;
 }
 
-void DrawPadGrid(Framebuffer& fb, const UiState& s, int) {
-    const Color accent = Accent(s);
-    const bool tonal = s.padMode == PadMode::Keyboard || s.padMode == PadMode::Chords;
+void DrawModes(Framebuffer& fb, const UiState& s, int) {
+    static const char* const names[4] = {"PAD", "KEYBOARD", "CHORDS", "STEP"};
+    fb.Fill(kModes, kBlack);
+    Segments(fb, kModes, names, 4, int(s.padMode), Accent(s));
+}
 
-    Box(fb, kPadGrid);
+void DrawKey(Framebuffer& fb, const UiState& s, int) {
+    fb.Fill(kKey, kBlack);
+    const Color accent = UsesKey(s) ? Accent(s) : kFaint;
+    const char* const root = RootName(s.brain.root);
+    fb.Text(kFontDisplay, kKey.x, kKey.y + 26, root, UsesKey(s) ? kText : kDim);
+    fb.Text(kFontTitle, kKey.x + TextWidth(kFontDisplay, root) + 8, kKey.y + 26, LongScaleName(s.brain.scale),
+            UsesKey(s) ? kText : kDim);
 
-    for (int r = 0; r < 4; ++r) {
-        for (int c = 0; c < 4; ++c) {
-            const int padIdx = (3 - r) * 4 + c;
-            const Rect cell{23 + c * 110, 44 + r * 34, 104, 28};
-            const bool isRoot = padIdx == 0;
-
-            fb.Fill(cell, 0x121520);
-            if (tonal) fb.Fill(cell, accent, 20);
-            fb.Outline(cell, isRoot ? accent : 0x232838);
-
-            char label[16];
-            FormatPadLabel(s.padMode, padIdx, s.octave, s.engine, s.brain, label, sizeof label);
-            fb.TextCentered(kFontSmall, cell.x + cell.w / 2, cell.y + 18, label, 0xE2E8F0);
+    // Two octaves from C. The keys of the scale are lit, the root most of all.
+    constexpr int kTopY = kKey.y + 38, kHeight = kKey.h - 38;
+    const auto edge = [](int key) { return kKey.x + key * (kKey.w + 1) / 14; };  // left side of a white key
+    const auto color = [&](int pitch, Color rest) {
+        if (pitch == s.brain.root % 12) return kText;
+        return QuantizeToScale(uint8_t(60 + pitch), s.brain.root, s.brain.scale) == 60 + pitch ? accent : rest;
+    };
+    static constexpr int white[7] = {0, 2, 4, 5, 7, 9, 11};
+    for (int i = 0; i < 14; ++i)
+        fb.RoundFill({edge(i), kTopY, edge(i + 1) - edge(i) - 1, kHeight}, 2, color(white[i % 7], kRaised));
+    static constexpr int black[5][2] = {{1, 1}, {2, 3}, {4, 6}, {5, 8}, {6, 10}};  // before which white key, pitch
+    for (int octave = 0; octave < 2; ++octave)
+        for (const auto& key : black) {
+            const Rect r{edge(octave * 7 + key[0]) - 5, kTopY, 9, kHeight * 3 / 5};
+            fb.Fill({r.x - 1, r.y, r.w + 2, r.h + 1}, kBlack);
+            fb.Fill(r, color(key[1], kPanel));
         }
+}
+
+void DrawChord(Framebuffer& fb, const UiState& s, int) {
+    Panel(fb, kChord, "ON PAD 1");
+    const bool used = s.padMode == PadMode::Chords;
+    uint8_t notes[4] = {};
+    const int count = PadChordNotes(0, s.octave, s.brain.root, s.brain.scale, s.brain.chord, notes);
+    // Each note as high as it sounds, over a bit more than an octave.
+    for (int i = 0; i < count; ++i) {
+        const int y = kChord.y + kChord.h - 14 - (int(notes[i]) - int(notes[0])) * 60 / 12;
+        fb.RoundFill({kChord.x + 8, y, 52, 7}, 2, used ? Accent(s) : kLine);
+        fb.Text(kFontSmall, kChord.x + 67, y + 7, RootName(uint8_t(notes[i] % 12)), used ? kText : kFaint);
     }
 }
 
-void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
-    const int track = ClampTrack(s.track);
-    const Color accent = Accent(s);
-    const int column = slot % 4, x = column * kEncoderW, cx = x + kEncoderW / 2;
-    const bool touched = s.touchedEncoder == slot;
-    const float value = std::max(
-        0.0f, std::min(1.0f, PadOverlayEncoderValue(slot, s.brain, track, s.octave, s.fixedVel,
-                                                    s.fixedVelocity, s.engine)));
-
-    fb.Fill({x, kEncoderTop, kEncoderW, kEncoderH}, 0x0D0F16);
-    fb.Fill({x, kEncoderTop, kEncoderW, 1}, 0x1D2230);
-    if (column > 0) fb.Fill({x, 196, 1, 72}, 0x181C28);
-    if (touched) {
-        fb.Fill({x + 3, 195, kEncoderW - 6, 74}, accent, 24);
-        fb.Outline({x + 3, 195, kEncoderW - 6, 74}, accent, 136);
+void DrawVelocity(Framebuffer& fb, const UiState& s, int) {
+    if (s.fixedVel) {
+        Level(fb, kVelocity, "ALWAYS", s.fixedVelocity, Accent(s));
+        return;
     }
+    Panel(fb, kVelocity, "AS YOU HIT");
+    const float bottom = float(kVelocity.y + kVelocity.h);
+    const Point line[2] = {{float(kVelocity.x), bottom}, {float(kVelocity.x + kVelocity.w), float(kVelocity.y + kHeadH + 2)}};
+    fb.Area(line, 2, bottom, Accent(s), 72);
+    fb.Polyline(line, 2, 2.0f, Accent(s));
+    fb.RoundCorners(kVelocity, kRadius, kBlack);
+}
 
-    const float start = kPi * 0.75f, sweep = kPi * 1.5f;
-    fb.Arc(float(cx), 228.0f, 18.0f, start, start + sweep, 3.5f, 0x232838);
-    fb.Arc(float(cx), 228.0f, 18.0f, start, start + sweep * value, touched ? 4.5f : 3.5f,
-           touched ? 0xFFFFFF : accent);
-
-    char text[16];
-    FormatPadOverlayParam(slot, s.brain, track, s.octave, s.fixedVel, s.fixedVelocity, s.engine,
-                          text, sizeof text);
-    fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
-    fb.TextCentered(kFontBodyBold, cx, 262, PadOverlayParamName(slot), touched ? accent : kDim);
+void DrawPads(Framebuffer& fb, const UiState& s, int) {
+    fb.Fill(kPads, kBlack);
+    const Color accent = Accent(s);
+    for (int pad = 0; pad < 16; ++pad) {
+        const Rect r{pad % 4 * kColumnW + 4, kPads.y + (3 - pad / 4) * 33, kColumnW - 8, 30};
+        char label[16];
+        FormatPadLabel(s.padMode, pad, s.octave, s.engine, s.brain, label, sizeof label);
+        bool lit = pad == 0;
+        if (s.padMode == PadMode::Keyboard)
+            lit = PadScaleNote(pad, s.octave, s.brain.root, s.brain.scale) % 12 == s.brain.root % 12;
+        if (s.padMode == PadMode::Pad)
+            lit = s.engine != EngineId::DaisyDrum && PadScaleNote(pad, s.octave, 0, ScaleId::Chromatic) % 12 == 0;
+        if (s.padMode == PadMode::Step) {
+            lit = PatternOf(s).tracks[s.track].steps[pad].active;
+            std::snprintf(label, sizeof label, "%d", pad + 1);
+        }
+        fb.RoundFill(r, 4, lit ? accent : kPanel);
+        fb.Text(kFontTitle, r.x + 8, r.y + 21, label, lit ? kBlack : kText);
+        if (s.padMode == PadMode::Step) continue;
+        char number[4];
+        std::snprintf(number, sizeof number, "%d", pad + 1);
+        fb.TextRight(kFontSmall, r.x + r.w - 7, r.y + 12, number, lit ? Shade(accent, 40) : kFaint);
+    }
 }
 
 }  // namespace pad

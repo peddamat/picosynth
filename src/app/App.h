@@ -230,6 +230,8 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     SeqTrackPattern undoPattern_[kNumTracks];
+    float engineKnobs_[kNumTracks][kNumEngines][4] = {};
+    bool engineKept_[kNumTracks][kNumEngines] = {};
     bool hasUndo_[kNumTracks] = {};
     SceneSlot scenes_[kNumScenes];
     PatternBankSummary bank_;

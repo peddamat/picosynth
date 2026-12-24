@@ -7,158 +7,153 @@
 namespace monad {
 namespace sound {
 
+using namespace theme;
+
 namespace {
-// Colors from the mockup.
-constexpr Color kPanel = 0x0C0E15, kPanelEdge = 0x1B2030, kText = 0xF1F5F9, kDim = 0x64748B;
-constexpr float kPi = 3.14159265f;
-
-Color Accent(const UiState& s) { return kTrackColors[s.track]; }
-
-bool TrackSounding(const UiState& s) {
-    return s.audio && (s.audio->activeVoices >> s.track & 1);
+// How many choices a knob has. 0 = continuous.
+int Steps(EngineId engine, int slot) {
+    if (engine == EngineId::DaisyVa && slot == kShape) return 4;
+    if (engine == EngineId::MsfaDx7 && slot == 3) return 8;
+    if (engine == EngineId::Sampler && slot == 2) return 16;
+    return 0;
 }
 
-void Box(Framebuffer& fb, const Rect& r) {
-    fb.Fill(r, kPanel);
-    fb.Outline(r, kPanelEdge);
+bool Bipolar(EngineId engine, int slot) {
+    return (engine == EngineId::DaisyDrum && slot == 0) || (engine == EngineId::MsfaDx7 && slot == 1) ||
+           (engine == EngineId::Sampler && slot == 3) || (engine == EngineId::SoundFont && slot == 2);
 }
 
-void Header(Framebuffer& fb, const char* left, const char* right, Color accent) {
-    fb.Fill(kHeader, 0x11131B);
-    fb.Fill({0, 27, kScreenW, 1}, accent);
-    fb.Text(kFontHeader, 12, 18, left, kText);
-    fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
+Color Ink(const UiState& s) { return s.muted ? kFaint : Accent(s); }
+
+// A curve with the space below it filled.
+void Curve(Framebuffer& fb, const Point* points, int count, float floor, Color color) {
+    fb.Area(points, count, floor, color, 72);
+    fb.Polyline(points, count, 2.0f, color);
 }
 }  // namespace
 
-int AutoBadge(const UiState& s) {
-    if (s.macros.assigning) return 4 + s.macros.selected * 4 + int(s.macros.note);
-    const bool playing = s.pattern && s.pattern->playing;
-    return s.stepFull ? 3 : !s.automation ? 0 : playing ? 2 : 1;
+unsigned AvailableEngines(const UiState& s) {
+    unsigned available = 1u << int(s.engine);
+    for (int i = 0; i < kNumEngines; ++i) available |= unsigned(EngineAvailable(EngineId(i))) << i;
+    if (s.sampler && s.sampler->frames > 0) available |= 1u << int(EngineId::Sampler);
+    if (s.sampler && s.sampler->font.count > 0) available |= 1u << int(EngineId::SoundFont);
+    return available;
 }
 
-void DrawAutoBadge(Framebuffer& fb, const UiState& s) {
-    const int badge = AutoBadge(s);
-    if (badge == 0) return;
-    const Rect area{202, 5, 76, 17};
-    if (badge >= 4) {
-        static const char* const texts[4] = {"TURN KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
-        char text[16];
-        std::snprintf(text, sizeof text, texts[(badge - 4) % 4], (badge - 4) / 4 + 1);
-        fb.Fill(area, 0xFBBF24);
-        fb.TextCentered(kFontSmall, area.x + area.w / 2, 17, text, 0x11131B);
-        return;
+Title TitleOf(const UiState& s, int screen) {
+    Title t;
+    if (screen == 1) {
+        std::snprintf(t.text, sizeof t.text, "FILTER & AMP");
+        return t;
     }
-    fb.Fill(area, badge == 1 ? 0x11131B : 0xFB7185);  // filled while it records
-    fb.Outline(area, 0xFB7185);
-    fb.TextCentered(kFontSmall, area.x + area.w / 2, 17, badge == 3 ? "STEP FULL" : "AUTO",
-                    badge == 1 ? 0xFB7185 : 0x11131B);
+    std::snprintf(t.text, sizeof t.text, "%s", EngineTitle(s.engine));
+    const SamplerState* files = s.sampler;
+    if (s.engine == EngineId::Plaits)
+        std::snprintf(t.detail, sizeof t.detail, "%s", PlaitsModelName(PlaitsModelIndex(s.params[0])));
+    else if (files && s.engine == EngineId::MsfaDx7)
+        std::snprintf(t.detail, sizeof t.detail, "%s", files->patch);
+    else if (files && s.engine == EngineId::SoundFont && files->font.count > 0)
+        std::snprintf(t.detail, sizeof t.detail, "%s",
+                      files->font.entries[FontPresetIndex(files->font, s.params[0], s.params[1])].name);
+    else if (files && s.engine == EngineId::Sampler)
+        std::snprintf(t.detail, sizeof t.detail, "%s", files->name);
+    return t;
 }
 
-void DrawAutomatedDot(Framebuffer& fb, int column) {
-    fb.Disc(float(column * kEncoderW + kEncoderW - 14), 206.0f, 3.0f, 0xFB7185);
-}
-
-void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
-    char title[32];
-    std::snprintf(title, sizeof title, "TRK %d " MONAD_BULLET " %s", s.track + 1, EngineName(s.engine));
-    Header(fb, title, s.muted ? "MUTED" : TrackSounding(s) ? "VOICE ACTIVE" : "READY", Accent(s));
-    DrawAutoBadge(fb, s);
-}
-
-void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
-    Header(fb, "SVF FILTER & ENVELOPE", "", Accent(s));
-}
-
-void DrawEngineStrip(Framebuffer& fb, const UiState& s, int) {
-    for (int i = 0; i < kNumEngines; ++i) {
-        const EngineId id = EngineId(i);
-        const Rect cell{12 + i * 77, 35, 71, 20};
-        const bool active = id == s.engine;
-        const bool available = EngineAvailable(id);
-        fb.Fill(cell, 0x12151F);
-        if (active) fb.Fill(cell, Accent(s), 38);
-        fb.Outline(cell, active ? Accent(s) : 0x232838);
-        const Color labelColor = active ? 0xFFFFFF : available ? 0x94A3B8 : 0x475569;
-        fb.TextCentered(kFontSmall, cell.x + cell.w / 2, 48, EngineName(id), labelColor);
+Knob KnobOf(const UiState& s, int slot) {
+    // On the SAMPLER view the knobs only work on an engine that plays files.
+    if (s.view == View::Sampler && s.engine != EngineId::Sampler && s.engine != EngineId::SoundFont) return {};
+    Knob k = slot < 4 ? MakeKnob(ParamName(s.engine, slot), s.params[slot], Steps(s.engine, slot), Bipolar(s.engine, slot))
+                      : MakeKnob(ParamName(s.engine, slot), s.params[slot]);
+    if (s.engine == EngineId::SoundFont && s.sampler)
+        FormatFontParam(s.sampler->font, slot, s.params, k.text, sizeof k.text);
+    else
+        FormatParam(s.engine, slot, s.params[slot], k.text, sizeof k.text);
+    // The name of the knob already says what is counted.
+    if (s.engine == EngineId::MsfaDx7 && slot == 0) std::snprintf(k.text, sizeof k.text, "%d", Dx7AlgoIndex(s.params[0]) + 1);
+    if (s.engine == EngineId::MsfaDx7 && slot == 3) std::snprintf(k.text, sizeof k.text, "%d", Dx7FeedbackIndex(s.params[3]));
+    if (s.engine == EngineId::Sampler && slot == 2) std::snprintf(k.text, sizeof k.text, "%d", SampleSlices(s.params[2]));
+    if (s.engine == EngineId::SoundFont && s.sampler && s.sampler->font.count > 0 && slot < 2) {
+        const FontPresets::Entry& entry = s.sampler->font.entries[FontPresetIndex(s.sampler->font, s.params[0], s.params[1])];
+        std::snprintf(k.text, sizeof k.text, "%d", int(slot == 0 ? entry.bank : entry.number));
     }
+    k.locked = Automated(s, slot);
+    return k;
+}
+
+void DrawEngines(Framebuffer& fb, const UiState& s, int) {
+    const char* names[kNumEngines];
+    for (int i = 0; i < kNumEngines; ++i) names[i] = EngineLabel(EngineId(i));
+    fb.Fill(kEngines, kBlack);
+    Segments(fb, kEngines, names, kNumEngines, int(s.engine), Accent(s), AvailableEngines(s));
 }
 
 void DrawScope(Framebuffer& fb, const UiState& s, int) {
-    Box(fb, kScope);
-    fb.Fill({kScope.x, 122, kScope.w, 1}, kPanelEdge);
+    constexpr float kMiddle = float(kScope.y) + float(kScope.h) * 0.5f, kHalf = float(kScope.h) * 0.5f - 2.0f;
+    fb.Fill(kScope, kBlack);
     const float* wave = s.audio && s.audio->scopeTrack == s.track ? s.audio->scope : nullptr;
     float peak = 0.0f;
     for (int i = 0; wave && i < kScopePoints; ++i) peak = std::max(peak, std::fabs(wave[i]));
+    if (peak <= 1e-4f) {
+        fb.Fill({kScope.x, int(kMiddle) - 1, kScope.w, 2}, kRaised);
+        return;
+    }
     // The shape is exact, but the height follows loudness more slowly than the signal does.
     // Drawn to scale, a fading note would look flat while it is still clearly audible.
-    const float scale = peak > 1e-4f ? 54.0f * std::min(1.0f, std::pow(peak * 1.5f, 0.45f)) / peak : 0.0f;
+    const float scale = kHalf * std::min(1.0f, std::pow(peak * 1.5f, 0.45f)) / peak;
     Point points[kScopePoints];
     for (int i = 0; i < kScopePoints; ++i)
-        points[i] = {16.0f + float(i), 122.0f - (wave ? wave[i] * scale : 0.0f)};
-    fb.Polyline(points, kScopePoints, 2.0f, s.muted ? kDim : Accent(s));
+        points[i] = {float(kScope.x) + float(i) * float(kScope.w) / float(kScopePoints - 1), kMiddle - wave[i] * scale};
+    Curve(fb, points, kScopePoints, kMiddle, Ink(s));
 }
 
 void DrawFilter(Framebuffer& fb, const UiState& s, int) {
-    Box(fb, kFilter);
-    fb.Text(kFontSmall, 20, 52, "LPF 12dB/OCT", kDim);
-
-    // Magnitude of the same two-pole filter the engine runs, 20 Hz to 20 kHz.
-    const float cutoff = CutoffHz(s.params[kCutoff]);
-    const float damping = 2.0f * (1.0f - std::pow(Resonance(s.params[kReso]), 0.25f));
-    Point points[106];
-    for (int i = 0; i < 106; ++i) {
-        const float w = 20.0f * std::pow(1000.0f, float(i) / 105.0f) / cutoff;
-        const float a = 1.0f - w * w, b = std::max(damping, 0.02f) * w;
-        const float db = -10.0f * std::log10(a * a + b * b);
-        points[i] = {18.0f + float(i) * 2.0f, std::min(176.0f, std::max(60.0f, 112.0f - db * 1.6f))};
+    constexpr float kFloor = float(kFilter.y + kFilter.h), kFlat = float(kFilter.y) + 58.0f, kPxPerDb = 1.6f;
+    Panel(fb, kFilter, "");
+    // 20 Hz to 20 kHz across.
+    const auto column = [](float hz) { return float(kFilter.x) + std::log10(hz / 20.0f) / 3.0f * float(kFilter.w); };
+    static const char* const decades[3] = {"100", "1k", "10k"};
+    for (int i = 0; i < 3; ++i) {
+        const int x = int(column(100.0f * std::pow(10.0f, float(i))) + 0.5f);
+        fb.Fill({x, kFilter.y + 20, 1, kFilter.h - 20}, kRaised);
+        fb.TextCentered(kFontSmall, x, kFilter.y + 15, decades[i], kFaint);
     }
-    fb.Polyline(points, 106, 2.0f, Accent(s));
+
+    // Magnitude of the same two-pole filter the engine runs.
+    const float cutoff = CutoffHz(s.params[kCutoff]);
+    const float damping = std::max(2.0f * (1.0f - std::pow(Resonance(s.params[kReso]), 0.25f)), 0.02f);
+    const auto height = [&](float hz) {
+        const float w = hz / cutoff, a = 1.0f - w * w, b = damping * w;
+        const float db = -10.0f * std::log10(a * a + b * b);
+        return std::min(kFloor + 2.0f, std::max(float(kFilter.y) + 24.0f, kFlat - db * kPxPerDb));
+    };
+    constexpr int kPoints = kFilter.w / 2 + 1;
+    Point points[kPoints];
+    for (int i = 0; i < kPoints; ++i)
+        points[i] = {float(kFilter.x) + float(i) * 2.0f, height(20.0f * std::pow(1000.0f, float(i) / float(kPoints - 1)))};
+    Curve(fb, points, kPoints, kFloor, Ink(s));
+    fb.RoundCorners(kFilter, kRadius, kBlack);
+    fb.Disc(column(cutoff), height(cutoff), 6.0f, kPanel);
+    fb.Disc(column(cutoff), height(cutoff), 4.0f, kText);
 }
 
 void DrawEnvelope(Framebuffer& fb, const UiState& s, int) {
-    Box(fb, kEnvelope);
-    fb.Text(kFontSmall, 254, 52, "AMP ENV", kDim);
-
     // Two seconds across and 60 dB high, so the line reaches the floor at the time DECAY shows.
-    constexpr float left = 254.0f, floor = 172.0f, height = 106.0f, pxPerSecond = 102.0f;
-    const float peakX = left + std::max(1.0f, kAttackSeconds * pxPerSecond);
-    const float endX = peakX + DecaySeconds(s.params[kDecay]) * pxPerSecond;
-    const Point points[4] = {{left, floor}, {peakX, floor - height}, {endX, floor}, {460.0f, floor}};
-    const Point hold[3] = {points[0], points[1], {460.0f, floor - height}};
-    if (DecayHolds(s.params[kDecay]))
-        fb.Polyline(hold, 3, 2.0f, 0xE2E8F0);
-    else
-        fb.Polyline(points, 4, 2.0f, 0xE2E8F0);
+    constexpr float kFloor = float(kEnvelope.y + kEnvelope.h), kPeak = float(kEnvelope.y + kHeadH) + 2.0f;
+    constexpr float kStart = float(kEnvelope.x), kEnd = float(kEnvelope.x + kEnvelope.w), kPxPerSecond = 48.0f;
+    Panel(fb, kEnvelope, "");
+    constexpr int kSecond = kEnvelope.x + int(kPxPerSecond);
+    fb.Fill({kSecond, kEnvelope.y + kHeadH - 2, 1, kEnvelope.h - kHeadH + 2}, kRaised);
+    fb.TextCentered(kFontSmall, kSecond, kEnvelope.y + 15, "1 s", kFaint);
+    const bool holds = DecayHolds(s.params[kDecay]);
+    const float end = holds ? kEnd : std::min(kEnd, kStart + DecaySeconds(s.params[kDecay]) * kPxPerSecond);
+    const Point line[2] = {{kStart, kPeak}, {end, holds ? kPeak : kFloor}};
+    Curve(fb, line, 2, kFloor, Ink(s));
+    fb.RoundCorners(kEnvelope, kRadius, kBlack);
 }
 
-void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
-    const Color accent = Accent(s);
-    const int column = slot % 4, x = column * kEncoderW, cx = x + kEncoderW / 2;
-    const bool touched = s.touchedEncoder == slot;
-    const float value = s.params[slot];
-
-    fb.Fill({x, kEncoderTop, kEncoderW, kEncoderH}, 0x0D0F16);
-    fb.Fill({x, kEncoderTop, kEncoderW, 1}, 0x1D2230);
-    if (column > 0) fb.Fill({x, 196, 1, 72}, 0x181C28);
-    if (touched) {
-        fb.Fill({x + 3, 195, kEncoderW - 6, 74}, accent, 24);
-        fb.Outline({x + 3, 195, kEncoderW - 6, 74}, accent, 136);
-    }
-
-    const float start = kPi * 0.75f, sweep = kPi * 1.5f;
-    fb.Arc(float(cx), 228.0f, 18.0f, start, start + sweep, 3.5f, 0x232838);
-    fb.Arc(float(cx), 228.0f, 18.0f, start, start + sweep * value, touched ? 4.5f : 3.5f,
-           touched ? 0xFFFFFF : accent);
-
-    char text[16];
-    if (s.engine == EngineId::SoundFont && s.sampler)
-        FormatFontParam(s.sampler->font, slot, s.params, text, sizeof text);
-    else
-        FormatParam(s.engine, slot, value, text, sizeof text);
-    fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
-    fb.TextCentered(kFontBodyBold, cx, 262, ParamName(s.engine, slot), touched ? accent : kDim);
-    if (Automated(s, slot)) DrawAutomatedDot(fb, column);
+void DrawSend(Framebuffer& fb, const UiState& s, int) {
+    Level(fb, kSend, "TO CLOUDS", s.params[kFxSend], Ink(s));
 }
 
 }  // namespace sound

@@ -20,9 +20,7 @@
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "hal/linux/WebUiHtml.h"
-#include "ui/BrowserView.h"
-#include "ui/FileView.h"
-#include "ui/MacroView.h"
+#include "ui/Theme.h"
 
 namespace monad {
 
@@ -1122,7 +1120,7 @@ void WebMk3::BroadcastWsFrame(uint8_t opcode, const uint8_t* payload, size_t len
 }
 
 std::string WebMk3::BuildPanelJsonLocked() const {
-    const char* engName = EngineName(panel_.engine);
+    const char* engName = theme::EngineTitle(panel_.engine);
     std::string out;
     out.reserve(512u);
 
@@ -1189,17 +1187,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     for (int i = 0; i < kNumEncoders; ++i) {
         if (i > 0) out.push_back(',');
         out.push_back('"');
-        const char* pName = panel_.overlay == Overlay::Browser ? browser::ParamName(i)
-                            : panel_.overlay == Overlay::File ? file::ParamName(i)
-                            : panel_.overlay == Overlay::Macro ? macro::ParamName(i)
-                            : panel_.overlay == Overlay::Pad
-                                ? PadOverlayParamName(i)
-                                : (panel_.overlay == Overlay::Transport
-                                       ? TransportOverlayParamName(i)
-                                       : (panel_.overlay == Overlay::Pattern
-                                              ? PatternOverlayParamName(i)
-                                              : (panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i))));
-        AppendJsonEscaped(out, pName);
+        AppendJsonEscaped(out, panel_.knobNames[i]);
         out.push_back('"');
     }
 

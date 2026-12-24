@@ -211,3 +211,23 @@ changed, and the owner approved the plan with them on 20 December 2026.
   the same turn move something else. While it waits, knobs only assign. A new target starts at +50 %.
 - **Macros move the knobs that steps can lock.** Those belong to a track. The effects and `PUMP` are left out.
 - **Macros are not recorded by `AUTO`**, which writes one track at a time. A step lock wins over a macro.
+
+## Visual design (24 December 2026)
+
+The screens no longer follow the look of `docs/design/mk3_pico_groovebox.html`. The mockup is still right about what
+each view contains.
+
+- **Four columns of 120 pixels on each screen**, because the MK3 has four buttons above and four knobs below each one.
+  A knob's name, value and bar are exactly above the knob, and the top row names the button above it.
+- **The value is the largest text of a knob.** It is read at arm's length while turning. It is 14 pixels high. The
+  arcs left room for 7.
+- **The bar under a value shows what kind of knob it is:** one line for a range, a mark in the middle for plus and minus,
+  pieces for a choice, full or empty for a switch.
+- **Colour means a track, or a state.** Each track has one colour, on the screens and on the pads. Red is for
+  recording and errors, green for play and amber for a notice. Everything else is grey. Track 2 was red, and is
+  orange now for that reason.
+- **The track number, tempo and beat stay in the same place on every page**, and so do `REC`, `AUTO` and `EVENTS`.
+- **Barlow Semi Condensed instead of JetBrains Mono.** Names fit without abbreviations. Its figures all have the same
+  width, so a value does not move while it changes. The sizes are chosen so capitals are a whole number of pixels high.
+- **Black background without frames.** Filled panels separate things, so there are fewer lines to look at. The
+  amount of data for the MK3 stays about the same.

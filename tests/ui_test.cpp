@@ -8,6 +8,7 @@
 
 #include "check.h"
 #include "hal/Mk3Backend.h"
+#include "ui/SeqView.h"
 #include "ui/Ui.h"
 
 using namespace monad;
@@ -168,6 +169,8 @@ static void TestRandom() {
                     s.bank.activePat[t] = uint8_t(random(kPatternSlots));
                     s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
                     s.bank.filledMask[t] = uint8_t(random(16));
+                    s.bank.stepMask[t][random(kPatternSlots)] = uint16_t(random(256) << 8 | random(256));
+                    s.patternFocus = uint8_t(random(2));
                     break;
                 }
                 case 23:
@@ -179,6 +182,8 @@ static void TestRandom() {
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
                     s.bank.hasUndo = !s.bank.hasUndo;
                     s.bank.sceneFilledMask = uint8_t(random(256));
+                    s.bank.sceneMuted[random(kNumScenes)] = uint8_t(random(256));
+                    s.bank.scenePattern[random(kNumScenes)][random(kNumTracks)] = uint8_t(random(kPatternSlots));
                     break;
                 case 24:
                     g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
@@ -519,8 +524,29 @@ static void TestAlignment() {
     }
 }
 
+// A click in the simulator must reach the step that is drawn there.
+static void TestStepAt() {
+    Framebuffer fb(kScreenW, kScreenH);
+    UiState s = Default(0);
+    s.view = View::Seq;
+    for (int step = 0; step < kSeqSteps; ++step) {
+        SeqTrackPattern& track = g_pattern.tracks[0];
+        for (int i = 0; i < kSeqSteps; ++i) track.steps[i].active = i == step;
+        s.selectedStep = (step + 1) % kSeqSteps;
+        seq::DrawStepGrid(fb, s, 0);
+        const Rect r = seq::StepRect(step);
+        const int y = r.y + r.h - 8;
+        for (int x = 0; x < kScreenW; ++x)
+            if (fb.Row(y)[x] == To565(kTrackColors[0])) CHECK(seq::StepAt(x, y) == step, "x %d, step %d", x, step);
+        CHECK(fb.Row(y)[r.x + r.w / 2] == To565(kTrackColors[0]), "step %d is not drawn", step);
+        for (int x = r.x; x < r.x + r.w; ++x) CHECK(seq::StepAt(x, r.y) == step);
+    }
+    CHECK(seq::StepAt(100, 10) == -1 && seq::StepAt(-1, 100) == -1 && seq::StepAt(kScreenW, 100) == -1);
+}
+
 int main(int argc, char** argv) {
     TestAlignment();
+    TestStepAt();
     TestCost();
     TestRandom();
     if (argc > 1) WritePictures(argv[1]);

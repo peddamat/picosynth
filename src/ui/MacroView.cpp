@@ -3,25 +3,20 @@
 #include <algorithm>
 #include <cstdio>
 
-#include "ui/BrowserView.h"
-
 namespace monad {
 namespace macro {
 
+using namespace theme;
+
 namespace {
-constexpr Color kPanel = 0x0C0E15, kPanelEdge = 0x1B2030, kText = 0xF1F5F9, kGrey = 0x94A3B8, kDim = 0x64748B;
-constexpr int kBarX = 196, kBarW = 256;
-
-const Macro& Selected(const UiState& s) { return s.macros.macros[s.macros.selected]; }
-
-void Header(Framebuffer& fb, const char* left, const char* right, Color accent) {
-    fb.Fill(kHeader, 0x11131B);
-    fb.Fill({0, 27, kScreenW, 1}, accent);
-    fb.Text(kFontHeader, 12, 18, left, kText);
-    fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
-}
-
+const Macro& Selected(const UiState& s) { return s.macros.macros[s.macros.selected & (kNumMacros - 1)]; }
 int Percent(float v) { return int(v * 100.0f + (v < 0.0f ? -0.5f : 0.5f)); }
+
+void TrackBlock(Framebuffer& fb, int x, int baseline, int track) {
+    const char number[2] = {char('1' + track), 0};
+    fb.RoundFill({x, baseline - 11, 14, 14}, 3, kTrackColors[track]);
+    fb.TextCentered(kFontLabel, x + 7, baseline, number, kBlack);
+}
 }  // namespace
 
 const char* ParamName(int slot) {
@@ -32,106 +27,100 @@ const char* ParamName(int slot) {
 
 const char* TargetName(const UiState& s, const MacroTarget& target) { return LockName(s.engines[target.track], target.slot); }
 
-float EncoderValue(int slot, const UiState& s) {
-    if (slot < 4) return s.macros.macros[slot].value;
+Range RangeOf(const UiState& s, int target) {
     const Macro& m = Selected(s);
-    return slot - 4 < m.count ? 0.5f + 0.5f * m.targets[slot - 4].depth : 0.0f;
-}
-
-void FormatParam(int slot, const UiState& s, char* text, size_t size) {
-    const Macro& m = Selected(s);
-    if (slot < 4)
-        std::snprintf(text, size, "%d%%", Percent(s.macros.macros[slot].value));
-    else if (slot - 4 < m.count)
-        std::snprintf(text, size, "%+d%%", Percent(m.targets[slot - 4].depth));
-    else
-        text[0] = 0;
-}
-
-Row RowOf(const UiState& s, int target) {
-    const Macro& m = Selected(s);
-    Row row;
-    if (target >= m.count) return row;
+    Range range;
+    if (target >= m.count) return range;
     const MacroTarget& t = m.targets[target];
     // What the other macros add to this knob stays where it is.
     const float from = t.rest + MacroOffset(s.macros.macros, t.track, t.slot) - m.value * t.depth;
     const auto limit = [](float v) { return std::min(1.0f, std::max(0.0f, v)); };
-    row.used = true;
-    row.knob = s.macroKnobs[target];
-    row.from = limit(from);
-    row.to = limit(from + t.depth);
-    return row;
+    range.used = true;
+    range.knob = s.macroKnobs[target];
+    range.from = limit(from);
+    range.to = limit(from + t.depth);
+    return range;
 }
 
-void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
-    char text[24];
-    std::snprintf(text, sizeof text, "MACRO %d SELECTED", s.macros.selected + 1);
-    Header(fb, "MACROS", text, kTrackColors[s.track]);
+Title TitleOf(const UiState& s, int screen) {
+    Title t;
+    if (screen == 0) {
+        std::snprintf(t.text, sizeof t.text, "MACROS");
+        return t;
+    }
+    std::snprintf(t.text, sizeof t.text, "MACRO %d", s.macros.selected + 1);
+    const int count = Selected(s).count;
+    std::snprintf(t.detail, sizeof t.detail, count == 0 ? "moves nothing yet" : count == 1 ? "moves 1 knob" : "moves %d knobs", count);
+    return t;
 }
 
-void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
-    char text[24];
-    std::snprintf(text, sizeof text, "MACRO %d TARGETS", s.macros.selected + 1);
-    Header(fb, text, "DEPTH", kTrackColors[s.track]);
+Knob KnobOf(const UiState& s, int slot) {
+    if (slot < 4) {
+        Knob k = MakeKnob(ParamName(slot), s.macros.macros[slot].value);
+        std::snprintf(k.text, sizeof k.text, "%d%%", Percent(s.macros.macros[slot].value));
+        return k;
+    }
+    const Macro& m = Selected(s);
+    if (slot - 4 >= m.count) return {};
+    Knob k = MakeKnob("DEPTH", 0.5f + 0.5f * m.targets[slot - 4].depth, 0, true);
+    std::snprintf(k.text, sizeof k.text, "%+d%%", Percent(m.targets[slot - 4].depth));
+    return k;
 }
 
 void DrawColumn(Framebuffer& fb, const UiState& s, int i) {
     const Rect area = ColumnRect(i);
     const Macro& m = s.macros.macros[i];
     const bool selected = s.macros.selected == i;
-    fb.Fill(area, kPanel);
-    fb.Outline(area, selected ? kTrackColors[s.track] : kPanelEdge);
-    if (m.count == 0) fb.TextCentered(kFontBody, area.x + area.w / 2, area.y + 76, "NO TARGETS", kDim);
+    fb.Fill(area, kBlack);
+    fb.RoundFill({area.x + 4, area.y, area.w - 8, area.h}, 4, selected ? Shade(Accent(s), 24) : kPanel);
+    if (m.count == 0) {
+        fb.TextCentered(kFontBody, area.x + area.w / 2, area.y + 62, "No knobs", selected ? kText : kDim);
+        fb.TextCentered(kFontBody, area.x + area.w / 2, area.y + 78, "yet", selected ? kText : kDim);
+    }
     for (int k = 0; k < m.count; ++k) {
         const MacroTarget& t = m.targets[k];
-        const int y = area.y + 17 + k * 35;
+        const int y = area.y + 18 + k * 32;
         char text[16];
-        std::snprintf(text, sizeof text, "T%d", t.track + 1);
-        fb.Text(kFontBodyBold, area.x + 8, y, text, kTrackColors[t.track]);
-        fb.Text(kFontBodyBold, area.x + 26, y, TargetName(s, t), kText);
+        TrackBlock(fb, area.x + 12, y, t.track);
+        fb.TextFit(kFontLabel, area.x + 32, y, 80, TargetName(s, t), kText);
         std::snprintf(text, sizeof text, "%+d%%", Percent(t.depth));
-        fb.Text(kFontBody, area.x + 26, y + 13, text, kGrey);
+        fb.Text(kFontBody, area.x + 32, y + 13, text, kDim);
     }
 }
 
-void DrawRow(Framebuffer& fb, const UiState& s, int target) {
-    const Rect area = RowRect(target);
-    const Row row = RowOf(s, target);
-    fb.Fill(area, kPanel);
-    fb.Outline(area, kPanelEdge);
-    if (!row.used) {
-        fb.Text(kFontBody, area.x + 12, area.y + 18, "-", kDim);
-        return;
-    }
+void DrawTarget(Framebuffer& fb, const UiState& s, int target) {
+    const Rect area = TargetRect(target);
+    const Range range = RangeOf(s, target);
+    fb.Fill(area, kBlack);
+    fb.RoundFill({area.x + 4, area.y, area.w - 8, area.h}, 4, kPanel);
+    if (!range.used) return;
     const MacroTarget& t = Selected(s).targets[target];
-    const Color color = kTrackColors[t.track];
-    char text[16];
-    std::snprintf(text, sizeof text, "TRK %d", t.track + 1);
-    fb.Text(kFontBodyBold, area.x + 12, area.y + 18, text, color);
-    fb.Text(kFontBodyBold, area.x + 60, area.y + 18, TargetName(s, t), kText);
+    TrackBlock(fb, area.x + 12, area.y + 18, t.track);
+    fb.TextFit(kFontLabel, area.x + 32, area.y + 18, 80, TargetName(s, t), kText);
 
-    const auto x = [](float v) { return kBarX + int(v * float(kBarW) + 0.5f); };
-    const int left = x(std::min(row.from, row.to)), right = x(std::max(row.from, row.to));
-    fb.Fill({kBarX, area.y + 12, kBarW, 4}, 0x232838);
-    fb.Fill({left, area.y + 12, right - left, 4}, color);
-    fb.Fill({x(row.knob) - 2, area.y + 6, 4, 16}, kText);
+    // The way of the knob, and the part of it that the macro covers.
+    const int top = area.y + 32, height = area.h - 42, x = area.x + 12;
+    const auto y = [&](float v) { return top + height - int(v * float(height) + 0.5f); };
+    const int high = y(std::max(range.from, range.to)), low = y(std::min(range.from, range.to));
+    fb.RoundFill({x, top, 14, height}, 3, kBlack);
+    fb.RoundFill({x, high, 14, std::max(2, low - high)}, 3, kTrackColors[t.track]);
+    fb.Fill({x - 3, y(range.knob) - 1, 20, 3}, kText);
+    const auto label = [&](float v, const char* name) {
+        char text[24];
+        std::snprintf(text, sizeof text, "%d%%", Percent(v));
+        const int base = std::max(top + 9, std::min(top + height, y(v) + 4));
+        fb.Text(kFontBody, x + 27, base, name, kFaint);
+        fb.TextRight(kFontBodyBold, x + 84, base, text, kText);
+    };
+    if (std::abs(low - high) >= 14) label(range.from, "from");
+    label(range.to, "to");
 }
 
 void DrawHelp(Framebuffer& fb, const UiState&, int) {
-    fb.Fill(kHelp, 0x090A0F);
-    fb.Text(kFontBodyBold, 20, 175, "SHIFT + MACRO", kText);
-    fb.Text(kFontBody, 104, 175, "TURN A KNOB TO ADD IT", kGrey);
-    fb.Text(kFontBodyBold, 260, 175, "ERASE + KNOB", kText);
-    fb.Text(kFontBody, 338, 175, "REMOVE", kGrey);
-}
-
-void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
-    const Macro& m = Selected(s);
-    const bool used = slot < 4 || slot - 4 < m.count;
-    char text[16];
-    FormatParam(slot, s, text, sizeof text);
-    browser::DrawKnob(fb, s, slot, used, EncoderValue(slot, s), text,
-                      slot < 4 ? ParamName(slot) : used ? TargetName(s, m.targets[slot - 4]) : "");
+    constexpr int kBase = kHelp.y + 14;
+    fb.Fill(kHelp, kBlack);
+    Hint(fb, kLeft, kBase, "SHIFT + MACRO", "then turn a knob to add it");
+    Hint(fb, kLeft + 2 * kColumnW + 28, kBase, "ERASE + KNOB", "remove it");
 }
 
 }  // namespace macro

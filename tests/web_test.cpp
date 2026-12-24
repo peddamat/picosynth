@@ -185,6 +185,7 @@ int main() {
     panel.touchedEncoder = 3;
     panel.mutedTracks = 0x05u;
     panel.encoders[0] = 0.75f;
+    std::strcpy(panel.knobNames[5], "SWING");
     mk3.ShowPanel(panel);
 
     bool gotRect = false;
@@ -207,7 +208,8 @@ int main() {
             const std::string json(reinterpret_cast<const char*>(payload.data()), payload.size());
             if (json.find("\"type\":\"panel\"") != std::string::npos &&
                 json.find("\"engineName\"") != std::string::npos &&
-                json.find("\"PLAITS\"") != std::string::npos) {
+                json.find("\"PLAITS\"") != std::string::npos &&
+                json.find("\"paramNames\":[\"\",\"\",\"\",\"\",\"\",\"SWING\",\"\",\"\"]") != std::string::npos) {
                 gotPanel = true;
             }
         }
