@@ -12,7 +12,8 @@ namespace monad {
 
 class AlsaBackend final : public AudioBackend {
 public:
-    explicit AlsaBackend(int cardOverride = -1);
+    // periods: buffer length in periods of 128 frames, 0 for the shortest that opens.
+    explicit AlsaBackend(int cardOverride = -1, unsigned periods = 0);
     ~AlsaBackend() override;
 
     AlsaBackend(const AlsaBackend&) = delete;
@@ -29,6 +30,7 @@ private:
     void Run();
 
     int cardOverride_ = -1;
+    unsigned periodsWanted_ = 0;
     Callback callback_ = nullptr;
     void* user_ = nullptr;
     struct pcm* pcm_ = nullptr;

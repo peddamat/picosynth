@@ -10,7 +10,7 @@ Each task should keep all tests passing and add tests of its own.
 |---|---|---|---|
 | 1. Desktop scaffold | Playable test engine and `SOUND` view on Windows and Linux | Nothing | **Done** |
 | 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
-| 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
+| 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | The owner's bench | **Ready to run**, the MK3 is here |
 | 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: `Brain` follow, arpeggiator |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Mostly done.** Open: `FOLLOW` has no effect yet |
@@ -30,7 +30,7 @@ Each task should keep all tests passing and add tests of its own.
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
 3. **11a, 11b**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
-4. **2b**, then **6b**, when the Maschine MK3 is here. `docs/UI_PLAN.md` section 5 lists what the UI needs checked.
+4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
 ## Milestone 1: Desktop scaffold (done)
@@ -63,10 +63,11 @@ The full list is in `docs/measurements/2026-12-20-boardtest-part1.md`.
   - `screens`: `4.9 ms`/frame (`15 %` CPU at 30 fps, `106 KB` each)
   - Worst-case 8 heaviest Plaits + Clouds Granular + 30 fps screens is ~`34 %` audio + `15 %` UI ≈ `49 %` CPU. Clouds `SPECTRAL` misses the 2.67 ms deadline on its FFT bursts and will be omitted or offloaded to a buffered thread.
 
-### 2b. MK3 test (waiting for hardware)
+### 2b. MK3 test (ready to run)
 
 Real audio format, screen speed, pads, encoders and LEDs. The backends of 3a and the lights of 3b and 4d are checked
-here. `docs/HARDWARE.md` says what to look at.
+here. `boardtest mk3` guides through all of it, and part 3 of `boardtest/README.md` has the steps. It has run only
+against a simulated MK3 (`boardtest mk3 fake`), which knows no more than `docs/HARDWARE.md`.
 
 ## Milestone 3: Engines, sequencer and controls
 
@@ -93,7 +94,7 @@ None of these needed hardware.
 7. **Linux backends** (**Done**, pending Milestone 2b hardware check), under `src/hal/linux/`:
    - `AlsaBackend` with TinyALSA: fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
    - `WebMk3`: pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens and
-     interactive mockup UI until the MK3 arrives.
+     interactive mockup UI, for use without an MK3.
    - `Mk3Usb`: direct Linux kernel `hidraw` (controls + pad LEDs, interface 4) and `usbdevfs`
      bulk transfers (screens, interface 5, RLE + BGR565 switch, never touches DFU interface 6),
      no `libusb`, with byte-fixture tests in `tests/mk3_test.cpp`.

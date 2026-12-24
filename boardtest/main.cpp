@@ -23,6 +23,7 @@
 
 #include "Load.h"
 #include "Report.h"
+#include "Screens.h"
 #include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
 #include "hal/Mk3Backend.h"
@@ -86,30 +87,6 @@ struct MemoryPanel final : Mk3Backend {
     }
 };
 
-class Screens {
-public:
-    Screens() {
-        state_.audio = &audio_;
-        for (int p = 0; p < kNumParams; ++p) state_.params[p] = DefaultParam(0, p);
-    }
-    int Frame() {  // a playing note and one turning knob
-        ++audio_.sequence;
-        const float bend = float(++frame_) * 0.1f;
-        for (int i = 0; i < kScopePoints; ++i) audio_.scope[i] = 0.4f * std::sin(float(i) * 0.056f + bend) + 0.1f * std::sin(float(i) * 0.31f);
-        state_.params[kCutoff] = 0.5f + 0.4f * std::sin(bend * 0.3f);
-        FrameStats stats;
-        ui_.Render(state_, panel_, &stats);
-        return stats.bytes;
-    }
-
-private:
-    Ui ui_;
-    MemoryPanel panel_;
-    AudioSnapshot audio_;
-    UiState state_;
-    int frame_ = 0;
-};
-
 // ---- Real-time test --------------------------------------------------------------------------
 
 struct Timing {
@@ -120,28 +97,6 @@ struct Timing {
     bool realTime = false, stopped = false;
 };
 
-// Bounded thread stack so mlockall(MCL_CURRENT | MCL_FUTURE) does not pin glibc's 8 MB default
-// per thread on a 64 MB board.
-template <typename Fn>
-pthread_t StartSmallThread(Fn& fn) {
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    const size_t stack = std::max<size_t>(256 * 1024, size_t(PTHREAD_STACK_MIN));
-    pthread_attr_setstacksize(&attr, stack);
-    pthread_t id{};
-    const auto trampoline = [](void* arg) -> void* {
-        (*static_cast<Fn*>(arg))();
-        return nullptr;
-    };
-    const int err = pthread_create(&id, &attr, trampoline, &fn);
-    pthread_attr_destroy(&attr);
-    if (err != 0) {
-        std::fprintf(stderr, "pthread_create failed: %d\n", err);
-        std::exit(1);
-    }
-    return id;
-}
-
 // Runs the loads the way the audio thread will, once per 2.67 ms, with the screens behind it.
 Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
     Timing t;
@@ -149,9 +104,10 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
     std::atomic<bool> running{true};
     auto screensFn = [&] {
         Screens ui;
+        MemoryPanel panel;
         auto next = std::chrono::steady_clock::now();
         while (running) {
-            if (drawScreens) ui.Frame(), ++t.frames;
+            if (drawScreens) ui.Frame(panel), ++t.frames;
             next = std::max(next + std::chrono::milliseconds(33), std::chrono::steady_clock::now());
             std::this_thread::sleep_until(next);
         }
@@ -235,11 +191,12 @@ int TestCpu(bool quick) {
     Say("  Plaits average %.1f %%, heaviest is %s. Clouds excludes 32/48 kHz conversion.\n", sum / kNumPlaitsEngines, PlaitsEngineName(heaviest));
 
     Screens screens;
-    screens.Frame();
+    MemoryPanel panel;
+    screens.Frame(panel);
     int64_t bytes = 0;
     const int frames = quick ? 30 : 150;
     const int64_t start = Now(CLOCK_THREAD_CPUTIME_ID);
-    for (int i = 0; i < frames; ++i) bytes += screens.Frame();
+    for (int i = 0; i < frames; ++i) bytes += screens.Frame(panel);
     const double ms = double(Now(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6 / frames;
     Say("  screens: %.1f ms to draw a frame, %.0f %% of the CPU at 30 frames per second, %.0f KB each\n", ms, ms * 3.0, double(bytes) / frames / 1024);
     return heaviest;
@@ -328,6 +285,14 @@ int main(int argc, char** argv) {
         const int result = PlaySound(seconds);
         Say("\nReport saved in /tmp/boardtest.txt\n");
         return result;
+    } else if (command == "mk3") {
+        FullSpeed speed;
+        if (argc > 2 && std::strcmp(argv[2], "fake") == 0) return TestMk3Fake(argc > 3 ? argv[3] : "");
+        ShowSystem();
+        ShowUsb();
+        const int result = TestMk3();
+        Say("\nReport saved in /tmp/boardtest.txt\n");
+        return result;
     } else if (command == "files") {
         FullSpeed speed;
         const int result = TestFiles(argc > 2 ? argv[2] : "/mnt/sd/SAMPLES");
@@ -347,6 +312,7 @@ int main(int argc, char** argv) {
                     "boardtest quick     the same, shorter and less exact\n"
                     "boardtest usb       show what is on the USB port\n"
                     "boardtest sound [s] play quiet notes on a USB sound card and count dropouts\n"
+                    "boardtest mk3       check a Maschine MK3 step by step, about 10 minutes\n"
                     "boardtest files [f] time loading the samples in a folder, with and without checksums\n");
         return 1;
     }

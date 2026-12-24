@@ -77,6 +77,7 @@ int Usage(FILE* out) {
                  "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
+                 "  --periods N   audio buffer, 2-8 periods of 128 frames (default: shortest that opens)\n"
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
@@ -94,6 +95,7 @@ enum class Mode { Auto, Mk3, Web };
 int main(int argc, char** argv) {
     int port = 8080;
     int card = -1;
+    int periods = 0;
     bool noAudio = false, downmix = false;
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
@@ -126,6 +128,9 @@ int main(int argc, char** argv) {
         } else if (is("--card") && i + 1 < argc) {
             card = std::atoi(argv[++i]);
             if (card < 0) return Usage(stderr);
+        } else if (is("--periods") && i + 1 < argc) {
+            periods = std::atoi(argv[++i]);
+            if (periods < 2 || periods > 8) return Usage(stderr);
         } else if (is("--samples") && i + 1 < argc) {
             samples = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
@@ -145,6 +150,7 @@ int main(int argc, char** argv) {
 
     std::signal(SIGINT, HandleSignal);
     std::signal(SIGTERM, HandleSignal);
+    std::signal(SIGHUP, HandleSignal);  // a closed terminal must not cut off a screen transfer
     std::signal(SIGPIPE, SIG_IGN);
 
     CpuGovernorGuard governor;
@@ -168,6 +174,7 @@ int main(int argc, char** argv) {
     }
 
     if (!backend) {
+        if (mode == Mode::Auto) std::fprintf(stderr, "No Maschine MK3 on USB, starting the web page\n");
         web = std::make_unique<WebMk3>(port);
         std::string webError;
         if (!web->Start(webError)) {
@@ -191,9 +198,11 @@ int main(int argc, char** argv) {
     }
 
     std::unique_ptr<AudioBackend> audio;
+    const AlsaBackend* alsaCard = nullptr;
     if (!noAudio) {
-        auto alsa = std::make_unique<AlsaBackend>(card);
+        auto alsa = std::make_unique<AlsaBackend>(card, unsigned(periods));
         if (alsa->Start(App::AudioCallback, app.get())) {
+            alsaCard = alsa.get();
             audio = std::move(alsa);
         } else {
             std::fprintf(stderr, "ALSA open failed: %s (falling back to null audio)\n", alsa->Error());
@@ -223,8 +232,15 @@ int main(int argc, char** argv) {
     std::printf("Audio: %s\n", audio->Description());
     std::fflush(stdout);
 
-    while (!g_stop) {
+    int reported = 0;
+    for (int round = 1; !g_stop; ++round) {
         if (web) web->SetStatus(app->AudioLoad(), audio->Description());
+        const int dropouts = alsaCard ? alsaCard->Xruns() : 0;
+        if (round % 20 == 0 && dropouts != reported) {  // at most every 5 s
+            std::printf("Audio: %d dropouts so far, load %.0f %%\n", dropouts, double(app->AudioLoad()) * 100.0);
+            std::fflush(stdout);
+            reported = dropouts;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 

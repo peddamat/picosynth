@@ -141,7 +141,8 @@ do not touch interface 6, which is for firmware updates.
 sent in chunks of 16 KB.
 
 > **Not tested on hardware yet.** The options `--no-rle`, `--bgr565`, `--no-btn-leds` and `--dump-hid` are there for the
-> first test with a real MK3.
+> first test with a real MK3, and `boardtest mk3` checks every control and light (part 3 of
+> [boardtest/README.md](../boardtest/README.md)).
 
 > `Mk3Usb::ShowPanel` returns early if the pad lights did not change. A change of only the button lights, such as
 > `MUTE` or `AUTO`, is then sent later, together with the next change of a pad light.
