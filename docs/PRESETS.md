@@ -1,7 +1,7 @@
 # Sound presets (Milestone 10)
 
-Status: **plan, waiting for the owner's approval.** The drum fixes (10d) are done. The sound page follows
-`UI_PLAN.md`, which the owner approved (decision 8, `design/subscreens/sound.png`).
+Status: **approved by the owner on 24 December 2026.** The drum fixes (10d) are done. The sound page follows
+`UI_PLAN.md` (decision 8, `design/subscreens/sound.png`).
 
 ## What can be imported
 
@@ -188,12 +188,7 @@ On 24 December 2026.
 2. There is no list across engines and no category filter. The category is shown beside each name.
 3. `LOAD KNOBS` = `NO` changes the engine, model or voice and keeps the knobs that still mean the same.
 4. The `SAMPLER` and `DX7` tabs take over everything `BROWSER` does today, in 10c.
-
-## Open for the owner
-
-| # | Question | Recommendation |
-|---|---|---|
-| 5 | Does a sound leave `FX SEND` alone? | Yes |
-| 6 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 4), as `ENGINE` keeps them today |
-| 7 | The 96 `6-OP` patches: also entries in the sound list? | No, names on the knob only |
-| 8 | Where the new `DAISY VA` knobs go | A second page of the `SOUND` view (mockups 7 to 9) |
+5. A sound leaves `FX SEND` alone.
+6. When a sound changes the engine, the step locks are kept and the page warns.
+7. The 96 `6-OP` patches show their names on the knob only. They are not entries in the sound list.
+8. The new `DAISY VA` knobs go on a second page of the `SOUND` view.
