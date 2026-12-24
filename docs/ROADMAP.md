@@ -250,7 +250,7 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 ## Milestone 9: Longer patterns and notes (not started)
 
 Patterns of more than 16 steps, and notes that last longer than one step. Comes after 8a, whose file syntax
-leaves room for both. Needs a plan for the sequencer, the `SEQ` view and the pads before any code.
+leaves room for both. The plan is proposed in `docs/LONG_PATTERNS_PLAN.md` and needs the owner's decisions before any code.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 
