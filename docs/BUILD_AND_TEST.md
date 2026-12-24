@@ -40,8 +40,8 @@ All are declared in `cmake/deps.cmake`, pinned, and downloaded on the first conf
 
 | Library | Used for | Changed at configure time |
 |---|---|---|
-| DaisySP | Oscillators, filter, drums | No ARMv8 instructions |
-| Mutable Instruments (`eurorack`, `stmlib`) | Plaits, Clouds | Block size 16, true 48 kHz, two fixes in Clouds, MSVC |
+| DaisySP | Oscillators, filter, snare | No ARMv8 instructions |
+| Mutable Instruments (`eurorack`, `stmlib`) | Plaits, Clouds, kick and hats | Block size 16, true 48 kHz, two fixes in Clouds, MSVC |
 | MSFA | DX7 | MSVC |
 | TinySoundFont | SoundFonts | Samples stay 16-bit |
 | TinyALSA | Sound on Linux | Plugins left out |

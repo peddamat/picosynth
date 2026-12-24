@@ -169,7 +169,7 @@ These functions must return quickly. A slow one delays the next note.
 The board has 64 MB and no swap. With our own image, 36 to 39 MB are free after boot (Milestone 6a). The
 largest user is the sample pool with a limit of 28 MB, so everything else has to stay small and predictable.
 
-Sizes on the Cortex-A7, from `sizeof` at commit a3d291b:
+Sizes on the Cortex-A7, from `sizeof` at commit b33654e:
 
 | Type | Bytes | Comment |
 |---|---|---|

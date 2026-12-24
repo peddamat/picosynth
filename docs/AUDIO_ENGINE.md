@@ -90,6 +90,7 @@ Details that are not obvious from the code:
   has its pitch table corrected for a true 48 kHz.
 - **MSFA** computes blocks of 64 samples. `Dx7Voice` hands them out in parts of 16.
 - **DAISY DRUM** picks the drum by note name: C and C# kick, D to E snare, F to G# closed hat, A to B open hat.
+  The kick and hats are Plaits' models, and the snare is DaisySP's.
 - **SAMPLER** plays chromatically around note 48 with one slice. With more, note 36 is the first slice. Positions
   are 32.32 fixed point. Three silent frames around each sample make bounds checks for the interpolation unnecessary.
 - **SOUNDFONT** shares the presets and samples of a font between tracks. Only the voices belong to the engine.
@@ -226,6 +227,7 @@ fine on average and peaked at 119.9 %.
 
 1. Write a class that implements `VoiceEngine`. Get all memory in the constructor or `Init`. Decide on
    `HasOwnEnvelope`, and if it is true, implement `IsActive` so that it becomes false after the tail.
+   If notes can ring on after `NoteOff`, implement `Panic` too.
 2. Add it to `EngineId` in `Params.h`, before `Count`. Keep the order of the others, because `ProjectV1.cpp` turns
    the engine names of old projects into these numbers.
 3. Add its name, knob names, ranges, display text and defaults in `Params.cpp`, and return true from
