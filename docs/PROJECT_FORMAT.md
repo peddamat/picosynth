@@ -1,7 +1,6 @@
 # Project file format, version 2 (proposal)
 
-Status: **proposed, not approved, no code yet.** Written 23 December 2026 against `main` after PR #25 (5c),
-with PR #27 (5d) still open.
+Status: **proposed, not approved, no code yet.** Written 23 December 2026 against `main` after Milestone 5d.
 
 ## Recommendation
 
@@ -51,7 +50,7 @@ From reading `src/app/Project.cpp`, most serious first. Not reproduced with test
    old songs sound.
 4. **Samples are a bare file name in one folder.** A different file with the same name loads without any
    warning. Two projects cannot each have their own `kick.wav`.
-5. **A step is rigid.** It holds one note. It holds one parameter lock on `main` and four after PR #27.
+5. **A step is rigid.** It holds one note and up to four parameter locks.
 6. **Saving has no history.** The new file replaces the old one.
 
 Some limits belong to the instrument rather than the file, and a composer will likely hit them first: 16 steps

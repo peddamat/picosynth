@@ -190,7 +190,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
 ### Milestone 8: Project format 2 and demo songs (one PR per task)
 
-Proposed in `docs/PROJECT_FORMAT.md`, not approved. No code yet. 8a is best done after 5d and before 5e,
+Proposed in `docs/PROJECT_FORMAT.md`, not approved. No code yet. 8a is best done before 5e,
 so that `MACRO` does not add more positional values. Milestone number 7 is left for the tracker synth
 engines.
 
