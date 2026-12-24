@@ -6,9 +6,11 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <string>
 #include <thread>
 
 #include "engine/AudioCore.h"
+#include "engine/Sample.h"
 #include "hal/AudioBackend.h"
 #include "hal/Mk3Backend.h"
 #include "ui/Ui.h"
@@ -22,6 +24,9 @@ public:
 
     void Start();  // input and UI threads
     void Stop();
+
+    // Before Start only: reads a WAV file and puts it on a track. On failure error says why.
+    bool LoadWav(int track, const std::string& path, bool downmix, std::string& error);
 
     // Give this to AudioBackend::Start, with the App as user pointer.
     static void AudioCallback(void* app, float* stereo, size_t frames);
@@ -78,12 +83,16 @@ private:
     void ServicePatternQueue();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
+    bool StartEngineSwap(int track, EngineId engine);
+    EngineId NextEngine(int track, EngineId current) const;
     void HandlePadHit(int pad, float velocity);
     void HandleStripTouch(float pos);
     void ReleaseStripState();
     void HandleTapTempo();
 
     Mk3Backend& mk3_;
+    SamplePool samplePool_;
+    SamplePtr trackSample_[kNumTracks];  // input thread, null = no sample
     AudioCore core_;
     Ui ui_;
     Model model_;

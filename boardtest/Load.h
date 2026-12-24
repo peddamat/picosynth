@@ -21,6 +21,7 @@ LoadPtr MakeClouds(int mode);
 
 LoadPtr MakeMsfa();       // one DX7 note, 6 operators
 LoadPtr MakeTsf();        // one TinySoundFont voice with its filter on
+LoadPtr MakeSampler();    // 4 stereo sample voices at an odd pitch, with the stereo filter
 LoadPtr MakeDaisyVoice(); // Milestone 1 engine with filter and envelope
 LoadPtr MakeDaisyDrum(int which);
 const char* DaisyDrumName(int which);

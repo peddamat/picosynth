@@ -216,6 +216,8 @@ int TestCpu(bool quick) {
     else
         Say("  TINYSOUNDFONT did not start\n");
 
+    SayCost("SAMPLER, 4 STEREO VOICES", Measure(*MakeSampler()));
+
     int heaviest = 0;
     double most = 0, sum = 0;
     for (int e = 0; e < kNumPlaitsEngines; ++e) {

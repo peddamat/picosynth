@@ -283,6 +283,9 @@ static void TestEngineSwapClicks() {
 }
 
 static void TestNoHeap() {
+    SamplePool pool;
+    std::shared_ptr<Sample> sample = pool.Allocate(9600, 2);
+    for (int i = 0; i < 9600 * 2; ++i) sample->Data()[i] = int16_t((i * 577) % 20000 - 10000);
     Core c = std::make_unique<AudioCore>();
     float out[kAudioFrames * 2];
     float params[kNumParams];
@@ -316,13 +319,15 @@ static void TestNoHeap() {
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
-                const int kind = (i / 16) % 5;
+                const int kind = (i / 16) % 6;
                 if (kind == 0)
                     c->BeginSwap<TestToneVoice>(t, params);
                 else if (kind == 1)
                     c->SwapEngine(t, EngineId::Plaits, params);
                 else if (kind == 2)
                     c->SwapEngine(t, EngineId::DaisyDrum, params);
+                else if (kind == 4)
+                    c->BeginSwap<SampleVoice>(t, params, sample);
                 else if (kind == 3)
                     c->SwapEngine(t, EngineId::MsfaDx7, params);
                 else

@@ -26,7 +26,7 @@ PortAudio, DaisySP, Mutable Instruments, MSFA, TinySoundFont and TinyALSA again 
 | Folder | What | Commands |
 |---|---|---|
 | `build` | Desktop simulator and tests (Linux) | `cmake --build build && ctest --test-dir build --output-on-failure` |
-| `build-arm` | Cortex-A7 tests and the board test | `cmake --build build-arm && for t in ring_test audio_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done` |
+| `build-arm` | Cortex-A7 tests and the board test | `cmake --build build-arm && for t in ring_test audio_test sample_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build-arm/$t; done` |
 | `build-tsan` | Tests under ThreadSanitizer | `cmake --build build-tsan && setarch -R ctest --test-dir build-tsan --output-on-failure` |
 
 To create one from scratch, copy the matching `cmake -S . -B ...` line from the setup steps.
@@ -45,12 +45,12 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | Path | Contents |
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
-| `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope), `Params` (names, ranges, display text) |
+| `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `Sample` and `WavReader` (sample RAM, never on the audio thread), `AudioCore` (8 tracks, mix, scope), `Params` (names, ranges, display text) |
 | `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Ui` (widget pages), `SoundView`, baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces; `desktop/` has the SDL2 and PortAudio versions |
 | `src/app` | `App`: starts the input and UI threads and connects everything |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
-| `tests` | `ring_test`, `audio_test`, `ui_test`, `app_test` (no framework, see `tests/check.h`) |
+| `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from JetBrains Mono |
 
@@ -60,7 +60,8 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 
 1. **Audio thread: no allocation, locks, I/O, logging or USB.** This covers `AudioCore::Process`
    and everything it calls, including `VoiceEngine::NoteOn`, `NoteOff`, `SetParam` and `Process`,
-   and `TrackStrip`. Engines get their memory once at start-up. `audio_test`'s `TestNoHeap` catches
+   and `TrackStrip`. Engines get their memory once at start-up. Samples are
+   allocated and freed by other threads (see `Sample.h`), and the audio thread only reads them. `audio_test`'s `TestNoHeap` catches
    allocation, so send any new event type or engine through it.
 2. **Threads talk only through the existing channels.** Input to audio: `SpscRing<AudioEvent>`.
    Audio to UI: `Snapshot<AudioSnapshot>`. Input to UI: the atomics in `App::Model`. Never share a

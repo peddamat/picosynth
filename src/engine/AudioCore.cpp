@@ -83,7 +83,7 @@ bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumPa
         case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
         case EngineId::DaisyDrum: return BeginSwap<DaisyDrumVoice>(track, params);
         case EngineId::MsfaDx7: return BeginSwap<Dx7Voice>(track, params);
-        default: return false;
+        default: return false;  // the sampler needs its sample: BeginSwap<SampleVoice>(track, params, sample)
     }
 }
 
@@ -207,6 +207,7 @@ void AudioCore::Apply(const AudioEvent& e) {
                 tr.heldCount = 0;
                 tr.hasDeferredNote = false;
                 tr.slotPtr[tr.activeBank]->SetPitchBend(0.0f);
+                tr.slotPtr[tr.activeBank]->Panic();
                 if (plockMask_[k] != 0) {
                     for (int p = 0; p < kNumParams; ++p) {
                         if ((plockMask_[k] & uint8_t(1u << p)) != 0) {
@@ -284,16 +285,23 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 if (tr.retirePending >= 0 && retired_.Push({uint8_t(t), uint8_t(tr.retirePending)}))
                     tr.retirePending = -1;
 
-                float block[kControlFrames] = {};
+                float block[kControlFrames] = {}, right[kControlFrames];
+                bool stereoTrack = false;
                 if (TrackActive(tr)) {
-                    tr.slotPtr[tr.activeBank]->Process(block, kControlFrames);
-                    tr.strip.Process(block, kControlFrames);
+                    VoiceEngine* engine = tr.slotPtr[tr.activeBank];
+                    stereoTrack = engine->IsStereo();
+                    if (stereoTrack)
+                        engine->ProcessStereo(block, right, kControlFrames);
+                    else
+                        engine->Process(block, kControlFrames);
+                    tr.strip.Process(block, stereoTrack ? right : nullptr, kControlFrames);
                     if (tr.pendingBank >= 0) {
                         const float invTotal = 1.0f / float(tr.swapFadeTotal);
                         for (size_t n = 0; n < kControlFrames; ++n) {
                             const int rem = tr.swapFadeRemaining - 1 - int(n);
                             const float gain = rem > 0 ? float(rem) * invTotal : 0.0f;
                             block[n] *= gain;
+                            if (stereoTrack) right[n] *= gain;
                         }
                         tr.swapFadeRemaining -= int(kControlFrames);
                         if (tr.swapFadeRemaining <= 0) CompleteSwap(t);
@@ -301,12 +309,20 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 } else if (tr.pendingBank >= 0) {
                     CompleteSwap(t);
                 }
-                for (size_t n = 0; n < kControlFrames; ++n) mix_[n] += block[n];
+                const float* second = stereoTrack ? right : block;
+                for (size_t n = 0; n < kControlFrames; ++n) {
+                    mix_[0][n] += block[n];
+                    mix_[1][n] += second[n];
+                }
+                if (stereoTrack && t == scopeTrack_)  // the scope shows both channels as one
+                    for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
             mixRead_ = 0;
         }
-        stereo[2 * i] = stereo[2 * i + 1] = SoftClip(mix_[mixRead_++] * 0.7f * masterGainCur_);
+        stereo[2 * i] = SoftClip(mix_[0][mixRead_] * 0.7f * masterGainCur_);
+        stereo[2 * i + 1] = SoftClip(mix_[1][mixRead_] * 0.7f * masterGainCur_);
+        ++mixRead_;
     }
 }
 

@@ -6,14 +6,13 @@
 
 namespace monad {
 
-enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, TsfWav, Count };
+enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, Count };
 constexpr int kNumEngines = int(EngineId::Count);
 
 enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kNumParams };
 
 const char* EngineName(EngineId engine);
 bool EngineAvailable(EngineId engine);
-EngineId NextAvailableEngine(EngineId current);
 
 const char* ParamName(EngineId engine, int slot);
 void FormatParam(EngineId engine, int slot, float value01, char* text, size_t size);
@@ -40,6 +39,9 @@ float DrumTuneSemitones(float value01);  // -12 .. +12 st
 int Dx7AlgoIndex(float value01);      // 0 .. 31
 int Dx7FeedbackIndex(float value01);  // 0 .. 7
 float Dx7RatioMult(float value01);    // 0.25 .. 4.0 (0.5 -> 1.0x)
+
+int SampleSlices(float value01);            // 1 .. 16
+float SamplePitchSemitones(float value01);  // -12 .. +12, whole semitones
 
 constexpr float kAttackSeconds = 0.002f;
 

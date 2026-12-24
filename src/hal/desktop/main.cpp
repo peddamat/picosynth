@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "app/App.h"
 #include "hal/desktop/PortAudioBackend.h"
@@ -16,6 +18,8 @@ static int Usage() {
         "  --list-audio      show sound outputs and their numbers\n"
         "  --audio N         use sound output N\n"
         "  --no-audio        run without a sound card\n"
+        "  --wav FILE        play a WAV file on the next track, up to 8 times\n"
+        "  --downmix         turn stereo WAV files into mono, for half the RAM\n"
         "  --mk3-speed       send screens as slowly as the real controller (7.7 MB/s)\n"
         "  --scale X         window size, for example 1.5\n");
     return 1;
@@ -24,7 +28,8 @@ static int Usage() {
 int main(int argc, char** argv) {
     SdlMk3::Options options;
     int device = -1;
-    bool silent = false;
+    bool silent = false, downmix = false;
+    std::vector<std::string> wavs;
     for (int i = 1; i < argc; ++i) {
         const auto is = [&](const char* name) { return std::strcmp(argv[i], name) == 0; };
         if (is("--list-audio")) {
@@ -32,6 +37,10 @@ int main(int argc, char** argv) {
             return 0;
         } else if (is("--audio") && i + 1 < argc) {
             device = std::atoi(argv[++i]);
+        } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
+            wavs.push_back(argv[++i]);
+        } else if (is("--downmix")) {
+            downmix = true;
         } else if (is("--no-audio")) {
             silent = true;
         } else if (is("--mk3-speed")) {
@@ -51,6 +60,10 @@ int main(int argc, char** argv) {
     }
 
     auto app = std::make_unique<App>(mk3);
+    for (size_t i = 0; i < wavs.size(); ++i) {
+        std::string why;
+        if (!app->LoadWav(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
+    }
     std::unique_ptr<AudioBackend> audio;
     if (!silent) {
         audio = std::make_unique<PortAudioBackend>(device);

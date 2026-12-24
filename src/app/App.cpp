@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <chrono>
 
+#include "engine/WavReader.h"
+
 namespace monad {
 
 using Clock = std::chrono::steady_clock;
@@ -425,13 +427,49 @@ void App::SendToAudio(const AudioEvent& event) {
 
 void App::ServiceEngineSwaps() {
     core_.DrainRetired();
-    const auto relaxed = std::memory_order_relaxed;
     for (int t = 0; t < kNumTracks; ++t) {
         if (pendingEngine_[t] < 0 || core_.SwapInFlight(t)) continue;
-        float params[kNumParams];
-        for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[t][p].load(relaxed);
-        if (core_.SwapEngine(t, EngineId(pendingEngine_[t]), params)) pendingEngine_[t] = -1;
+        if (StartEngineSwap(t, EngineId(pendingEngine_[t]))) pendingEngine_[t] = -1;
     }
+}
+
+bool App::StartEngineSwap(int track, EngineId engine) {
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[track][p].load(std::memory_order_relaxed);
+    if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackSample_[track]);
+    return core_.SwapEngine(track, engine, params);
+}
+
+EngineId App::NextEngine(int track, EngineId current) const {
+    for (int step = 1; step <= kNumEngines; ++step) {
+        const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
+        if (candidate == EngineId::Sampler ? trackSample_[track] != nullptr : EngineAvailable(candidate))
+            return candidate;
+    }
+    return current;
+}
+
+bool App::LoadWav(int track, const std::string& path, bool downmix, std::string& error) {
+    if (running_ || track < 0 || track >= kNumTracks) {
+        error = "CANNOT LOAD NOW";
+        return false;
+    }
+    WavOptions options;
+    options.downmix = downmix;
+    WavError result = WavError::None;
+    SamplePtr sample = ReadWavFile(path, samplePool_, options, result);
+    if (!sample) {
+        error = WavErrorText(result);
+        return false;
+    }
+    trackSample_[track] = std::move(sample);
+    model_.engine[track] = uint8_t(EngineId::Sampler);
+    for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = DefaultParam(EngineId::Sampler, track, p);
+    RequestEngineSwap(track, EngineId::Sampler);
+    // A swap sets up the engine only. The filter after it belongs to the track.
+    for (int p = 0; p < kNumParams; ++p)
+        SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+    return true;
 }
 
 void App::RequestEngineSwap(int track, EngineId engine) {
@@ -440,10 +478,7 @@ void App::RequestEngineSwap(int track, EngineId engine) {
         pendingEngine_[track] = int(engine);
         return;
     }
-    const auto relaxed = std::memory_order_relaxed;
-    float params[kNumParams];
-    for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[track][p].load(relaxed);
-    if (!core_.SwapEngine(track, engine, params)) pendingEngine_[track] = int(engine);
+    if (!StartEngineSwap(track, engine)) pendingEngine_[track] = int(engine);
 }
 
 void App::InputLoop() {
@@ -941,7 +976,7 @@ void App::Handle(const InputEvent& e) {
                 }
             } else if (e.index == uint8_t(Button::Engine)) {
                 const EngineId current = EngineId(model_.engine[track].load(relaxed));
-                const EngineId next = NextAvailableEngine(current);
+                const EngineId next = NextEngine(track, current);
                 if (next != current) {
                     model_.engine[track].store(uint8_t(next), relaxed);
                     for (int p = 0; p < 4; ++p) model_.params[track][p].store(DefaultParam(next, track, p), relaxed);

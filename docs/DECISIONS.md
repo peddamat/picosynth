@@ -87,3 +87,19 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Sequencer runs inside `AudioCore::Process` on the 16-frame control-block grid**, receiving
   patterns through a lock-free triple buffer (`Snapshot<PatternState>`). Onsets never depend on the
   sound card's period size, and zero-drift beat math keeps polymetric tracks locked.
+
+## Milestone 4 choices (23 December 2026)
+
+- **Tracks can be stereo.** The owner wants stereo samples, with mixing down to mono as an option
+  that halves their RAM. An engine that returns true from `IsStereo()` gets a second filter in
+  `TrackStrip`. Mono engines take the old path and pay nothing for it.
+- **The `SAMPLER` view's right-hand knobs are the shared `CUTOFF / RESO / DECAY / FX SEND`**, not the
+  mockup's `ATTACK / RELEASE / FILTER / DRIVE`. That keeps step locks, `LOCK` and the `SOUND` view
+  the same for every engine.
+- **Samples are immutable and reference counted.** An engine holds a reference, so a sample is freed
+  after the audio thread has retired its last engine, and never on the audio thread. Loading another
+  file is therefore an ordinary engine swap.
+- **With 2 or more slices, notes ignore `NoteOff` and play to the end of the slice**, like a drum
+  machine. Because of that `VoiceEngine` has `Panic()`, which has to silence everything.
+- **Sliced notes keep the `PITCH` they started with.** Otherwise a `PITCH` lock on one step would
+  bend the tail of the step before it.

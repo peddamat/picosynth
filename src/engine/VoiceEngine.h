@@ -26,6 +26,17 @@ public:
     // Overwrites out[0..frames). frames is at most kControlFrames.
     virtual void Process(float* out, size_t frames) = 0;
 
+    // Engines that produce two different channels override both. AudioCore then calls this one
+    // instead of Process. Must not change while the engine is in use.
+    virtual bool IsStereo() const { return false; }
+    virtual void ProcessStereo(float* left, float* right, size_t frames) {
+        Process(left, frames);
+        for (size_t i = 0; i < frames; ++i) right[i] = left[i];
+    }
+
+    // All sound must stop soon, including notes that ignore NoteOff.
+    virtual void Panic() {}
+
     // True when the engine runs its own amplitude envelope / LPG, so TrackStrip bypasses its amp
     // envelope while keeping the SVF filter, mute, and FX send.
     virtual bool HasOwnEnvelope() const { return false; }
