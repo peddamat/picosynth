@@ -37,6 +37,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
@@ -51,7 +52,11 @@ preview on or off, its level, the track, and stereo or mono.
 The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
 selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
-for Clouds, one for the delay, and one with the return levels, the output and the limiter.
+for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
+`PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
+While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
+octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
+tap. A short tap still selects the strip mode `PERFORM`.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
 folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next

@@ -47,6 +47,9 @@ private:
     void HandleEvent(const SDL_Event& event);
     void HandleKey(int scancode, bool down);
     void Touch(int encoder);
+    bool PressPerformPage(int x, int y);
+    void DragAmount(int x);
+    void ReleasePerformPage();
     void ReleaseAllNotes();
     int EncoderAt(int x, int y) const;
     int ButtonAt(int x, int y) const;
@@ -61,6 +64,8 @@ private:
     // Main thread only.
     int touched_ = -1, dragging_ = -1, dragY_ = 0;
     int octave_ = 3;
+    int throwPad_ = -1;         // the one the mouse holds on the PERFORM page
+    bool draggingAmount_ = false;
     int keyNote_[512];
     bool showDirty_ = false, quit_ = false;
     double lastDraw_ = 0.0;

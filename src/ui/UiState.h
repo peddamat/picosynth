@@ -6,6 +6,7 @@
 #include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "engine/Throws.h"
 #include "ui/SamplerState.h"
 
 namespace monad {
@@ -23,7 +24,7 @@ struct UiState {
     bool muted = false;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
-    float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {};
+    float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;
@@ -42,6 +43,9 @@ struct UiState {
     float repeatVel = 0.88f;
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
+    bool perform = false;    // the right screen shows the pad effects
+    uint16_t throwHeld = 0;  // bit per ThrowId
+    float throwAmount = kThrowAmount;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
     bool lockActive = false;

@@ -67,15 +67,20 @@ void PanGains(float value01, float& left, float& right);
 void FormatLevel(float value01, char* text, size_t size);
 void FormatPan(float value01, char* text, size_t size);
 
-// The effects, four knobs a page. SEND A goes to Clouds and SEND B to the delay.
+// The effects, four knobs a page. SEND A goes to Clouds and SEND B to the delay. The last page is the pump:
+// every note of its source track takes the other tracks down for a moment.
 enum FxSlot {
     kFxPosition, kFxSize, kFxDensity, kFxTexture,
     kFxMode, kFxPitch, kFxFeedback, kFxReverb,
     kDelayTime, kDelayFeedback, kDelayTone, kDelayWidth,
     kCloudsReturn, kDelayReturn, kDelayToClouds, kFxFreeze,
+    kNumProjectFx,  // what the fx line of a project holds. The pump has its own
+    kPumpSource = kNumProjectFx, kPumpRelease,
     kNumFxParams
 };
-constexpr int kNumFxPages = kNumFxParams / 4;
+constexpr int kNumFxPages = 5;
+constexpr int kPumpDepthKnob = -1, kNoKnob = -2;
+int FxSlotAt(int page, int knob);  // knob 0..3. An FxSlot, or one of the two above
 const char* FxParamName(int slot);
 float DefaultFxParam(int slot);
 void FormatFxParam(int slot, float value01, char* text, size_t size);
@@ -87,6 +92,10 @@ float DelaySteps(float value01);            // length of a repeat in sixteenth n
 float DelayLowPassHz(float value01);        // below the middle of TONE
 float DelayHighPassHz(float value01);       // above it
 bool FreezeOn(float value01);
+int PumpSource(float value01);  // a track, 0..7
+float PumpReleaseSeconds(float value01);  // 50 ms .. 1 s
+float PumpCurve(float phase01);  // 1 right after the note, 0 when the release is over
+bool IsDrumSound(EngineId engine, const float params[kNumParams]);
 
 float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 

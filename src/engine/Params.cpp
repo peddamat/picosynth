@@ -135,14 +135,16 @@ constexpr int kNumDelayTimes = int(sizeof kDelayTimes / sizeof kDelayTimes[0]);
 const char* FxParamName(int slot) {
     static const char* const names[kNumFxParams] = {
         "POSITION", "SIZE", "DENSITY", "TEXTURE", "MODE", "PITCH", "FEEDBACK", "REVERB",
-        "TIME", "FEEDBACK", "TONE", "WIDTH", "CLOUDS", "DELAY", "DLY>CLDS", "FREEZE"};
+        "TIME", "FEEDBACK", "TONE", "WIDTH", "CLOUDS", "DELAY", "DLY>CLDS", "FREEZE",
+        "SOURCE", "RELEASE"};
     return names[slot >= 0 && slot < kNumFxParams ? slot : 0];
 }
 
 float DefaultFxParam(int slot) {
     static constexpr float values[kNumFxParams] = {
         0.30f, 0.50f, 0.78f, 0.60f, 0.0f, 0.5f, 0.20f, 0.40f,
-        7.0f / 11.0f, 0.40f, 0.40f, 1.0f, kDefaultLevel, kDefaultLevel, 0.0f, 0.0f};
+        7.0f / 11.0f, 0.40f, 0.40f, 1.0f, kDefaultLevel, kDefaultLevel, 0.0f, 0.0f,
+        0.0f, 0.5f};
     return values[slot >= 0 && slot < kNumFxParams ? slot : 0];
 }
 
@@ -156,6 +158,22 @@ float DelaySteps(float v) { return kDelayTimes[StepOf(v, kNumDelayTimes)].steps;
 float DelayLowPassHz(float v) { return 400.0f * std::pow(40.0f, 2.0f * v); }
 float DelayHighPassHz(float v) { return v <= 0.5f ? 20.0f : 20.0f * std::pow(100.0f, 2.0f * v - 1.0f); }
 bool FreezeOn(float v) { return v > 0.5f; }
+
+int FxSlotAt(int page, int knob) {
+    if (page < kNumFxPages - 1) return page * 4 + knob;
+    return knob == 0 ? kPumpDepthKnob : knob < 3 ? kPumpSource + knob - 1 : kNoKnob;
+}
+int PumpSource(float v) { return StepOf(v, 8); }
+float PumpReleaseSeconds(float v) { return 0.05f * std::pow(20.0f, v); }
+float PumpCurve(float phase) {
+    const float left = phase < 0.0f ? 1.0f : phase > 1.0f ? 0.0f : 1.0f - phase;
+    return left * left * (3.0f - 2.0f * left);
+}
+bool IsDrumSound(EngineId engine, const float params[kNumParams]) {
+    // The last three Plaits models are a bass drum, a snare and a hi-hat.
+    return engine == EngineId::DaisyDrum ||
+           (engine == EngineId::Plaits && PlaitsModelIndex(params[0]) >= kNumPlaitsModels - 3);
+}
 
 void FormatFxParam(int slot, float v, char* text, size_t size) {
     switch (slot) {
@@ -171,6 +189,8 @@ void FormatFxParam(int slot, float v, char* text, size_t size) {
         case kCloudsReturn:
         case kDelayReturn: FormatLevel(v, text, size); break;
         case kFxFreeze: std::snprintf(text, size, FreezeOn(v) ? "ON" : "OFF"); break;
+        case kPumpSource: std::snprintf(text, size, "TRK %d", PumpSource(v) + 1); break;
+        case kPumpRelease: std::snprintf(text, size, "%dms", int(PumpReleaseSeconds(v) * 1000.0f + 0.5f)); break;
         default: std::snprintf(text, size, "%d%%", int(v * 100.0f + 0.5f)); break;
     }
 }

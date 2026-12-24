@@ -167,6 +167,7 @@ public:
             nextStepSample_ = 0.0;
         }
 
+        blockStart_ = -1.0;
         if (!pattern.playing) {
             if (wasPlaying_) ReleaseAllTracks(emit);
             wasPlaying_ = false;
@@ -264,11 +265,14 @@ public:
             }
         }
 
+        blockStart_ = sampleCursor_;
         sampleCursor_ += double(frames);
     }
 
     uint32_t StepCount() const { return stepDisplay_; }
     bool Playing() const { return wasPlaying_; }
+    // Samples from the first step to the start of the last block, without swing. Negative while stopped.
+    double BlockStart() const { return blockStart_; }
 
 private:
     template <typename EmitFn>
@@ -353,6 +357,7 @@ private:
     uint32_t stepDisplay_ = 0;
     uint32_t lastRestartCounter_ = 0;
     double sampleCursor_ = 0.0;
+    double blockStart_ = -1.0;
     double nextStepSample_ = 0.0;
     uint32_t rngState_ = 0x9E3779B9u;
     int gateRemaining_[kNumTracks]{};

@@ -313,6 +313,10 @@ void TestControlReports() {
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 6);
+        r[6] = 0x00;  // of these, only PERFORM has to be known when it is let go
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::StripPerform) && Near(ev[0].value, 0.0f));
         r[6] = 0x04;  // ERASE pressed
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
@@ -567,6 +571,19 @@ void TestScreenEncoder() {
     }
 }
 
+void TestPerformLeds() {
+    monad::PanelState st{};
+    st.perform = true;
+    st.throwHeld = 1u << monad::kStutter4;  // bottom left
+    st.throwAmount = 0.5f;
+    uint8_t out[63];
+    monad::BuildMk3PadLedReport(st, out);
+    for (int pad = 0; pad < 16; ++pad) CHECK((out[26 + pad] & 3) == (pad == 12 ? 3 : 1));
+    for (int i = 0; i < 25; ++i) CHECK((out[1 + i] & 3) == (i <= 12 ? 3 : 0));  // without a finger on the strip
+    monad::BuildMk3ButtonLedReport(st, out);
+    CHECK(out[28] == 127);
+}
+
 void TestPadLedReport() {
     auto checkValidPalette = [](const uint8_t report[42]) {
         CHECK(report[0] == 0x81);
@@ -676,6 +693,7 @@ int main() {
     TestPadReports();
     TestScreenEncoder();
     TestPadLedReport();
+    TestPerformLeds();
     std::printf("mk3_test ok\n");
     return 0;
 }

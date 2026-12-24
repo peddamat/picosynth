@@ -50,7 +50,8 @@ struct ScriptedMk3 final : Mk3Backend {
 struct QueueMk3 final : Mk3Backend {
     std::mutex mutex;
     std::vector<InputEvent> events;
-    std::atomic<int> engine{-1}, view{-1}, overlay{-1};
+    std::atomic<int> engine{-1}, view{-1}, overlay{-1}, perform{0}, held{0}, stripMode{-1};
+    std::atomic<float> amount{0.0f};
     std::atomic<float> knob[8]{};
 
     void Push(InputEvent::Type type, int index, float value) {
@@ -75,6 +76,10 @@ struct QueueMk3 final : Mk3Backend {
         engine = int(p.engine);
         view = p.view;
         overlay = int(p.overlay);
+        perform = p.perform;
+        held = p.throwHeld;
+        stripMode = int(p.stripMode);
+        amount = p.throwAmount;
         for (int i = 0; i < 8; ++i) knob[i] = p.encoders[i];
     }
 };
@@ -377,7 +382,75 @@ static void TestProjects() {
     std::filesystem::remove_all(folder);
 }
 
+// Tap, hold and SHIFT on PERFORM, and pads that outlive it.
+static void TestPerform() {
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    std::atomic<bool> running{true};
+    std::atomic<float> last{0.0f};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            for (float v : out) last = std::max(last * 0.999f, std::fabs(v));
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto button = [&](Button b, bool down) { mk3.Push(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); };
+    const auto pad = [&](int p, bool down) { mk3.Push(InputEvent::Type::PadHit, p, down ? 0.9f : 0.0f); };
+
+    waitFor("start", [&] { return mk3.stripMode == int(StripMode::Pitch); });
+    button(Button::StripPerform, true);
+    button(Button::StripPerform, false);
+    waitFor("a tap selects the strip mode", [&] { return mk3.stripMode == int(StripMode::Perform); });
+    CHECK(mk3.perform == 0 && mk3.held == 0);
+    button(Button::StripPitch, true);
+    waitFor("PITCH", [&] { return mk3.stripMode == int(StripMode::Pitch); });
+
+    button(Button::StripPerform, true);
+    waitFor("the page", [&] { return mk3.perform == 1; });
+    pad(kOctaveUp, true);
+    waitFor("an effect", [&] { return mk3.held == 1 << kOctaveUp; });
+    CHECK(last == 0.0f, "the pad must not play a note");
+    mk3.Push(InputEvent::Type::StripTouch, 0, 0.25f);
+    mk3.Push(InputEvent::Type::StripTouch, 0, -1.0f);
+    waitFor("the amount stays", [&] { return std::fabs(mk3.amount - 0.25f) < 0.001f; });
+    button(Button::StripPerform, false);
+    waitFor("the page is gone", [&] { return mk3.perform == 0; });
+    CHECK(mk3.held == 1 << kOctaveUp && mk3.stripMode == int(StripMode::Pitch), "the pad is still down");
+    pad(kOctaveUp, false);
+    waitFor("the effect ends with its pad", [&] { return mk3.held == 0; });
+    pad(3, true);
+    waitFor("pads play again", [&] { return last > 0.01f; });
+    pad(3, false);
+
+    button(Button::Shift, true);
+    button(Button::StripPerform, true);
+    button(Button::StripPerform, false);
+    button(Button::Shift, false);
+    waitFor("SHIFT keeps it", [&] { return mk3.perform == 1; });
+    CHECK(std::fabs(mk3.amount - kThrowAmount) < 0.001f, "it starts again");
+    pad(kSoloThrow, true);
+    waitFor("SOLO", [&] { return mk3.held == 1 << kSoloThrow; });
+    button(Button::Stop, true);
+    button(Button::Stop, true);
+    waitFor("two STOPs end everything", [&] { return mk3.held == 0; });
+    button(Button::StripPerform, true);
+    button(Button::StripPerform, false);
+    waitFor("a tap ends it", [&] { return mk3.perform == 0; });
+    CHECK(mk3.stripMode == int(StripMode::Pitch), "that tap does nothing else");
+    app->Stop();
+    running = false;
+    audio.join();
+}
+
 int main() {
+    TestPerform();
     TestSampler();
     TestBrowser();
     TestProjects();
