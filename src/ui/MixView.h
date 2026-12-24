@@ -27,6 +27,7 @@ int RepeatMs(const UiState& s);
 int BarLength(const UiState& s, int bar);
 
 const char* ParamName(int slot, const UiState& s);
+bool KnobAutomated(int slot, const UiState& s);
 float EncoderValue(int slot, const UiState& s);  // 0..1
 void FormatParam(int slot, const UiState& s, char* text, size_t size);
 

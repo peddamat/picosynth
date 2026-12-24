@@ -64,7 +64,9 @@ AudioCore::AudioCore() {
             baseParams_[t][p] = def;
             Apply({AudioEvent::Type::Param, uint8_t(t), uint8_t(p), def});
         }
-        plockMask_[t] = 0;
+        SetBase(t, kLockLevel, kDefaultLevel);
+        SetBase(t, kLockPan, kDefaultPan);
+        SetBase(t, kLockSendB, 0.0f);
     }
 }
 
@@ -83,6 +85,42 @@ AudioCore::~AudioCore() {
 void AudioCore::SetPattern(const PatternState& pattern) {
     pattern_.Back() = pattern;
     pattern_.Publish();
+}
+
+void AudioCore::SetSlot(int track, int slot, float value) {
+    Track& t = tracks_[track];
+    if (slot < kNumParams) {
+        t.slotPtr[t.pendingBank >= 0 ? uint8_t(t.pendingBank) : t.activeBank]->SetParam(slot, value);
+        t.strip.SetParam(slot, value);
+    } else if (slot == kLockSendB) {
+        t.sendB = value;
+        if (!TrackActive(t)) SnapSends(t);
+    } else {
+        (slot == kLockLevel ? t.level : t.pan) = value;
+        SetMixGains(t);
+    }
+}
+
+// A knob of the user. It also ends a lock on it.
+void AudioCore::SetBase(int track, int slot, float value) {
+    baseParams_[track][slot] = value;
+    lockMask_[track] &= uint16_t(~(1u << slot));
+    SetSlot(track, slot, value);
+}
+
+void AudioCore::ApplyLocks(int track, const StepLock* locks) {
+    for (int i = 0; i < kStepLocks; ++i) {
+        const int slot = locks[i].slot;
+        if (slot < 0 || slot >= kNumLockSlots) continue;
+        SetSlot(track, slot, locks[i].Value01());
+        lockMask_[track] |= uint16_t(1u << slot);
+    }
+}
+
+void AudioCore::RestoreSlots(int track, uint16_t slots) {
+    slots &= lockMask_[track];
+    for (int slot = 0; slots >> slot != 0; ++slot)
+        if (slots >> slot & 1) SetBase(track, slot, baseParams_[track][slot]);
 }
 
 void AudioCore::SetMixGains(Track& tr) {
@@ -313,6 +351,7 @@ void AudioCore::Apply(const AudioEvent& e) {
     Track& t = tracks_[ti];
     switch (e.type) {
         case AudioEvent::Type::NoteOn:
+            if (!seq_.Playing()) RestoreSlots(ti, 0xFFFF);  // played by hand after the sequencer stopped
             if (ti == pumpSource_) pumpPhase_ = 0.0f;  // also when it is muted
             if (t.pendingBank >= 0) {
                 t.hasDeferredNote = true;
@@ -349,14 +388,7 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         }
         case AudioEvent::Type::Param: {
-            const int p = e.index & 7;
-            baseParams_[ti][p] = e.value;
-            plockMask_[ti] &= uint8_t(~(1u << p));
-            if (t.pendingBank >= 0)
-                t.slotPtr[t.pendingBank]->SetParam(e.index, e.value);
-            else
-                t.slotPtr[t.activeBank]->SetParam(e.index, e.value);
-            t.strip.SetParam(e.index, e.value);
+            SetBase(ti, e.index & 7, e.value);
             if (!TrackActive(t)) {
                 t.strip.SnapTargets();
                 SnapSends(t);
@@ -368,16 +400,13 @@ void AudioCore::Apply(const AudioEvent& e) {
             if (!TrackActive(t)) t.strip.SnapTargets();
             break;
         case AudioEvent::Type::TrackLevel:
-            t.level = e.value;
-            SetMixGains(t);
+            SetBase(ti, kLockLevel, e.value);
             break;
         case AudioEvent::Type::TrackPan:
-            t.pan = e.value;
-            SetMixGains(t);
+            SetBase(ti, kLockPan, e.value);
             break;
         case AudioEvent::Type::TrackSendB:
-            t.sendB = e.value;
-            if (!TrackActive(t)) SnapSends(t);
+            SetBase(ti, kLockSendB, e.value);
             break;
         case AudioEvent::Type::TrackPump:
             t.pump = e.value;
@@ -426,15 +455,7 @@ void AudioCore::Apply(const AudioEvent& e) {
                 tr.bend = 0.0f;
                 ApplyBend(tr);
                 tr.slotPtr[tr.activeBank]->Panic();
-                if (plockMask_[k] != 0) {
-                    for (int p = 0; p < kNumParams; ++p) {
-                        if ((plockMask_[k] & uint8_t(1u << p)) != 0) {
-                            tr.slotPtr[tr.activeBank]->SetParam(p, baseParams_[k][p]);
-                            tr.strip.SetParam(p, baseParams_[k][p]);
-                        }
-                    }
-                    plockMask_[k] = 0;
-                }
+                RestoreSlots(k, 0xFFFF);
                 tr.strip.Reset();
             }
             if (preview_.playing) preview_.engine->Panic();
@@ -478,32 +499,15 @@ void AudioCore::Process(float* stereo, size_t frames) {
 
             const PatternState& pat = pattern_.Read();
             seq_.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
-                if (tr.noteOn) {
-                    const int ti = tr.track & 7;
-                    Track& track = tracks_[ti];
-                    if (plockMask_[ti] != 0) {
-                        for (int p = 0; p < kNumParams; ++p) {
-                            if ((plockMask_[ti] & uint8_t(1u << p)) != 0) {
-                                const float base = baseParams_[ti][p];
-                                if (track.pendingBank >= 0)
-                                    track.slotPtr[track.pendingBank]->SetParam(p, base);
-                                else
-                                    track.slotPtr[track.activeBank]->SetParam(p, base);
-                                track.strip.SetParam(p, base);
-                            }
-                        }
-                        plockMask_[ti] = 0;
-                    }
-                    if (tr.plockSlot >= 0 && tr.plockSlot < kNumParams) {
-                        const int p = int(tr.plockSlot);
-                        if (track.pendingBank >= 0)
-                            track.slotPtr[track.pendingBank]->SetParam(p, tr.plockValue);
-                        else
-                            track.slotPtr[track.activeBank]->SetParam(p, tr.plockValue);
-                        track.strip.SetParam(p, tr.plockValue);
-                        plockMask_[ti] |= uint8_t(1u << p);
-                    }
+                const int ti = tr.track & 7;
+                if (tr.noteOn) {  // a note ends the locks before it
+                    uint16_t locked = 0;
+                    for (int l = 0; tr.locks && l < kStepLocks; ++l)
+                        if (tr.locks[l].slot >= 0) locked |= uint16_t(1u << tr.locks[l].slot);
+                    RestoreSlots(ti, uint16_t(~locked));
                 }
+                if (tr.locks) ApplyLocks(ti, tr.locks);
+                if (!tr.hasNote) return;
                 Apply({tr.noteOn ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, tr.track, tr.note,
                        tr.velocity});
             });
@@ -511,6 +515,10 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
                 seqStep_.store(lastSeqStep_, std::memory_order_relaxed);
+                // Locks that were erased, or that another pattern had, must not stay on a track without notes.
+                for (int t = 0; t < kNumTracks; ++t)
+                    if (lockMask_[t] != 0 && lastSeqPlaying_)
+                        RestoreSlots(t, uint16_t(~LockedSlots(pat.tracks[t])));
                 Publish();
             }
 

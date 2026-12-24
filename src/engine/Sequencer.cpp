@@ -43,6 +43,58 @@ void Sequencer::Reset() {
     for (int i = 0; i < 4; ++i) repeatActiveNotes_[i] = 0;
 }
 
+const StepLock* FindLock(const SeqStep& step, int slot) {
+    for (const StepLock& lock : step.locks)
+        if (slot >= 0 && lock.slot == slot) return &lock;
+    return nullptr;
+}
+
+bool SetLock(SeqStep& step, int slot, float value01) {
+    if (slot < 0 || slot >= kNumLockSlots) return false;
+    for (StepLock& lock : step.locks) {
+        if (lock.slot >= 0 && lock.slot != slot) continue;
+        lock.slot = int8_t(slot);
+        lock.value = uint8_t(Clamp01(value01) * 255.0f + 0.5f);
+        return true;
+    }
+    return false;
+}
+
+bool ClearLock(SeqStep& step, int slot) {
+    if (!FindLock(step, slot)) return false;
+    StepLock kept[kStepLocks];
+    int count = 0;
+    for (const StepLock& lock : step.locks)
+        if (lock.slot != slot) kept[count++] = lock;
+    std::copy(kept, kept + kStepLocks, step.locks);
+    return true;
+}
+
+void ClearLocks(SeqStep& step) {
+    for (StepLock& lock : step.locks) lock = {};
+}
+
+int LockCount(const SeqStep& step) {
+    int count = 0;
+    while (count < kStepLocks && step.locks[count].slot >= 0) ++count;
+    return count;
+}
+
+uint16_t LockedSlots(const SeqTrackPattern& track) {
+    uint16_t slots = 0;
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    for (int s = 0; s < len; ++s)
+        for (const StepLock& lock : track.steps[s].locks)
+            if (lock.slot >= 0) slots |= uint16_t(1u << lock.slot);
+    return slots;
+}
+
+const char* LockName(EngineId engine, int slot) {
+    static constexpr const char* const kMixer[] = {"LEVEL", "PAN", "SEND B"};
+    if (slot < kNumParams) return ParamName(engine, slot);
+    return slot < kNumLockSlots ? kMixer[slot - kNumParams] : "";
+}
+
 void InitDefaultPatterns(PatternState& state) {
     state.playing = false;
     state.bpm = 124.0f;
@@ -359,7 +411,7 @@ uint32_t NextMutateRand(uint32_t& s) {
 bool TrackPatternHasSteps(const SeqTrackPattern& track) {
     const int len = ClampInt(int(track.length), 1, kSeqSteps);
     for (int s = 0; s < len; ++s) {
-        if (track.steps[s].active) return true;
+        if (track.steps[s].active || LockCount(track.steps[s]) > 0) return true;
     }
     return false;
 }
@@ -435,7 +487,7 @@ float PatternOverlayEncoderValue(int slot, const PatternState& pat, const Patter
         case 6:
             return Clamp01(float(bank.dupTarget) / float(kPatternSlots - 1));
         case 7:
-            return step.plockSlot >= 0 ? Clamp01(float(step.plockValue) / 255.0f) : 0.0f;
+            return FindLock(step, kCutoff) ? FindLock(step, kCutoff)->Value01() : 0.0f;
         default:
             return 0.0f;
     }
@@ -471,8 +523,8 @@ void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternB
             std::snprintf(text, size, "P%d", int(bank.dupTarget & 3u) + 1);
             break;
         case 7:
-            if (step.plockSlot >= 0 && step.plockSlot < kNumParams) {
-                std::snprintf(text, size, "%d%%", int(float(step.plockValue) * 100.0f / 255.0f + 0.5f));
+            if (const StepLock* lock = FindLock(step, kCutoff)) {
+                std::snprintf(text, size, "%d%%", int(lock->Value01() * 100.0f + 0.5f));
             } else {
                 std::snprintf(text, size, "OFF");
             }

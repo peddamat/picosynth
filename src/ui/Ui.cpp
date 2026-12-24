@@ -40,7 +40,7 @@ private:
 int Voice(const UiState& s) { return s.audio ? s.audio->activeVoices >> s.track & 1 : 0; }
 
 uint64_t HeaderLeftKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.engine).Add(s.muted).Add(Voice(s));
+    return Key().Add(s.track).Add(s.engine).Add(s.muted).Add(Voice(s)).Add(sound::AutoBadge(s));
 }
 uint64_t EngineStripKey(const UiState& s, int) { return Key().Add(s.track).Add(s.engine); }
 uint64_t TrackKey(const UiState& s, int) { return Key().Add(s.track); }
@@ -53,7 +53,8 @@ uint64_t FilterKey(const UiState& s, int) {
 uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.params[kDecay]); }
 uint64_t EncoderKey(const UiState& s, int slot) {
     Key k;
-    k.Add(s.track).Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0)).Add(s.params[slot]).Add(s.touchedEncoder == slot);
+    k.Add(s.track).Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0)).Add(s.params[slot]).Add(s.touchedEncoder == slot)
+        .Add(Automated(s, slot));
     if (s.engine == EngineId::SoundFont && slot < 2 && s.sampler) {
         const FontPresets& font = s.sampler->font;
         const FontPresets::Entry& entry = font.entries[FontPresetIndex(font, s.params[0], s.params[1])];
@@ -93,7 +94,7 @@ uint64_t SeqHeaderLeftKey(const UiState& s, int) {
         .Add(trk.steps[sel].condA)
         .Add(trk.steps[sel].condB)
         .Add(trk.steps[sel].ratchet)
-        .Add(trk.steps[sel].plockSlot)
+        .Add(LockCount(trk.steps[sel]) > 0)
         .Add(SeqPlayingOf(s))
         .Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
 }
@@ -111,13 +112,13 @@ uint64_t SeqStepGridKey(const UiState& s, int) {
             .Add(trk.steps[i].prob)
             .Add(trk.steps[i].condB)
             .Add(trk.steps[i].ratchet)
-            .Add(trk.steps[i].plockSlot);
+            .Add(LockCount(trk.steps[i]) > 0);
     return k;
 }
 
 uint64_t SeqHeaderRightKey(const UiState& s, int) {
     const PatternState& p = SeqPat(s);
-    return Key().Add(s.track).Add(int(p.bpm + 0.5f)).Add(int(p.swing * 100.0f + 0.5f));
+    return Key().Add(s.track).Add(int(p.bpm + 0.5f)).Add(int(p.swing * 100.0f + 0.5f)).Add(sound::AutoBadge(s));
 }
 
 uint64_t SeqMatrixKey(const UiState& s, int) {
@@ -269,7 +270,7 @@ uint64_t PatternEventsBarKey(const UiState& s, int) {
     const PatternState& p = SeqPat(s);
     const int sel = s.selectedStep & (kSeqSteps - 1);
     const SeqStep& st = p.tracks[s.track].steps[sel];
-    return Key().Add(s.eventsMode).Add(s.track).Add(uint8_t(s.engine)).Add(sel).Add(st.plockSlot).Add(st.plockValue);
+    return Key().Add(s.eventsMode).Add(s.track).Add(uint8_t(s.engine)).Add(sel).Add(st.locks);
 }
 uint64_t PatternEncoderKey(const UiState& s, int slot) {
     const PatternState& p = SeqPat(s);
@@ -284,7 +285,7 @@ uint64_t PatternEncoderKey(const UiState& s, int slot) {
     else if (slot == 4) k.Add(s.bank.activeScene);
     else if (slot == 5) k.Add(uint8_t(s.bank.quantize));
     else if (slot == 6) k.Add(s.bank.dupTarget);
-    else k.Add(st.plockSlot).Add(st.plockValue);
+    else k.Add(st.locks);
     return k;
 }
 
@@ -297,7 +298,7 @@ uint64_t SamplerHeaderLeftKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[2]).Add(p.name).Add(p.frames).Add(p.channels)
         .Add(p.font.count);
 }
-uint64_t SamplerHeaderRightKey(const UiState& s, int) { return Key().Add(s.track).Add(SamplerOf(s).folder); }
+uint64_t SamplerHeaderRightKey(const UiState& s, int) { return Key().Add(s.track).Add(SamplerOf(s).folder).Add(sound::AutoBadge(s)); }
 uint64_t SamplerWaveKey(const UiState& s, int) {
     const SamplerState& p = SamplerOf(s);
     Key k;
@@ -375,11 +376,13 @@ uint64_t MixChannelKey(const UiState& s, int track) {
     const mix::Channel c = mix::ChannelOf(s, track);
     return Key().Add(c.meter).Add(c.level).Add(c.pan).Add(c.selected).Add(c.silent).Add(c.solo);
 }
+uint64_t MixHeaderLeftKey(const UiState& s, int) { return Key().Add(s.track).Add(sound::AutoBadge(s)); }
 uint64_t MixBarKey(const UiState& s, int bar) { return Key().Add(s.track).Add(mix::BarLength(s, bar)); }
 uint64_t MixEncoderKey(const UiState& s, int slot) {
     char text[16] = {};
     mix::FormatParam(slot, s, text, sizeof text);
-    return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text);
+    return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text)
+        .Add(mix::KnobAutomated(slot, s));
 }
 uint64_t MixHeaderRightKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.fxPage).Add(FxModeIndex(s.fx[kFxMode])).Add(mix::RepeatMs(s))
@@ -546,7 +549,7 @@ const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
          3},
     };
     static const Page mixPages[2] = {
-        {{{mix::kHeader, mix::DrawHeaderLeft, TrackKey, 0},
+        {{{mix::kHeader, mix::DrawHeaderLeft, MixHeaderLeftKey, 0},
           {mix::ChannelRect(0), mix::DrawChannel, MixChannelKey, 0},
           {mix::ChannelRect(1), mix::DrawChannel, MixChannelKey, 1},
           {mix::ChannelRect(2), mix::DrawChannel, MixChannelKey, 2},

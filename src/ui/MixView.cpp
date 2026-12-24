@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "ui/BrowserView.h"
+#include "ui/SoundView.h"
 
 namespace monad {
 namespace mix {
@@ -51,6 +52,11 @@ int BarLength(const UiState& s, int bar) {
 
 static int FxSlotOf(int slot, const UiState& s) { return FxSlotAt(s.fxPage, slot - 4); }
 
+bool KnobAutomated(int slot, const UiState& s) {
+    static constexpr int kSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
+    return slot < 4 && Automated(s, kSlots[slot]);
+}
+
 const char* ParamName(int slot, const UiState& s) {
     static const char* const names[4] = {"LEVEL", "PAN", "SEND A", "SEND B"};
     if (slot < 4) return names[slot];
@@ -82,6 +88,7 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     char text[32];
     std::snprintf(text, sizeof text, "TRK %d SELECTED", s.track + 1);
     Header(fb, "8-CH MIXER", text, kTrackColors[s.track]);
+    sound::DrawAutoBadge(fb, s);
 }
 
 void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
@@ -220,6 +227,7 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
     char text[16];
     FormatParam(slot, s, text, sizeof text);
     browser::DrawKnob(fb, s, slot, slot < 4 || FxSlotOf(slot, s) != kNoKnob, EncoderValue(slot, s), text, ParamName(slot, s));
+    if (KnobAutomated(slot, s)) sound::DrawAutomatedDot(fb, slot);
 }
 
 }  // namespace mix

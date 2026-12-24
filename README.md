@@ -37,6 +37,8 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `R` | `AUTO`: record knobs into the steps while the sequencer plays |
+| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `Tab` | Show the areas sent to the screens |
 
@@ -57,6 +59,11 @@ for Clouds, one for the delay, one with the return levels, the output and the li
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
+
+With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
+it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
+knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A red dot marks the
+knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
 folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next

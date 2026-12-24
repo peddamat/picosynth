@@ -153,6 +153,7 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r8 & 0x02u) != 0) PushButton(Button::ViewSeq, out);      // ARRANGER
     if ((r8 & 0x04u) != 0) PushButton(Button::Browser, out);
     if ((r8 & 0x10u) != 0) PushButton(Button::File, out);
+    if ((r8 & 0x20u) != 0) PushButton(Button::Auto, out);
 
     // Pad mode row + Fixed Velocity + Scene/Pattern/Events.
     if ((r4 & 0x01u) != 0) PushButton(Button::PadMode, out);
@@ -400,7 +401,7 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[0] = 0x80;
 
     // Byte numbers from docs/HARDWARE.md. These lights only know off, dim and bright. Buttons without a
-    // function (SETTINGS, AUTO, MACRO) and the four around the 4D encoder stay off.
+    // function (SETTINGS, MACRO) and the four around the 4D encoder stay off.
     const auto light = [](bool on) { return uint8_t(on ? 127 : 16); };
     const bool muted = ((state.mutedTracks >> state.track) & 1u) != 0;
     const bool soloed = ((state.soloTracks >> state.track) & 1u) != 0;
@@ -413,6 +414,7 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[6] = uint8_t((kWhitePalette << 2) | (state.view == 2 ? 3 : 0));  // SAMPLING has a colour light
     out[7] = out[8] = light(false);   // < >
     out[9] = light(state.overlay == Overlay::File);
+    out[11] = light(state.automation);
 
     for (int v = 0; v < 4; ++v) out[13 + v] = light(state.view == v);  // the buttons above the screens
     out[17] = light(state.playing);

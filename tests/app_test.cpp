@@ -10,6 +10,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "MakeSoundFont.h"
@@ -52,6 +53,8 @@ struct QueueMk3 final : Mk3Backend {
     std::vector<InputEvent> events;
     std::atomic<int> engine{-1}, view{-1}, overlay{-1}, perform{0}, held{0}, stripMode{-1};
     std::atomic<float> amount{0.0f};
+    std::atomic<uint32_t> step{0};
+    std::atomic<bool> automation{false}, playing{false};
     std::atomic<float> knob[8]{};
 
     void Push(InputEvent::Type type, int index, float value) {
@@ -80,6 +83,9 @@ struct QueueMk3 final : Mk3Backend {
         held = p.throwHeld;
         stripMode = int(p.stripMode);
         amount = p.throwAmount;
+        step = p.seqStep;
+        automation = p.automation;
+        playing = p.playing;
         for (int i = 0; i < 8; ++i) knob[i] = p.encoders[i];
     }
 };
@@ -382,6 +388,188 @@ static void TestProjects() {
     std::filesystem::remove_all(folder);
 }
 
+// Records knobs into the steps, erases them, and looks at the result in saved projects.
+static void TestAutomation() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_auto_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            // Windows sleeps much longer than asked, so one period per sleep would take minutes.
+            for (int i = 0; i < 2; ++i) App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto turn = [&](int knob, float change) { mk3.Push(InputEvent::Type::EncoderTurn, knob, change); };
+    const auto touch = [&](int knob, bool on) { mk3.Push(InputEvent::Type::EncoderTouch, knob, on ? 1.0f : 0.0f); };
+    const auto pass = [&](uint32_t steps) {
+        const uint32_t from = mk3.step;
+        waitFor("steps", [&] { return mk3.step >= from + steps; });
+    };
+    const auto run = [&](bool on) {
+        mk3.Press(on ? Button::Restart : Button::Stop);
+        waitFor("play or stop", [&] { return mk3.playing == on; });
+        if (on) waitFor("the first step", [&] { return mk3.step < 8; });
+    };
+    int files = 0;
+    const auto save = [&] {  // SHIFT + push on the FILE page always makes a new file
+        char name[32];
+        std::snprintf(name, sizeof name, "PROJECT_%03d.monad", ++files);
+        mk3.Press(Button::File);
+        waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
+        mk3.Press(Button::Shift);
+        mk3.Press(Button::NavPush);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+        waitFor(name, [&] { return std::filesystem::exists(folder / name); });
+        mk3.Press(Button::File);
+        waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
+        std::ifstream in(folder / name, std::ios::binary);
+        auto project = std::make_unique<ProjectData>();
+        CHECK(ReadProject(std::string(std::istreambuf_iterator<char>(in), {}), *project) == LoadError::None);
+        return project;
+    };
+    const auto locked = [](const ProjectData& p, int slot) {
+        int count = 0;
+        for (const SeqStep& s : p.tracks[0].patterns[0].steps) count += FindLock(s, slot) != nullptr;
+        return count;
+    };
+
+    // Without AUTO, and with AUTO but stopped, a knob is only a knob.
+    run(true);
+    turn(kReso, 0.1f);
+    pass(3);
+    run(false);
+    mk3.Press(Button::Auto);
+    waitFor("AUTO", [&] { return mk3.automation.load(); });
+    turn(kReso, 0.1f);
+    auto p = save();
+    CHECK(LockedSlots(p->tracks[0].patterns[0]) == 0);
+
+    // Holding the knob after a turn goes on writing. Letting go ends it.
+    run(true);
+    touch(kCutoff, true);
+    turn(kCutoff, -0.2f);
+    pass(18);
+    const float cutoff = mk3.knob[kCutoff];
+    touch(kCutoff, false);
+    run(false);
+    p = save();
+    CHECK(locked(*p, kCutoff) == 16 && LockedSlots(p->tracks[0].patterns[0]) == 1u << kCutoff);
+    for (const SeqStep& s : p->tracks[0].patterns[0].steps)
+        CHECK(std::fabs(FindLock(s, kCutoff)->Value01() - cutoff) < 0.003f && LockCount(s) == 1);
+
+    // A new pass replaces only the steps where the knob moves.
+    run(true);
+    pass(1);
+    turn(kCutoff, 0.3f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    run(false);
+    p = save();
+    int changed = 0;
+    for (const SeqStep& s : p->tracks[0].patterns[0].steps) changed += FindLock(s, kCutoff)->Value01() > cutoff + 0.2f;
+    CHECK(changed >= 1 && changed < 16, "%d", changed);
+
+    // The mixer's knobs. The fifth knob finds no room and changes nothing that is there.
+    mk3.Press(Button::ViewMix);
+    waitFor("MIX", [&] { return mk3.view == int(View::Mix); });
+    run(true);
+    for (int knob : {0, 1, 3}) {
+        touch(knob, true);
+        turn(knob, 0.1f);
+        pass(18);
+        touch(knob, false);
+    }
+    touch(2, true);
+    turn(2, 0.5f);
+    pass(18);
+    touch(2, false);
+    run(false);
+    p = save();
+    CHECK(locked(*p, kLockLevel) == 16 && locked(*p, kLockPan) == 16 && locked(*p, kLockSendB) == 16);
+    CHECK(locked(*p, kCutoff) == 16 && locked(*p, kFxSend) == 0 && std::fabs(p->tracks[0].params[kFxSend] - 0.5f) < 0.001f);
+
+    // ERASE + a knob removes its locks and leaves the knob where it is, also while stopped and without AUTO.
+    mk3.Press(Button::Auto);
+    mk3.Press(Button::Erase);
+    turn(0, 0.05f);
+    mk3.Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
+    const float level = p->tracks[0].level;
+    p = save();
+    CHECK(locked(*p, kLockLevel) == 0 && locked(*p, kLockPan) == 16 && p->tracks[0].level == level);
+
+    // EVENTS adds to the selected step instead of replacing its lock.
+    mk3.Press(Button::Events);
+    turn(0, 0.1f);
+    p = save();
+    CHECK(locked(*p, kLockLevel) == 1 && LockCount(p->tracks[0].patterns[0].steps[0]) == 4);
+
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
+// ENGINE brings its own knob positions. A lock that ends must go back to those, not to the ones from before.
+static void TestLockAfterEngine() {
+    const std::filesystem::path file =
+        std::filesystem::temp_directory_path() / ("monad_lock_test_" + std::to_string(std::random_device()()) + ".wav");
+    WriteLevelWav(file, 12000, 48000);
+    {  // up in the first tenth, down after it, so the sign tells what START was
+        std::fstream f(file, std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(44 + 4800 * 2);
+        const int16_t down = -12000;
+        for (int i = 4800; i < 48000; ++i) f.write(reinterpret_cast<const char*>(&down), 2);
+    }
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    std::string error;
+    CHECK(app->LoadFile(0, file.u8string(), false, error), "%s", error.c_str());
+    std::atomic<bool> running{true};
+    std::atomic<float> last{0.0f};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            last = out[0];
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    waitFor("sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
+    mk3.Press(Button::Engine);
+    waitFor("another engine", [&] { return mk3.engine == int(EngineId::DaisyVa); });
+    mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.2f);
+    for (int i = 0; i < 4; ++i) mk3.Press(Button::Engine);
+    waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
+    mk3.Press(Button::Solo);    // the other tracks would hide it
+    mk3.Press(Button::Events);  // START of the first step
+    mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.6f);
+    mk3.Press(Button::Play);
+    waitFor("the locked step", [&] { return last < -0.05f; });
+    waitFor("a step without a lock", [&] { return last > 0.05f; });
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove(file);
+}
+
 // Tap, hold and SHIFT on PERFORM, and pads that outlive it.
 static void TestPerform() {
     QueueMk3 mk3;
@@ -450,10 +638,16 @@ static void TestPerform() {
 }
 
 int main() {
-    TestPerform();
-    TestSampler();
-    TestBrowser();
-    TestProjects();
+    const std::pair<const char*, void (*)()> tests[] = {
+        {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}};
+    for (const auto& test : tests) {
+        const auto start = std::chrono::steady_clock::now();
+        std::printf("%s\n", test.first);
+        std::fflush(stdout);  // so that a crash shows where it happened
+        test.second();
+        std::printf("  %.1f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    }
     ScriptedMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     std::atomic<bool> running{true};

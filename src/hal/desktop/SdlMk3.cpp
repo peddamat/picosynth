@@ -167,6 +167,7 @@ void SdlMk3::ReleasePerformPage() {
 void SdlMk3::ReleaseAllNotes() {
     ReleasePerformPage();
     Push(InputEvent::Type::Button, int(Button::StripPerform), 0.0f);
+    Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
     for (int& note : keyNote_) {
         if (note >= 0) Push(InputEvent::Type::NoteOff, note, 0.0f);
         note = -1;
@@ -192,6 +193,10 @@ void SdlMk3::HandleKey(int key, bool down) {
         if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
         return;
     }
+    if (key == SDL_SCANCODE_C) {
+        Push(InputEvent::Type::Button, int(Button::Erase), down ? 1.0f : 0.0f);
+        return;
+    }
     if (!down) return;
     const auto press = [this](Button b, int offset = 0) { Push(InputEvent::Type::Button, int(b) + offset, 1.0f); };
     if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F4)
@@ -200,6 +205,8 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::Track1, key - SDL_SCANCODE_1);
     else if (key == SDL_SCANCODE_M)
         press(Button::Mute);
+    else if (key == SDL_SCANCODE_R)
+        press(Button::Auto);
     else if (key == SDL_SCANCODE_N)
         press(Button::Engine);
     else if (key == SDL_SCANCODE_SPACE)
@@ -398,7 +405,7 @@ void SdlMk3::Draw() {
                   100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
     std::snprintf(line, sizeof line,
-                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   B BROWSE   P FILE   Q PERFORM   M MUTE   TAB DIRTY",
+                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   B BROWSE   P FILE   Q PERFORM   R AUTO   C ERASE   M MUTE   TAB DIRTY",
                   octave_);
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
 

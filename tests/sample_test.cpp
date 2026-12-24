@@ -780,7 +780,8 @@ static ProjectData RandomProject(std::minstd_rand& random) {
             for (SeqStep& s : pattern.steps) {
                 if (pick(2)) continue;
                 s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint8_t(1 + pick(16)), uint8_t(1 + pick(4)),
-                     uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), int8_t(pick(9) - 1), uint8_t(pick(256)), pick(2) != 0};
+                     uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), {}, pick(2) != 0};
+                for (int l = pick(6); l > 0; --l) SetLock(s, pick(kNumLockSlots), part());
             }
         }
     }
@@ -833,6 +834,12 @@ static void TestProjectFormat() {
     const std::string track = "track 1 plaits 1 0 0 0 0 0.5 0 0 0.25\n";
     CHECK(read(head + track + "end\n") == LoadError::None && back->tracks[0].params[kFxSend] == 0.0f &&
           back->tracks[0].params[kCutoff] == 0.5f, "FX SEND from before the effects");
+    CHECK(read(head + "step 1 1 1 1 48 100 100 8 1 1 1 4 99\nstep 1 1 2 0 48 100 100 8 1 1 1 4 99\nend\n") == LoadError::None);
+    CHECK(back->tracks[0].patterns[0].steps[0].locks[0].slot == kCutoff && back->tracks[0].patterns[0].steps[0].locks[0].value == 99);
+    CHECK(LockCount(back->tracks[0].patterns[0].steps[1]) == 0, "a lock without a note did nothing in older versions");
+    // Older versions read the step line only, so a single lock on a note must stay there.
+    CHECK(WriteProject(*back).find("locks ") == std::string::npos);
+    CHECK(read(head + "locks 2 1 3 2 4 10 9 20\nend\n") == LoadError::None && LockCount(back->tracks[1].patterns[0].steps[2]) == 2);
     const std::string effects = "fx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1\n";
     CHECK(read(head + effects + track + "end\n") == LoadError::None && back->tracks[0].params[kFxSend] == 0.25f);
     CHECK(read("monad-project 1\r\nbpm 90\r\nend\r\n") == LoadError::None && back->bpm == 90.0f, "edited on Windows");
@@ -840,7 +847,9 @@ static void TestProjectFormat() {
     CHECK(read("monad-project 2\nend\n") == LoadError::Unsupported);
     for (const char* bad : {"bpm nan", "bpm 1e9", "bpm", "track 9 dx7 1 0 0 0 0 0 0 0 0", "track 1 organ 1 0 0 0 0 0 0 0 0",
                             "track 1 dx7 1 0 0 0", "step 1 1 17 1 48 1 1 1 1 1 1 0 0", "file 1 0 ../secret.wav", "file 1 0 ",
-                            "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff", "mix 1 2 0", "mix 1 0.5", "sendb 1 2", "fx 0 0 0", "pump 0 0 0"})
+                            "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff", "mix 1 2 0", "mix 1 0.5", "sendb 1 2", "locks 1 1 1 5 0 0 1 0 2 0 3 0 4 0", "locks 1 1 1 1 11 0", "locks 1 1 1 1 4 256", "locks 1 1 1 2 4 0 4 0",
+                            "locks 1 1 1 2 4 0", "locks 1 1 1 0", "step 1 1 1 1 48 1 1 1 1 1 1 8 0",
+                            "fx 0 0 0", "pump 0 0 0"})
         CHECK(read(head + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
 }
 
