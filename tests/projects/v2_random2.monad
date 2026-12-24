@@ -1,0 +1,197 @@
+monad-project 2
+tempo bpm=86.9248047 swing=0.360570014
+repeat rate=1/8t gate=0.217050001 velocity=0.360509992
+key root=c scale=minor chord=sus2 follow=1,3,4,5,6,8
+song scene=4 quantize=1/2 chain=off muted=2,3,4,6,7
+scene 1 muted=1,3,7,8 bars=191 chain=on patterns=1,1,4,1,3,1,3,3
+scene 2 muted=8 bars=138 chain=on patterns=1,1,3,2,1,2,4,1
+scene 3 muted=1,3,7 bars=171 chain=off patterns=2,1,3,3,2,2,2,4
+scene 4 muted=2,4,6 bars=74 chain=off patterns=4,4,4,3,4,4,4,4
+scene 5 muted=2,4,5,6,7,8 bars=7 chain=off patterns=1,4,1,4,4,3,4,3
+scene 6 muted=1,4,8 bars=61 chain=on patterns=3,2,1,2,3,3,2,2
+scene 7 muted=2,6,7,8 bars=36 chain=on patterns=4,1,4,4,3,4,1,3
+scene 8 muted=3,4,6 bars=48 chain=on patterns=3,3,1,1,3,1,1,4
+fx clouds.position=0.0559399985 clouds.size=0.272100002 clouds.density=0.763740003 clouds.texture=0.153019994 clouds.mode=loop clouds.pitch=-17 clouds.feedback=0.130799994 clouds.reverb=0.53184998 clouds.level=0.443399996 clouds.freeze=on
+fx delay.time=1/16d delay.feedback=0.0788299963 delay.tone=0.638570011 delay.width=0.556810021 delay.level=0.314139992 delay.toclouds=0.874300003
+fx pump.source=4 pump.release=0.763189971
+track 1 engine=daisy pattern=1 level=0.091640003 pan=0.552030027 sendb=0.999660015 pump=0.862190008
+param 1 shape=0.291559994 detune=0.770370007 fold=0.532090008 sub=0.730430007 cutoff=0.461789995 reso=0.87173003 decay=0.843909979 fxsend=0.432119995
+patch 1 dx7=41086331632f3c0933030b02331a43715d63002920325849204b33610e0a0b63634955325d606344593d155663080e1a272e1919635b635e4e4b2424636305450a631230633b4358635550232a630406000f5875636350574f63330663634d3305591b582f4b14460c412c403208120b3128521d70113744092e5a1a0e541853
+pattern 1 1 length=12 euclid=2 rotate=4
+step 1 1 3 active=off note=10 vel=39 prob=82 gate=0.6875 cond=1:3 ratchet=3 lock.pan=0.9961 lock.reso=0.1333 lock.cutoff=0.2902 lock.fold=0.07843
+step 1 1 6 active=off note=37 vel=41 prob=28 gate=0.75 cond=4:1 lock.shape=0.4784
+step 1 1 7 active=off note=24 vel=122 prob=17 cond=1:2 ratchet=3 lock.sub=0.07059 lock.decay=0.9333
+step 1 1 9 active=off note=8 vel=31 prob=14 gate=0.375 cond=1:4 ratchet=4
+step 1 1 10 active=off note=7 vel=110 prob=87 gate=0.875 cond=2:4 ratchet=3 lock.detune=0.6863 lock.sendb=0.3216 lock.pan=0.7059
+step 1 1 15 active=off note=70 vel=57 prob=6 gate=0.375 cond=3:3 ratchet=2 lock.decay=0.5961
+pattern 1 4 length=16 euclid=3 rotate=13
+step 1 4 3 active=off note=41 vel=7 prob=96 gate=0.6875 cond=2:3 ratchet=2
+step 1 4 8 active=off note=40 vel=91 prob=96 gate=0.75 cond=1:4 ratchet=3 lock.pan=0.8196 lock.sub=0.102 lock.fold=0.6745
+step 1 4 9 active=off note=34 vel=113 prob=44 gate=0.125 cond=4:2 ratchet=3 lock.cutoff=0.06667 lock.fxsend=0.8
+step 1 4 10 note=73 vel=64 prob=52 gate=0.5625 cond=4:2 ratchet=3 lock.reso=0.3216 lock.fold=0.7529
+step 1 4 11 note=63 vel=59 prob=15 gate=0.875 cond=2:3 ratchet=2 lock.sendb=0.949 lock.level=0.5059 lock.pan=0.3137
+step 1 4 14 note=65 vel=23 prob=32 gate=0.25 cond=2:2 lock.pan=0.9451 lock.shape=0.5137 lock.fxsend=0.5647 lock.decay=0.8588
+step 1 4 16 note=88 vel=59 prob=54 gate=0.3125 cond=2:4 ratchet=4 lock.pan=0.07451 lock.decay=0.3922
+track 2 engine=plaits pattern=2 level=0.844479978 pan=0.445430011 sendb=0.317039996 pump=0.268940002
+param 2 model=particle harmonics=0.609499991 timbre=0.544960022 morph=0.787549973 cutoff=0.881110013 reso=0.477290004 decay=0.833530009 fxsend=0.629830003
+patch 2 dx7=5663636063222f2c575d060a270c482d44063d185428632301631725042b0c636f633a606356305e63571d23040456194a2a3f5607355a18126312090a1c03401d351712524328635b046327513853000f05494a23291e4e136050286363576307561a630d4c550c4507633f633b1107450b232328300b3142383145533b2860
+pattern 2 1 length=16 euclid=11 rotate=7
+step 2 1 2 active=off note=23 vel=67 prob=86 gate=0.1875 cond=4:2 ratchet=4 lock.timbre=0.2353 lock.decay=0.5529
+step 2 1 3 active=off note=27 vel=38 prob=80 cond=1:3 ratchet=4
+step 2 1 4 active=off note=84 vel=120 prob=55 gate=0.3125 cond=3:1 ratchet=3 lock.cutoff=0.2039 lock.pan=0.298
+step 2 1 7 note=67 vel=65 prob=25 gate=0.6875 cond=2:3 ratchet=2 lock.level=0.7294 lock.cutoff=0.2078
+step 2 1 8 note=85 vel=54 prob=25 gate=0.8125 cond=1:2 ratchet=4 lock.timbre=0.8549 lock.reso=0.1529
+step 2 1 9 note=92 vel=108 prob=37 gate=1 ratchet=4 lock.harmonics=0.03922 lock.pan=0.9647 lock.decay=0.01176
+step 2 1 10 active=off note=98 vel=11 prob=72 gate=0.6875 cond=4:4 ratchet=2 lock.reso=0.9608
+step 2 1 16 note=68 vel=38 prob=88 gate=0.625 ratchet=4 lock.decay=0.3333 lock.fxsend=0.4902 lock.model=formant
+pattern 2 2 length=3 euclid=12 rotate=0
+step 2 2 2 active=off note=26 vel=22 prob=80 gate=0.625 cond=3:2 lock.reso=0.8902 lock.decay=0.4353
+step 2 2 5 note=43 vel=67 prob=89 gate=0.9375 cond=1:4 ratchet=3 lock.model=2op-fm lock.fxsend=0.3176 lock.sendb=0.9882
+step 2 2 6 note=74 vel=125 prob=59 cond=2:4 ratchet=4 lock.pan=0.749
+step 2 2 8 active=off note=31 vel=9 prob=95 gate=0.4375 cond=1:2 ratchet=4 lock.harmonics=0.8471 lock.model=6op-c lock.cutoff=0.07843 lock.fxsend=0.4353
+step 2 2 9 note=77 vel=90 prob=53 gate=0.875 cond=4:3 lock.cutoff=0.7294 lock.reso=0.1373
+step 2 2 10 active=off note=102 vel=95 prob=42 gate=0.375 cond=4:4 ratchet=2 lock.pan=0.01176
+step 2 2 11 note=9 vel=13 prob=48 gate=0.25 cond=3:1 ratchet=4 lock.harmonics=0.9961 lock.morph=0.7216 lock.decay=0.7098 lock.fxsend=0.6863
+step 2 2 12 note=120 vel=97 prob=21 gate=0.5625 cond=1:4 ratchet=4 lock.level=0.8 lock.fxsend=0.1098 lock.harmonics=0.9608 lock.timbre=0.6745
+step 2 2 14 active=off note=8 vel=6 prob=88 gate=0.6875 cond=4:4 ratchet=2 lock.cutoff=0.2235 lock.sendb=0.9216
+step 2 2 15 note=94 vel=58 prob=40 gate=0.75 cond=1:2 lock.fxsend=0.5412 lock.morph=0.2784 lock.cutoff=0.8784
+track 3 engine=drum pattern=4 level=0.249799997 pan=0.10441 sendb=0.693889976 pump=0.783990026
+param 3 tune=0.815800011 length=0.202940002 punch=0.443410009 noise=0.403829992 cutoff=0.589579999 reso=0.29806 decay=0.262529999 fxsend=0.970179975
+pattern 3 1 length=14 euclid=4 rotate=14
+step 3 1 2 active=off note=13 vel=45 prob=18 gate=0.75 cond=3:2 ratchet=3 lock.pan=0.6118 lock.level=0.7176 lock.reso=0.8824 lock.length=0.5608
+step 3 1 3 note=49 vel=56 prob=7 gate=0.25 cond=2:3 ratchet=3 lock.noise=0.6941 lock.level=0.4196
+step 3 1 5 active=off note=74 vel=114 prob=96 gate=0.1875 cond=2:2 lock.tune=0.8706
+step 3 1 6 note=47 vel=66 prob=80 gate=0.625 cond=3:1 ratchet=2 lock.decay=0.7412 lock.noise=0.3255 lock.sendb=0.5451 lock.cutoff=0.8667
+step 3 1 8 active=off note=74 vel=86 prob=73 gate=0.1875 cond=2:3 ratchet=4 lock.noise=0.4275 lock.level=0.7059
+step 3 1 9 active=off note=30 vel=66 prob=66 gate=0.6875 cond=1:2 ratchet=4 lock.length=0.702 lock.sendb=0.702
+step 3 1 12 note=47 vel=76 prob=73 gate=0.375 cond=3:2 lock.decay=0.7216 lock.pan=0.0902 lock.tune=0.1804
+step 3 1 13 note=74 vel=36 prob=41 gate=0.25 cond=4:2 ratchet=3 lock.decay=0.9176 lock.pan=0.1843 lock.reso=0.2353
+step 3 1 14 note=76 vel=24 prob=58 gate=0.3125 cond=3:4
+step 3 1 15 note=75 vel=94 prob=88 gate=0.0625 cond=4:1 ratchet=2 lock.noise=0.01176 lock.reso=0.502 lock.decay=0.07451
+step 3 1 16 note=33 vel=12 prob=51 cond=1:3 ratchet=3
+pattern 3 3 length=14 euclid=8 rotate=8
+step 3 3 3 active=off note=93 vel=125 prob=18 gate=1 cond=4:3 ratchet=3 lock.tune=0.5216
+step 3 3 8 active=off note=35 vel=0 prob=80 gate=0.6875 cond=2:2 ratchet=4 lock.punch=0.502 lock.reso=0.5333
+step 3 3 10 note=66 vel=34 prob=38 gate=0.9375 ratchet=4 lock.pan=0.4078 lock.cutoff=0.1137 lock.length=0.5882
+step 3 3 13 note=68 vel=62 prob=24 gate=0.25 cond=2:1 ratchet=3 lock.reso=0.451
+step 3 3 15 active=off note=20 vel=89 prob=0 gate=0.4375 cond=4:3 ratchet=4 lock.tune=0.1804 lock.reso=0.1294
+track 4 engine=dx7 pattern=4 level=0.938090026 pan=0.439740002 sendb=0.555559993 pump=0.163739994
+param 4 algo=4 ratio=0.993430018 index=0.836359978 feedback=6 cutoff=0.00400000019 reso=0.500360012 decay=0.208810002 fxsend=0.537090003
+file 4 path="a file 17 ü.wav" mono=off
+patch 4 dx7=631b03630d5d3d25632d160b2a051277243c2c22355f4e2716035d270a70014501635017634563632b3f151f250a3d13636c22636361243a1963354e6363086e0c6338273563391458122e3c3b383b082e0663271b602263566359225a4e07050558180c54633017352a4901004f07071d1e342f7030690d4b4309220a4d1e5d
+pattern 4 1 length=14 euclid=8 rotate=4
+step 4 1 6 note=80 vel=23 prob=74 gate=0.75 cond=3:1
+step 4 1 7 active=off note=43 vel=24 prob=63 gate=0.5625 cond=3:1 ratchet=4 lock.ratio=0.2902 lock.pan=0.5647 lock.sendb=0.3725 lock.fxsend=0.8941
+step 4 1 8 note=45 vel=15 prob=78 gate=0.0625 cond=4:2 ratchet=4
+step 4 1 11 active=off note=38 vel=95 prob=49 gate=0.625 cond=2:4 ratchet=3 lock.index=0.2627
+step 4 1 13 active=off note=4 vel=109 prob=14 gate=0.5625 cond=2:4 ratchet=4
+pattern 4 4 length=13 euclid=8 rotate=13
+step 4 4 1 active=off note=120 vel=108 prob=23 gate=0.125 cond=1:2 ratchet=2
+step 4 4 2 active=off note=125 vel=101 prob=93 gate=0.75 cond=2:2 ratchet=4 lock.ratio=0.902
+step 4 4 3 note=26 vel=6 prob=93 cond=4:4 lock.decay=0.4 lock.level=0.4745 lock.cutoff=0.1098 lock.pan=0.1922
+step 4 4 7 active=off note=105 vel=94 prob=9 gate=0.125 cond=3:4 ratchet=4 lock.algo=13 lock.index=0.1529
+step 4 4 10 note=0 vel=102 prob=89 cond=1:4 ratchet=3 lock.decay=0.7725
+step 4 4 11 active=off note=33 vel=24 prob=47 gate=0.1875 cond=2:1 ratchet=3
+step 4 4 12 note=74 vel=95 prob=59 gate=0.9375 cond=2:2 lock.sendb=0.9333 lock.cutoff=0.5686 lock.fxsend=0.8078
+step 4 4 13 active=off note=34 vel=11 prob=20 gate=0.5625 cond=1:3 ratchet=2
+step 4 4 14 active=off note=116 vel=119 prob=94 gate=0.125 cond=4:1 ratchet=4 lock.algo=26 lock.sendb=0.7176 lock.level=0.702 lock.feedback=3
+step 4 4 15 active=off note=71 vel=34 prob=85 gate=0.0625 cond=3:4 ratchet=4 lock.feedback=2 lock.decay=0.3059 lock.fxsend=0.4588
+step 4 4 16 active=off note=56 vel=23 prob=65 gate=0.125 cond=3:4 ratchet=4
+track 5 engine=sampler pattern=1 level=0.296240002 pan=0.470710009 sendb=0.744989991 pump=0.436619997
+param 5 start=0.883159995 end=0.426849991 slices=5 pitch=9 cutoff=0.156379998 reso=0.321610004 decay=0.377090007 fxsend=0.922100008
+file 5 path="a file 17 ü.wav" mono=on
+patch 5 dx7=200d3c3e6331633a096355050f010116631e635808635a6309303a33083b034d7e55204e00634e3c4d04634408005318106e1263136363515245515a6356052e0363214c5d2c2b140e5163352111630d241263192035260d2a03633a636312130958073a796354306318023931350b023341306067307d2d535e58211071150e
+pattern 5 1 length=5 euclid=0 rotate=15
+step 5 1 2 active=off note=69 vel=94 prob=43 gate=0.0625 lock.level=0.4039 lock.fxsend=0.702
+step 5 1 5 note=25 vel=88 prob=35 gate=0.8125 cond=1:2 lock.start=0.6078
+step 5 1 6 note=58 vel=52 prob=45 gate=0.625 cond=2:4 ratchet=4
+step 5 1 7 active=off note=19 vel=92 prob=6 gate=0.625 cond=3:2 ratchet=2 lock.pitch=10 lock.slices=15 lock.pan=0.9843
+step 5 1 8 active=off note=65 vel=81 prob=7 cond=2:2 ratchet=2
+step 5 1 9 note=55 vel=20 prob=24 gate=0.1875 cond=4:2 lock.slices=6
+step 5 1 10 active=off note=16 vel=99 prob=74 gate=0.875 cond=4:2 lock.slices=13 lock.pan=0.5176 lock.reso=0.9608
+step 5 1 11 active=off note=49 vel=20 prob=11 gate=0.875 cond=4:4 lock.end=0.1059 lock.pan=0.3922 lock.sendb=0.6824 lock.pitch=10
+step 5 1 13 active=off note=103 vel=75 prob=92 gate=0.4375 cond=3:2
+step 5 1 16 note=124 vel=36 prob=24 cond=4:2 lock.reso=0.6784
+pattern 5 2 length=6 euclid=1 rotate=11
+step 5 2 1 active=off note=33 vel=23 prob=52 gate=0.625 cond=4:1 ratchet=3 lock.pitch=7 lock.start=0.251 lock.level=0.6 lock.fxsend=0.4824
+step 5 2 2 note=106 vel=85 prob=38 gate=0.8125 cond=3:3 lock.pitch=7 lock.reso=0.5059 lock.end=0.06275
+step 5 2 3 active=off note=71 vel=119 prob=40 gate=0.4375 cond=4:1 ratchet=3 lock.slices=3 lock.end=0.3765 lock.start=0.9922 lock.level=0.5451
+step 5 2 4 active=off note=103 vel=6 prob=80 gate=0.0625 cond=2:3 ratchet=4 lock.start=0.5804 lock.reso=0.3882 lock.decay=0.8902
+step 5 2 5 note=37 vel=60 prob=73 gate=0.125 cond=4:1 ratchet=3 lock.cutoff=0.6588 lock.pitch=12 lock.pan=0.8078 lock.start=0.6235
+step 5 2 6 note=68 vel=37 prob=85 gate=0.25 cond=4:3 lock.sendb=0.09412 lock.level=0.1059
+step 5 2 8 active=off note=83 vel=98 prob=21 gate=0.6875 cond=4:1 ratchet=4 lock.decay=0.6118 lock.sendb=0.6863 lock.slices=9
+step 5 2 9 active=off note=33 vel=35 prob=29 gate=0.1875 cond=2:2 lock.start=0.6667 lock.level=0.5765
+step 5 2 10 note=77 vel=118 prob=9 gate=0.6875 cond=2:3 lock.start=0.2902
+step 5 2 16 note=106 vel=46 prob=39 gate=0.1875 cond=2:3 ratchet=3 lock.decay=0.03137 lock.cutoff=0.8627 lock.reso=0.7569 lock.pan=0.7725
+track 6 engine=soundfont pattern=1 level=0.457800001 pan=0.488889992 sendb=0.742359996 pump=0.77256
+param 6 bank=0.42651999 preset=0.638589978 detune=0.733850002 stereo=0.866850019 cutoff=0.359910011 reso=0.204119995 decay=0.246759996 fxsend=0.158309996
+file 6 path="a file 81 ü.wav" mono=on
+pattern 6 1 length=13 euclid=7 rotate=12
+step 6 1 2 note=105 vel=25 prob=52 gate=0.125 cond=2:2 ratchet=2 lock.preset=0.9686 lock.bank=0.05882 lock.reso=0.8392
+step 6 1 3 active=off note=61 vel=36 prob=46 gate=1 cond=3:3 ratchet=3 lock.pan=0.1686 lock.stereo=0.7529
+step 6 1 7 note=13 vel=60 prob=99 gate=0.6875 cond=4:4 ratchet=2 lock.level=0.7647 lock.decay=0.9294 lock.preset=0.1608
+step 6 1 8 note=57 vel=68 prob=44 gate=1 ratchet=2 lock.reso=0.3922
+step 6 1 9 note=95 vel=83 prob=86 gate=0.3125 cond=3:3 lock.decay=0.4039
+step 6 1 10 active=off note=69 vel=19 prob=34 cond=4:4 ratchet=2 lock.reso=0.9412 lock.preset=0.1961 lock.pan=0.1451 lock.bank=0.4
+step 6 1 12 active=off note=102 vel=51 prob=90 gate=0.0625 cond=4:4 ratchet=3 lock.cutoff=0.7373 lock.bank=0.6706 lock.level=0.6471 lock.sendb=0.09804
+step 6 1 13 active=off note=79 vel=42 prob=30 gate=0.1875 lock.level=0.6118 lock.pan=0.6667 lock.detune=0.2549 lock.stereo=0.5647
+step 6 1 15 note=80 vel=37 prob=63 gate=0.8125 cond=3:4 ratchet=3
+pattern 6 3 length=16 euclid=12 rotate=3
+step 6 3 1 note=62 vel=52 prob=63 gate=0.9375 cond=2:3 ratchet=2 lock.cutoff=0.9686 lock.decay=0.5059 lock.sendb=0.9059
+step 6 3 3 note=84 vel=34 prob=41 gate=0.875 cond=3:2 ratchet=2
+step 6 3 5 note=51 vel=55 prob=4 gate=0.25 cond=4:2 ratchet=3
+step 6 3 6 active=off note=101 vel=92 prob=18 gate=0.6875 cond=3:4 ratchet=2 lock.detune=0.3608 lock.bank=0.9294
+step 6 3 7 note=100 vel=24 prob=4 gate=0.5625 cond=2:3 ratchet=3 lock.decay=0.5765 lock.stereo=0.8 lock.detune=0.09804 lock.reso=0.949
+step 6 3 9 note=74 vel=109 prob=76 gate=0.125 cond=4:2 ratchet=2 lock.level=0.7412 lock.detune=0.9059 lock.bank=0.8353
+step 6 3 10 active=off note=26 vel=112 prob=24 gate=0.625 cond=3:4 ratchet=3 lock.detune=0.6431 lock.fxsend=0.7294 lock.pan=0.8471
+step 6 3 11 note=13 vel=30 prob=24 gate=0.125 cond=2:1 ratchet=2 lock.sendb=0.5529 lock.fxsend=0.5216 lock.pan=0.6078 lock.reso=0.05098
+step 6 3 12 note=104 vel=59 prob=87 gate=0.875 cond=1:2 ratchet=3 lock.reso=0.8275 lock.decay=0.3804 lock.sendb=0.2353
+step 6 3 14 note=79 vel=11 prob=80 gate=0.6875 cond=2:3 ratchet=4 lock.reso=0.2549 lock.fxsend=0.2314
+step 6 3 16 note=113 vel=85 prob=5 gate=0.0625 cond=3:4 ratchet=3 lock.reso=0.2471 lock.stereo=0.3059 lock.decay=0.5333
+track 7 engine=daisy pattern=4 level=0.413859993 pan=0.0763399974 sendb=0.121310003 pump=0.341250002
+param 7 shape=0.0739500001 detune=0.0824299976 fold=0.330460012 sub=0.0177800003 cutoff=0.451620013 reso=0.894540012 decay=0.193790004 fxsend=0.628830016
+patch 7 dx7=0b4d2c062b3d036363630d01390a1456395057631a443457602a5811000c04072d2a63311642334f10323d542d04541b632b63112f5b026321404e5263630f3409633e1163632b49562f63162c160d0a7213152e6328470e3a144d2854225d4205170a3162631f2f23143f201563010e63470f0e39303f4366745a211b453813
+pattern 7 1 length=2 euclid=2 rotate=4
+step 7 1 1 active=off note=76 vel=88 prob=34 gate=0.3125 cond=2:3 ratchet=4 lock.cutoff=0.4941 lock.pan=0.1608 lock.detune=0.6824 lock.fxsend=0.8745
+step 7 1 4 note=86 vel=14 prob=80 gate=0.4375 cond=1:4 ratchet=2 lock.fxsend=0.0549 lock.cutoff=0.2196
+step 7 1 5 active=off note=70 vel=39 prob=36 cond=2:4 ratchet=3 lock.fxsend=0.3333 lock.reso=0.851
+step 7 1 7 active=off note=20 vel=126 prob=22 gate=0.9375 cond=1:4 lock.pan=0.9922 lock.fxsend=0.3725
+step 7 1 8 active=off note=94 vel=81 prob=72 gate=0.625 cond=4:1 ratchet=2 lock.shape=0.651
+step 7 1 9 note=4 vel=112 prob=9 gate=0.875 cond=4:3 ratchet=2 lock.level=0.1725 lock.fold=0.9647 lock.detune=0.3686 lock.shape=0.549
+step 7 1 10 note=69 vel=120 prob=91 gate=0.25 cond=2:3 ratchet=3 lock.sendb=0.3255 lock.pan=0.8706 lock.fxsend=0.9412 lock.cutoff=0.5412
+step 7 1 11 note=30 vel=60 prob=79 gate=0.375 cond=2:1 lock.fxsend=0.4392 lock.sendb=0.4157
+step 7 1 12 note=30 vel=5 prob=22 gate=0.4375 cond=2:2 ratchet=4 lock.decay=0.2196 lock.level=0.4549
+step 7 1 15 note=53 vel=79 prob=12 gate=0.8125 cond=4:2 ratchet=4 lock.cutoff=0.5608 lock.sendb=0.4627
+pattern 7 4 length=10 euclid=6 rotate=12
+step 7 4 2 active=off note=67 vel=18 prob=24 gate=0.375 cond=4:3 lock.detune=0.8863 lock.sendb=0.1843
+step 7 4 5 active=off note=4 vel=82 prob=71 gate=0.75 cond=3:4 ratchet=4 lock.fxsend=0.7882 lock.level=0.2196
+step 7 4 6 active=off note=40 vel=84 prob=83 gate=0.625 cond=1:2 ratchet=3 lock.cutoff=0.6471 lock.reso=0.7647 lock.sub=0.349
+step 7 4 8 note=37 vel=97 prob=93 gate=0.1875 cond=3:4 lock.fold=0.7412 lock.fxsend=0.4549
+step 7 4 9 active=off note=72 vel=85 prob=73 gate=0.1875 cond=3:2 ratchet=3 lock.shape=0.7725 lock.sendb=0.9804 lock.cutoff=0.7529 lock.reso=0.7882
+step 7 4 10 note=101 vel=66 prob=59 gate=0.9375 cond=4:3 ratchet=3 lock.reso=0.5765
+step 7 4 15 active=off note=91 vel=113 prob=47 gate=0.25 cond=3:2 lock.level=0.2627 lock.detune=0.6314 lock.pan=0.03529
+track 8 engine=plaits pattern=1 level=0.505850017 pan=0.050590001 sendb=0.259270012 pump=0.632200003
+param 8 model=snare harmonics=0.02544 timbre=0.760469973 morph=0.473540008 cutoff=0.425469995 reso=0.105860002 decay=0.155919999 fxsend=0.841840029
+file 8 path="a file 34 ü.wav" mono=off
+patch 8 dx7=3147022945634f2b63486305300d28102a434e442263143441633d150e450c2d474444333863316162176336470c441d634c573e3b0a2a2a5462466349480f051e1f771925081c505c4937072e04040d011c2b1046183b05635d630b1c081b3509751124280607420332265521631a025a050163072f110b682331085054300f
+pattern 8 1 length=14 euclid=10 rotate=4
+step 8 1 1 note=17 vel=117 prob=71 gate=0.4375 cond=4:2 ratchet=3 lock.reso=0.1529 lock.harmonics=0.5843
+step 8 1 3 note=93 vel=107 prob=52 gate=0.875 cond=4:2 ratchet=2 lock.model=wavetable lock.cutoff=0.09412 lock.morph=0.2863 lock.pan=0.5255
+step 8 1 4 active=off note=8 vel=75 prob=40 gate=0.125 cond=4:3 ratchet=2 lock.cutoff=0.8902 lock.morph=0.5216 lock.level=0.8627 lock.pan=0.9529
+step 8 1 7 active=off note=40 vel=29 prob=70 gate=0.6875 ratchet=4 lock.timbre=0.8627 lock.model=6op-a
+step 8 1 8 note=43 vel=10 prob=36 gate=0.5625 cond=2:3 lock.morph=0.03529 lock.cutoff=0.7922 lock.timbre=0.2824 lock.sendb=0.9882
+step 8 1 11 note=66 vel=64 prob=94 gate=0.6875 cond=3:1 ratchet=4
+step 8 1 12 active=off note=82 vel=46 prob=92 gate=0.625 cond=4:3 ratchet=3 lock.morph=0.4863 lock.level=0.7176 lock.reso=0.4157 lock.cutoff=0.6118
+step 8 1 13 active=off note=25 vel=51 prob=75 gate=0.75 cond=4:3 lock.harmonics=0.4196 lock.decay=0.4863
+pattern 8 2 length=14 euclid=8 rotate=15
+step 8 2 2 active=off note=70 vel=53 prob=16 gate=0.125 cond=1:2 ratchet=2 lock.sendb=0.8824 lock.cutoff=0.02745
+step 8 2 3 note=89 vel=85 prob=74 gate=0.875 cond=4:3 ratchet=2 lock.cutoff=0.4157
+step 8 2 4 active=off note=12 vel=3 prob=20 gate=0.625 cond=3:3 ratchet=3 lock.sendb=0.4118 lock.reso=0.8706 lock.level=0.01176
+step 8 2 5 active=off note=114 vel=86 prob=76 gate=0.3125 cond=1:4 lock.fxsend=0.749
+step 8 2 6 active=off note=3 vel=109 prob=19 gate=0.5625 cond=3:4 ratchet=4 lock.reso=0.6275 lock.level=0.06667 lock.cutoff=0.3059 lock.morph=0.09412
+step 8 2 9 note=37 vel=10 prob=48 gate=0.6875 cond=3:1 ratchet=4 lock.pan=0.5373 lock.cutoff=0.8353
+step 8 2 11 note=95 vel=83 prob=81 gate=0.9375 cond=3:4 ratchet=4 lock.timbre=0.5882 lock.level=0.003922 lock.morph=0.5765 lock.reso=0.5529
+step 8 2 12 note=41 vel=17 prob=82 cond=1:3 ratchet=4 lock.reso=1 lock.pan=0.1137 lock.model=harmonic
+step 8 2 13 active=off note=127 vel=43 prob=65 gate=0.4375 cond=3:3 lock.fxsend=0.5922 lock.level=0.1373
+step 8 2 14 note=6 vel=68 prob=59 gate=0.9375 cond=3:4 ratchet=4 lock.harmonics=0.4314 lock.morph=0.4
+end

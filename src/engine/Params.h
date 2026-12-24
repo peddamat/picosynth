@@ -74,7 +74,7 @@ enum FxSlot {
     kFxMode, kFxPitch, kFxFeedback, kFxReverb,
     kDelayTime, kDelayFeedback, kDelayTone, kDelayWidth,
     kCloudsReturn, kDelayReturn, kDelayToClouds, kFxFreeze,
-    kNumProjectFx,  // what the fx line of a project holds. The pump has its own
+    kNumProjectFx,  // what the fx line of a version 1 project holds
     kPumpSource = kNumProjectFx, kPumpRelease,
     kNumFxParams
 };
@@ -88,6 +88,8 @@ constexpr int kNumFxModes = 3;  // SPECTRAL is left out: it misses the audio dea
 int FxModeIndex(float value01);
 const char* FxModeName(int mode);
 float CloudsPitchSemitones(float value01);  // -24 .. +24, whole semitones
+constexpr int kNumDelayTimes = 12;
+int DelayTimeIndex(float value01);
 float DelaySteps(float value01);            // length of a repeat in sixteenth notes
 float DelayLowPassHz(float value01);        // below the middle of TONE
 float DelayHighPassHz(float value01);       // above it

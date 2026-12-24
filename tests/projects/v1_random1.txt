@@ -1,0 +1,184 @@
+bpm 86.66 swing 0.261 repeat 1/16T 0.424 0.049
+key D DORIAN 7TH follow d5
+scene 7 quantize 1/4 chain 1 muted 04
+  muted e3 bars 49 chain 1 patterns 3 3 2 2 1 4 2 1
+  muted 06 bars 247 chain 0 patterns 2 2 1 1 2 4 2 4
+  muted 9d bars 212 chain 0 patterns 2 4 3 3 2 1 2 2
+  muted f3 bars 204 chain 1 patterns 2 4 3 2 1 4 3 2
+  muted 11 bars 65 chain 1 patterns 4 3 2 2 3 2 2 3
+  muted 60 bars 52 chain 0 patterns 3 1 2 2 4 3 1 4
+  muted 19 bars 209 chain 0 patterns 4 2 2 4 1 2 4 4
+  muted 89 bars 145 chain 0 patterns 2 2 4 2 2 4 2 1
+fx POSITION 37%
+fx SIZE 70%
+fx DENSITY 5%
+fx TEXTURE 69%
+fx MODE STRETCH
+fx PITCH +19st
+fx FEEDBACK 47%
+fx REVERB 77%
+fx TIME 1/8T
+fx FEEDBACK 47%
+fx TONE HP94
+fx WIDTH 15%
+fx CLOUDS -13.7dB
+fx DELAY -2.5dB
+fx DLY>CLDS 16%
+fx FREEZE OFF
+fx SOURCE TRK 7
+fx RELEASE 120ms
+track 1 MSFA DX7 pattern 1, ALGO ALG 27, RATIO 0.44x, INDEX 73%, FEEDBACK FB 4, CUTOFF 420Hz, RESO 56%, DECAY 851ms, FX SEND 26%
+  level 3.3dB pan R29 send b 0.391 pump 0.074 file 'a file 36 ü.wav' mono 0 patch 1 b89bdb9c
+  pattern 1 length 4 euclid 11 3
+    2: none 17 67% gate 4 cond 1:3 x4 vel 45 INDEX=77% FX SEND=63%
+    7: none 0 84% gate 16 cond 1:4 x1 vel 119 RESO=47% DECAY=1446ms LEVEL=24
+    8: note 48 95% gate 13 cond 1:1 x2 vel 124
+    9: note 34 88% gate 2 cond 1:2 x4 vel 100 ALGO=ALG 8
+    14: note 17 84% gate 11 cond 4:3 x2 vel 53 INDEX=72% CUTOFF=869Hz RESO=93% DECAY=1679ms
+    16: none 101 37% gate 6 cond 4:3 x1 vel 25 LEVEL=133
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 3 euclid 7 2
+    1: note 64 74% gate 14 cond 3:4 x3 vel 2 RATIO=2.37x FEEDBACK=FB 3 CUTOFF=9.1kHz DECAY=41ms
+    2: none 79 67% gate 1 cond 2:2 x3 vel 1 RATIO=0.49x RESO=14% FX SEND=39% LEVEL=232
+    3: note 84 62% gate 8 cond 3:2 x4 vel 60 RATIO=3.75x INDEX=40% DECAY=380ms
+    5: note 68 86% gate 9 cond 3:4 x1 vel 54 FEEDBACK=FB 3 CUTOFF=4.1kHz LEVEL=64 PAN=225
+    6: note 112 95% gate 9 cond 3:4 x3 vel 29 DECAY=1121ms LEVEL=227 SEND B=99
+    8: note 127 0% gate 14 cond 3:1 x2 vel 20 ALGO=ALG 19 INDEX=51% SEND B=196
+    9: note 90 47% gate 6 cond 3:3 x1 vel 4
+    11: note 57 33% gate 10 cond 2:4 x2 vel 110
+    12: none 115 79% gate 4 cond 3:1 x4 vel 68 FEEDBACK=FB 6 CUTOFF=2.0kHz RESO=28%
+    14: note 119 20% gate 13 cond 1:4 x1 vel 77 RATIO=1.46x DECAY=1404ms SEND B=23
+  pattern 4 length 16 euclid 0 0
+track 2 SAMPLER pattern 1, START 27%, END 43%, SLICES 12 SL, PITCH +5st, CUTOFF 6.6kHz, RESO 86%, DECAY 1350ms, FX SEND 17%
+  level -4.9dB pan L12 send b 0.669 pump 0.670 file '' mono 0 patch 1 5256f09d
+  pattern 1 length 11 euclid 16 15
+    5: note 16 51% gate 10 cond 1:2 x2 vel 67
+    6: note 74 69% gate 4 cond 4:1 x1 vel 116 START=29%
+    8: none 124 5% gate 1 cond 3:1 x2 vel 96 START=5% RESO=80% SEND B=146
+    12: note 67 93% gate 8 cond 1:2 x3 vel 45 SLICES=7 SL RESO=36% SEND B=196
+    13: note 62 36% gate 10 cond 2:4 x3 vel 30 START=25% SLICES=7 SL FX SEND=99% PAN=162
+    14: note 58 79% gate 15 cond 1:4 x3 vel 19 CUTOFF=5.0kHz DECAY=874ms LEVEL=14 PAN=49
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 6 euclid 4 13
+    8: none 31 60% gate 14 cond 3:2 x2 vel 15 RESO=7% FX SEND=91%
+    10: note 110 96% gate 12 cond 4:2 x4 vel 56
+    15: none 4 97% gate 8 cond 1:1 x1 vel 96 CUTOFF=2.5kHz FX SEND=82% LEVEL=134
+track 3 SOUNDFONT pattern 1, BANK 60%, PRESET 95%, DETUNE -40ct, STEREO 39%, CUTOFF 257Hz, RESO 45%, DECAY 1526ms, FX SEND 61%
+  level -9.9dB pan R43 send b 0.410 pump 0.400 file 'a file 75 ü.wav' mono 0 patch 0 00000000
+  pattern 1 length 7 euclid 9 9
+    1: none 120 21% gate 10 cond 1:1 x3 vel 33 PAN=135
+    6: none 83 39% gate 8 cond 3:2 x2 vel 115 STEREO=68% CUTOFF=5.2kHz RESO=45%
+    11: note 6 44% gate 14 cond 3:2 x2 vel 65 LEVEL=99
+    15: note 7 80% gate 16 cond 1:3 x2 vel 70 PAN=172
+  pattern 2 length 8 euclid 8 2
+    2: none 70 48% gate 11 cond 2:2 x1 vel 44 PAN=202
+    5: none 60 4% gate 15 cond 1:3 x2 vel 114 PRESET=93% FX SEND=96% PAN=1 SEND B=118
+    13: none 21 42% gate 13 cond 3:4 x1 vel 113 PRESET=75% DETUNE=+14ct SEND B=109
+    14: note 126 62% gate 9 cond 4:3 x1 vel 20 STEREO=43% RESO=1%
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 4 DAISY VA pattern 2, SHAPE SQR, DETUNE 7.6ct, FOLD 15%, SUB 73%, CUTOFF 7.8kHz, RESO 4%, DECAY 1403ms, FX SEND 93%
+  level 0.2dB pan L46 send b 0.631 pump 0.767 file '' mono 0 patch 0 00000000
+  pattern 1 length 9 euclid 13 11
+    1: none 66 24% gate 3 cond 2:1 x4 vel 36 SEND B=246
+    9: note 7 12% gate 6 cond 2:3 x2 vel 13 SUB=36% DECAY=345ms PAN=63
+    12: note 40 10% gate 1 cond 2:4 x1 vel 69 SUB=85%
+    13: note 35 11% gate 10 cond 4:3 x2 vel 125 CUTOFF=7.4kHz RESO=83%
+    14: none 25 44% gate 7 cond 1:3 x2 vel 45 SHAPE=PULSE DETUNE=16.8ct CUTOFF=2.6kHz
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 7 2
+    1: none 6 3% gate 7 cond 4:4 x1 vel 75 CUTOFF=16.0kHz RESO=96%
+    3: none 15 94% gate 9 cond 4:4 x4 vel 4 CUTOFF=948Hz PAN=237
+    4: note 14 95% gate 2 cond 4:2 x1 vel 58 DETUNE=8.5ct CUTOFF=796Hz RESO=19%
+    6: note 28 79% gate 15 cond 2:2 x1 vel 122 FOLD=15%
+    8: note 109 27% gate 12 cond 4:4 x4 vel 17 FX SEND=16%
+    9: note 72 39% gate 11 cond 1:1 x2 vel 90 SHAPE=SAW RESO=29% DECAY=394ms
+    10: none 38 62% gate 11 cond 2:3 x1 vel 14 SHAPE=SQR CUTOFF=108Hz RESO=98% SEND B=61
+  pattern 4 length 16 euclid 0 0
+track 5 PLAITS pattern 4, MODEL VA, HARMONICS 46%, TIMBRE 28%, MORPH 38%, CUTOFF 13.2kHz, RESO 82%, DECAY 1562ms, FX SEND 35%
+  level -5.6dB pan R25 send b 0.643 pump 0.297 file 'a file 77 ü.wav' mono 1 patch 1 6af7cb24
+  pattern 1 length 14 euclid 14 15
+    1: none 45 98% gate 15 cond 2:2 x3 vel 71 MODEL=PARTICLE MORPH=21% FX SEND=50%
+    2: none 100 46% gate 10 cond 2:3 x1 vel 26 RESO=49% DECAY=549ms LEVEL=225
+    5: note 83 5% gate 8 cond 4:4 x1 vel 102 MODEL=BASS DRM HARMONICS=11%
+    6: none 45 93% gate 13 cond 4:1 x4 vel 90 HARMONICS=76% TIMBRE=11%
+    8: note 55 30% gate 14 cond 3:2 x2 vel 23 HARMONICS=15%
+    9: none 9 23% gate 6 cond 2:1 x1 vel 3 TIMBRE=67% MORPH=82% CUTOFF=179Hz
+    10: note 91 68% gate 2 cond 1:1 x1 vel 108 CUTOFF=15.0kHz RESO=2%
+    11: none 99 41% gate 16 cond 1:3 x4 vel 35 HARMONICS=7%
+    14: note 59 34% gate 7 cond 4:2 x3 vel 60 FX SEND=69% LEVEL=166 PAN=153 SEND B=150
+    15: none 60 14% gate 13 cond 1:3 x4 vel 98 MORPH=46% RESO=6% LEVEL=68 SEND B=230
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 6 0
+    1: note 123 16% gate 13 cond 3:3 x3 vel 94 TIMBRE=31% CUTOFF=87Hz RESO=23%
+    2: none 7 58% gate 1 cond 1:4 x4 vel 95 SEND B=57
+    4: none 87 80% gate 13 cond 1:2 x2 vel 107 TIMBRE=34% CUTOFF=8.9kHz LEVEL=244
+    12: note 51 14% gate 3 cond 1:4 x1 vel 68 MORPH=4%
+    13: note 13 57% gate 5 cond 3:3 x4 vel 43 PAN=107
+    14: none 106 56% gate 10 cond 2:3 x2 vel 68 RESO=19% DECAY=1368ms
+track 6 DAISY DRUM pattern 4, TUNE -11.5st, DECAY 93%, PUNCH 95%, NOISE 98%, CUTOFF 382Hz, RESO 72%, DECAY 1684ms, FX SEND 14%
+  level OFF pan R50 send b 0.678 pump 0.144 file 'a file 4 ü.wav' mono 0 patch 0 00000000
+  pattern 1 length 12 euclid 10 10
+    2: none 5 64% gate 1 cond 3:1 x4 vel 125 PUNCH=61% RESO=87% FX SEND=8% PAN=140
+    3: none 5 51% gate 6 cond 3:2 x3 vel 64 PUNCH=53% SEND B=214
+    6: none 5 62% gate 4 cond 4:2 x3 vel 106 RESO=87% LEVEL=16
+    7: none 1 90% gate 3 cond 3:3 x3 vel 0 CUTOFF=223Hz DECAY=1636ms PAN=128
+    9: none 122 95% gate 5 cond 3:4 x4 vel 82 PUNCH=45% SEND B=65
+    10: none 2 40% gate 8 cond 1:3 x3 vel 58 DECAY=648ms PAN=92
+    11: none 17 70% gate 14 cond 2:4 x2 vel 67 TUNE=+1.6st CUTOFF=9.7kHz LEVEL=27
+    16: none 1 70% gate 1 cond 1:2 x3 vel 117 TUNE=-5.8st
+  pattern 2 length 8 euclid 0 2
+    1: none 22 44% gate 16 cond 3:1 x2 vel 53 TUNE=+2.2st NOISE=25% RESO=24% DECAY=1446ms
+    4: none 118 67% gate 10 cond 4:2 x2 vel 0 DECAY=24% PUNCH=84% LEVEL=97 SEND B=129
+    6: none 77 32% gate 8 cond 1:1 x3 vel 51 PUNCH=16% CUTOFF=422Hz RESO=59% DECAY=1156ms
+    7: none 84 14% gate 6 cond 2:4 x1 vel 110 TUNE=-1.6st PUNCH=95% NOISE=61% FX SEND=40%
+    14: note 98 56% gate 8 cond 2:1 x2 vel 21 PUNCH=81% RESO=26% PAN=86
+    15: note 42 11% gate 14 cond 1:4 x1 vel 86 DECAY=585ms FX SEND=12%
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 7 MSFA DX7 pattern 3, ALGO ALG 15, RATIO 1.02x, INDEX 33%, FEEDBACK FB 6, CUTOFF 79Hz, RESO 50%, DECAY 935ms, FX SEND 54%
+  level 0.9dB pan R33 send b 0.708 pump 0.340 file '' mono 0 patch 1 7286f596
+  pattern 1 length 14 euclid 7 1
+    1: note 2 69% gate 3 cond 1:2 x3 vel 47 FEEDBACK=FB 7 FX SEND=38%
+    6: none 121 82% gate 8 cond 2:4 x4 vel 34 ALGO=ALG 11 FEEDBACK=FB 4 LEVEL=78
+    8: none 23 16% gate 1 cond 1:2 x2 vel 7 ALGO=ALG 20 RATIO=3.87x DECAY=472ms PAN=214
+    9: note 53 86% gate 13 cond 4:2 x4 vel 27 ALGO=ALG 23 CUTOFF=10.8kHz DECAY=HOLD FX SEND=93%
+    11: note 14 82% gate 1 cond 3:4 x3 vel 118
+    16: note 29 10% gate 3 cond 2:4 x3 vel 127 RATIO=1.47x
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 9 euclid 16 8
+    1: none 94 5% gate 15 cond 4:2 x1 vel 84 INDEX=25% LEVEL=252
+    3: note 25 94% gate 6 cond 2:3 x3 vel 42 ALGO=ALG 27 DECAY=959ms LEVEL=151
+    4: note 81 38% gate 3 cond 4:2 x2 vel 65 ALGO=ALG 15 FX SEND=43% PAN=212
+    5: none 99 88% gate 7 cond 3:2 x2 vel 121 RATIO=0.29x FEEDBACK=FB 6 FX SEND=27% SEND B=175
+    6: note 67 39% gate 2 cond 2:3 x1 vel 57 CUTOFF=2.1kHz
+    7: note 71 5% gate 14 cond 3:4 x3 vel 72 ALGO=ALG 19 INDEX=19% DECAY=429ms
+    8: none 92 74% gate 11 cond 2:4 x3 vel 78 ALGO=ALG 22 INDEX=59% FX SEND=38%
+    12: note 34 76% gate 5 cond 4:3 x2 vel 35 ALGO=ALG 21 FEEDBACK=FB 4 LEVEL=217 PAN=43
+    14: note 71 14% gate 14 cond 3:3 x1 vel 109 PAN=196
+    16: note 15 8% gate 14 cond 1:2 x4 vel 127
+  pattern 4 length 16 euclid 0 0
+track 8 SAMPLER pattern 1, START 73%, END 93%, SLICES 8 SL, PITCH +2st, CUTOFF 3.4kHz, RESO 20%, DECAY 401ms, FX SEND 50%
+  level -26.9dB pan R3 send b 0.573 pump 0.487 file 'a file 49 ü.wav' mono 1 patch 1 49de91d9
+  pattern 1 length 15 euclid 15 1
+    1: none 64 73% gate 12 cond 1:1 x1 vel 59 START=29% CUTOFF=1.6kHz RESO=34% PAN=163
+    2: none 22 15% gate 1 cond 4:3 x1 vel 52 START=97% END=53% PITCH=+5st DECAY=761ms
+    5: note 74 51% gate 3 cond 4:1 x4 vel 115 CUTOFF=1.1kHz DECAY=1615ms FX SEND=29% LEVEL=230
+    6: note 93 100% gate 12 cond 4:2 x1 vel 95 END=36% PITCH=+9st
+    7: none 12 87% gate 7 cond 3:2 x2 vel 75 PAN=148
+    8: none 33 18% gate 9 cond 1:4 x2 vel 106 RESO=50% DECAY=902ms PAN=39
+    10: note 52 52% gate 14 cond 2:2 x4 vel 113 LEVEL=1
+    12: note 47 4% gate 1 cond 2:2 x3 vel 42 CUTOFF=6.7kHz
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 15 euclid 8 6
+    2: note 103 77% gate 13 cond 2:1 x2 vel 61 END=12% RESO=91% LEVEL=38 PAN=218
+    5: note 6 65% gate 3 cond 4:3 x3 vel 110 SLICES=14 SL CUTOFF=1.6kHz PAN=209
+    6: none 93 65% gate 12 cond 1:2 x3 vel 102 END=70% SLICES=15 SL SEND B=189
+    9: note 15 56% gate 6 cond 1:3 x4 vel 30 SLICES=1 SL DECAY=218ms
+    10: none 24 59% gate 1 cond 2:4 x3 vel 52 FX SEND=46% PAN=171
+    11: note 93 86% gate 11 cond 4:2 x4 vel 40 END=93% SLICES=7 SL SEND B=19
+    12: note 103 47% gate 9 cond 3:3 x4 vel 75
+    13: note 34 95% gate 8 cond 4:1 x4 vel 37 START=58% SLICES=14 SL PITCH=-8st DECAY=620ms

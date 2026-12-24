@@ -1,18 +1,18 @@
 # Project file format, version 2
 
-Status: **approved by the owner on 23 December 2026, no code yet.** Written 23 December 2026 against `main` after Milestone 5d.
+Status: approved by the owner on 23 December 2026. **The format itself is done (8a).** Samples with a checksum, save
+history (8b), bundles (8c) and demo songs (8d) are not.
 
-## Recommendation
+## Why a version 2
 
-Keep the line-based text file, but fix its rules as version 2 before more features and demo songs depend on
-it. The syntax is sound. The weak points are positional values, silent loss of newer data, and samples
+It keeps the line-based text file and fixes its rules before more features and demo songs depend on it. The syntax is sound. The weak points are positional values, silent loss of newer data, and samples
 identified by name alone.
 
 Changing it is cheapest now, while few projects exist. Version 1 files keep loading.
 
 ## What a heavy user needs
 
-| Need | Version 1 today |
+| Need | Version 1 |
 |---|---|
 | A song sounds the same after a firmware update | Not guaranteed |
 | Opening it on older firmware destroys nothing | No |
@@ -39,7 +39,7 @@ Samples live outside the project on most of these, so bundling and backup need t
 
 ## Where version 1 falls short
 
-From reading `src/app/Project.cpp`, most serious first. Not reproduced with test files.
+Most serious first. Version 2 solves 1 to 3 and makes room for the rest.
 
 1. **Value lines are frozen.** `fx`, `track` and `pump` are lists by position, and the reader requires the full
    count. Appending a value to one of them makes existing files fail to load, so every new knob needs a new
@@ -57,39 +57,60 @@ Some limits belong to the instrument rather than the file, and a composer will l
 per pattern, 4 patterns per track, 8 scenes, and no note longer than one step. Version 2 should not build these
 numbers into its syntax.
 
-## Proposed format
+## The format
 
-One record per line, with every value named. The example is illustrative, and the field names are not final.
+One record per line: a key, numbers that say which one it is (counted from 1), and named values. The last line is
+`end`, so a file that was cut off is noticed. The code is in `src/app/Project.cpp`.
 
 ```
 monad-project 2
 meta title="Night Bus" author="Sam"
 tempo bpm=124 swing=0.12
+repeat rate=1/16 gate=0.65 velocity=0.88
+key root=c scale=minor chord=7th follow=1,2,3
+song scene=1 quantize=bar chain=off muted=none
+scene 1 muted=4,5 bars=4 chain=on patterns=1,1,1,1,1,1,1,1
 fx clouds.mode=stretch clouds.position=0.4
-sample 1 file="breaks/amen.wav" bytes=1058444 crc32=8c1f02aa
-track 1 engine=sampler sample=1 level=0.8 pan=0.5
-param 1 cutoff=0.9 decay=1
-pattern 1 1 length=16
+fx delay.time=1/8d delay.feedback=0.4
+fx pump.source=1 pump.release=0.5
+track 1 engine=sampler pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
+param 1 start=0 end=1 slices=8 pitch=0 cutoff=0.9 reso=0 decay=1 fxsend=0
+file 1 path="amen.wav" mono=off
+pattern 1 1 length=12 euclid=5 rotate=0
 step 1 1 1 note=48 vel=108 gate=1
-step 1 1 5 note=48 gate=3.5 nudge=-0.08 lock.cutoff=0.3 lock.decay=0.6
-step 1 1 9 note=48,51,55 prob=75 cond=1:2
+step 1 1 5 note=48 vel=108 lock.cutoff=0.3 lock.decay=0.6
+step 1 1 9 note=48 vel=90 prob=75 cond=1:2 ratchet=2
 end
 ```
 
-The `gate=3.5`, `nudge` and chords above need sequencer work. The syntax only leaves room for them.
+`pattern` and `step` name the track, the pattern and the step. `gate` is in steps. `patch 1 dx7=...` holds the 128
+bytes of a DX7 voice. The names of the first four knobs depend on the engine, as on the screen.
 
 ### Rules
 
 - **Named values, absent means default.** Adding a field never breaks an old file. Changing a default needs a new
-  version number.
-- **Choices are stored by name** (`mode=stretch`), never as a knob position.
-- **Continuous values stay 0 to 1.** A set of saved test projects with their expected displayed values catches any
-  range that changes.
-- **Nothing unknown is overwritten.** If a file holds fields this firmware does not know, the screen says so and
-  saving creates a new project.
-- **Version 1 stays readable.** New saves are written as version 2.
-- **Samples carry a path, size and checksum.** Subfolders are allowed, `..` is not. A missing file is searched for
-  by name and accepted if the checksum matches. A mismatch is shown on screen.
+  version number. Knobs are always written. Only steps and patterns leave out what has its default.
+- **Choices are stored by what they pick** (`clouds.mode=stretch`, `model=modal`, `pitch=-5`), never as a knob
+  position. These names are separate from the ones on the screen and must never change their meaning. `SHAPE` is
+  not a choice: the sound changes between the names on the screen.
+- **Continuous values stay 0 to 1.** `BANK` and `PRESET` of a SoundFont are stored like that too, because the
+  choice depends on the font.
+- **Nothing unknown is overwritten.** If a file holds something this version does not know, it loads without it,
+  the screen says so, and saving creates a new project. That covers records, fields, names, and numbers that are
+  too high, such as step 17, `length=32`, `gate=3.5` or the chord `note=48,51,55`.
+- **Damage is refused.** That is a broken line, a missing `end`, or a value that no version could mean, such as
+  `note=128` or `pan=2`.
+- **Version 1 stays readable** (`src/app/ProjectV1.cpp`). New saves are written as version 2, which older programs
+  refuse with `UNSUPPORTED FORMAT`.
+- **`tests/projects` holds saved projects of both versions** with every value as the screen shows it.
+  `sample_test` compares them, which catches a changed range, default or name. After adding something to the
+  format, add a project there: `sample_test describe FILE` prints the values.
+
+Planned for 8b:
+
+- **Samples carry a path, size and checksum:** `file 1 path="breaks/amen.wav" bytes=1058444 crc32=8c1f02aa`.
+  Subfolders are allowed, `..` is not. A missing file is searched for by name and accepted if the checksum matches.
+  A mismatch is shown on screen.
 - **Saves keep history.** The last 5 versions of each project stay on the card.
 
 ### Files on the card

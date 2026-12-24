@@ -54,7 +54,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `Sample`, `WavReader`, `SampleVoice` and `SoundFont` (sample RAM, never allocated on the audio thread), `AudioCore` (8 tracks, mix, scope, meters), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text) |
 | `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Ui` (widget pages), `SoundView`, `SamplerView`, `BrowserView`, `FileView`, `MixView`, `PerformView`, baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces; `desktop/` has the SDL2 and PortAudio versions |
-| `src/app` | `App`: starts the input and UI threads and connects everything. `SampleLoader`: the thread that does all file access. `Project`: the project file format |
+| `src/app` | `App`: starts the input and UI threads and connects everything. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
 | `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |

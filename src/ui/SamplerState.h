@@ -36,7 +36,8 @@ struct BrowserState {
 
 // The FILE overlay: projects.
 struct ProjectState {
-    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, Saved, Confirm, Error };
+    // LoadedPart: a later version wrote the file, and some of it means nothing here.
+    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Confirm, Error };
     enum class Load : uint8_t { None, Waiting, Done, Missing };
     struct Track {
         EngineId engine = EngineId::DaisyVa;
