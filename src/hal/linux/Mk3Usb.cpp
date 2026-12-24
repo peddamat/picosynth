@@ -136,6 +136,10 @@ bool FindHidrawPath(std::string& outPath) {
 
 }  // namespace
 
+bool Mk3Usb::FindHidraw(std::string& path) {
+    return FindHidrawPath(path);
+}
+
 Mk3Usb::Mk3Usb() = default;
 
 Mk3Usb::Mk3Usb(const Options& options) : options_(options) {}
@@ -188,6 +192,8 @@ bool Mk3Usb::Open(std::string& error) {
 
     decoder_ = Mk3HidDecoder{};
     pending_.clear();
+    gone_ = false;
+    blitFailed_ = false;
     std::memset(lastLed_, 0, sizeof(lastLed_));
     hasLastLed_ = false;
     std::memset(lastBtnLed_, 0, sizeof(lastBtnLed_));
@@ -212,33 +218,58 @@ void Mk3Usb::Close() {
     }
 }
 
-bool Mk3Usb::ReadInput(InputEvent& event, int timeoutMs) {
-    if (!pending_.empty()) {
-        event = pending_.front();
-        pending_.pop_front();
-        return true;
-    }
-    if (hidFd_ < 0) {
-        return false;
+int Mk3Usb::ReadReport(uint8_t* data, size_t size, int timeoutMs) {
+    if (hidFd_ < 0 || gone_) {
+        // Wait as if nothing was pressed. Otherwise the input thread would take the whole CPU.
+        ::usleep(useconds_t(std::max(timeoutMs, 0)) * 1000u);
+        return 0;
     }
 
     pollfd pfd{};
     pfd.fd = hidFd_;
     pfd.events = POLLIN;
     const int ready = ::poll(&pfd, 1, timeoutMs);
-    if (ready <= 0 || (pfd.revents & POLLIN) == 0) {
+    if (ready <= 0) {
+        return 0;
+    }
+    ssize_t n = -1;
+    if ((pfd.revents & POLLIN) != 0) {
+        n = ::read(hidFd_, data, size);
+        if (n > 0) {
+            return int(n);
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
+            return 0;
+        }
+    }
+    gone_ = true;
+    std::fprintf(stderr, "MK3 disconnected. Connect it again and restart the program.\n");
+    return 0;
+}
+
+bool Mk3Usb::SendReport(const uint8_t* data, size_t size) {
+    if (hidFd_ < 0 || size == 0 || (data[0] != 0x80 && data[0] != 0x81)) {
         return false;
+    }
+    return ::write(hidFd_, data, size) == static_cast<ssize_t>(size);
+}
+
+bool Mk3Usb::ReadInput(InputEvent& event, int timeoutMs) {
+    if (!pending_.empty()) {
+        event = pending_.front();
+        pending_.pop_front();
+        return true;
     }
 
     uint8_t buf[128];
-    const ssize_t n = ::read(hidFd_, buf, sizeof(buf));
+    const int n = ReadReport(buf, sizeof(buf), timeoutMs);
     if (n <= 0) {
         return false;
     }
 
     if (options_.dumpHid) {
-        std::printf("MK3 HID (%zd B):", n);
-        for (ssize_t i = 0; i < n; ++i) {
+        std::printf("MK3 HID (%d B):", n);
+        for (int i = 0; i < n; ++i) {
             std::printf(" %02x", buf[i]);
         }
         std::printf("\n");
@@ -286,13 +317,16 @@ bool Mk3Usb::Blit(int screen, const Rect& area, const uint16_t* pixels, int stri
         bt.data = packet_.data() + offset;
 
         const int sent = ::ioctl(usbFd_, USBDEVFS_BULK, &bt);
-        if (sent < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return false;
+        if (sent < 0 && errno == EINTR) {
+            continue;
         }
-        if (sent == 0) {
+        if (sent <= 0) {
+            if (!blitFailed_) {
+                std::fprintf(stderr, "MK3 screen transfer failed at byte %zu of %zu: %s. If a screen stays frozen, "
+                                     "power-cycle the MK3.\n",
+                             offset, packet_.size(), sent < 0 ? std::strerror(errno) : "nothing sent");
+                blitFailed_ = true;
+            }
             return false;
         }
         offset += static_cast<size_t>(sent);

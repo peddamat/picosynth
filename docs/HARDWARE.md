@@ -2,8 +2,8 @@
 
 Facts only, with their status and source. **Verified** means checked on real hardware, by the
 source named. **Reference** means read from another project and not yet confirmed. This project has measured
-the Luckfox on the owner's board. It has verified nothing about the MK3 yet, because the owner does not have one, so
-"verified" there means by the project named.
+the Luckfox on the owner's board. It has verified nothing about the MK3 yet, so "verified" there means by the project
+named. The owner has an MK3 since 24 December 2026, and `boardtest mk3` checks these facts one by one.
 
 Encdr and maschine-fl are GPL-3. Use these facts, never their code.
 
@@ -12,6 +12,9 @@ Encdr and maschine-fl are GPL-3. Use these facts, never their code.
 ### Device and interfaces
 
 USB ID `17cc:1600`, USB 2.0 high speed. Verified (maschine-fl, Encdr).
+
+It works on USB power alone. A power supply is optional and mostly makes the lights and screens brighter
+([Native Instruments](https://support.native-instruments.com/support/solutions/articles/69000879997-which-ni-hardware-devices-require-a-power-supply-)).
 
 | Interface | Class | Endpoints | Use |
 |---|---|---|---|

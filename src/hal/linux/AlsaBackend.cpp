@@ -113,7 +113,7 @@ const FormatSpec* FindFormatSpec(pcm_format fmt) {
 
 }  // namespace
 
-AlsaBackend::AlsaBackend(int cardOverride) : cardOverride_(cardOverride) {}
+AlsaBackend::AlsaBackend(int cardOverride, unsigned periods) : cardOverride_(cardOverride), periodsWanted_(periods) {}
 
 AlsaBackend::~AlsaBackend() { Stop(); }
 
@@ -143,8 +143,8 @@ bool AlsaBackend::Start(Callback callback, void* user) {
     const unsigned maxPeriods = pcm_params_get_max(limits, PCM_PARAM_PERIODS);
     pcm_params_free(limits);
 
-    const unsigned firstPeriod = std::max(2u, minPeriods);
-    const unsigned lastPeriod = minPeriods > 4u ? minPeriods : std::min(4u, maxPeriods);
+    const unsigned firstPeriod = periodsWanted_ ? periodsWanted_ : std::max(2u, minPeriods);
+    const unsigned lastPeriod = periodsWanted_ ? periodsWanted_ : minPeriods > 4u ? minPeriods : std::min(4u, maxPeriods);
 
     FormatSpec openedFormat{};
     std::string lastError = "no matching stream parameters";

@@ -1,7 +1,7 @@
 # Board test for the Luckfox Pico Mini B
 
 Part 1 needs only the USB cable to your PC. Part 2 turns the USB port around and needs your UART
-adapter. Send back `/tmp/boardtest.txt` after each part.
+adapter. Part 3 checks the Maschine MK3. Send back `/tmp/boardtest.txt` after each part.
 
 ## Part 1: speed, memory and timing (about 3 minutes, no wiring)
 
@@ -85,6 +85,83 @@ low the first time. A sound device that only runs at 44.1 kHz plays slightly fla
 
 To go back, choose `peripheral` in the same `luckfox-config` menu, power off, and only then reconnect
 the PC.
+
+## Part 3: the Maschine MK3 (about 15 minutes)
+
+`boardtest mk3` measures the screens, lights one button after the other for you to press, then checks knobs, touch
+strip and pads, asks ten questions about colours and lights, and plays sound while the screens run. It follows what
+you do, so nobody has to type. It sends the MK3 pictures and light reports only, and never touches its firmware.
+
+### Know this first
+
+- The power warnings of part 2 apply. Do its steps 1 and 2 (serial console, multimeter) before this part.
+- The MK3 works on USB power, so on the powered hub it needs no power supply of its own. With one, its lights and
+  screens may be brighter. Note which you used, because some questions are about brightness.
+- **Do not unplug anything or cut the power while the screens change, and never use `kill -9`.** Half a screen
+  transfer locks both screens until the MK3 is power-cycled. `Ctrl-C` is safe.
+- If a screen stays frozen: stop the program, unplug the MK3 (and its power supply), wait 5 seconds, plug it in.
+
+### 1. Copy the programs while the board is still on the PC
+
+In host mode there is no network, so copy first. In WSL or a terminal, in the folder with the two programs:
+
+```
+scp -O boardtest monad-pico root@172.32.0.93:/root/
+ssh root@172.32.0.93 "chmod +x /root/boardtest /root/monad-pico && /root/boardtest usb"
+```
+
+The `drivers` line must say `hid yes, hidraw yes, usb sound yes, usb host yes`, and `preempt` must be `yes`. If not,
+the board does not run our image: stop here and send the output.
+
+Put a microSD card in the slot before the next start if you have one. The report is then also saved on it.
+
+### 2. Switch to host mode and connect
+
+As in part 2, step 3, but with the MK3 on the hub instead of a USB sound device, and headphones or speakers on the MK3
+turned **down**. Log in on the serial console (115200 baud) and run:
+
+```
+/root/boardtest usb
+```
+
+It must list `17cc:1600 480 Mbit/s`. If the port mode is still `peripheral`, `luckfox-config` did not take effect.
+
+### 3. The guided test
+
+```
+/root/boardtest mk3
+```
+
+Follow the left screen. For the buttons, press the one that is **lit**, even if the screen names another one: that is
+how a wrong light is found. If nothing is lit or nothing happens, wait 10 seconds and it goes on.
+The report is in `/tmp/boardtest.txt`, which is gone after a restart, and on the card as `boardtest-mk3.txt`.
+
+### 4. The groovebox itself
+
+```
+/root/monad-pico --mk3 2>&1 | tee /tmp/groovebox.txt
+```
+
+It says every 5 seconds if there were new dropouts. Play for a few minutes with several tracks and all four views, then
+stop it with `Ctrl-C`.
+
+| If | Then try |
+|---|---|
+| Red and blue are swapped | `--bgr565` |
+| Pictures are torn or shifted, but the first full one was right | `--no-rle` |
+| Sound drops out | `--periods 3`, then `4` |
+| Lights behave oddly | `--no-btn-leds` |
+| A control does the wrong thing | `--dump-hid`, and send the lines for that control |
+
+Three questions only you can answer here: does short text stand above its knob, can one hand reach `SHIFT` + `LOCK`,
+and does the sound feel immediate when you hit a pad?
+
+### What to send back
+
+`boardtest-mk3.txt` (or `/tmp/boardtest.txt`), `/tmp/groovebox.txt`, whether the MK3 had its own power supply, and
+anything that looked or felt wrong. A photo of both screens helps.
+
+To go back, choose `peripheral` in `luckfox-config`, power off, and only then reconnect the PC.
 
 ## Build it yourself
 

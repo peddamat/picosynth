@@ -45,6 +45,7 @@ jobs:
       - run: for t in ring_test audio_test sample_test ui_test app_test demo_test; do QEMU_CPU=cortex-a7 qemu-arm build/$t; done
       - run: cmake -S . -B build -DMONAD_BOARDTEST=ON && cmake --build build --parallel
       - run: QEMU_CPU=cortex-a7 qemu-arm build/boardtest/boardtest quick
+      - run: QEMU_CPU=cortex-a7 qemu-arm build/boardtest/boardtest mk3 fake
       - uses: actions/upload-artifact@v7
         with:
           name: boardtest-luckfox

@@ -106,6 +106,7 @@ Replace `picosynth` with the name of your checkout folder.
 | Anything with threads | `tsan` |
 | Page, widget, `UiState` | `ui_test`, and look at the picture |
 | Button or light | `app_test`, `mk3_test`, `web_test` |
+| `Mk3Usb`, `boardtest/Mk3Test.cpp` | `boardtest mk3 fake FOLDER` under QEMU: the whole MK3 test with a simulated controller, and pictures of its screens |
 | Project format | `sample_test` with a new file in `tests/projects` |
 | Dependency or patch | All three builds, and Windows in CI |
 
@@ -115,7 +116,7 @@ All three builds have to pass before a pull request is ready.
 
 | Workflow | Runs | Does |
 |---|---|---|
-| `build.yml` | Push and pull request | Linux and Windows desktop, TSan, Cortex-A7 under QEMU with `boardtest quick` |
+| `build.yml` | Push and pull request | Linux and Windows desktop, TSan, Cortex-A7 under QEMU with `boardtest quick` and `boardtest mk3 fake` |
 | `copilot-setup-steps.yml` | For the Copilot agent | Prepares three build folders |
 | `image.yml` | By hand | Builds the device image |
 
