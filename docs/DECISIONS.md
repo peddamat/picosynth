@@ -122,3 +122,9 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **`DECAY` works on top of a SoundFont's own envelope.** At `HOLD` the font alone decides.
 - **A track holds one file**, a WAV or a SoundFont. Loading the other kind takes the first one out of RAM.
 - **Compressed SoundFonts (`.sf3`) are refused**, since they would need an Ogg decoder and grow in RAM.
+- **The browser's preview is a ninth voice in `AudioCore`**, not a temporary engine on the selected track, so
+  trying files never touches a track that is playing. It has no filter and does not show on the scope.
+- **A WAV preview reads only the first 4 seconds**, at most 0.8 MB for a 48 kHz stereo file. A SoundFont has
+  to be read completely, so a track that loads the same font next takes over that copy.
+- **A preview never stands in the way of a load.** It leaves RAM first, and one that is still being read is
+  cancelled. If a preview does not fit, the browser says so and nothing is unloaded for it.

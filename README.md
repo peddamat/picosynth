@@ -35,12 +35,17 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view, mute |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
+| `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` (default:
 `samples`, on the Luckfox `/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a
 sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
+The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV and SoundFont files
+separately and plays each file you stop at before you load it: the first 4 seconds of a WAV file, or one note
+of a SoundFont's first preset. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
+preview on or off, its level, the track, and stereo or mono.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.

@@ -8,11 +8,16 @@
 
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
+#include "ui/BrowserView.h"
 
 namespace monad {
 
 using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
+constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
+constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
+constexpr int kFontPreviewNote = 60;
+constexpr float kFontPreviewSeconds = 1.5f;
 
 App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(samplePoolBytes) {
     InitDefaultPatterns(pattern_);
@@ -501,6 +506,7 @@ void App::AssignFile(int track, LoadedFile file) {
 }
 
 void App::SelectFile(int direction) {
+    RefreshFileList();
     const FileList& list = loader_.Files();
     if (list.count == 0) return;
     selectedFile_ = std::min(list.count - 1, std::max(0, selectedFile_ + direction));
@@ -509,20 +515,141 @@ void App::SelectFile(int direction) {
     PublishSampler();
 }
 
-void App::LoadSelectedFile(bool downmix) {
-    const FileList& list = loader_.Files();
-    if (selectedFile_ >= list.count) return;
+void App::LoadSelectedFile(const char* name, bool downmix) {
     const int track = model_.track.load(std::memory_order_relaxed);
     TrackLoad& load = loads_[track];
     // Pushing again while this very file is on its way must not start it over.
     if ((load.wanted || loadingTrack_ == track) && load.downmix == downmix &&
-        std::strcmp(load.name, list.files[selectedFile_].name) == 0)
+        std::strcmp(load.name, name) == 0)
         return;
     ++load.serial;
     load.downmix = downmix;
     load.unloadFirst = false;
-    std::memcpy(load.name, list.files[selectedFile_].name, sizeof load.name);
+    std::snprintf(load.name, sizeof load.name, "%s", name);
     load.wanted = true;  // ServiceLoader sends it
+}
+
+const char* App::BrowserFile() const {
+    const BrowserList& list = browserLists_[sampler_.browser.fonts];
+    return list.count > 0 ? list.name : nullptr;
+}
+
+void App::UpdateBrowserLists() {
+    const FileList& all = loader_.Files();
+    for (int type = 0; type < 2; ++type) {
+        BrowserList& list = browserLists_[type];
+        list.count = 0;
+        int found = -1;
+        for (int i = 0; i < all.count; ++i) {
+            if (IsSoundFontName(all.files[i].name) != (type == 1)) continue;
+            if (std::strcmp(all.files[i].name, list.name) == 0) found = list.count;
+            list.files[list.count++] = uint16_t(i);
+        }
+        // Stay on the same file when others have come or gone.
+        list.selected = found >= 0 ? found : std::min(list.selected, std::max(0, list.count - 1));
+        if (list.count > 0) std::memcpy(list.name, all.files[list.files[list.selected]].name, sizeof list.name);
+    }
+}
+
+void App::SelectBrowserFile(int direction) {
+    RefreshFileList();
+    BrowserList& list = browserLists_[sampler_.browser.fonts];
+    if (list.count == 0) return;
+    const FileList& all = loader_.Files();
+    const int next = std::min(list.count - 1, std::max(0, list.selected + direction));
+    if (next == list.selected) return;
+    list.selected = next;
+    std::memcpy(list.name, all.files[list.files[next]].name, sizeof list.name);
+    if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
+    if (sampler_.browser.autoPreview) RequestPreview(kPreviewDelay);
+    PublishSampler();
+}
+
+void App::HandleBrowserEncoder(int slot, float change) {
+    BrowserState& b = sampler_.browser;
+    if (slot == browser::kLevel) {
+        b.level = std::min(1.0f, std::max(0.0f, b.level + change));
+        SendToAudio({AudioEvent::Type::PreviewLevel, 0, 0, b.level});
+        PublishSampler();
+        return;
+    }
+    if (slot != browserTurnSlot_) browserTurn_ = 0.0f;
+    browserTurnSlot_ = slot;
+    browserTurn_ += change;
+    const int steps = int(browserTurn_ / kBrowserStep);
+    if (steps == 0) return;
+    browserTurn_ -= float(steps) * kBrowserStep;
+    switch (slot) {
+        case browser::kType:
+            if (b.fonts == (steps > 0)) return;
+            b.fonts = steps > 0;
+            preview_.wanted = false;
+            DropPreview();
+            break;
+        case browser::kFile: SelectBrowserFile(steps); return;
+        case browser::kPreview:
+            b.autoPreview = steps > 0;
+            if (!b.autoPreview) {
+                preview_.wanted = false;
+                DropPreview();
+            }
+            break;
+        case browser::kTrack: {
+            const int track = model_.track.load(std::memory_order_relaxed);
+            const int next = std::min(kNumTracks - 1, std::max(0, track + (steps > 0 ? 1 : -1)));
+            if (next != track) Handle({InputEvent::Type::Button, uint8_t(int(Button::Track1) + next), 1.0f});
+            return;
+        }
+        case browser::kLoadAs: b.mono = steps > 0; break;
+        default: return;
+    }
+    PublishSampler();
+}
+
+void App::RequestPreview(std::chrono::milliseconds delay) {
+    if (!BrowserFile()) return;
+    preview_.wanted = true;  // ServicePreview sends it
+    preview_.due = Clock::now() + delay;
+    DropPreview();
+}
+
+// Stops the sound and gives its RAM back, shortly after.
+void App::DropPreview() {
+    if (loadingTrack_ == kPreviewTrack && !preview_.cancelled) {
+        loader_.CancelPreview();
+        preview_.cancelled = true;
+    }
+    core_.StopPreview();
+    preview_.current[0] = 0;
+    sampler_.browser.preview = BrowserState::Preview::Idle;
+}
+
+// Files for the tracks come first. Only the very SoundFont that is about to be loaded may stay, because
+// then the track gets the copy that is already in RAM.
+bool App::PreviewInTheWay(const char* name) {
+    if (IsSoundFontName(name) && std::strcmp(preview_.current, name) == 0) return false;
+    DropPreview();
+    return core_.PreviewBusy();
+}
+
+void App::ServicePreview() {
+    if (Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::Browser) {
+        preview_.wanted = false;
+        DropPreview();
+        return;
+    }
+    if (!preview_.wanted) return;
+    core_.StopPreview();  // again, in case the queue was full
+    if (Clock::now() < preview_.due || loadingTrack_ >= 0 || core_.PreviewBusy()) return;
+    const char* name = BrowserFile();
+    if (!name) {
+        preview_.wanted = false;
+        return;
+    }
+    if (!loader_.RequestPreview(name, sampler_.browser.mono)) return;
+    preview_.wanted = preview_.cancelled = false;
+    std::snprintf(preview_.current, sizeof preview_.current, "%s", name);
+    loadingTrack_ = kPreviewTrack;
 }
 
 void App::HandleLoadResult(const LoadResult& result) {
@@ -531,9 +658,24 @@ void App::HandleLoadResult(const LoadResult& result) {
         file = std::move(*result.file);
         delete result.file;
     }
+    loadingTrack_ = -1;
+    if (result.track == kPreviewTrack) {
+        if (preview_.cancelled) return;
+        BrowserState& b = sampler_.browser;
+        b.preview = file ? BrowserState::Preview::Idle : BrowserState::Preview::Error;
+        float params[kNumParams];
+        const EngineId engine = file.font ? EngineId::SoundFont : EngineId::Sampler;
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(engine, 0, p);
+        if (file.font)
+            core_.StartPreview<SoundFontVoice>(params, kFontPreviewNote, kFontPreviewSeconds, file.font);
+        else if (file.sample)
+            core_.StartPreview<SampleVoice>(params, kSampleRootNote, float(kPreviewSeconds), file.sample);
+        else
+            std::snprintf(b.message, sizeof b.message, "%s", LoadErrorText(result.error));
+        return;
+    }
     const int track = result.track & 7;
     TrackLoad& load = loads_[track];
-    loadingTrack_ = -1;
     if (result.serial != load.serial) return;  // another file was picked since
 
     if (file) {
@@ -558,8 +700,24 @@ void App::HandleLoadResult(const LoadResult& result) {
     std::snprintf(sampler_.message, sizeof sampler_.message, "%s", LoadErrorText(result.error));
 }
 
+// Files() can return a new list at any call, so this has to run before an index into the list is used.
+bool App::RefreshFileList() {
+    const FileList& list = loader_.Files();
+    if (list.revision == seenList_) return false;
+    seenList_ = list.revision;
+    UpdateBrowserLists();
+    // Stay on the same file when others have come or gone.
+    int found = std::min(selectedFile_, std::max(0, list.count - 1));
+    for (int i = 0; i < list.count; ++i)
+        if (std::strcmp(list.files[i].name, selectedName_) == 0) found = i;
+    selectedFile_ = found;
+    if (list.count > 0) std::memcpy(selectedName_, list.files[found].name, sizeof selectedName_);
+    return true;
+}
+
 // Input thread, every 20 ms or sooner.
 void App::ServiceLoader() {
+    const BrowserState::Preview shownPreview = sampler_.browser.preview;
     bool changed = false;
     LoadResult result{};
     while (loader_.PopResult(result)) {
@@ -571,7 +729,7 @@ void App::ServiceLoader() {
         TrackLoad& load = loads_[t];
         if (!load.wanted) continue;
         const bool unloaded = pendingEngine_[t] < 0 && !core_.SwapInFlight(t);
-        if (loadingTrack_ < 0 && (!load.unloadFirst || unloaded) &&
+        if (!PreviewInTheWay(load.name) && loadingTrack_ < 0 && (!load.unloadFirst || unloaded) &&
             loader_.RequestLoad(t, load.serial, load.name, load.downmix)) {
             load.wanted = load.unloadFirst = false;
             loadingTrack_ = t;
@@ -579,7 +737,7 @@ void App::ServiceLoader() {
             shown = t;
         }
     }
-    if (loadingTrack_ >= 0) shown = loadingTrack_;
+    if (loadingTrack_ >= 0 && loadingTrack_ < kNumTracks) shown = loadingTrack_;
     if (shown >= 0) {
         const uint8_t percent = uint8_t(loader_.Percent());
         changed = changed || percent != sampler_.percent || shown != sampler_.loadTrack ||
@@ -588,17 +746,11 @@ void App::ServiceLoader() {
         sampler_.percent = percent;
         sampler_.status = SamplerState::Status::Loading;
     }
-    const FileList& list = loader_.Files();
-    if (list.revision != seenList_) {
-        seenList_ = list.revision;
-        // Stay on the same file when others have come or gone.
-        int found = std::min(selectedFile_, std::max(0, list.count - 1));
-        for (int i = 0; i < list.count; ++i)
-            if (std::strcmp(list.files[i].name, selectedName_) == 0) found = i;
-        selectedFile_ = found;
-        if (list.count > 0) std::memcpy(selectedName_, list.files[found].name, sizeof selectedName_);
-        changed = true;
-    }
+    changed = RefreshFileList() || changed;
+    if (loadingTrack_ == kPreviewTrack && !preview_.cancelled)
+        sampler_.browser.preview = BrowserState::Preview::Loading;
+    ServicePreview();
+    changed = changed || sampler_.browser.preview != shownPreview;
     const int track = model_.track.load(std::memory_order_relaxed);
     if (changed || track != samplerTrack_ || trackFile_[track].Id() != samplerShown_ ||
         sampler_.poolUsed != uint32_t(samplePool_.Used()))
@@ -606,6 +758,7 @@ void App::ServiceLoader() {
 }
 
 void App::PublishSampler() {
+    RefreshFileList();
     const int track = model_.track.load(std::memory_order_relaxed);
     const LoadedFile& file = trackFile_[track];
     const Sample* sample = file.sample.get();
@@ -644,6 +797,19 @@ void App::PublishSampler() {
         std::strncpy(s.rows[i].name, list.files[first + i].name, sizeof s.rows[i].name - 1);
         s.rows[i].bytes = list.files[first + i].bytes;
     }
+    BrowserState& b = s.browser;
+    const BrowserList& shown = browserLists_[b.fonts];
+    for (int type = 0; type < 2; ++type) b.count[type] = browserLists_[type].count;
+    b.selected = shown.selected;
+    const int top = std::max(0, std::min(shown.selected - kBrowserRows / 2, shown.count - kBrowserRows));
+    b.rowCount = std::min(kBrowserRows, shown.count - top);
+    b.selectedRow = shown.selected - top;
+    for (int i = 0; i < b.rowCount; ++i) {
+        const SampleFile& listed = list.files[shown.files[top + i]];
+        b.rows[i] = {};
+        std::strncpy(b.rows[i].name, listed.name, sizeof b.rows[i].name - 1);
+        b.rows[i].bytes = listed.bytes;
+    }
     s.poolUsed = uint32_t(samplePool_.Used());
     s.poolLimit = uint32_t(samplePool_.Limit());
     uiSampler_.Back() = s;
@@ -677,6 +843,10 @@ void App::Handle(const InputEvent& e) {
             const int view = model_.view.load(relaxed);
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
             const int slot = e.index & 7;
+            if (overlay == Overlay::Browser) {
+                HandleBrowserEncoder(slot, e.value);
+                break;
+            }
             if (overlay == Overlay::Pad) {
                 const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
                 if (dir == 0) break;
@@ -940,6 +1110,8 @@ void App::Handle(const InputEvent& e) {
                     model_.repeatRate.store(uint8_t(next), relaxed);
                     PublishPattern();
                 }
+            } else if (overlay == Overlay::Browser) {
+                SelectBrowserFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
                 Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
@@ -1027,6 +1199,14 @@ void App::Handle(const InputEvent& e) {
                 } else {
                     model_.patternFocus.store(focus, relaxed);
                     model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
+                }
+            } else if (e.index == uint8_t(Button::Browser)) {
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Browser;
+                if (open && shiftHeld_) {
+                    RequestPreview(std::chrono::milliseconds(0));
+                } else {
+                    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Browser), relaxed);
+                    if (!open) loader_.RequestList();  // files may have changed
                 }
             } else if (e.index == uint8_t(Button::Events)) {
                 model_.eventsMode.store(!model_.eventsMode.load(relaxed), relaxed);
@@ -1150,11 +1330,14 @@ void App::Handle(const InputEvent& e) {
                     model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
                 } else if (overlay == Overlay::Transport) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+                } else if (overlay == Overlay::Browser) {
+                    if (const char* name = BrowserFile())
+                        LoadSelectedFile(name, shiftHeld_ || sampler_.browser.mono);
                 } else if (model_.view.load(relaxed) == int(View::Seq)) {
                     const int sel = model_.selectedStep[track].load(relaxed);
                     Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
                 } else if (model_.view.load(relaxed) == int(View::Sampler)) {
-                    LoadSelectedFile(shiftHeld_);
+                    if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
                 } else {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
                 }
@@ -1270,6 +1453,9 @@ void App::UiLoop() {
         } else if (s.overlay == Overlay::Pattern) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = PatternOverlayEncoderValue(i, pat, s.bank, s.track, s.selectedStep);
+        } else if (s.overlay == Overlay::Browser) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = browser::EncoderValue(i, s.sampler->browser, s.track);
         } else if (s.view == View::Seq) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);

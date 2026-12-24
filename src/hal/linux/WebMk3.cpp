@@ -20,6 +20,7 @@
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "hal/linux/WebUiHtml.h"
+#include "ui/BrowserView.h"
 
 namespace monad {
 
@@ -1039,7 +1040,7 @@ void WebMk3::HandleTextCommandLocked(Client& client, const std::string& msg, std
 
     if (cmd == "b") {
         float val = 0.0f;
-        if (idx >= 0 && idx <= int(Button::Lock) && ParseFloatStrict(arg2, val)) {
+        if (idx >= 0 && idx <= int(Button::Browser) && ParseFloatStrict(arg2, val)) {
             parsedEvents.push_back({InputEvent::Type::Button, uint8_t(idx), val});
         }
     } else if (cmd == "ph") {
@@ -1174,7 +1175,8 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     for (int i = 0; i < kNumEncoders; ++i) {
         if (i > 0) out.push_back(',');
         out.push_back('"');
-        const char* pName = panel_.overlay == Overlay::Pad
+        const char* pName = panel_.overlay == Overlay::Browser ? browser::ParamName(i)
+                            : panel_.overlay == Overlay::Pad
                                 ? PadOverlayParamName(i)
                                 : (panel_.overlay == Overlay::Transport
                                        ? TransportOverlayParamName(i)

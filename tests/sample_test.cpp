@@ -638,6 +638,101 @@ static void TestOverview() {
     }
 }
 
+// The browser's extra voice: heard without a track, faded out cleanly, and freed on this thread.
+static void TestPreviewVoice() {
+    SamplePool pool;
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::Sampler, 0, p);
+    auto c = std::make_unique<AudioCore>();
+    const auto peak = [&](size_t frames) {
+        float highest = 0.0f;
+        for (float v : RenderCore(*c, frames)) highest = std::max(highest, std::fabs(v));
+        return highest;
+    };
+    const auto start = [&](float seconds) {
+        return c->StartPreview<SampleVoice>(params, kSampleRootNote, seconds, SineSample(pool, 300.0, 48000, 48000, 1));
+    };
+    CHECK(!c->PreviewBusy() && start(0.5f) && c->PreviewBusy());
+    CHECK(!start(0.5f), "only one at a time");
+    CHECK(peak(9600) > 0.08f);
+
+    c->Send({AudioEvent::Type::PreviewLevel, 0, 0, 0.0f});
+    peak(4800);
+    CHECK(peak(480) < 0.001f, "LEVEL must work while it plays");
+    c->Send({AudioEvent::Type::PreviewLevel, 0, 0, 1.0f});
+    CHECK(peak(4800) > 0.08f);
+
+    c->StopPreview();
+    const std::vector<float> end = RenderCore(*c, 480);
+    for (size_t i = 2; i < end.size(); ++i)
+        CHECK(std::fabs(end[i] - end[i - 2]) < 0.02f, "click at %d", int(i));
+    CHECK(end.back() == 0.0f && c->PreviewBusy() && pool.Used() > 0);
+    CHECK(c->DrainRetired() == 1 && !c->PreviewBusy() && pool.Used() == 0, "the file must leave RAM");
+
+    CHECK(start(0.1f));
+    CHECK(peak(4800) > 0.08f);
+    peak(9600);
+    CHECK(peak(4800) == 0.0f, "it ends by itself");
+    c->StopPreview();
+    peak(16);
+    peak(16);
+    CHECK(c->DrainRetired() == 1);
+
+    CHECK(start(0.5f));
+    peak(4800);
+    c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+    peak(4800);
+    CHECK(peak(480) == 0.0f, "a double STOP silences it too");
+    c.reset();
+    CHECK(pool.Used() == 0);
+}
+
+static void TestPreviewLoading() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_preview_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    WavSpec spec;
+    WriteFile(folder / "long.wav", MakeWav(spec, std::vector<float>(size_t(spec.rate) * 6, 0.25f)));
+    WriteFile(folder / "font.sf2", SoundFontMaker::Make());
+    SamplePool pool;
+    SampleLoader loader(pool);
+    loader.SetFolder(folder.u8string());
+    loader.Start();
+
+    loader.RequestPreview("long.wav", false);
+    const LoadResult start = NextResult(loader);
+    CHECK(start.track == kPreviewTrack && start.file && start.file->sample->frames == uint32_t(spec.rate) * 4);
+    loader.RequestLoad(0, 1, "long.wav", false);
+    const LoadResult whole = NextResult(loader);
+    CHECK(whole.file && whole.file->sample->frames == uint32_t(spec.rate) * 6, "a preview is no substitute for the file");
+    loader.RequestPreview("long.wav", false);
+    const LoadResult known = NextResult(loader);
+    CHECK(known.file && *known.file == *whole.file, "but the file is one for a preview");
+
+    loader.RequestPreview("font.sf2", false);
+    const LoadResult font = NextResult(loader);
+    loader.RequestLoad(1, 1, "font.sf2", false);
+    const LoadResult loaded = NextResult(loader);
+    CHECK(font.file && loaded.file && *font.file == *loaded.file);
+    delete start.file;
+    delete known.file;
+    delete font.file;
+    delete loaded.file;
+    delete whole.file;
+
+    for (int i = 0; i < 50; ++i) {  // wherever the loader is, a result comes and nothing stays behind
+        loader.RequestPreview("long.wav", false);
+        std::this_thread::sleep_for(std::chrono::microseconds(i * 100));
+        loader.CancelPreview();
+        const LoadResult result = NextResult(loader);
+        CHECK((result.file != nullptr) != (result.error == LoadError::Cancelled));
+        delete result.file;
+    }
+    CHECK(pool.Used() == 0);
+    loader.Stop();
+    fs::remove_all(folder);
+}
+
 static void TestLoader() {
     // Several builds may run their tests at the same time, so each run needs its own folder.
     const std::string unique = std::to_string(std::random_device()());
@@ -750,6 +845,8 @@ int main() {
     TestFontMalformed();
     TestFontPlaying();
     TestOverview();
+    TestPreviewVoice();
+    TestPreviewLoading();
     TestLoader();
     std::puts("sample_test ok");
 }

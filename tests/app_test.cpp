@@ -50,7 +50,8 @@ struct ScriptedMk3 final : Mk3Backend {
 struct QueueMk3 final : Mk3Backend {
     std::mutex mutex;
     std::vector<InputEvent> events;
-    std::atomic<int> engine{-1}, view{-1};
+    std::atomic<int> engine{-1}, view{-1}, overlay{-1};
+    std::atomic<float> knob[2]{};
 
     void Push(InputEvent::Type type, int index, float value) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -73,6 +74,8 @@ struct QueueMk3 final : Mk3Backend {
     void ShowPanel(const PanelState& p) override {
         engine = int(p.engine);
         view = p.view;
+        overlay = int(p.overlay);
+        for (int i = 0; i < 2; ++i) knob[i] = p.encoders[i];
     }
 };
 
@@ -157,8 +160,88 @@ static void TestSampler() {
     std::filesystem::remove_all(folder);
 }
 
+// Hears files in the browser before they are on a track, with too little RAM for two files.
+static void TestBrowser() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_browser_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    constexpr uint32_t kFrames = 480000;
+    WriteLevelWav(folder / "1_up.wav", 12000, kFrames);
+    WriteLevelWav(folder / "2_down.wav", -12000, kFrames);
+    const std::string font = SoundFontMaker::Make();
+    std::ofstream(folder / "0_font.sf2", std::ios::binary).write(font.data(), std::streamsize(font.size()));
+
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3, size_t(kFrames) * 2 * 3 / 2);
+    app->SetSampleFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::atomic<float> last{0.0f};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            last = out[0];
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto browserIs = [&](bool open) {
+        return [&mk3, open] { return mk3.overlay == int(open ? Overlay::Browser : Overlay::None); };
+    };
+    mk3.Press(Button::Browser);
+    waitFor("browser", browserIs(true));
+    waitFor("second WAV file", [&] {
+        if (mk3.knob[1] > 0.99f) return true;
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        return false;
+    });
+    waitFor("preview of the second file", [&] { return last < -0.1f; });
+    CHECK(mk3.engine == int(EngineId::DaisyVa), "a preview must leave the track alone");
+    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    waitFor("preview of the first file", [&] { return last > 0.1f; });
+
+    mk3.Press(Button::NavPush);
+    waitFor("first file on the track", [&] { return mk3.engine == int(EngineId::Sampler); });
+    CHECK(mk3.overlay == int(Overlay::Browser), "it stays open for the next track");
+    mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    waitFor("preview beside a loaded file", [&] { return last < -0.1f; });
+    mk3.Press(Button::Browser);
+    waitFor("closed", browserIs(false));
+    waitFor("silence after closing", [&] { return last == 0.0f; });
+
+    // SHIFT + BROWSER plays the selected file again. This load has to push out the preview and the old file.
+    mk3.Press(Button::Browser);
+    waitFor("browser again", browserIs(true));
+    mk3.Press(Button::Shift);
+    mk3.Press(Button::Browser);
+    mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    waitFor("preview again", [&] { return last < -0.1f; });
+    CHECK(mk3.overlay == int(Overlay::Browser));
+    mk3.Press(Button::NavPush);
+    waitFor("the preview makes way", [&] { return last == 0.0f; });
+    waitFor("second file on the track", [&] {
+        mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
+        return last < -0.1f;
+    });
+
+    mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.1f);
+    waitFor("SF2 list", [&] { return mk3.knob[0] > 0.99f; });
+    mk3.Press(Button::NavPush);
+    waitFor("SoundFont on the track", [&] { return mk3.engine == int(EngineId::SoundFont); });
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
 int main() {
     TestSampler();
+    TestBrowser();
     ScriptedMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     std::atomic<bool> running{true};

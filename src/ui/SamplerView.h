@@ -20,7 +20,11 @@ void DrawHeaderLeft(Framebuffer&, const UiState&, int);
 void DrawHeaderRight(Framebuffer&, const UiState&, int);
 void DrawWave(Framebuffer&, const UiState&, int);
 void DrawFiles(Framebuffer&, const UiState&, int);
-void DrawPool(Framebuffer&, const UiState&, int);
+void DrawPool(Framebuffer&, const UiState&, int browser);  // browser = 1: with the numbers of the browser's list
+
+// Shared with the browser.
+void Header(Framebuffer&, const char* left, const char* right, Color accent);
+void FileRow(Framebuffer&, int row, bool selected, const SamplerState::Row& file, Color accent);
 
 }  // namespace sampler
 }  // namespace monad

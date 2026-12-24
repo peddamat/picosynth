@@ -62,12 +62,27 @@ enum class Button : uint8_t {
     Variation = 44,
     Duplicate = 45,
     Select = 46,
-    Lock = 47
+    Lock = 47,
+    Browser = 48  // the last one: WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.
 struct AudioEvent {
-    enum class Type : uint8_t { NoteOn, NoteOff, Param, Mute, ScopeTrack, SwapEngine, Panic, MasterVolume, PitchBend, ModOffset };
+    enum class Type : uint8_t {
+        NoteOn,
+        NoteOff,
+        Param,
+        Mute,
+        ScopeTrack,
+        SwapEngine,
+        Panic,
+        MasterVolume,
+        PitchBend,
+        ModOffset,
+        PreviewStart,  // index: note. value: seconds until its NoteOff
+        PreviewStop,
+        PreviewLevel
+    };
     Type type;
     uint8_t track;
     uint8_t index;  // note, parameter slot, or engine slot bank (0 or 1)

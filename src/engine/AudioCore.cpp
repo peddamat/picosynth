@@ -1,5 +1,6 @@
 #include "engine/AudioCore.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -33,10 +34,12 @@ float SoftClip(float x) {
     const float y = 1.0f - 0.25f / a;
     return x < 0.0f ? -y : y;
 }
+constexpr float kPreviewVelocity = 0.8f;
 }  // namespace
 
 AudioCore::AudioCore() {
     masterGain_.Reset(1.0f);
+    preview_.gain.Reset(0.7f);
     masterGainCur_ = 1.0f;
     for (int t = 0; t < kNumTracks; ++t) {
         tracks_[t].activeBank = 0;
@@ -57,6 +60,7 @@ AudioCore::AudioCore() {
 }
 
 AudioCore::~AudioCore() {
+    if (preview_.engine) preview_.engine->~VoiceEngine();
     for (int t = 0; t < kNumTracks; ++t) {
         for (int b = 0; b < 2; ++b) {
             if (tracks_[t].slotPtr[b]) {
@@ -91,6 +95,13 @@ int AudioCore::DrainRetired() {
     int count = 0;
     RetireEvent e{};
     while (retired_.Pop(e)) {
+        if (e.track == kPreviewTrack) {
+            preview_.engine->~VoiceEngine();
+            preview_.engine = nullptr;
+            previewUse_ = PreviewUse::Free;
+            ++count;
+            continue;
+        }
         const int t = e.track & 7;
         const int b = e.bank & 1;
         if (tracks_[t].slotPtr[b]) {
@@ -102,6 +113,42 @@ int AudioCore::DrainRetired() {
         ++count;
     }
     return count;
+}
+
+void AudioCore::StopPreview() {
+    // With a full queue nothing happens. The caller asks again, because PreviewBusy stays true.
+    if (previewUse_ == PreviewUse::Playing && events_.Push({AudioEvent::Type::PreviewStop, 0, 0, 0.0f}))
+        previewUse_ = PreviewUse::Stopping;
+}
+
+void AudioCore::RenderPreview() {
+    Preview& p = preview_;
+    if (p.retire && retired_.Push({uint8_t(kPreviewTrack), 0})) p.retire = false;
+    if (!p.playing) return;
+
+    if (p.untilNoteOff > 0) {
+        p.untilNoteOff -= int(kControlFrames);
+        if (p.untilNoteOff <= 0) p.engine->NoteOff(p.note);
+    }
+    const float level = p.gain.Step();
+    const bool active = p.engine->IsActive();
+    if (active) {
+        float left[kControlFrames], right[kControlFrames];
+        p.engine->ProcessStereo(left, right, kControlFrames);
+        for (size_t n = 0; n < kControlFrames; ++n) {
+            float gain = level;
+            if (p.fade >= 0) gain *= float(std::max(0, p.fade - 1 - int(n))) / float(kSwapFadeFrames);
+            mix_[0][n] += left[n] * gain;
+            mix_[1][n] += right[n] * gain;
+        }
+    }
+    if (p.fade >= 0) {
+        p.fade -= int(kControlFrames);
+        if (p.fade <= 0 || !active) {
+            p.playing = false;
+            p.retire = true;
+        }
+    }
 }
 
 void AudioCore::CompleteSwap(int trackIndex) {
@@ -219,6 +266,7 @@ void AudioCore::Apply(const AudioEvent& e) {
                 }
                 tr.strip.Reset();
             }
+            if (preview_.playing) preview_.engine->Panic();
             seq_.Reset();
             seqStep_.store(0, std::memory_order_relaxed);
             break;
@@ -230,6 +278,20 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         case AudioEvent::Type::ModOffset:
             t.strip.SetModOffset(e.value);
+            break;
+        case AudioEvent::Type::PreviewStart:
+            preview_.playing = true;
+            preview_.fade = -1;
+            preview_.note = e.index;
+            preview_.untilNoteOff = int(e.value * float(kSampleRate));
+            preview_.gain.Snap();
+            preview_.engine->NoteOn(e.index, kPreviewVelocity);
+            break;
+        case AudioEvent::Type::PreviewStop:
+            if (preview_.playing) preview_.fade = kSwapFadeFrames;
+            break;
+        case AudioEvent::Type::PreviewLevel:
+            preview_.gain.Set(e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value));
             break;
     }
 }
@@ -318,6 +380,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
+            RenderPreview();
             mixRead_ = 0;
         }
         stereo[2 * i] = SoftClip(mix_[0][mixRead_] * 0.7f * masterGainCur_);

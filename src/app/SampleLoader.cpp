@@ -51,6 +51,7 @@ void SampleLoader::Start() {
 
 void SampleLoader::Stop() {
     running_ = false;
+    keepPreview_ = false;
     if (thread_.joinable()) thread_.join();
     LoadResult result{};
     while (results_.Pop(result)) delete result.file;
@@ -60,6 +61,11 @@ bool SampleLoader::RequestLoad(int track, uint32_t serial, const char* name, boo
     Request request{false, downmix, uint8_t(track), serial, {}};
     std::strncpy(request.name, name, sizeof request.name - 1);
     return requests_.Push(request);
+}
+
+bool SampleLoader::RequestPreview(const char* name, bool downmix) {
+    keepPreview_ = true;
+    return RequestLoad(kPreviewTrack, 0, name, downmix);
 }
 
 void SampleLoader::Loop() {
@@ -110,7 +116,9 @@ void SampleLoader::Load(const Request& request) {
 
     const auto gone = [](const Known& k) { return k.sample.expired() && k.font.expired(); };
     known_.erase(std::remove_if(known_.begin(), known_.end(), gone), known_.end());
-    const bool downmix = request.downmix && !IsSoundFontName(request.name);
+    const bool font = IsSoundFontName(request.name);
+    const bool downmix = request.downmix && !font;
+    const bool preview = request.track == kPreviewTrack;
     LoadedFile file;
     for (const Known& k : known_)
         if (!error && k.name == request.name && k.downmix == downmix && k.size == size &&
@@ -118,7 +126,7 @@ void SampleLoader::Load(const Request& request) {
             file = {k.sample.lock(), k.font.lock()};
 
     if (!file) {
-        percent_.store(0, std::memory_order_relaxed);
+        if (!preview) percent_.store(0, std::memory_order_relaxed);
         std::ifstream in(path, std::ios::binary);
         if (!in) {
             result.error = LoadError::CannotOpen;
@@ -126,11 +134,13 @@ void SampleLoader::Load(const Request& request) {
             LoadOptions options;
             options.downmix = downmix;
             options.name = request.name;
-            options.keepGoing = &running_;
-            options.percent = &percent_;
+            options.maxSeconds = preview ? kPreviewSeconds : 0;
+            options.keepGoing = preview ? &keepPreview_ : &running_;
+            options.percent = preview ? nullptr : &percent_;
             options.bytesNeeded = &result.bytesNeeded;
             file = ReadSampleFile(in, pool_, options, result.error);
-            if (file && !error) known_.push_back({file.sample, file.font, request.name, downmix, size, modified});
+            const bool whole = font || !preview;
+            if (file && !error && whole) known_.push_back({file.sample, file.font, request.name, downmix, size, modified});
         }
     }
     if (file) result.file = new LoadedFile(std::move(file));

@@ -23,6 +23,8 @@ constexpr int kScopePoints = 448;
 // one 128-frame audio period while keeping low-frequency swap steps well below the click bound.
 constexpr int kSwapFadeFrames = int(kControlFrames) * 6;
 
+constexpr int kPreviewTrack = kNumTracks;  // stands for the preview voice where a track number is expected
+
 // What the UI may know about the audio thread.
 struct AudioSnapshot {
     uint32_t sequence = 0;         // changes with every publish
@@ -73,6 +75,29 @@ public:
     // Input thread only. Constructs the selected shipping engine and queues a swap.
     bool SwapEngine(int track, EngineId engine, const float params[kNumParams]);
 
+    // Input thread only. The preview is one extra voice for the browser, outside the 8 tracks: it has no
+    // filter and does not show on the scope. EngineT needs its own envelope. Returns false until the
+    // engine of the preview before has been retired, so call StopPreview first and wait for !PreviewBusy.
+    template <typename EngineT, typename... Args>
+    bool StartPreview(const float params[kNumParams], uint8_t note, float seconds, Args&&... args) {
+        static_assert(sizeof(EngineT) <= kEngineStorageSize, "EngineStorage too small for EngineT");
+        static_assert(alignof(EngineT) <= kEngineStorageAlign, "EngineT alignment exceeds EngineStorage");
+        if (previewUse_ != PreviewUse::Free) return false;
+        VoiceEngine* engine = new (preview_.storage.data) EngineT(std::forward<Args>(args)...);
+        engine->Init(float(kSampleRate));
+        for (int p = 0; p < kNumParams; ++p) engine->SetParam(p, params[p]);
+        preview_.engine = engine;
+        if (!events_.Push({AudioEvent::Type::PreviewStart, 0, note, seconds})) {
+            engine->~VoiceEngine();
+            preview_.engine = nullptr;
+            return false;
+        }
+        previewUse_ = PreviewUse::Playing;
+        return true;
+    }
+    void StopPreview();  // input thread only. Fades out, then DrainRetired frees the engine and its file
+    bool PreviewBusy() const { return previewUse_ != PreviewUse::Free; }  // input thread only
+
     // Input thread only. Destroys any old engines the audio thread has retired and frees their
     // spare buffers for future swaps. Returns the number of retired engines destroyed.
     int DrainRetired();
@@ -94,6 +119,7 @@ public:
 private:
     void Apply(const AudioEvent& event);
     void CompleteSwap(int trackIndex);
+    void RenderPreview();
     void CaptureScope(const float* block, size_t frames);
     void PublishScope();
 
@@ -116,16 +142,31 @@ private:
 
     static bool TrackActive(const Track& tr);
 
+    struct Preview {
+        EngineStorage storage;
+        VoiceEngine* engine = nullptr;
+        // Audio thread only:
+        bool playing = false;  // the engine may be used
+        bool retire = false;   // to be reported as soon as the retired_ ring has room
+        int fade = -1;         // samples left of the fade-out, -1 = not fading
+        int untilNoteOff = 0;
+        uint8_t note = 0;
+        Smoother gain;
+    };
+    enum class PreviewUse : uint8_t { Free, Playing, Stopping };
+
     SpscRing<AudioEvent, 1024> events_;
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
     Snapshot<PatternState> pattern_;
     Sequencer seq_;
     Track tracks_[kNumTracks];
+    Preview preview_;
 
     // Input thread only: tracks which buffer is free and whether a swap is awaiting retirement.
     uint8_t spareBank_[kNumTracks] = {};
     bool swapInFlight_[kNumTracks] = {};
+    PreviewUse previewUse_ = PreviewUse::Free;
 
     // Audio thread only: base user parameter values restored after step parameter locks end.
     float baseParams_[kNumTracks][kNumParams] = {};

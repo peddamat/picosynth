@@ -229,6 +229,8 @@ int main() {
     SendMaskedTextFrame(wsFd, "b:45:1");
     SendMaskedTextFrame(wsFd, "b:45:0");
     SendMaskedTextFrame(wsFd, "b:47:1");
+    SendMaskedTextFrame(wsFd, "b:49:1");  // no such button
+    SendMaskedTextFrame(wsFd, "b:48:1");
 
     InputEvent ev{};
     CHECK(mk3.ReadInput(ev, 2000));
@@ -273,6 +275,9 @@ int main() {
     CHECK(ev.type == InputEvent::Type::Button && ev.index == 45 && std::fabs(ev.value - 0.0f) < 1e-5f);
     CHECK(mk3.ReadInput(ev, 2000));
     CHECK(ev.type == InputEvent::Type::Button && ev.index == 47 && std::fabs(ev.value - 1.0f) < 1e-5f);
+
+    CHECK(mk3.ReadInput(ev, 2000));
+    CHECK(ev.type == InputEvent::Type::Button && ev.index == uint8_t(Button::Browser));
 
     // 7. Stop and finish.
     ::close(wsFd);
