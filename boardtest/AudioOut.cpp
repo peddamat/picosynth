@@ -1,4 +1,4 @@
-// Plays the Milestone 1 synth through a USB sound card, with the timing the groovebox needs.
+// Plays the groovebox's audio engine through a USB sound card, with the timing the groovebox needs.
 #include <limits.h>
 #include <pthread.h>
 #include <sys/mman.h>
