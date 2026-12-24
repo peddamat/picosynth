@@ -87,6 +87,11 @@ void AudioCore::SetPattern(const PatternState& pattern) {
     pattern_.Publish();
 }
 
+void AudioCore::SetPatternSwitch(const PatternSwitch& next) {
+    switch_.Back() = next;
+    switch_.Publish();
+}
+
 void AudioCore::SetSlot(int track, int slot, float value) {
     Track& t = tracks_[track];
     if (slot < kNumParams) {
@@ -497,8 +502,10 @@ void AudioCore::Process(float* stereo, size_t frames) {
             AudioEvent event;
             while (events_.Pop(event)) Apply(event);
 
+            // The switch first: a pattern that arrives in between has it already, never the other way round.
+            const PatternSwitch& next = switch_.Read();
             const PatternState& pat = pattern_.Read();
-            seq_.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+            seq_.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
                 const int ti = tr.track & 7;
                 if (tr.noteOn) {  // a note ends the locks before it
                     uint16_t locked = 0;
@@ -511,14 +518,19 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 Apply({tr.noteOn ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, tr.track, tr.note,
                        tr.velocity});
             });
+            if (seq_.SwitchedId() != switchedId_.load(std::memory_order_relaxed)) {
+                for (int t = 0; next.setMutes && t < kNumTracks; ++t)
+                    Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.muted >> t & 1 ? 1.0f : 0.0f});
+                switchedId_.store(seq_.SwitchedId(), std::memory_order_release);
+            }
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
-                seqStep_.store(lastSeqStep_, std::memory_order_relaxed);
+                seqStep_.store(lastSeqStep_, std::memory_order_release);
                 // Locks that were erased, or that another pattern had, must not stay on a track without notes.
                 for (int t = 0; t < kNumTracks; ++t)
                     if (lockMask_[t] != 0 && lastSeqPlaying_)
-                        RestoreSlots(t, uint16_t(~LockedSlots(pat.tracks[t])));
+                        RestoreSlots(t, uint16_t(~LockedSlots(seq_.TrackOf(pat, next, t))));
                 Publish();
             }
 

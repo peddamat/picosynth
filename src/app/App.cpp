@@ -106,17 +106,18 @@ void App::SyncActiveTrackToBank(int track) {
         bank_.filledMask[track] &= uint8_t(~bit);
 }
 
-void App::ApplyPatternSlot(int track, int slot) {
+// Without PublishPattern, so that several tracks can change together.
+void App::TakePatternSlot(int track, int slot) {
     track &= 7;
     slot &= 3;
     patternBank_[track][bank_.activePat[track] & 3u] = pattern_.tracks[track];
     bank_.activePat[track] = uint8_t(slot);
     bank_.queuedPat[track] = -1;
     pattern_.tracks[track] = patternBank_[track][slot];
-    if (TrackPatternHasSteps(pattern_.tracks[track]))
-        bank_.filledMask[track] |= uint8_t(1u << slot);
-    else
-        bank_.filledMask[track] &= uint8_t(~(1u << slot));
+}
+
+void App::ApplyPatternSlot(int track, int slot) {
+    TakePatternSlot(track, slot);
     PublishPattern();
 }
 
@@ -134,13 +135,7 @@ void App::RequestPatternSlot(int track, int slot) {
 void App::ApplyScene(int sceneIdx) {
     sceneIdx &= 7;
     const SceneSlot& sc = scenes_[sceneIdx];
-    for (int t = 0; t < kNumTracks; ++t) {
-        patternBank_[t][bank_.activePat[t] & 3u] = pattern_.tracks[t];
-        const uint8_t slot = sc.patternIdx[t] & 3u;
-        bank_.activePat[t] = slot;
-        bank_.queuedPat[t] = -1;
-        pattern_.tracks[t] = patternBank_[t][slot];
-    }
+    for (int t = 0; t < kNumTracks; ++t) TakePatternSlot(t, sc.patternIdx[t]);
     bank_.activeScene = uint8_t(sceneIdx);
     bank_.queuedScene = -1;
     sceneStartStep_ = core_.SeqStep();
@@ -159,50 +154,96 @@ void App::RequestScene(int sceneIdx) {
     }
 }
 
-void App::ServicePatternQueue() {
-    bool anyQueued = bank_.queuedScene >= 0;
+// What the next bar line, half or quarter will bring, if anything.
+App::PlannedSwitch App::PlanSwitch() const {
+    PlannedSwitch plan;
+    const uint32_t every = bank_.quantize == QuantizeMode::Bar ? 16u : bank_.quantize == QuantizeMode::Half ? 8u : 4u;
+    plan.atStep = (core_.SeqStep() / every + 1u) * every;
+    plan.revision = pattern_.revision;
+    plan.solo = model_.solo.load(std::memory_order_relaxed);
+    if (bank_.queuedScene >= 0) {
+        plan.scene = bank_.queuedScene;
+        return plan;
+    }
+    bool anyQueued = false;
     for (int t = 0; t < kNumTracks; ++t) {
-        if (bank_.queuedPat[t] >= 0) anyQueued = true;
+        plan.pattern[t] = bank_.queuedPat[t];
+        anyQueued = anyQueued || bank_.queuedPat[t] >= 0;
+    }
+    if (anyQueued || !bank_.songChain) return plan;
+    const uint32_t length = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
+    if (plan.atStep < sceneStartStep_ || plan.atStep - sceneStartStep_ < length) return plan;
+    int next = bank_.activeScene & 7;
+    for (int i = 0; i < kNumScenes; ++i) {
+        next = (next + 1) % kNumScenes;
+        if (scenes_[next].inChain) break;
+    }
+    plan.scene = int8_t(next);
+    return plan;
+}
+
+// Hands a planned switch to the audio thread, or takes back the last one if there is nothing in the plan.
+void App::SendSwitch(const PlannedSwitch& plan) {
+    PatternSwitch& next = nextSwitch_;
+    ++next.id;
+    next.atStep = plan.Any() ? plan.atStep : UINT32_MAX;
+    next.trackMask = 0;
+    for (int t = 0; t < kNumTracks; ++t) {
+        const int slot = plan.scene >= 0 ? scenes_[plan.scene].patternIdx[t] & 3 : plan.pattern[t];
+        if (slot < 0 || slot == (bank_.activePat[t] & 3)) continue;  // it plays already, with the latest edits
+        next.trackMask |= uint8_t(1u << t);
+        next.tracks[t] = patternBank_[t][slot];
+    }
+    next.setMutes = plan.scene >= 0;
+    next.muted = plan.solo != 0 ? uint8_t(~plan.solo) : plan.scene >= 0 ? scenes_[plan.scene].mutedMask : uint8_t(0);
+    core_.SetPatternSwitch(next);
+    planned_ = plan;
+}
+
+// The input thread sees a step only after it has started. So what belongs to the next one is handed over before,
+// and once the audio thread has switched, it is made the current state here.
+void App::ServicePatternQueue() {
+    if (planned_.Any() && core_.SwitchedId() == nextSwitch_.id) {
+        const PlannedSwitch done = planned_;
+        planned_ = {};
+        pattern_.switchId = nextSwitch_.id;
+        if (done.scene >= 0) {
+            const int8_t queued = bank_.queuedScene;
+            ApplyScene(done.scene);
+            sceneStartStep_ = done.atStep;
+            if (queued >= 0 && queued != done.scene) {  // picked since then, for the next time
+                bank_.queuedScene = queued;
+                PublishBank();
+            }
+        } else {
+            for (int t = 0; t < kNumTracks; ++t) {
+                const int8_t queued = bank_.queuedPat[t];
+                if (done.pattern[t] < 0) continue;
+                TakePatternSlot(t, done.pattern[t]);
+                if (queued != done.pattern[t]) bank_.queuedPat[t] = queued;
+            }
+            PublishPattern();
+        }
     }
 
     if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
-        if (!anyQueued) return;
+        if (planned_.Any()) SendSwitch({});
+        if (!pattern_.playing) sceneStartStep_ = 0;  // the steps start from 0 again
+        bool queued = false;
         if (bank_.queuedScene >= 0) {
             ApplyScene(bank_.queuedScene);
         } else {
             for (int t = 0; t < kNumTracks; ++t) {
-                if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
+                if (bank_.queuedPat[t] < 0) continue;
+                TakePatternSlot(t, bank_.queuedPat[t]);
+                queued = true;
             }
         }
+        if (queued) PublishPattern();
         return;
     }
-
-    const uint32_t step = core_.SeqStep();
-    if (step == lastQuantStep_) return;
-    lastQuantStep_ = step;
-
-    const uint32_t qSteps = bank_.quantize == QuantizeMode::Bar
-                                ? 16u
-                                : (bank_.quantize == QuantizeMode::Half ? 8u : 4u);
-    if ((step % qSteps) != 0u) return;
-
-    if (bank_.queuedScene >= 0) {
-        ApplyScene(bank_.queuedScene);
-    } else if (anyQueued) {
-        for (int t = 0; t < kNumTracks; ++t) {
-            if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
-        }
-    } else if (bank_.songChain) {
-        const uint32_t sceneLen = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
-        if (step >= sceneStartStep_ && (step - sceneStartStep_) >= sceneLen) {
-            int next = (int(bank_.activeScene) + 1) % kNumScenes;
-            for (int i = 0; i < kNumScenes; ++i) {
-                if (scenes_[next].inChain) break;
-                next = (next + 1) % kNumScenes;
-            }
-            ApplyScene(next);
-        }
-    }
+    const PlannedSwitch plan = PlanSwitch();
+    if (plan.Any() ? plan != planned_ : planned_.Any()) SendSwitch(plan);
 }
 
 void App::HandlePadHit(int pad, float velocity) {
@@ -1087,6 +1128,8 @@ void App::ApplyProject(const ProjectData& p) {
     bank_.quantize = p.quantize;
     bank_.songChain = p.songChain;
     sceneStartStep_ = 0;
+    planned_ = {};  // a switch that is on its way belongs to the old project
+    pattern_.switchId = nextSwitch_.id;
     std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
     bank_.sceneFilledMask = 0;
     for (int i = 0; i < kNumScenes; ++i) {
@@ -1882,6 +1925,7 @@ void App::Handle(const InputEvent& e) {
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Restart)) {
                 ++pattern_.restartCounter;
+                sceneStartStep_ = 0;
                 pattern_.playing = true;
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Stop)) {

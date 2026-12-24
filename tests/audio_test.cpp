@@ -567,6 +567,60 @@ static void TestDaisyDrum() {
     }
 }
 
+// A switch that is handed over early takes place at its step, and holds until the pattern itself arrives.
+static void TestPatternSwitch() {
+    const auto state = std::make_unique<PatternState>();
+    PatternState& pat = *state;
+    pat.playing = true;
+    pat.bpm = 120.0f;  // 6000 frames per step
+    for (SeqTrackPattern& track : pat.tracks) track = {};
+    const auto fill = [](SeqTrackPattern& track, uint8_t note) {
+        for (SeqStep& s : track.steps) s = {}, s.active = true, s.note = note;
+    };
+    fill(pat.tracks[0], 40), fill(pat.tracks[1], 50);
+    const auto nextMemory = std::make_unique<PatternSwitch>();
+    PatternSwitch& next = *nextMemory;
+    Sequencer seq;
+    // Plays up to the end of a step, and returns the notes of the two tracks at that step.
+    const auto play = [&](uint32_t step) {
+        int notes[2] = {};
+        do {
+            for (int block = 0; block < 375; ++block)
+                seq.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                    CHECK(tr.track < 2);
+                    if (tr.noteOn) notes[tr.track] = tr.note;
+                });
+        } while (seq.StepCount() < step);
+        CHECK(seq.StepCount() == step);
+        return notes[0] * 100 + notes[1];
+    };
+    CHECK(play(0) == 4050);
+    next.id = 1, next.atStep = 4, next.trackMask = 1;
+    fill(next.tracks[0], 60);
+    CHECK(play(3) == 4050 && seq.SwitchedId() == 0);
+    CHECK(play(4) == 6050 && seq.SwitchedId() == 1, "exactly at its step, and only this track");
+    CHECK(play(7) == 6050, "until the pattern arrives");
+    fill(pat.tracks[0], 60), pat.switchId = 1;
+    CHECK(play(8) == 6050);
+    fill(pat.tracks[0], 61);
+    CHECK(play(9) == 6150, "then edits count again");
+    // Taken back in time.
+    next.id = 2, next.atStep = 12;
+    CHECK(play(11) == 6150);
+    next.id = 3, next.atStep = UINT32_MAX;
+    CHECK(play(13) == 6150 && seq.SwitchedId() == 1);
+    // Too late for its step, so at the next one.
+    next.id = 4, next.atStep = 12, next.trackMask = 2;
+    fill(next.tracks[1], 70);
+    CHECK(play(14) == 6170 && seq.SwitchedId() == 4);
+    pat.tracks[1] = next.tracks[1], pat.switchId = 4;
+    // Started again: the steps count from 0, and the switch waits for its own.
+    next.id = 5, next.atStep = 2, next.trackMask = 3;
+    fill(next.tracks[0], 80), fill(next.tracks[1], 90);
+    ++pat.restartCounter;
+    CHECK(play(0) == 6170 && play(1) == 6170 && play(2) == 8090);
+}
+
 static void TestSequencer() {
     // Silent when stopped.
     {
@@ -1638,6 +1692,7 @@ int main() {
     TestDaisyDrum();
     TestDx7();
     TestSequencer();
+    TestPatternSwitch();
     TestHarmony();
     TestTransportAndStrip();
     TestPatternsAndPlocks();

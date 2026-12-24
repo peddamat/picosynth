@@ -145,6 +145,9 @@ changed, and the owner approved the plan with them on 20 December 2026.
   `SAMPLES` would take twice the space, and could collide with other files of the same name.
 - **Only a saved project becomes a bundle**, so the two never differ under one name. `DUPLICATE` makes it, because that
   button already means copying and had no use in the `FILE` screen.
+- **The audio thread switches patterns and scenes, not the input thread.** The input thread sees a step only after it
+  has started, so it hands over the next patterns early, with the step they start at (`PatternSwitch`). Before that, a
+  note on the first step of a new pattern came a whole bar late.
 - **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two
   projects together may not fit into 28 MB. Master volume is not saved, so that loading never gets loud.
 - **A track copies the 128 bytes of its DX7 voice**, and a project contains them. The bank is not needed again.

@@ -146,7 +146,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
 - **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. **Partly done:**
   scenes cannot be stored or edited on the device. They come from the defaults or a project file.
-- **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally.
+- **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally. Queued switches and song chains
+  start exactly on their step (fixed before Milestone 9).
 - **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). **Partly done:** it
   copies patterns, not sounds.
 - **`VARIATION`:** mutate active pattern (velocity, probability and ratchets, and it switches a few steps); `SHIFT + VARIATION`
