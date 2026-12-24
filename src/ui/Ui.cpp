@@ -156,15 +156,14 @@ uint64_t SeqEncoderKey(const UiState& s, int slot) {
     const SeqTrackPattern& trk = p.tracks[s.track];
     const int sel = s.selectedStep & (kSeqSteps - 1);
     Key k;
-    k.Add(s.track).Add(s.touchedEncoder == slot);
+    k.Add(s.track).Add(s.touchedEncoder == slot).Add(trk.length);  // STEP and both EUCLID knobs scale with it
     if (slot == 0) k.Add(sel);
     else if (slot == 1) k.Add(trk.steps[sel].velocity);
     else if (slot == 2) k.Add(trk.steps[sel].prob);
-    else if (slot == 3) k.Add(trk.length);
     else if (slot == 4) k.Add(trk.steps[sel].gate);
     else if (slot == 5) k.Add(p.swing);
-    else if (slot == 6) k.Add(trk.euclidK).Add(trk.length);
-    else k.Add(trk.euclidRotate);
+    else if (slot == 6) k.Add(trk.euclidK);
+    else if (slot == 7) k.Add(trk.euclidRotate);
     return k;
 }
 
