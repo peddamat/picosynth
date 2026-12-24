@@ -1,6 +1,7 @@
 // The Maschine MK3 as the rest of the program sees it. Implementations:
 //   desktop: SDL2 window (hal/desktop/SdlMk3)
-//   device:  hidraw for controls, libusb for the screens (Milestone 2)
+//   Linux:   the real MK3, with hidraw for controls and lights and usbdevfs for the screens (hal/linux/Mk3Usb),
+//            or a web page (hal/linux/WebMk3)
 #pragma once
 #include <cstdint>
 

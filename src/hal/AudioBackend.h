@@ -1,6 +1,6 @@
 // The sound card. Implementations:
 //   desktop: PortAudio (hal/desktop/PortAudioBackend)
-//   device:  ALSA on the MK3 (Milestone 2)
+//   Linux:   ALSA, on the MK3 or another sound card (hal/linux/AlsaBackend)
 #pragma once
 #include <cstddef>
 
