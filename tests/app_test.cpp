@@ -703,6 +703,116 @@ static void TestPages() {
     std::filesystem::remove_all(folder);
 }
 
+static bool SameStep(const SeqStep& a, const SeqStep& b) {
+    for (int slot = 0; slot < kNumLockSlots; ++slot) {
+        const StepLock *x = FindLock(a, slot), *y = FindLock(b, slot);
+        if (!x != !y || (x && x->value != y->value)) return false;
+    }
+    return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+}
+
+// REC keeps how long a pad was held, and DUPLICATE + > makes the pattern twice as long.
+static void TestRecordAndDouble() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_record_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "a.monad", std::ios::binary)
+        << "monad-project 2\ntempo bpm=60\ntrack 1 engine=drum\npattern 1 1 length=32\nend\n";
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto pad = [&](int p, bool down) { mk3.Push(InputEvent::Type::PadHit, p, down ? 0.9f : 0.0f); };
+    int files = 0;
+    const auto save = [&] {
+        char name[32];
+        std::snprintf(name, sizeof name, "PROJECT_%03d.monad", ++files);
+        mk3.Press(Button::File);
+        waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
+        mk3.Press(Button::Shift);
+        mk3.Press(Button::NavPush);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+        waitFor(name, [&] { return std::filesystem::exists(folder / name); });
+        mk3.Press(Button::File);
+        waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
+        std::ifstream in(folder / name, std::ios::binary);
+        auto project = std::make_unique<ProjectData>();
+        CHECK(ReadProject(std::string(std::istreambuf_iterator<char>(in), {}), *project) == LoadError::None);
+        return project;
+    };
+    mk3.Press(Button::File);
+    waitFor("the project", [&] {
+        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
+    mk3.Press(Button::ViewSeq);
+    mk3.Press(Button::PadMode);
+    mk3.Press(Button::Rec);
+    mk3.Press(Button::Play);
+    waitFor("the second step", [&] { return mk3.playing && mk3.step >= 1; });
+    pad(0, true);
+    waitFor("a note", [&] { return mk3.steps != 0; });
+    const int from = int(mk3.step);
+    waitFor("eight steps", [&] { return int(mk3.step) >= from + 8; });
+    pad(0, false);
+    mk3.Press(Button::Follow);  // shows when the pad has been handled
+    waitFor("let go", [&] { return mk3.follow == 0; });
+    const int held = int(mk3.step) - from;
+    pad(1, true);
+    const int second = int(mk3.step);
+    waitFor("four steps", [&] { return int(mk3.step) >= second + 4; });
+    mk3.Press(Button::Stop);
+    waitFor("stopped", [&] { return !mk3.playing; });
+    pad(1, false);  // the end was not played, so the length stays as it was
+    mk3.Press(Button::Rec);
+    auto p = save();
+    int gates[2] = {}, notes = 0;
+    for (const SeqStep& s : p->tracks[0].patterns[0].steps)
+        if (s.active && notes < 2) gates[notes++] = s.gate;
+    // The step on the panel is up to one picture late.
+    CHECK(notes == 2 && std::abs(gates[0] - held * kGateUnits) <= 3 * kGateUnits, "%d steps held, gate %d", held, gates[0]);
+    CHECK(gates[1] == SeqStep{}.gate, "%d", gates[1]);
+
+    const auto twice = [&] {
+        mk3.Press(Button::Duplicate);
+        mk3.Press(Button::PageNext);
+        mk3.Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+    };
+    CHECK(mk3.pages == 2);
+    twice();
+    waitFor("64 steps", [&] { return mk3.pages == 4; });
+    twice();  // no room
+    p = save();
+    const SeqTrackPattern& doubled = p->tracks[0].patterns[0];
+    CHECK(doubled.length == 64 && p->tracks[0].activePattern == 0);
+    for (int i = 0; i < 32; ++i) CHECK(SameStep(doubled.steps[i], doubled.steps[i + 32]), "step %d", i);
+    mk3.Press(Button::Shift);
+    mk3.Press(Button::Variation);  // undo
+    mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    waitFor("32 steps again", [&] { return mk3.pages == 2; });
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
 static void TestSceneChain() {
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_chain_test_" + std::to_string(std::random_device()()));
@@ -1213,7 +1323,7 @@ int main() {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"note length", TestNoteLength}, {"pages", TestPages}};
+        {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

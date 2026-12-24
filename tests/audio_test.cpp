@@ -727,6 +727,43 @@ static void TestLongNotes() {
         CHECK(std::abs(GateAt(GatePosition(gate)) - gate) <= (gate < 64 ? 2 : 8), "gate %d", gate);
 }
 
+static bool SameStep(const SeqStep& a, const SeqStep& b) {
+    for (int slot = 0; slot < kNumLockSlots; ++slot) {
+        const StepLock *x = FindLock(a, slot), *y = FindLock(b, slot);
+        if (!x != !y || (x && x->value != y->value)) return false;
+    }
+    return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+}
+
+static void TestDoublePattern() {
+    SeqTrackPattern p{};
+    p.length = 5;
+    for (int s = 0; s < kSeqSteps; ++s) p.steps[s].note = uint8_t(s);
+    p.steps[1].active = p.steps[4].active = true, p.steps[4].gate = 40;
+    SetLock(p.steps[1], kCutoff, 0.5f);
+    CHECK(DoublePattern(p) && p.length == 10);
+    for (int s = 0; s < 5; ++s) CHECK(SameStep(p.steps[s + 5], p.steps[s]) && p.steps[s].note == s, "step %d", s);
+    CHECK(p.steps[9].active && p.steps[9].gate == 40 && FindLock(p.steps[6], kCutoff) && p.steps[10].note == 10);
+    CHECK(DoublePattern(p) && DoublePattern(p) && p.length == 40);
+    const auto before = std::make_unique<SeqTrackPattern>(p);
+    CHECK(!DoublePattern(p) && p.length == 40 && SameStep(p.steps[63], before->steps[63]), "80 steps are too many");
+
+    // A Euclidean pattern stays one, so that turning its knobs goes on from there.
+    for (int length : {7, 16, 32})
+        for (int k = 0; k <= length; ++k)
+            for (int rotate : {0, 3, 15, 31}) {
+                SeqTrackPattern euclid{};
+                euclid.length = uint8_t(length), euclid.euclidK = uint8_t(k), euclid.euclidRotate = uint8_t(rotate);
+                ApplyEuclidean(euclid);
+                CHECK(DoublePattern(euclid));
+                SeqTrackPattern again = euclid;
+                ApplyEuclidean(again);
+                for (int s = 0; s < kSeqSteps; ++s)
+                    CHECK(again.steps[s].active == euclid.steps[s].active, "E(%d,%d) + %d, step %d", k, length, rotate, s);
+            }
+}
+
 static void TestSequencer() {
     // Silent when stopped.
     {
@@ -1825,6 +1862,7 @@ int main() {
     TestSequencer();
     TestPatternSwitch();
     TestLongNotes();
+    TestDoublePattern();
     TestHarmony();
     TestTransportAndStrip();
     TestPatternsAndPlocks();

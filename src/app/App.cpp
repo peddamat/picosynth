@@ -264,6 +264,7 @@ void App::HandlePadHit(int pad, float velocity) {
     const PadMode mode = PadMode(model_.padMode.load(relaxed));
 
     if (velocity <= 0.0f) {
+        EndRecordedNote(pad);
         const uint8_t count = padHeldCount_[pad];
         for (uint8_t i = 0; i < count; ++i) {
             SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
@@ -343,6 +344,9 @@ void App::HandlePadHit(int pad, float velocity) {
         st.active = true;
         st.note = notes[0];
         st.velocity = uint8_t(std::min(127, std::max(1, int(vel * 127.0f + 0.5f))));
+        // NOTE REPEAT plays many short notes while the pad is held.
+        recorded_[pad] = {pattern_.playing && !pattern_.repeat.enabled, uint8_t(track), uint8_t(stepIdx), notes[0],
+                          pattern_.source[track], core_.SeqPosition()};
         PublishPattern();
     } else if (model_.view.load(relaxed) == int(View::Seq)) {
         const int sel = model_.selectedStep[track].load(relaxed);
@@ -1351,6 +1355,18 @@ void App::RequestEngineSwap(int track, EngineId engine) {
     if (!StartEngineSwap(track, engine)) pendingEngine_[track] = int(engine);
 }
 
+void App::EndRecordedNote(int pad) {
+    RecordedNote& note = recorded_[pad];
+    if (!note.on) return;
+    note.on = false;
+    SeqStep& st = pattern_.tracks[note.track].steps[note.step];
+    const uint32_t now = core_.SeqPosition();
+    // Not if the sequencer was stopped or started again, or the step is no longer this note.
+    if (now < note.start || pattern_.source[note.track] != note.source || !st.active || st.note != note.note) return;
+    st.gate = uint16_t(std::min(uint32_t(kMaxGate), std::max(1u, now - note.start)));
+    PublishPattern();
+}
+
 void App::ReadStepKnobs(int track, int step) {
     for (int i = 0; i < 3; ++i) seqEnc_[track][i] = SeqEncoderValue(i, pattern_, track, step);
 }
@@ -2162,7 +2178,16 @@ void App::Handle(const InputEvent& e) {
                 model_.track.store(next, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
             } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
-                TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
+                if (dupHeld_ && e.index == uint8_t(Button::PageNext)) {
+                    const SeqTrackPattern before = pattern_.tracks[track];
+                    if (DoublePattern(pattern_.tracks[track])) {
+                        undoPattern_[track] = before;
+                        hasUndo_[track] = true;
+                        PublishPattern();
+                    }
+                } else {
+                    TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
+                }
             } else if (e.index == uint8_t(Button::OctaveDown)) {
                 model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
             } else if (e.index == uint8_t(Button::OctaveUp)) {

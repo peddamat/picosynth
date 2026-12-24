@@ -128,6 +128,7 @@ private:
     void ToggleStep(int track, int step);
     void TurnPage(int direction);
     void ServicePage();
+    void EndRecordedNote(int pad);
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
@@ -295,6 +296,13 @@ private:
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
     uint8_t padHeldTrack_[16] = {};
+    // The step that REC wrote when a pad was hit. It gets its length when the pad is let go.
+    struct RecordedNote {
+        bool on = false;
+        uint8_t track = 0, step = 0, note = 0, source = 0;
+        uint32_t start = 0;  // AudioCore::SeqPosition
+    };
+    RecordedNote recorded_[16];
     bool shiftHeld_ = false;
     bool eraseHeld_ = false;
     std::chrono::steady_clock::time_point lastStopTime_{};

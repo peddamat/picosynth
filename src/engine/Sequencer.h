@@ -159,6 +159,9 @@ const char* RepeatRateName(RepeatRate rate);
 double RepeatRateSteps(RepeatRate rate);
 const char* StripModeName(StripMode mode);
 
+// Plays the pattern twice in one pass. Returns false if there is no room for that.
+bool DoublePattern(SeqTrackPattern& track);
+
 const char* SeqParamName(int slot);
 // The positions of the NOTE knob: fine up to one step, then quarters of a step, then whole steps.
 constexpr int kGatePositions = 88;
@@ -228,6 +231,7 @@ public:
         }
 
         blockStart_ = -1.0;
+        position_ = 0.0;
         if (!pattern.playing) {
             if (wasPlaying_) ReleaseAllTracks(emit);
             wasPlaying_ = false;
@@ -329,8 +333,11 @@ public:
 
         blockStart_ = sampleCursor_;
         sampleCursor_ += double(frames);
+        position_ = sampleCursor_ / stepSamples;
     }
 
+    // In steps from the first one, without swing. 0 while stopped.
+    double Position() const { return position_; }
     uint32_t StepCount() const { return stepDisplay_; }
     bool Playing() const { return wasPlaying_; }
     // Samples from the first step to the start of the last block, without swing. Negative while stopped.
@@ -439,6 +446,7 @@ private:
     uint32_t lastRestartCounter_ = 0;
     double sampleCursor_ = 0.0;
     double blockStart_ = -1.0;
+    double position_ = 0.0;
     double nextStepSample_ = 0.0;
     uint32_t rngState_ = 0x9E3779B9u;
     double gateRemaining_[kNumTracks]{};  // in steps

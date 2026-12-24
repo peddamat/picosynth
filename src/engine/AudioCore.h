@@ -120,6 +120,8 @@ public:
 
     // Input thread safe: latest sequencer step index published by the audio thread.
     uint32_t SeqStep() const { return seqStep_.load(std::memory_order_acquire); }
+    // How far the sequencer has played, in kGateUnits per step and without swing. 0 while stopped.
+    uint32_t SeqPosition() const { return seqPosition_.load(std::memory_order_relaxed); }
     // Hands over patterns ahead of their step. SwitchedId says when they play, and is never behind SeqStep.
     void SetPatternSwitch(const PatternSwitch& next);
     uint32_t SwitchedId() const { return switchedId_.load(std::memory_order_acquire); }
@@ -230,6 +232,7 @@ private:
     int meterClock_ = 0;
     bool metersShown_ = false;  // the snapshot holds a meter that is not zero
     std::atomic<uint32_t> seqStep_{0};
+    std::atomic<uint32_t> seqPosition_{0};
 
     int scopeTrack_ = 0;
     int scopeFill_ = -1;  // -1 = waiting for a trigger
