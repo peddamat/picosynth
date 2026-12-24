@@ -69,15 +69,20 @@ private:
         std::atomic<uint8_t> transportFocus{0};
         std::atomic<bool> lockActive{false};
         std::atomic<bool> eventsMode{false};
+        std::atomic<bool> automation{false};
+        std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> patternFocus{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
         std::atomic<float> params[kNumTracks][kNumParams];
-        std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks];
+        std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks], pump[kNumTracks];
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
+        std::atomic<bool> perform{false};
+        std::atomic<uint16_t> throwHeld{0};
+        std::atomic<float> throwAmount{kThrowAmount};
     };
 
     void InputLoop();
@@ -128,7 +133,17 @@ private:
     void HandlePadHit(int pad, float velocity);
     void HandleStripTouch(float pos);
     void ReleaseStripState();
+    void HandlePerform(bool down);
+    bool PerformActive() const { return performHeld_ || performLatched_; }
+    void SetThrowAmount(float amount);
+    void StartThrow(int pad);
+    void EndThrow(int pad);
+    void ServicePerform();
     void HandleTapTempo();
+    void TurnTrackKnob(int slot, int encoder, float change);
+    void EraseAutomation(int track, int slot);
+    void StopAutomation();
+    void ServiceAutomation();
 
     Mk3Backend& mk3_;
     SamplePool samplePool_;
@@ -202,6 +217,15 @@ private:
     float lockParams_[kNumTracks][kNumParams] = {};
     bool lockActive_ = false;
     bool dupHeld_ = false;
+    struct KnobRecording {  // a knob that AUTO is writing into the steps
+        bool on = false;
+        int encoder = 0;
+        float value = 0.0f;
+        std::chrono::steady_clock::time_point lastTurn{};
+    };
+    KnobRecording recording_[kNumLockSlots];
+    int recordingTrack_ = 0;
+    uint32_t recordedStep_ = 0;  // the last step they were written into
     uint32_t rngState_ = 0xC0FFEE11u;
     uint32_t lastQuantStep_ = 0;
     uint32_t sceneStartStep_ = 0;
@@ -217,6 +241,10 @@ private:
     bool hasLastStop_ = false;
     std::chrono::steady_clock::time_point tapTimes_[4]{};
     int tapCount_ = 0;
+    bool performHeld_ = false, performLatched_ = false;
+    bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
+    std::chrono::steady_clock::time_point performDown_{};
+    uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer

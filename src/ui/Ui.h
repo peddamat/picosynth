@@ -36,7 +36,7 @@ private:
         uint64_t (*key)(const UiState&, int index);
         int index;
     };
-    static constexpr int kMaxWidgets = 13;
+    static constexpr int kMaxWidgets = 18;
     struct Page {
         Widget widgets[kMaxWidgets];
         int count;
@@ -47,6 +47,7 @@ private:
     uint64_t keys_[2][kMaxWidgets] = {};
     int shownView_ = -1, shownFxPage_ = 0;
     Overlay shownOverlay_ = Overlay::None;
+    bool shownPerform_ = false;
     bool sentValid_ = false;
 };
 

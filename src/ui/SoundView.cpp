@@ -31,10 +31,30 @@ void Header(Framebuffer& fb, const char* left, const char* right, Color accent) 
 }
 }  // namespace
 
+int AutoBadge(const UiState& s) {
+    const bool playing = s.pattern && s.pattern->playing;
+    return s.stepFull ? 3 : !s.automation ? 0 : playing ? 2 : 1;
+}
+
+void DrawAutoBadge(Framebuffer& fb, const UiState& s) {
+    const int badge = AutoBadge(s);
+    if (badge == 0) return;
+    const Rect area{202, 5, 76, 17};
+    fb.Fill(area, badge == 1 ? 0x11131B : 0xFB7185);  // filled while it records
+    fb.Outline(area, 0xFB7185);
+    fb.TextCentered(kFontSmall, area.x + area.w / 2, 17, badge == 3 ? "STEP FULL" : "AUTO",
+                    badge == 1 ? 0xFB7185 : 0x11131B);
+}
+
+void DrawAutomatedDot(Framebuffer& fb, int column) {
+    fb.Disc(float(column * kEncoderW + kEncoderW - 14), 206.0f, 3.0f, 0xFB7185);
+}
+
 void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     char title[32];
     std::snprintf(title, sizeof title, "TRK %d " MONAD_BULLET " %s", s.track + 1, EngineName(s.engine));
     Header(fb, title, s.muted ? "MUTED" : TrackSounding(s) ? "VOICE ACTIVE" : "READY", Accent(s));
+    DrawAutoBadge(fb, s);
 }
 
 void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
@@ -129,6 +149,7 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
         FormatParam(s.engine, slot, value, text, sizeof text);
     fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
     fb.TextCentered(kFontBodyBold, cx, 262, ParamName(s.engine, slot), touched ? accent : kDim);
+    if (Automated(s, slot)) DrawAutomatedDot(fb, column);
 }
 
 }  // namespace sound

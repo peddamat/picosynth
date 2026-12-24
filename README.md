@@ -41,6 +41,9 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `R` | `AUTO`: record knobs into the steps while the sequencer plays |
+| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
+| `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
@@ -55,7 +58,16 @@ preview on or off, its level, the track, and stereo or mono.
 The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
 selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
-for Clouds, one for the delay, and one with the return levels, the output and the limiter.
+for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
+`PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
+While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
+octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
+tap. A short tap still selects the strip mode `PERFORM`.
+
+With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
+it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
+knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A red dot marks the
+knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
 folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next
@@ -65,6 +77,20 @@ Note 48, the C one octave below middle C, plays a WAV file at its original pitch
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
+
+### MIDI keyboard on the web page
+
+To use keys as the pads, press `KEYS AS PADS` and then the key that should be pad 1. That key and the next 15 then
+do what the pads do, including `REC`, `NOTE REPEAT` and `ERASE`. The other keys still play notes.
+
+Plug the keyboard into the computer that shows the web page, press `CONNECT MIDI` and allow it. Keys play the
+selected track, the sustain pedal holds notes and the pitch wheel works the Smart Strip. To map a knob, slider,
+button or pad: press `LEARN`, click the control on the page, then move the one on the keyboard. Knobs map to
+the 8 encoders, the Smart Strip or the 4D turn. The map is saved in the browser; click an entry to remove it.
+
+Browsers allow MIDI only on `localhost` and HTTPS pages. For a page served by the Luckfox, either forward the
+port (`ssh -L 8080:localhost:8080 root@<board>`, then open `http://localhost:8080`), or add `http://<board>:8080`
+in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
 
 ## How it works
 

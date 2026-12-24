@@ -14,8 +14,9 @@ plan changes.
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a, 5b done) |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a to 5d done) |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
+| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | Proposed |
 
 ## Milestone 1: what exists
 
@@ -32,7 +33,8 @@ plan changes.
 
 ## Milestone 2a: results on the stock Luckfox Pico Mini B
 
-Measured on the owner's Luckfox Pico Mini B (`1104 MHz`, stock kernel `5.10.110`, `preempt no`):
+Measured on the owner's Luckfox Pico Mini B (`1104 MHz`, stock kernel `5.10.110`, `preempt no`).
+The full list is in `docs/measurements/2026-12-20-boardtest-part1.md`.
 
 - **CPU fits comfortably:**
   - `DAISY VA + FILTER`: `2.4 %` avg (`2.8 %` peak)
@@ -167,9 +169,14 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    ping-pong delay, and four pages on the right screen of `MIX / FX`. Projects store all of it. Measured on
    the board, audio thread: 8 Plaits tracks alone 36 %, with the delay and Clouds 54 % to 58 % depending on
    the mode, without a dropout. With all sends closed the effects rest and cost nothing noticeable.
-3. **5c. `Pump` and throws:** sidechain ducker per track, momentary effects on the pads while `PERFORM`
-   is held.
-4. **5d. `AUTO`:** knob movements recorded into steps, with up to 4 locks per step.
+3. **5c. `Pump` and throws:** **Done.** A fifth page in `MIX / FX` sets how far each track ducks, the source track
+   and the release time. Hold `PERFORM` and the 16 pads are momentary effects: beat repeat (1/4 to 1/32, 1/8T,
+   1/16T), low-pass, high-pass, octave down and up, drum break, solo, bitcrush, Clouds freeze, delay and Clouds
+   throws. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads. Measured on the
+   board, audio thread: 8 Plaits tracks with delay, `STRETCH`, pump and seven pads held 69 %, without a dropout.
+4. **5d. `AUTO`:** **Done.** With `AUTO` on and the sequencer playing, a turned knob is written into every step that
+   passes until it is let go. A step holds up to 4 locks and needs no note. `LEVEL`, `PAN` and `SEND B` can be
+   locked too, also in `EVENTS`. `ERASE` + a knob clears it from the pattern. Projects store all of it.
 5. **5e. `MACRO`:** 4 macro knobs with up to 4 targets each.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)
@@ -181,6 +188,20 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   ducker in `TrackStrip` triggered by the drum track.
 - **Milestone 6b (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown).
+
+### Milestone 8: Project format 2 and demo songs (one PR per task)
+
+Proposed in `docs/PROJECT_FORMAT.md`, not approved. No code yet. 8a is best done before 5e,
+so that `MACRO` does not add more positional values. Milestone number 7 is left for the tracker synth
+engines.
+
+1. **8a. Format version 2:** named fields, version 1 import, no silent loss of unknown fields, and saved test
+   projects that catch changed ranges.
+2. **8b. Samples and history:** paths below `SAMPLES` with size and checksum, and the last 5 saves of each
+   project.
+3. **8c. Bundles:** a project and its files in one folder, made from the `FILE` screen.
+4. **8d. Demo songs:** several bundles that together use every feature, and a test that loads and renders them.
+5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 

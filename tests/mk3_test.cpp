@@ -313,6 +313,10 @@ void TestControlReports() {
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 6);
+        r[6] = 0x00;  // of these, only PERFORM has to be known when it is let go
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::StripPerform) && Near(ev[0].value, 0.0f));
         r[6] = 0x04;  // ERASE pressed
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
@@ -393,11 +397,12 @@ void TestControlReports() {
         dec.Reset();
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
-        r[8] = 0x04 | 0x10;
+        r[8] = 0x04 | 0x10 | 0x20;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 2 && ev[0].index == uint8_t(monad::Button::Browser));
+        CHECK(ev.size() == 3 && ev[0].index == uint8_t(monad::Button::Browser));
         CHECK(ev[1].index == uint8_t(monad::Button::File));
+        CHECK(ev[2].index == uint8_t(monad::Button::Auto));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -567,6 +572,19 @@ void TestScreenEncoder() {
     }
 }
 
+void TestPerformLeds() {
+    monad::PanelState st{};
+    st.perform = true;
+    st.throwHeld = 1u << monad::kStutter4;  // bottom left
+    st.throwAmount = 0.5f;
+    uint8_t out[63];
+    monad::BuildMk3PadLedReport(st, out);
+    for (int pad = 0; pad < 16; ++pad) CHECK((out[26 + pad] & 3) == (pad == 12 ? 3 : 1));
+    for (int i = 0; i < 25; ++i) CHECK((out[1 + i] & 3) == (i <= 12 ? 3 : 0));  // without a finger on the strip
+    monad::BuildMk3ButtonLedReport(st, out);
+    CHECK(out[28] == 127);
+}
+
 void TestPadLedReport() {
     auto checkValidPalette = [](const uint8_t report[42]) {
         CHECK(report[0] == 0x81);
@@ -644,18 +662,19 @@ void TestPadLedReport() {
         st.overlay = monad::Overlay::Pattern;
         st.lockActive = true;
         st.eventsMode = true;
+        st.automation = true;
         st.dupHeld = true;
         uint8_t btn[63];
         monad::BuildMk3ButtonLedReport(st, btn);
         CHECK(btn[0] == 0x80);
         // Byte numbers from docs/HARDWARE.md: arranger, display 2, play, solo, chords, fixed vel, scene,
-        // pattern, duplicate, lock, events.
-        for (int lit : {3, 14, 17, 20, 42, 57, 49, 46, 51, 52, 55, 25, 53})
+        // pattern, duplicate, lock, events, auto.
+        for (int lit : {11, 3, 14, 17, 20, 42, 57, 49, 46, 51, 52, 55, 25, 53})
             CHECK(btn[lit] == 127, "LED %d", lit);
         // Channel, mixer, browser, file, display 1, rec, pad mode, mute.
         for (int dim : {1, 4, 5, 9, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
-        // Settings, auto, macro and the 4D encoder's lights have no function.
-        for (int off : {10, 11, 12, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
+        // Settings, macro and the 4D encoder's lights have no function.
+        for (int off : {10, 12, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
         CHECK(btn[30] == uint8_t((10 << 2) | 3));  // group A is selected, in blue
         CHECK(btn[6] == 68);                       // sampling: dim white
 
@@ -676,6 +695,7 @@ int main() {
     TestPadReports();
     TestScreenEncoder();
     TestPadLedReport();
+    TestPerformLeds();
     std::printf("mk3_test ok\n");
     return 0;
 }

@@ -17,6 +17,7 @@
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "engine/StereoDelay.h"
+#include "engine/Throws.h"
 #include "engine/TrackStrip.h"
 
 namespace monad {
@@ -140,6 +141,11 @@ private:
         float mixGainCur[2] = {1.0f, 1.0f};
         Smoother send[2];                 // SEND A and SEND B, after the level
         float sendCur[2] = {};
+        float sendB = 0.0f;
+        float pump = 0.0f;                // how far the pump takes it down
+        Smoother breakGain;               // DRUM BREAK and SOLO
+        float duckFrom = 1.0f, duckTo = 1.0f;  // pump and breaks together, over this control block
+        float bend = 0.0f;                // from the strip
         float meter = 0.0f;
         uint8_t activeBank = 0;
         int8_t pendingBank = -1;     // >= 0 while fading out old engine before switching
@@ -159,7 +165,14 @@ private:
     static void SnapSends(Track& tr);
     void MixTrack(Track& tr, const float* left, const float* right);
     void SetFx(int slot, float value01);
-    void RenderEffects(float bpm);
+    void SetThrows(uint16_t held);
+    void ApplyBend(Track& tr);
+    void SetSlot(int track, int slot, float value);
+    void SetBase(int track, int slot, float value);
+    void ApplyLocks(int track, const StepLock* locks);
+    void RestoreSlots(int track, uint16_t slots);
+    void StepDucking();
+    void RenderEffects(float samplesPerStep);
 
     struct Preview {
         EngineStorage storage;
@@ -188,8 +201,8 @@ private:
     PreviewUse previewUse_ = PreviewUse::Free;
 
     // Audio thread only: base user parameter values restored after step parameter locks end.
-    float baseParams_[kNumTracks][kNumParams] = {};
-    uint8_t plockMask_[kNumTracks] = {};
+    float baseParams_[kNumTracks][kNumLockSlots] = {};
+    uint16_t lockMask_[kNumTracks] = {};  // slots that hold a locked value now
 
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
     float mix_[2][kControlFrames] = {};  // left, right
@@ -200,6 +213,14 @@ private:
     float delaySteps_ = 1.0f;
     Smoother cloudsReturn_, delayReturn_, delayToClouds_;
     Smoother masterGain_;
+    float pumpPhase_ = 1.0f;  // since the last note of the source: 0 at the note, 1 when the release is over
+    float pumpStep_ = 0.0f;
+    int pumpSource_ = 0;
+    MasterThrows throws_;
+    uint16_t throwHeld_ = 0;  // bit per ThrowId
+    uint8_t throwTracks_[kNumThrows] = {};
+    float throwStrength_ = 1.0f;
+    bool freezeKnob_ = false;
     Limiter limiter_;
     float outputMeter_[2] = {};
     int meterClock_ = 0;

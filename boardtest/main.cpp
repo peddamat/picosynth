@@ -195,8 +195,11 @@ Timing RunRealTime(std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
     return t;
 }
 
-void SayTiming(const char* name, const Timing& t) {
-    Say("%s%s\n", name, t.realTime ? "" : "  (NOT real-time: run as root)");
+// Prints the name before the test runs, so a crash shows which test it was in.
+void SayTiming(const char* name, std::vector<LoadPtr>& loads, int seconds, bool drawScreens) {
+    Say("%s\n", name);
+    const Timing t = RunRealTime(loads, seconds, drawScreens);
+    if (!t.realTime) Say("  NOT real-time: run as root\n");
     Say("  wakes up late   average %.0f us, worst %.0f us\n", t.lateAverageUs, t.lateWorstUs);
     if (t.workAverage > 0.5) Say("  audio work      average %.0f %%, worst %.0f %%\n", t.workAverage, t.workWorst);
     Say("  missed          %d of %d periods%s\n", t.missed, t.periods, t.stopped ? ", STOPPED EARLY: far too slow" : "");
@@ -241,8 +244,8 @@ int TestCpu(bool quick) {
 void TestRealTime(int heaviest, int seconds) {
     Say("\n== REAL-TIME, 128 frames at 48 kHz, audio priority 85\n");
     std::vector<LoadPtr> none;
-    SayTiming("idle", RunRealTime(none, seconds, false));
-    SayTiming("drawing the screens", RunRealTime(none, seconds, true));
+    SayTiming("idle", none, seconds, false);
+    SayTiming("drawing the screens", none, seconds, true);
 
     const auto song = [](std::vector<int> engines, bool clouds) {
         std::vector<LoadPtr> loads;
@@ -251,11 +254,11 @@ void TestRealTime(int heaviest, int seconds) {
         return loads;
     };
     auto four = song({21, 22, 8, 13}, true);
-    SayTiming("4 Plaits tracks + Clouds + screens", RunRealTime(four, seconds, true));
+    SayTiming("4 Plaits tracks + Clouds + screens", four, seconds, true);
     auto eight = song({21, 22, 23, 8, 13, 10, 14, 19}, true);
-    SayTiming("8 different Plaits tracks + Clouds + screens", RunRealTime(eight, seconds, true));
+    SayTiming("8 different Plaits tracks + Clouds + screens", eight, seconds, true);
     auto worst = song(std::vector<int>(8, heaviest), true);
-    SayTiming((std::string("worst case: 8 x ") + PlaitsEngineName(heaviest) + " + Clouds + screens").c_str(), RunRealTime(worst, seconds, true));
+    SayTiming((std::string("worst case: 8 x ") + PlaitsEngineName(heaviest) + " + Clouds + screens").c_str(), worst, seconds, true);
 }
 
 }  // namespace

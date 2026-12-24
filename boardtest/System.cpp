@@ -92,6 +92,18 @@ void ShowSystem() {
         Exists("/sys/class/hidraw") ? "yes" : "NO",
         Exists("/sys/bus/usb/drivers/snd-usb-audio") ? "yes" : "NO",
         Exists("/sys/bus/platform/drivers/xhci-hcd") ? "yes" : "NO");
+    std::string usbDrivers;
+    for (const auto& name : List("/sys/bus/usb/drivers")) usbDrivers += " " + name;
+    Say("usb drivers%s\n", usbDrivers.empty() ? " none" : usbDrivers.c_str());
+    std::string modules;
+    const std::string loaded = ReadText("/proc/modules");
+    for (size_t at = 0; at < loaded.size();) {
+        modules += " " + loaded.substr(at, loaded.find(' ', at) - at);
+        const size_t end = loaded.find('\n', at);
+        if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    Say("modules  %s\n", modules.empty() ? " none" : modules.c_str());
     Say("load      %s\n", ReadText("/proc/loadavg").c_str());
     std::string busy;
     for (const auto& pid : List("/proc")) {
@@ -113,6 +125,9 @@ void ShowMemory() {
     Say("\n== MEMORY\n");
     Say("total %.1f MB, available now %.1f MB\n", mb("MemTotal:"), mb("MemAvailable:"));
     Say("reserved for the camera (CMA) %.1f MB, of which free %.1f MB\n", mb("CmaTotal:"), mb("CmaFree:"));
+    Say("free %.1f MB, cached %.1f MB, kernel slab %.1f MB, page tables %.1f MB\n", mb("MemFree:"), mb("\nCached:"),
+        mb("Slab:"), mb("PageTables:"));
+    Say("boot options: %s\n", ReadText("/proc/cmdline").c_str());
     Say("the groovebox wants about 34 MB: 28 samples, 4 engines and effects, 2 screens and program\n");
 }
 

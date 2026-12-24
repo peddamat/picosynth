@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "ui/BrowserView.h"
+#include "ui/SoundView.h"
 
 namespace monad {
 namespace mix {
@@ -49,18 +50,27 @@ int BarLength(const UiState& s, int bar) {
     return int(std::max(0.0f, part) * float(kBarW) + 0.5f);
 }
 
-int FxSlotOf(int slot, const UiState& s) { return s.fxPage * 4 + slot - 4; }
+static int FxSlotOf(int slot, const UiState& s) { return FxSlotAt(s.fxPage, slot - 4); }
+
+bool KnobAutomated(int slot, const UiState& s) {
+    static constexpr int kSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
+    return slot < 4 && Automated(s, kSlots[slot]);
+}
 
 const char* ParamName(int slot, const UiState& s) {
     static const char* const names[4] = {"LEVEL", "PAN", "SEND A", "SEND B"};
-    return slot < 4 ? names[slot] : FxParamName(FxSlotOf(slot, s));
+    if (slot < 4) return names[slot];
+    const int fx = FxSlotOf(slot, s);
+    return fx == kPumpDepthKnob ? "PUMP" : fx == kNoKnob ? "" : FxParamName(fx);
 }
 
 float EncoderValue(int slot, const UiState& s) {
     if (slot == 0) return s.level[s.track];
     if (slot == 1) return s.pan[s.track];
     if (slot == 2) return s.params[kFxSend];
-    return slot == 3 ? s.sendB[s.track] : s.fx[FxSlotOf(slot, s)];
+    if (slot == 3) return s.sendB[s.track];
+    const int fx = FxSlotOf(slot, s);
+    return fx == kPumpDepthKnob ? s.pump[s.track] : fx == kNoKnob ? 0.0f : s.fx[fx];
 }
 
 void FormatParam(int slot, const UiState& s, char* text, size_t size) {
@@ -68,7 +78,7 @@ void FormatParam(int slot, const UiState& s, char* text, size_t size) {
         FormatLevel(s.level[s.track], text, size);
     else if (slot == 1)
         FormatPan(s.pan[s.track], text, size);
-    else if (slot < 4)  // both sends look alike
+    else if (slot < 4 || FxSlotOf(slot, s) < 0)  // both sends and the pump are plain percentages
         monad::FormatParam(s.engine, kFxSend, EncoderValue(slot, s), text, size);
     else
         FormatFxParam(FxSlotOf(slot, s), EncoderValue(slot, s), text, size);
@@ -78,20 +88,23 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     char text[32];
     std::snprintf(text, sizeof text, "TRK %d SELECTED", s.track + 1);
     Header(fb, "8-CH MIXER", text, kTrackColors[s.track]);
+    sound::DrawAutoBadge(fb, s);
 }
 
 void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
-    static const char* const names[kNumFxPages] = {"CLOUDS", "CLOUDS 2", "DELAY", "RETURNS & MASTER"};
+    static const char* const names[kNumFxPages] = {"CLOUDS", "CLOUDS 2", "DELAY", "RETURNS & MASTER", "PUMP"};
     char text[32];
     if (s.fxPage < 2)
         std::snprintf(text, sizeof text, "SEND A " MONAD_BULLET " %s", FxModeName(FxModeIndex(s.fx[kFxMode])));
     else if (s.fxPage == 2)
         std::snprintf(text, sizeof text, "SEND B " MONAD_BULLET " %d ms", RepeatMs(s));
+    else if (s.fxPage == kPumpPage)
+        std::snprintf(text, sizeof text, "TRK %d DUCKS THE REST", PumpSource(s.fx[kPumpSource]) + 1);
     else
         std::snprintf(text, sizeof text, "LIMITER -0.3 dBFS");
     Header(fb, names[s.fxPage], text, kTrackColors[s.track]);
     for (int i = 0; i < kNumFxPages; ++i)
-        fb.Fill({kScreenW / 2 - 22 + i * 12, 11, 6, 6}, i == s.fxPage ? kText : 0x334155);
+        fb.Fill({kScreenW / 2 - 28 + i * 12, 11, 6, 6}, i == s.fxPage ? kText : 0x334155);
 }
 
 int RepeatMs(const UiState& s) {
@@ -145,11 +158,30 @@ static void DrawRepeats(Framebuffer& fb, const UiState& s) {
     }
 }
 
+// The level of the selected track over two beats, with the source playing on each beat.
+static void DrawPump(Framebuffer& fb, const UiState& s) {
+    constexpr int left = kPicture.x + 16, width = kPicture.w - 32, top = kPicture.y + 22, height = kPicture.h - 40;
+    const bool source = PumpSource(s.fx[kPumpSource]) == s.track;
+    const float beat = 60.0f / std::max(kSeqMinBpm, s.pattern ? s.pattern->bpm : 120.0f);
+    const float release = PumpReleaseSeconds(s.fx[kPumpRelease]);
+    for (int x = 0; x < width; x += 2) {
+        const float seconds = std::fmod(float(2 * x) / float(width), 1.0f) * beat;
+        const float open = source ? 1.0f : 1.0f - s.pump[s.track] * PumpCurve(seconds / release);
+        const int h = std::max(1, int(open * float(height) + 0.5f));
+        fb.Fill({left + x, top + height - h, 2, h}, kTrackColors[s.track], 70);
+        fb.Fill({left + x, top + height - h, 2, 2}, kTrackColors[s.track]);
+    }
+    for (int i = 0; i < 2; ++i) fb.Fill({left + i * width / 2, top, 1, height}, 0xE2E8F0);
+    if (source) fb.Text(kFontBody, left + 10, kPicture.y + 16, "THIS TRACK IS THE SOURCE", kDim);
+}
+
 void DrawPicture(Framebuffer& fb, const UiState& s, int) {
     fb.Fill(kPicture, 0x0C0E15);
     fb.Outline(kPicture, 0x1B2030);
     if (s.fxPage < 2)
         DrawGrains(fb, s);
+    else if (s.fxPage == kPumpPage)
+        DrawPump(fb, s);
     else
         DrawRepeats(fb, s);
 }
@@ -194,7 +226,8 @@ void DrawBar(Framebuffer& fb, const UiState& s, int bar) {
 void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
     char text[16];
     FormatParam(slot, s, text, sizeof text);
-    browser::DrawKnob(fb, s, slot, true, EncoderValue(slot, s), text, ParamName(slot, s));
+    browser::DrawKnob(fb, s, slot, slot < 4 || FxSlotOf(slot, s) != kNoKnob, EncoderValue(slot, s), text, ParamName(slot, s));
+    if (KnobAutomated(slot, s)) sound::DrawAutomatedDot(fb, slot);
 }
 
 }  // namespace mix

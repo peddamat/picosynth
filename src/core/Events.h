@@ -64,7 +64,9 @@ enum class Button : uint8_t {
     Select = 46,
     Lock = 47,
     Browser = 48,
-    File = 49  // the last one: WebMk3 accepts numbers up to here
+    File = 49,
+    Auto = 50,
+    Last = Auto  // WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.
@@ -77,7 +79,10 @@ struct AudioEvent {
         TrackLevel,  // value: 0..1, see LevelGain
         TrackPan,    // value: 0..1, see PanGains
         TrackSendB,
+        TrackPump,  // value: how far the pump takes the track down, 0..1
         Fx,  // index: FxSlot. value: 0..1
+        Throw,  // index: ThrowId. value: -1 ends it, otherwise a bit per track it is for
+        ThrowAmount,
         ScopeTrack,
         SwapEngine,
         Panic,

@@ -64,6 +64,16 @@ enum class StripMode : uint8_t {
     Count = 4
 };
 
+// What a step can lock: the 8 parameters of the track, then its mixer.
+enum LockSlot { kLockLevel = kNumParams, kLockPan, kLockSendB, kNumLockSlots };
+constexpr int kStepLocks = 4;
+
+struct StepLock {
+    int8_t slot = -1;   // -1 = none, else a ParamSlot or LockSlot
+    uint8_t value = 0;  // 0..255 -> 0.0..1.0
+    float Value01() const { return float(value) / 255.0f; }
+};
+
 struct SeqStep {
     uint8_t note = 48;
     uint8_t velocity = 108;
@@ -72,8 +82,7 @@ struct SeqStep {
     uint8_t condA = 1; // 1..4 cycle condition numerator
     uint8_t condB = 1; // 1..4 cycle condition denominator (1:1 = always)
     uint8_t ratchet = 1; // 1..4 sub-step triggers
-    int8_t plockSlot = -1;  // -1 = none, 0..7 = parameter lock slot
-    uint8_t plockValue = 0; // 0..255 -> 0.0..1.0
+    StepLock locks[kStepLocks];  // the used ones come first
     bool active = false;
 };
 
@@ -104,6 +113,14 @@ struct PatternState {
     uint32_t restartCounter = 0;
     NoteRepeatState repeat{};
 };
+
+const StepLock* FindLock(const SeqStep& step, int slot);  // null if there is none
+bool SetLock(SeqStep& step, int slot, float value01);     // false if the step already has 4 other locks
+bool ClearLock(SeqStep& step, int slot);                  // false if there was none
+void ClearLocks(SeqStep& step);
+int LockCount(const SeqStep& step);
+uint16_t LockedSlots(const SeqTrackPattern& track);  // bit per slot that some step within the length locks
+const char* LockName(EngineId engine, int slot);
 
 void InitDefaultPatterns(PatternState& state);
 void ApplyEuclidean(SeqTrackPattern& track);
@@ -141,8 +158,8 @@ public:
         uint8_t note;
         float velocity;
         bool noteOn;
-        int8_t plockSlot = -1;
-        float plockValue = 0.0f;
+        const StepLock* locks = nullptr;  // kStepLocks of them, only valid during the call
+        bool hasNote = true;              // false: only the locks of a step without a note
     };
 
     Sequencer() { Reset(); }
@@ -167,6 +184,7 @@ public:
             nextStepSample_ = 0.0;
         }
 
+        blockStart_ = -1.0;
         if (!pattern.playing) {
             if (wasPlaying_) ReleaseAllTracks(emit);
             wasPlaying_ = false;
@@ -232,11 +250,7 @@ public:
                             int(kControlFrames),
                             int(stepSamples * double(std::max<uint8_t>(1, step.gate)) / 16.0));
                         const int rCount = std::max(1, std::min(4, int(step.ratchet)));
-                        const int8_t plSlot = (step.plockSlot >= 0 && step.plockSlot < kNumParams)
-                                                  ? step.plockSlot
-                                                  : int8_t(-1);
-                        const float plVal = float(step.plockValue) / 255.0f;
-                        emit(Trigger{uint8_t(t), note, vel, true, plSlot, plVal});
+                        emit(Trigger{uint8_t(t), note, vel, true, step.locks});
                         activeNote_[t] = note;
                         if (rCount > 1) {
                             const double subPeriod = stepSamples / double(rCount);
@@ -254,6 +268,8 @@ public:
                             ratchetLeft_[t] = 0;
                         }
                     }
+                } else if (step.locks[0].slot >= 0) {
+                    emit(Trigger{uint8_t(t), 0, 0.0f, false, step.locks, false});
                 }
             }
             ++globalStep_;
@@ -264,11 +280,14 @@ public:
             }
         }
 
+        blockStart_ = sampleCursor_;
         sampleCursor_ += double(frames);
     }
 
     uint32_t StepCount() const { return stepDisplay_; }
     bool Playing() const { return wasPlaying_; }
+    // Samples from the first step to the start of the last block, without swing. Negative while stopped.
+    double BlockStart() const { return blockStart_; }
 
 private:
     template <typename EmitFn>
@@ -353,6 +372,7 @@ private:
     uint32_t stepDisplay_ = 0;
     uint32_t lastRestartCounter_ = 0;
     double sampleCursor_ = 0.0;
+    double blockStart_ = -1.0;
     double nextStepSample_ = 0.0;
     uint32_t rngState_ = 0x9E3779B9u;
     int gateRemaining_[kNumTracks]{};

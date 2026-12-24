@@ -72,7 +72,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(44)) {
+            switch (random(48)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -103,8 +103,9 @@ static void TestRandom() {
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
                     st.ratchet = uint8_t(1 + random(4));
-                    st.plockSlot = random(2) == 0 ? int8_t(-1) : int8_t(random(kNumParams));
-                    st.plockValue = uint8_t(random(256));
+                    ClearLocks(st);
+                    for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
+                        SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
                     break;
                 }
                 case 11: {
@@ -159,6 +160,8 @@ static void TestRandom() {
                     s.lockActive = !s.lockActive;
                     s.eventsMode = !s.eventsMode;
                     s.dupHeld = !s.dupHeld;
+                    s.automation = random(2) == 1;
+                    s.stepFull = random(4) == 0;
                     break;
                 case 22: {
                     const int t = random(kNumTracks);
@@ -266,6 +269,10 @@ static void TestRandom() {
                 case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
                 case 40:
                 case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
+                case 42: if (random(3) == 0) s.perform = !s.perform; break;
+                case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
+                case 44: s.throwAmount = float(random(101)) * 0.01f; break;
+                case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
                 case 38:  // without a new scope picture
                     g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
                     g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
@@ -374,6 +381,7 @@ static void WritePictures(const std::string& folder) {
         g_audio.meter[t] = std::pow(10.0f, -float(4 + t * 5 % 17) / 20.0f);
         s.level[t] = 0.55f + float(t * 3 % 8) * 0.05f;
         s.pan[t] = 0.5f + float(t % 3 - 1) * 0.2f;
+        s.pump[t] = 0.75f;
     }
     g_audio.output[0] = 0.8f, g_audio.output[1] = 0.6f, g_audio.limiterGain = 0.7f;
     s.mutedTracks = 0x20, s.touchedEncoder = 1;
@@ -384,6 +392,10 @@ static void WritePictures(const std::string& folder) {
         CHECK(ui.Render(s, panel));
         WritePpm(folder + "/smix_right" + std::to_string(page) + ".ppm", panel.screens[1]);
     }
+    s.perform = true, s.throwHeld = 1u << kLowPassThrow | 1u << kStutter16;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smix_perform.ppm", panel.screens[1]);
+    s.perform = false;
     s.view = View::Sampler, s.touchedEncoder = -1;
 
     s.overlay = Overlay::Browser;
@@ -417,6 +429,26 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
     s.overlay = Overlay::None;
+
+    s.automation = g_pattern.playing = true;
+    s.engine = EngineId::Plaits;
+    for (int slot : {int(kCutoff), int(kReso), int(kLockSendB), int(kLockLevel)})
+        for (int i = 2; i < 9; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
+    s.selectedStep = 8;
+    for (const View view : {View::Sound, View::Seq, View::Sampler, View::Mix}) {
+        s.view = view;
+        s.stepFull = view == View::Mix;
+        CHECK(ui.Render(s, panel));
+        const std::string name = folder + "/sauto" + std::to_string(int(view));
+        WritePpm(name + "_left.ppm", panel.screens[0]);
+        WritePpm(name + "_right.ppm", panel.screens[1]);
+    }
+    s.overlay = Overlay::Pattern;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sauto_events.ppm", panel.screens[1]);
+    s.overlay = Overlay::None;
+    s.automation = s.stepFull = g_pattern.playing = false;
+    s.view = View::Sampler;
 
     s.engine = EngineId::SoundFont;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::SoundFont, 0, p);

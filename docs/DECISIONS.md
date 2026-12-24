@@ -171,5 +171,34 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **A new delay time fades in** instead of sliding, so changing the tempo does not bend the pitch.
 - **`FX SEND` starts at 0 %**, and projects from before the effects load with 0 % (the owner's decision). They
   have no `fx` line, that is how `ReadProject` recognises them. `FX SEND` step locks are kept.
+- **`Pump` reacts to notes, not to sound.** Every note of the source track starts it in the same 16-frame block, so
+  it adds no latency. It also works when the source is muted, and the source never ducks itself.
+- **A repeat starts on the beat.** Until then the part that will be repeated is still playing. Pressing a pad a
+  little late therefore catches the beat that has just begun. With the sequencer stopped it starts at once.
+- **While repeating, the memory records the repeat itself.** The loop can run for as long as the pad is held, and
+  a second pad can repeat a part of it.
+- **At 70 % on the strip, where it starts, effects without a sweep are complete.** The two filters and the bitcrush
+  go further above that. Octaves are always exact.
+- **`DRUM BREAK` keeps the pump's source, `DRUM` tracks, and tracks on the three Plaits drum models.** A WAV
+  loop is not recognised as drums, unless it is the pump's source.
+- **`SOLO`, `DELAY` and `CLOUDS` on the pads are for the selected track**, the others for the whole mix. The
+  browser preview stays outside all of them.
+- **An effect ends with its pad, not with `PERFORM`**, so one hand is enough after the start.
+- **DX7 pitch bend is given to MSFA beyond MIDI's range**, which would end at 3 semitones. This also corrected
+  the strip, which bent DX7 tracks by 3 semitones instead of 2.
 - **The picture on the Clouds page shows the knobs, not the real grains.** Moving grains would have to be sent
   to the MK3 all the time.
+- **A lock lasts until the next note, or the next lock of the same knob**, as before. Patterns with the old single
+  lock per step sound exactly the same (compared sample by sample). Without another note, a lock also ends at the
+  next step once no step of the pattern locks that knob any more, so an erased lock cannot stay on a track.
+- **After a stop, a note played by hand ends all locks.** The knobs on the screen are then what is heard.
+- **A fifth knob does not push out another one.** It still works live, and the screen shows `STEP FULL`.
+- **`AUTO` writes while a knob is held**, not only while it moves, so an old recording can be flattened. Knobs that
+  do not report touch count as let go 300 ms after the last movement.
+- **With `EVENTS` on, knobs edit the selected step** and `AUTO` does not record.
+- **`ERASE` + a knob does not turn it.** Clearing a pattern or a step with `ERASE` also clears its locks.
+- **Projects keep one lock in the `step` line**, where older versions expect it, and write all of them in an extra
+  `locks` line if there are more. Old projects can contain locks on steps without a note. They did nothing then, so
+  they are dropped when loading.
+- **`ENGINE` also sends the new engine's knob values to the audio thread**, which needs them when a lock ends. Before,
+  the first four knobs went back to the values of the old engine.

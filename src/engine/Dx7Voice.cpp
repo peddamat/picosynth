@@ -28,6 +28,7 @@ static_assert(N == 64, "MSFA block size N must be 64");
 namespace {
 
 constexpr float kSilence = 0.0001f;  // -80 dB
+constexpr float kMaxBend = 14.0f;    // an octave from the pads plus the strip
 constexpr int kMinActiveBlocks = 6;
 constexpr int kSilentHoldBlocks = 38;  // ~50 ms at 64-sample blocks / 48 kHz
 // MSFA's synth_unit shifts >> 4 and clips at +/-(1 << 24), making +/-(1 << 28) full scale.
@@ -167,10 +168,12 @@ void Dx7Voice::SetParam(int slot, float value01) {
 }
 
 void Dx7Voice::SetPitchBend(float semitones) {
-    pitchBend_ = std::max(-2.0f, std::min(2.0f, semitones));
+    pitchBend_ = std::max(-kMaxBend, std::min(kMaxBend, semitones));
     if (impl_ == nullptr) return;
-    const int bend = ClampInt(0x2000 + int(std::floor(pitchBend_ * (8191.0f / 2.0f) + 0.5f)), 0, 16383);
-    impl_->controllers.values_[kControllerPitch] = bend;
+    // MSFA shifts the bend by 9 bits and adds it to a pitch that has 1 << 24 per octave. It does not need the
+    // value to fit into MIDI's 14 bits, which would end at 3 semitones.
+    constexpr float kPerSemitone = float(1 << 15) / 12.0f;
+    impl_->controllers.values_[kControllerPitch] = 0x2000 + int(std::floor(pitchBend_ * kPerSemitone + 0.5f));
 }
 
 bool Dx7Voice::IsActive() const {

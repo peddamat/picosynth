@@ -8,6 +8,7 @@
 #include "ui/MixView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
+#include "ui/PerformView.h"
 #include "ui/SamplerView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
@@ -39,7 +40,7 @@ private:
 int Voice(const UiState& s) { return s.audio ? s.audio->activeVoices >> s.track & 1 : 0; }
 
 uint64_t HeaderLeftKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.engine).Add(s.muted).Add(Voice(s));
+    return Key().Add(s.track).Add(s.engine).Add(s.muted).Add(Voice(s)).Add(sound::AutoBadge(s));
 }
 uint64_t EngineStripKey(const UiState& s, int) { return Key().Add(s.track).Add(s.engine); }
 uint64_t TrackKey(const UiState& s, int) { return Key().Add(s.track); }
@@ -52,7 +53,8 @@ uint64_t FilterKey(const UiState& s, int) {
 uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.params[kDecay]); }
 uint64_t EncoderKey(const UiState& s, int slot) {
     Key k;
-    k.Add(s.track).Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0)).Add(s.params[slot]).Add(s.touchedEncoder == slot);
+    k.Add(s.track).Add(slot < 4 ? uint8_t(s.engine) : uint8_t(0)).Add(s.params[slot]).Add(s.touchedEncoder == slot)
+        .Add(Automated(s, slot));
     if (s.engine == EngineId::SoundFont && slot < 2 && s.sampler) {
         const FontPresets& font = s.sampler->font;
         const FontPresets::Entry& entry = font.entries[FontPresetIndex(font, s.params[0], s.params[1])];
@@ -92,7 +94,7 @@ uint64_t SeqHeaderLeftKey(const UiState& s, int) {
         .Add(trk.steps[sel].condA)
         .Add(trk.steps[sel].condB)
         .Add(trk.steps[sel].ratchet)
-        .Add(trk.steps[sel].plockSlot)
+        .Add(LockCount(trk.steps[sel]) > 0)
         .Add(SeqPlayingOf(s))
         .Add(SeqPlayingOf(s) ? (SeqStepOf(s) % uint32_t(len)) : 0u);
 }
@@ -110,13 +112,13 @@ uint64_t SeqStepGridKey(const UiState& s, int) {
             .Add(trk.steps[i].prob)
             .Add(trk.steps[i].condB)
             .Add(trk.steps[i].ratchet)
-            .Add(trk.steps[i].plockSlot);
+            .Add(LockCount(trk.steps[i]) > 0);
     return k;
 }
 
 uint64_t SeqHeaderRightKey(const UiState& s, int) {
     const PatternState& p = SeqPat(s);
-    return Key().Add(s.track).Add(int(p.bpm + 0.5f)).Add(int(p.swing * 100.0f + 0.5f));
+    return Key().Add(s.track).Add(int(p.bpm + 0.5f)).Add(int(p.swing * 100.0f + 0.5f)).Add(sound::AutoBadge(s));
 }
 
 uint64_t SeqMatrixKey(const UiState& s, int) {
@@ -268,7 +270,7 @@ uint64_t PatternEventsBarKey(const UiState& s, int) {
     const PatternState& p = SeqPat(s);
     const int sel = s.selectedStep & (kSeqSteps - 1);
     const SeqStep& st = p.tracks[s.track].steps[sel];
-    return Key().Add(s.eventsMode).Add(s.track).Add(uint8_t(s.engine)).Add(sel).Add(st.plockSlot).Add(st.plockValue);
+    return Key().Add(s.eventsMode).Add(s.track).Add(uint8_t(s.engine)).Add(sel).Add(st.locks);
 }
 uint64_t PatternEncoderKey(const UiState& s, int slot) {
     const PatternState& p = SeqPat(s);
@@ -283,7 +285,7 @@ uint64_t PatternEncoderKey(const UiState& s, int slot) {
     else if (slot == 4) k.Add(s.bank.activeScene);
     else if (slot == 5) k.Add(uint8_t(s.bank.quantize));
     else if (slot == 6) k.Add(s.bank.dupTarget);
-    else k.Add(st.plockSlot).Add(st.plockValue);
+    else k.Add(st.locks);
     return k;
 }
 
@@ -296,7 +298,7 @@ uint64_t SamplerHeaderLeftKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[2]).Add(p.name).Add(p.frames).Add(p.channels)
         .Add(p.font.count);
 }
-uint64_t SamplerHeaderRightKey(const UiState& s, int) { return Key().Add(s.track).Add(SamplerOf(s).folder); }
+uint64_t SamplerHeaderRightKey(const UiState& s, int) { return Key().Add(s.track).Add(SamplerOf(s).folder).Add(sound::AutoBadge(s)); }
 uint64_t SamplerWaveKey(const UiState& s, int) {
     const SamplerState& p = SamplerOf(s);
     Key k;
@@ -374,24 +376,31 @@ uint64_t MixChannelKey(const UiState& s, int track) {
     const mix::Channel c = mix::ChannelOf(s, track);
     return Key().Add(c.meter).Add(c.level).Add(c.pan).Add(c.selected).Add(c.silent).Add(c.solo);
 }
+uint64_t MixHeaderLeftKey(const UiState& s, int) { return Key().Add(s.track).Add(sound::AutoBadge(s)); }
 uint64_t MixBarKey(const UiState& s, int bar) { return Key().Add(s.track).Add(mix::BarLength(s, bar)); }
 uint64_t MixEncoderKey(const UiState& s, int slot) {
     char text[16] = {};
     mix::FormatParam(slot, s, text, sizeof text);
-    return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text);
+    return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text)
+        .Add(mix::KnobAutomated(slot, s));
 }
 uint64_t MixHeaderRightKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.fxPage).Add(FxModeIndex(s.fx[kFxMode])).Add(mix::RepeatMs(s));
+    return Key().Add(s.track).Add(s.fxPage).Add(FxModeIndex(s.fx[kFxMode])).Add(mix::RepeatMs(s))
+        .Add(PumpSource(s.fx[kPumpSource]));
 }
 uint64_t MixPictureKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.fxPage < 2);
     if (s.fxPage < 2)
         for (int i = kFxPosition; i <= kFxTexture; ++i) k.Add(s.fx[i]);
+    else if (s.fxPage == mix::kPumpPage)
+        k.Add(s.fxPage).Add(s.pump[s.track]).Add(PumpSource(s.fx[kPumpSource])).Add(s.fx[kPumpRelease]).Add(mix::RepeatMs(s));
     else
         k.Add(mix::RepeatMs(s)).Add(s.fx[kDelayFeedback]).Add(s.fx[kDelayWidth]);
     return k.Add(FreezeOn(s.fx[kFxFreeze]));
 }
+uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
+uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 uint64_t FileHelpKey(const UiState&, int) { return Key(); }
 uint64_t BrowserEncoderKey(const UiState& s, int slot) {
     const BrowserState& b = SamplerOf(s).browser;
@@ -540,7 +549,7 @@ const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
          3},
     };
     static const Page mixPages[2] = {
-        {{{mix::kHeader, mix::DrawHeaderLeft, TrackKey, 0},
+        {{{mix::kHeader, mix::DrawHeaderLeft, MixHeaderLeftKey, 0},
           {mix::ChannelRect(0), mix::DrawChannel, MixChannelKey, 0},
           {mix::ChannelRect(1), mix::DrawChannel, MixChannelKey, 1},
           {mix::ChannelRect(2), mix::DrawChannel, MixChannelKey, 2},
@@ -571,6 +580,26 @@ const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
                                      {EncoderRect(2), mix::DrawEncoder, MixEncoderKey, 6},
                                      {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 7}},
                                     6};
+    static const Page performPage = {{{perform::kHeader, perform::DrawHeader, TrackKey, 0},
+                                      {perform::PadRect(0), perform::DrawPad, PerformPadKey, 0},
+                                      {perform::PadRect(1), perform::DrawPad, PerformPadKey, 1},
+                                      {perform::PadRect(2), perform::DrawPad, PerformPadKey, 2},
+                                      {perform::PadRect(3), perform::DrawPad, PerformPadKey, 3},
+                                      {perform::PadRect(4), perform::DrawPad, PerformPadKey, 4},
+                                      {perform::PadRect(5), perform::DrawPad, PerformPadKey, 5},
+                                      {perform::PadRect(6), perform::DrawPad, PerformPadKey, 6},
+                                      {perform::PadRect(7), perform::DrawPad, PerformPadKey, 7},
+                                      {perform::PadRect(8), perform::DrawPad, PerformPadKey, 8},
+                                      {perform::PadRect(9), perform::DrawPad, PerformPadKey, 9},
+                                      {perform::PadRect(10), perform::DrawPad, PerformPadKey, 10},
+                                      {perform::PadRect(11), perform::DrawPad, PerformPadKey, 11},
+                                      {perform::PadRect(12), perform::DrawPad, PerformPadKey, 12},
+                                      {perform::PadRect(13), perform::DrawPad, PerformPadKey, 13},
+                                      {perform::PadRect(14), perform::DrawPad, PerformPadKey, 14},
+                                      {perform::PadRect(15), perform::DrawPad, PerformPadKey, 15},
+                                      {perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}},
+                                     18};
+    if (state.perform && screen == 1) return performPage;
     if (overlay == Overlay::Pad) return padPages[screen];
     if (overlay == Overlay::Transport) return transportPages[screen];
     if (overlay == Overlay::Pattern) return patternPages[screen];
@@ -593,10 +622,11 @@ void Ui::Invalidate() {
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
     const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
-                         state.fxPage != shownFxPage_;
+                         state.fxPage != shownFxPage_ || state.perform != shownPerform_;
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
     shownFxPage_ = state.fxPage;
+    shownPerform_ = state.perform;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
