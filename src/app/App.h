@@ -98,6 +98,10 @@ private:
     void PublishBank();
     void SyncActiveTrackToBank(int track);
     void RequestPatternSlot(int track, int slot);
+    bool CanUndo(int track) const { return hasUndo_[track] && undoSlot_[track] == (bank_.activePat[track] & 3); }
+    void KeepForUndo(int track, const SeqTrackPattern& before);
+    void Undo(int track);
+    void SlotOverwritten(int track, int slot);
     void TakePatternSlot(int track, int slot);
     void ApplyPatternSlot(int track, int slot);
     void RequestScene(int sceneIdx);
@@ -265,6 +269,7 @@ private:
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     SeqTrackPattern undoPattern_[kNumTracks];
     bool hasUndo_[kNumTracks] = {};
+    uint8_t undoSlot_[kNumTracks] = {};  // the pattern slot that undoPattern_ belongs to
     SceneSlot scenes_[kNumScenes];
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;

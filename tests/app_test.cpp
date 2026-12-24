@@ -813,6 +813,89 @@ static void TestRecordAndDouble() {
     std::filesystem::remove_all(folder);
 }
 
+// What SHIFT + VARIATION takes back belongs to one pattern slot, and must not end up in another.
+static void TestUndo() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_undo_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "a.monad", std::ios::binary)
+        << "monad-project 2\ntrack 1 engine=drum\nstep 1 1 1 note=42\nstep 1 2 3 note=42\nstep 1 3 4 note=42\nend\n";
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto held = [&](Button hold, auto press) {
+        mk3.Press(hold);
+        press();
+        mk3.Push(InputEvent::Type::Button, int(hold), 0.0f);
+    };
+    const auto pad = [&](int p) {
+        mk3.Push(InputEvent::Type::PadHit, p, 0.9f);
+        mk3.Push(InputEvent::Type::PadHit, p, 0.0f);
+    };
+    const auto twice = [&] { held(Button::Duplicate, [&] { mk3.Press(Button::PageNext); }); };
+    // The PATTERN screen stays open. Its fourth knob shows whether there is something to undo.
+    const auto shows = [&](const char* what, int steps, int pages, bool canUndo) {
+        waitFor(what, [&] { return mk3.steps == steps && mk3.pages == pages && (mk3.knob[3] > 0.5f) == canUndo; });
+    };
+    // FOLLOW shows when everything before it has been handled, also if that changed nothing.
+    const auto undo = [&] {
+        const int follow = mk3.follow;
+        held(Button::Shift, [&] { mk3.Press(Button::Variation); });
+        mk3.Press(Button::Follow);
+        waitFor("undo handled", [&] { return mk3.follow != follow; });
+    };
+    mk3.Press(Button::File);
+    waitFor("the project", [&] {
+        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
+    mk3.Press(Button::ViewSeq);
+    mk3.Press(Button::Pattern);
+    waitFor("PATTERN", [&] { return mk3.overlay == int(Overlay::Pattern); });
+    shows("pattern 1", 0x1, 1, false);
+    twice();
+    shows("twice as long", 0x1, 2, true);
+
+    pad(1);
+    shows("pattern 2 has nothing to undo", 0x4, 1, false);
+    undo();
+    shows("pattern 2 is untouched", 0x4, 1, false);
+    mk3.Press(Button(int(Button::Track1) + 1));
+    waitFor("track 2", [&] { return mk3.track == 1 && mk3.knob[3] < 0.5f; });
+    mk3.Press(Button::Track1);
+    pad(0);
+    shows("pattern 1 still has", 0x1, 2, true);
+    undo();
+    shows("undone", 0x1, 1, false);
+
+    // Pattern 3 is copied over the one that could be undone.
+    twice();
+    shows("twice as long again", 0x1, 2, true);
+    pad(2);
+    shows("pattern 3", 0x8, 1, false);
+    held(Button::Duplicate, [&] { pad(0); });
+    shows("a copy of pattern 3", 0x8, 1, false);
+    undo();
+    shows("which stays", 0x8, 1, false);
+
+    // Track 2 has nothing to undo, also right after track 1 had.
+    twice();
+    shows("once more", 0x8, 2, true);
+    mk3.Press(Button(int(Button::Track1) + 1));
+    waitFor("nothing on track 2", [&] { return mk3.track == 1 && mk3.knob[3] < 0.5f; });
+    app->Stop();
+    app.reset();
+    std::filesystem::remove_all(folder);
+}
+
 static void TestSceneChain() {
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_chain_test_" + std::to_string(std::random_device()()));
@@ -1323,7 +1406,8 @@ int main() {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble}};
+        {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
+        {"undo", TestUndo}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);
