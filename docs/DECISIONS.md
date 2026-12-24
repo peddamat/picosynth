@@ -26,12 +26,27 @@ changed, and the owner approved the plan with them on 20 December 2026.
   of a smoothed copy so the picture stands still. Its height is compressed (`peak^0.45`), because a
   fading note drawn to scale looks flat while it is still clearly audible.
 - **`DECAY` fully up means `HOLD`**: the note sustains while held. Handy for trying knobs.
-- **`FX SEND` is stored but silent** until the FX bus exists. The mockup also moved the envelope's
+- **`FX SEND` is stored but silent** until the FX bus exists (since Milestone 5 it feeds Clouds). The mockup also moved the envelope's
   sustain with it; that link was removed.
 - **The filter is labelled 12 dB/oct**, because it is an SVF. The mockup said 24 dB/oct.
 - **The LFO badge from the mockup is left out** until an LFO exists.
 - **Muting or changing parameters while a track is silent applies at once.** Otherwise the smoothing
   let the start of the next note through.
+
+## Milestone 2a board findings (20 December 2026)
+
+- **Bring Milestone 6a (minimal SPI NAND image) forward ahead of Milestone 3.** On the stock
+  Luckfox Pico Mini B image, `24 MB` CMA + `12 MB` Samba left only `14.2 MB` available RAM (the OOM
+  killer terminated `boardtest` at `mlockall`), and the stock kernel lacked both `PREEMPT` and
+  `snd-usb-audio`. Meanwhile CPU cost at `1104 MHz` is well within budget (~`34 %` audio for 8
+  heaviest Plaits + Clouds Granular, `15 %` screens at 30 fps). Building the target minimal image
+  now proves RAM, real-time jitter and USB audio on the real OS before building Milestones 3–5.
+- **Clouds `SPECTRAL` stays off the audio thread.** Its FFT bursts peaked at `119.9 %` of the 2.67 ms
+  period on the real board (`GRANULAR` peaked at `8.8 %`, `LOOPING DELAY` at `5.9 %`). Either omit
+  `SPECTRAL` in Milestone 5 or run it on a lower-priority buffered thread.
+- **Explicit small thread stacks before `mlockall`.** On glibc, default thread stacks are 8 MB each;
+  `mlockall(MCL_CURRENT | MCL_FUTURE)` on a 64 MB board must use bounded pthread stack sizes (e.g.
+  256 KB) in both `boardtest` and the device binary.
 
 ## Architecture
 
@@ -58,3 +73,132 @@ changed, and the owner approved the plan with them on 20 December 2026.
   because `dlopen` does not work in a static program.
 - **The device binary is statically linked with glibc** (`arm-linux-gnueabihf`), so it runs on the
   SDK's uClibc system without matching its libraries.
+
+## Milestone 3 choices (22 December 2026)
+
+- **All 24 Plaits models** are exposed on `MODEL`, with `TrackStrip`'s amp envelope bypassed via
+  `VoiceEngine::HasOwnEnvelope()`. `DAISY VA` is kept alongside `PLAITS`.
+- **`DAISY DRUM` selects kit voices by MIDI pitch class** (`C/C#` kick, `D/D#/E` snare, `F..G#`
+  closed hat choking open hat, `A..B` open hat) to keep all four mockup knobs (`TUNE`, `DECAY`,
+  `PUNCH`, `NOISE`). Idle sub-voices are skipped after ~50 ms below -80 dB to save CPU.
+- **Polyphony target for DX7 and SoundFont:** 4 voices per polyphonic track.
+- **MK3 USB backend:** direct Linux kernel `hidraw` + `usbdevfs` ioctls instead of `libusb`
+  (avoids LGPL-2.1 static-linking relinking obligations).
+- **Sequencer runs inside `AudioCore::Process` on the 16-frame control-block grid**, receiving
+  patterns through a lock-free triple buffer (`Snapshot<PatternState>`). Onsets never depend on the
+  sound card's period size, and zero-drift beat math keeps polymetric tracks locked.
+
+## Milestone 4 choices (23 December 2026)
+
+- **Tracks can be stereo.** The owner wants stereo samples, with mixing down to mono as an option
+  that halves their RAM. An engine that returns true from `IsStereo()` gets a second filter in
+  `TrackStrip`. Mono engines take the old path and pay nothing for it.
+- **The `SAMPLER` view's right-hand knobs are the shared `CUTOFF / RESO / DECAY / FX SEND`**, not the
+  mockup's `ATTACK / RELEASE / FILTER / DRIVE`. That keeps step locks, `LOCK` and the `SOUND` view
+  the same for every engine.
+- **Samples are immutable and reference counted.** An engine holds a reference, so a sample is freed
+  after the audio thread has retired its last engine, and never on the audio thread. Loading another
+  file is therefore an ordinary engine swap.
+- **With 2 or more slices, notes ignore `NoteOff` and play to the end of the slice**, like a drum
+  machine. Because of that `VoiceEngine` has `Panic()`, which has to silence everything.
+- **Sliced notes keep the `PITCH` they started with.** Otherwise a `PITCH` lock on one step would
+  bend the tail of the step before it.
+- **One loader thread does all file access.** It talks to the input thread only, through two rings and
+  a `Snapshot` of the file list. Only one file is read at a time, and a newer pick on a track replaces
+  one that still waits. On the Luckfox the thread runs at `nice 10`.
+- **If only a track's own old sample is in the way, it is unloaded first**, so a 20 MB file can replace
+  another 20 MB file. The track is silent while the new one loads. Otherwise the old sample plays on.
+- **The same file is in RAM once**, however many tracks use it. Its mono version counts as another file.
+- **A new file keeps the knobs of a track that already plays samples**, so files can be compared in the
+  same slices.
+- **The original pitch is at note 48**, not 60. It is in reach at the default octave (`K` on the web page).
+- **SoundFonts: TinySoundFont, patched to keep 16-bit samples.** Its output differs from the original by
+  less than 1e-7. `ReadSoundFont` checks every table in the file first, because TinySoundFont uses their
+  contents as indexes without checking them. It is then handed a new, tidy file with only those tables.
+- **SoundFont polyphony is 4 notes on 16 internal voices**, because stereo sounds take two voices a note.
+  A fifth note fades out a released note first, otherwise the oldest, in 10 ms.
+- **`BANK` and `PRESET` step through the sounds the font really has.** Fixed 0-127 ranges would leave most
+  of the knob's travel silent. The same step of a pattern can therefore pick another sound in another font.
+- **`DECAY` works on top of a SoundFont's own envelope.** At `HOLD` the font alone decides.
+- **A track holds one file**, a WAV or a SoundFont. Loading the other kind takes the first one out of RAM.
+- **Compressed SoundFonts (`.sf3`) are refused**, since they would need an Ogg decoder and grow in RAM.
+- **The browser's preview is a ninth voice in `AudioCore`**, not a temporary engine on the selected track, so
+  trying files never touches a track that is playing. It has no filter and does not show on the scope.
+- **A WAV preview reads only the first 4 seconds**, at most 0.8 MB for a 48 kHz stereo file. A SoundFont has
+  to be read completely, so a track that loads the same font next takes over that copy.
+- **A preview never stands in the way of a load.** It leaves RAM first, and one that is still being read is
+  cancelled. If a preview does not fit, the browser says so and nothing is unloaded for it.
+- **A project is a text file** with one `key values` line per item. It can be compared and repaired by hand,
+  and an older program skips keys it does not know. `ReadProject` checks every value and needs the `end`
+  line, so a damaged or cut-off file is refused as a whole and the current project stays.
+- **Projects name their samples and do not contain them.** If a file is missing, the track stays silent, the
+  `FILE` screen says so, and saving again keeps the name. Only plain names are accepted, no paths.
+- **Saving writes a new file and then renames it**, with a `sync` before and after on the Luckfox, so losing
+  power leaves the old project or the new one, never half of one.
+- **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two
+  projects together may not fit into 28 MB. Master volume is not saved, so that loading never gets loud.
+- **A track copies the 128 bytes of its DX7 voice**, and a project contains them. The bank is not needed again.
+  The voice sets `ALGO` and `FEEDBACK`. At their middle position, `RATIO` and `INDEX` leave it unchanged.
+- **A wrong checksum in a `.syx` bank is ignored**, because such banks are common. Every value is limited to
+  the DX7's range instead, since MSFA uses some of them as indexes.
+
+## Milestone 5 choices (23 December 2026)
+
+- **The master limiter is our own.** DaisySP's has no look-ahead and guarantees no ceiling. Ours is 48 samples
+  (1 ms) late, never exceeds -0.3 dBFS, and passes everything below that unchanged. The soft clipper it
+  replaced bent every signal above half of full scale.
+- **`PAN` only makes one side quieter.** The middle is exactly the old sound, so projects from before the
+  mixer keep their balance.
+- **Level and pan come after the scope**, which shows the track itself. The meters come after both.
+- **Meters do not count as a new scope picture** (`AudioSnapshot::sequence`). Otherwise the scope would be
+  redrawn 30 times a second for nothing.
+- **`SEND A` in the mixer is the `FX SEND` knob of the `SOUND` page**, not a second value.
+- **Clouds runs at its own 32 kHz**, with a small resampler on both sides. Three control blocks at 48 kHz are
+  exactly one Clouds block. Measured on the board against running it directly at 48 kHz: 15.4 % against 17.3 %
+  (`GRANULAR`), 12.6 % against 13.8 % (`STRETCH`), 8.5 % against 7.7 % (`LOOP DLY`). It also keeps the pitch of its
+  reverb and the length of its 1 s memory.
+- **Clouds is patched so that `STRETCH` plays.** Upstream removed a duplicate `done_ = false` in `window.h` twice,
+  which left none, and the mode silent. The 21 % the board test measured for `STRETCH` in Milestone 2a was
+  therefore without its windows.
+- **Clouds' correlator is patched** to avoid a shift by 32, which x86 and ARM do differently. The simulator could
+  otherwise pick other `STRETCH` matches than the board.
+- **Clouds knobs stay below 1.0**, because at exactly 1.0 it reads one entry past the end of its tables.
+- **Both effects rest when nothing is left to hear.** Clouds waits longer than its memory lasts, so no old
+  sound can come back when it wakes up.
+- **`Panic` does not erase the effects' memory**, which would take too long on the audio thread. The delay skips
+  its old samples. Clouds stays closed for 1.8 s and records silence over them.
+- **Both sends come after level and mute**, and the tails go on when a track is muted.
+- **A new delay time fades in** instead of sliding, so changing the tempo does not bend the pitch.
+- **`FX SEND` starts at 0 %**, and projects from before the effects load with 0 % (the owner's decision). They
+  have no `fx` line, that is how `ReadProject` recognises them. `FX SEND` step locks are kept.
+- **`Pump` reacts to notes, not to sound.** Every note of the source track starts it in the same 16-frame block, so
+  it adds no latency. It also works when the source is muted, and the source never ducks itself.
+- **A repeat starts on the beat.** Until then the part that will be repeated is still playing. Pressing a pad a
+  little late therefore catches the beat that has just begun. With the sequencer stopped it starts at once.
+- **While repeating, the memory records the repeat itself.** The loop can run for as long as the pad is held, and
+  a second pad can repeat a part of it.
+- **At 70 % on the strip, where it starts, effects without a sweep are complete.** The two filters and the bitcrush
+  go further above that. Octaves are always exact.
+- **`DRUM BREAK` keeps the pump's source, `DRUM` tracks, and tracks on the three Plaits drum models.** A WAV
+  loop is not recognised as drums, unless it is the pump's source.
+- **`SOLO`, `DELAY` and `CLOUDS` on the pads are for the selected track**, the others for the whole mix. The
+  browser preview stays outside all of them.
+- **An effect ends with its pad, not with `PERFORM`**, so one hand is enough after the start.
+- **DX7 pitch bend is given to MSFA beyond MIDI's range**, which would end at 3 semitones. This also corrected
+  the strip, which bent DX7 tracks by 3 semitones instead of 2.
+- **The picture on the Clouds page shows the knobs, not the real grains.** Moving grains would have to be sent
+  to the MK3 all the time.
+- **A lock lasts until the next note, or the next lock of the same knob**, as before. Patterns with the old single
+  lock per step sound exactly the same (compared sample by sample). Without another note, a lock also ends at the
+  next step once no step of the pattern locks that knob any more, so an erased lock cannot stay on a track.
+- **After a stop, a note played by hand ends all locks.** The knobs on the screen are then what is heard.
+- **A fifth knob does not push out another one.** It still works live, and the screen shows `STEP FULL`.
+- **`AUTO` writes while a knob is held**, not only while it moves, so an old recording can be flattened. Knobs that
+  do not report touch count as let go 300 ms after the last movement.
+- **With `EVENTS` on, knobs edit the selected step** and `AUTO` does not record.
+- **`ERASE` + a knob does not turn it.** Clearing a pattern or a step with `ERASE` also clears its locks.
+- **Projects keep one lock in the `step` line**, where older versions expect it, and write all of them in an extra
+  `locks` line if there are more. Old projects can contain locks on steps without a note. They did nothing then, so
+  they are dropped when loading.
+- **`ENGINE` also sends the new engine's knob values to the audio thread**, which needs them when a lock ends. Before,
+  the first four knobs went back to the values of the old engine.

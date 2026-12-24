@@ -1,0 +1,397 @@
+// Step sequencer state, Euclidean generator, parameter formatting, and audio-thread clock.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+#include "core/Config.h"
+#include "engine/Params.h"
+
+namespace monad {
+
+constexpr int kSeqSteps = 16;
+constexpr int kPatternSlots = 4;
+constexpr int kNumScenes = 8;
+constexpr float kSeqMinBpm = 60.0f;
+constexpr float kSeqMaxBpm = 200.0f;
+constexpr float kSeqMaxSwing = 0.75f;
+
+enum class QuantizeMode : uint8_t {
+    Off = 0,
+    Bar = 1,
+    Half = 2,
+    Quarter = 3,
+    Count = 4
+};
+
+struct SceneSlot {
+    uint8_t mutedMask = 0;
+    uint8_t patternIdx[kNumTracks] = {};
+    uint8_t bars = 4;
+    bool inChain = true;
+};
+
+struct PatternBankSummary {
+    uint8_t activePat[kNumTracks] = {};
+    int8_t queuedPat[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    uint8_t filledMask[kNumTracks] = {};
+    uint8_t activeScene = 0;
+    int8_t queuedScene = -1;
+    QuantizeMode quantize = QuantizeMode::Bar;
+    bool songChain = false;
+    uint8_t dupTarget = 1;
+    float mutateAmount = 0.25f;
+    bool hasUndo = false;
+    uint8_t sceneFilledMask = 0x0F;
+};
+
+enum class RepeatRate : uint8_t {
+    Quarter = 0,
+    Eighth = 1,
+    EighthTriplet = 2,
+    Sixteenth = 3,
+    SixteenthTriplet = 4,
+    ThirtySecond = 5,
+    Count = 6
+};
+
+enum class StripMode : uint8_t {
+    Pitch = 0,
+    Mod = 1,
+    Perform = 2,
+    Notes = 3,
+    Count = 4
+};
+
+// What a step can lock: the 8 parameters of the track, then its mixer.
+enum LockSlot { kLockLevel = kNumParams, kLockPan, kLockSendB, kNumLockSlots };
+constexpr int kStepLocks = 4;
+
+struct StepLock {
+    int8_t slot = -1;   // -1 = none, else a ParamSlot or LockSlot
+    uint8_t value = 0;  // 0..255 -> 0.0..1.0
+    float Value01() const { return float(value) / 255.0f; }
+};
+
+struct SeqStep {
+    uint8_t note = 48;
+    uint8_t velocity = 108;
+    uint8_t prob = 100;
+    uint8_t gate = 8;  // 1..16 sixteenths of a step (8 = 50% gate)
+    uint8_t condA = 1; // 1..4 cycle condition numerator
+    uint8_t condB = 1; // 1..4 cycle condition denominator (1:1 = always)
+    uint8_t ratchet = 1; // 1..4 sub-step triggers
+    StepLock locks[kStepLocks];  // the used ones come first
+    bool active = false;
+};
+
+struct SeqTrackPattern {
+    SeqStep steps[kSeqSteps];
+    uint8_t length = 16;
+    uint8_t euclidK = 0;
+    uint8_t euclidRotate = 0;
+};
+
+struct NoteRepeatState {
+    bool enabled = false;
+    RepeatRate rate = RepeatRate::Sixteenth;
+    float gate = 0.65f;
+    float velocity = 0.88f;
+    uint8_t track = 0;
+    uint8_t noteCount = 0;
+    uint8_t notes[4] = {};
+};
+
+// Plain-data pattern snapshot shared from UI/input to the audio thread via Snapshot<PatternState>.
+struct PatternState {
+    SeqTrackPattern tracks[kNumTracks];
+    float bpm = 124.0f;
+    float swing = 0.0f;
+    bool playing = false;
+    uint32_t revision = 0;
+    uint32_t restartCounter = 0;
+    NoteRepeatState repeat{};
+};
+
+const StepLock* FindLock(const SeqStep& step, int slot);  // null if there is none
+bool SetLock(SeqStep& step, int slot, float value01);     // false if the step already has 4 other locks
+bool ClearLock(SeqStep& step, int slot);                  // false if there was none
+void ClearLocks(SeqStep& step);
+int LockCount(const SeqStep& step);
+uint16_t LockedSlots(const SeqTrackPattern& track);  // bit per slot that some step within the length locks
+const char* LockName(EngineId engine, int slot);
+
+void InitDefaultPatterns(PatternState& state);
+void ApplyEuclidean(SeqTrackPattern& track);
+void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState);
+void WeavePatterns(const SeqTrackPattern& rhythmSrc, const SeqTrackPattern& pitchSrc, SeqTrackPattern& dst);
+bool TrackPatternHasSteps(const SeqTrackPattern& track);
+
+const char* QuantizeModeName(QuantizeMode q);
+const char* RepeatRateName(RepeatRate rate);
+double RepeatRateSteps(RepeatRate rate);
+const char* StripModeName(StripMode mode);
+
+const char* SeqParamName(int slot);
+void FormatSeqParam(int slot, const PatternState& pattern, int track, int selectedStep, char* text, size_t size);
+void FormatNoteName(uint8_t note, EngineId engine, char* text, size_t size);
+float SeqEncoderValue(int slot, const PatternState& pattern, int track, int selectedStep);
+
+const char* TransportOverlayParamName(int slot);
+float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float masterVolume, bool follow,
+                                   StripMode stripMode);
+void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
+                                 StripMode stripMode, char* text, size_t size);
+
+const char* PatternOverlayParamName(int slot);
+float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                                 int selectedStep);
+void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                               int selectedStep, char* text, size_t size);
+
+// Sample-accurate drift-free step clock driven from the audio thread (no allocation or locks).
+class Sequencer {
+public:
+    struct Trigger {
+        uint8_t track;
+        uint8_t note;
+        float velocity;
+        bool noteOn;
+        const StepLock* locks = nullptr;  // kStepLocks of them, only valid during the call
+        bool hasNote = true;              // false: only the locks of a step without a note
+    };
+
+    Sequencer() { Reset(); }
+
+    void Reset();
+
+    template <typename EmitFn>
+    void AdvanceBlock(const PatternState& pattern, size_t frames, EmitFn&& emit) {
+        const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
+        const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
+        const double stepSamples = double(kSampleRate) * 60.0 / (double(bpm) * 4.0);
+
+        // Clock-synced Note Repeat runs independently of sequencer playback.
+        AdvanceRepeat(pattern.repeat, stepSamples, frames, emit);
+
+        if (pattern.restartCounter != lastRestartCounter_) {
+            lastRestartCounter_ = pattern.restartCounter;
+            ReleaseAllTracks(emit);
+            globalStep_ = 0;
+            stepDisplay_ = 0;
+            sampleCursor_ = 0.0;
+            nextStepSample_ = 0.0;
+        }
+
+        blockStart_ = -1.0;
+        if (!pattern.playing) {
+            if (wasPlaying_) ReleaseAllTracks(emit);
+            wasPlaying_ = false;
+            globalStep_ = 0;
+            stepDisplay_ = 0;
+            sampleCursor_ = 0.0;
+            nextStepSample_ = 0.0;
+            return;
+        }
+
+        if (!wasPlaying_) {
+            wasPlaying_ = true;
+            globalStep_ = 0;
+            stepDisplay_ = 0;
+            sampleCursor_ = 0.0;
+            nextStepSample_ = 0.0;
+        }
+
+        for (int t = 0; t < kNumTracks; ++t) {
+            if (activeNote_[t] != 255) {
+                gateRemaining_[t] -= int(frames);
+                if (gateRemaining_[t] <= 0) {
+                    emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
+                    activeNote_[t] = 255;
+                    gateRemaining_[t] = 0;
+                }
+            }
+            if (ratchetLeft_[t] > 0) {
+                ratchetCountdown_[t] -= double(frames);
+                if (ratchetCountdown_[t] <= 0.0) {
+                    if (activeNote_[t] != 255) {
+                        emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
+                    }
+                    emit(Trigger{uint8_t(t), ratchetNote_[t], ratchetVel_[t], true});
+                    activeNote_[t] = ratchetNote_[t];
+                    gateRemaining_[t] = ratchetGate_[t];
+                    --ratchetLeft_[t];
+                    ratchetCountdown_[t] += ratchetPeriod_[t];
+                }
+            }
+        }
+
+        while (sampleCursor_ >= nextStepSample_) {
+            stepDisplay_ = globalStep_;
+            for (int t = 0; t < kNumTracks; ++t) {
+                const SeqTrackPattern& trk = pattern.tracks[t];
+                const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
+                const int s = int(globalStep_ % uint32_t(len));
+                const SeqStep& step = trk.steps[s];
+                if (step.active) {
+                    const uint32_t condB = std::max<uint32_t>(1u, std::min<uint32_t>(4u, step.condB));
+                    const uint32_t condA = std::max<uint32_t>(1u, std::min<uint32_t>(condB, step.condA));
+                    const uint32_t cycle = globalStep_ / uint32_t(len);
+                    const bool condPass = ((cycle % condB) + 1u) == condA;
+                    const bool probPass = (step.prob >= 100) || ((NextRand() % 100u) < uint32_t(step.prob));
+                    if (condPass && probPass) {
+                        if (activeNote_[t] != 255) {
+                            emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
+                        }
+                        const uint8_t note = uint8_t(step.note & 127);
+                        const float vel = float(step.velocity) / 127.0f;
+                        const int stepGate = std::max(
+                            int(kControlFrames),
+                            int(stepSamples * double(std::max<uint8_t>(1, step.gate)) / 16.0));
+                        const int rCount = std::max(1, std::min(4, int(step.ratchet)));
+                        emit(Trigger{uint8_t(t), note, vel, true, step.locks});
+                        activeNote_[t] = note;
+                        if (rCount > 1) {
+                            const double subPeriod = stepSamples / double(rCount);
+                            const int subGate = std::max(int(kControlFrames),
+                                                         std::min(stepGate, int(subPeriod * 0.65)));
+                            gateRemaining_[t] = subGate;
+                            ratchetLeft_[t] = uint8_t(rCount - 1);
+                            ratchetPeriod_[t] = subPeriod;
+                            ratchetCountdown_[t] = subPeriod;
+                            ratchetGate_[t] = subGate;
+                            ratchetNote_[t] = note;
+                            ratchetVel_[t] = vel;
+                        } else {
+                            gateRemaining_[t] = stepGate;
+                            ratchetLeft_[t] = 0;
+                        }
+                    }
+                } else if (step.locks[0].slot >= 0) {
+                    emit(Trigger{uint8_t(t), 0, 0.0f, false, step.locks, false});
+                }
+            }
+            ++globalStep_;
+            nextStepSample_ = double(globalStep_) * stepSamples;
+            // Delay odd-numbered 16th steps by up to 50% of a step to add swing.
+            if ((globalStep_ & 1u) != 0u) {
+                nextStepSample_ += double(swing) * 0.5 * stepSamples;
+            }
+        }
+
+        blockStart_ = sampleCursor_;
+        sampleCursor_ += double(frames);
+    }
+
+    uint32_t StepCount() const { return stepDisplay_; }
+    bool Playing() const { return wasPlaying_; }
+    // Samples from the first step to the start of the last block, without swing. Negative while stopped.
+    double BlockStart() const { return blockStart_; }
+
+private:
+    template <typename EmitFn>
+    void ReleaseAllTracks(EmitFn&& emit) {
+        for (int t = 0; t < kNumTracks; ++t) {
+            if (activeNote_[t] != 255) {
+                emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
+                activeNote_[t] = 255;
+            }
+            gateRemaining_[t] = 0;
+            ratchetLeft_[t] = 0;
+            ratchetCountdown_[t] = 0.0;
+        }
+    }
+
+    template <typename EmitFn>
+    void ReleaseRepeatNotes(EmitFn&& emit) {
+        for (uint8_t i = 0; i < repeatActiveCount_; ++i) {
+            emit(Trigger{repeatActiveTrack_, repeatActiveNotes_[i], 0.0f, false});
+        }
+        repeatActiveCount_ = 0;
+        repeatGateRemaining_ = 0;
+    }
+
+    template <typename EmitFn>
+    void AdvanceRepeat(const NoteRepeatState& repeat, double stepSamples, size_t frames, EmitFn&& emit) {
+        if (!repeat.enabled || repeat.noteCount == 0) {
+            if (repeatActiveCount_ > 0) ReleaseRepeatNotes(emit);
+            repeatWasActive_ = false;
+            repeatCursor_ = 0.0;
+            repeatNextSample_ = 0.0;
+            return;
+        }
+
+        if (!repeatWasActive_) {
+            repeatWasActive_ = true;
+            repeatCursor_ = 0.0;
+            repeatNextSample_ = 0.0;
+        }
+
+        if (repeatActiveCount_ > 0) {
+            repeatGateRemaining_ -= int(frames);
+            if (repeatGateRemaining_ <= 0) {
+                ReleaseRepeatNotes(emit);
+            }
+        }
+
+        const double period = std::max(double(kControlFrames) * 2.0, stepSamples * RepeatRateSteps(repeat.rate));
+        const float gate = std::max(0.1f, std::min(0.95f, repeat.gate));
+        const float vel = std::max(0.05f, std::min(1.0f, repeat.velocity));
+        const uint8_t count = std::min<uint8_t>(4u, repeat.noteCount);
+        const uint8_t trk = repeat.track & (kNumTracks - 1);
+
+        if (repeatCursor_ >= repeatNextSample_) {
+            if (repeatActiveCount_ > 0) ReleaseRepeatNotes(emit);
+            repeatActiveTrack_ = trk;
+            repeatActiveCount_ = count;
+            for (uint8_t i = 0; i < count; ++i) {
+                const uint8_t note = uint8_t(repeat.notes[i] & 127);
+                repeatActiveNotes_[i] = note;
+                emit(Trigger{trk, note, vel, true});
+            }
+            repeatGateRemaining_ = std::max(int(kControlFrames), int(period * double(gate)));
+            repeatNextSample_ += period;
+            if (repeatNextSample_ <= repeatCursor_) repeatNextSample_ = repeatCursor_ + period;
+        }
+
+        repeatCursor_ += double(frames);
+    }
+
+    uint32_t NextRand() {
+        uint32_t x = rngState_;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        rngState_ = x;
+        return x;
+    }
+
+    bool wasPlaying_ = false;
+    uint32_t globalStep_ = 0;
+    uint32_t stepDisplay_ = 0;
+    uint32_t lastRestartCounter_ = 0;
+    double sampleCursor_ = 0.0;
+    double blockStart_ = -1.0;
+    double nextStepSample_ = 0.0;
+    uint32_t rngState_ = 0x9E3779B9u;
+    int gateRemaining_[kNumTracks]{};
+    uint8_t activeNote_[kNumTracks]{};
+
+    uint8_t ratchetLeft_[kNumTracks]{};
+    double ratchetCountdown_[kNumTracks]{};
+    double ratchetPeriod_[kNumTracks]{};
+    int ratchetGate_[kNumTracks]{};
+    uint8_t ratchetNote_[kNumTracks]{};
+    float ratchetVel_[kNumTracks]{};
+
+    bool repeatWasActive_ = false;
+    double repeatCursor_ = 0.0;
+    double repeatNextSample_ = 0.0;
+    int repeatGateRemaining_ = 0;
+    uint8_t repeatActiveTrack_ = 0;
+    uint8_t repeatActiveCount_ = 0;
+    uint8_t repeatActiveNotes_[4]{};
+};
+
+}  // namespace monad

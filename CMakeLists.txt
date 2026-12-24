@@ -26,13 +26,23 @@ include(cmake/deps.cmake)
 find_package(Threads REQUIRED)
 
 # Everything that also runs on the Luckfox.
-set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyVoice.cpp src/engine/Params.cpp src/engine/TrackStrip.cpp)
+set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/DaisyDrumVoice.cpp
+                src/engine/DaisyVoice.cpp
+                src/engine/Dx7Voice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
+                src/engine/PlaitsVoice.cpp
+                src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
+                src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
-    src/app/App.cpp
-    src/ui/DirtyRects.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp src/ui/SoundView.cpp src/ui/Ui.cpp)
+    src/app/App.cpp src/app/Project.cpp src/app/SampleLoader.cpp
+    src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
+    src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
+    src/ui/MixView.cpp src/ui/PadView.cpp
+    src/ui/PatternView.cpp src/ui/PerformView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp
+    src/ui/Ui.cpp)
 target_include_directories(monad_core PUBLIC src)
-target_link_libraries(monad_core PUBLIC daisysp_used Threads::Threads)
+target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})
+target_link_libraries(monad_core PUBLIC daisysp_used clouds_used plaits_used msfa_used Threads::Threads)
 if(MSVC)
     target_compile_options(monad_core PRIVATE /W4)
     target_compile_definitions(monad_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
@@ -58,9 +68,25 @@ if(MONAD_BOARDTEST)
     add_subdirectory(boardtest)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    option(MONAD_LINUX_WEB "Build the Linux ALSA + Web UI binary" ON)
+    if(MONAD_LINUX_WEB)
+        if(MONAD_DESKTOP)
+            set(MONAD_LINUX_TARGET monad-pico-web)
+        else()
+            set(MONAD_LINUX_TARGET monad-pico)
+        endif()
+        add_executable(${MONAD_LINUX_TARGET}
+            src/hal/linux/main.cpp src/hal/linux/AlsaBackend.cpp src/hal/linux/Mk3Protocol.cpp
+            src/hal/linux/Mk3Usb.cpp src/hal/linux/WebMk3.cpp)
+        target_link_libraries(${MONAD_LINUX_TARGET} PRIVATE monad_core tinyalsa_static)
+        target_compile_options(${MONAD_LINUX_TARGET} PRIVATE -Wall -Wextra)
+    endif()
+endif()
+
 if(MONAD_TESTS)
     enable_testing()
-    foreach(name ring_test audio_test ui_test app_test)
+    foreach(name ring_test audio_test sample_test ui_test app_test)
         add_executable(${name} tests/${name}.cpp)
         target_link_libraries(${name} PRIVATE monad_core)
         add_test(NAME ${name} COMMAND ${name})
@@ -73,5 +99,18 @@ if(MONAD_TESTS)
         if(MONAD_HAVE_GLIBC)
             target_compile_definitions(audio_test PRIVATE MONAD_HOOK_MALLOC)
         endif()
+    endif()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(web_test tests/web_test.cpp src/hal/linux/WebMk3.cpp)
+        target_link_libraries(web_test PRIVATE monad_core)
+        target_compile_options(web_test PRIVATE -Wall -Wextra)
+        add_test(NAME web_test COMMAND web_test)
+        set_tests_properties(web_test PROPERTIES TIMEOUT 60)
+
+        add_executable(mk3_test tests/mk3_test.cpp src/hal/linux/Mk3Protocol.cpp)
+        target_link_libraries(mk3_test PRIVATE monad_core)
+        target_compile_options(mk3_test PRIVATE -Wall -Wextra)
+        add_test(NAME mk3_test COMMAND mk3_test)
+        set_tests_properties(mk3_test PROPERTIES TIMEOUT 60)
     endif()
 endif()

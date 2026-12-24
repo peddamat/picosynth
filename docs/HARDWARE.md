@@ -78,10 +78,27 @@ only in the second half. Decode both halves in order if a 128-byte read ever arr
 
 | Report | Size | Contents |
 |---|---|---|
-| `0x80` | 63 bytes | Button LEDs: brightness 0-127 per button. Some (`sampling`, groups, 4D directions) take a palette index |
+| `0x80` | 63 bytes | Button LEDs, one byte each, table below. Some (`sampling`, groups, 4D directions) take a palette index |
 | `0x81` | 42 bytes | 25 touch-strip LEDs, then 16 pad LEDs (top-left first), one byte each: `(colour << 2) | intensity`, colour 1-17, intensity 0-3 |
 
-Status: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `docs/ni_palette.md` have the
+Bytes of report `0x80`, after the ID in byte 0. Verified (maschine-fl lit them one by one), and Encdr
+lists the same order:
+
+| Bytes | Buttons |
+|---|---|
+| 1-12 | channel, plugin, arranger, mixer, browser, sampling (palette), arrow left, arrow right, file, settings, auto, macro |
+| 13-20 | display buttons 1-8 |
+| 21-29 | volume, swing, note repeat, tempo, lock, pitch, mod, perform, notes |
+| 30-37 | groups A-H (palette) |
+| 38-45 | restart, erase, tap, follow, play, rec, stop, shift |
+| 46-53 | fixed vel, pad mode, keyboard, chords, step, scene, pattern, events |
+| 54-58 | variation, duplicate, select, solo, mute |
+| 59-62 | 4D encoder up, left, right, down (palette) |
+
+The plain ones show three states, not a gradient: 0 is off, 16 dim, 63 and 127 bright. Values in between
+do not follow a simple order (64 is dim), so use only these.
+
+Status of the rest: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `docs/ni_palette.md` have the
 full offset tables and palette. **Send no other output or feature reports.** Unknown reports may
 change settings or touch the firmware. The one known-safe exception is the screen backlight: read
 feature report `0xF8`, check bytes 1-4 are `e0 01 10 01`, change byte 8 (0-100), write it back as
@@ -114,12 +131,23 @@ flat areas. Verified (maschine-fl, in daily use).
 
 ## Luckfox Pico Mini B
 
-- Rockchip RV1103: one Cortex-A7 at 1.2 GHz with NEON and VFPv4, 64 MB DDR2, 128 MB SPI NAND,
-  microSD slot, one USB 2.0 port (USB-C) that can be device or host.
-- Stock system: Luckfox Buildroot, login `root` / `luckfox`. Over the USB cable the board is at
+- Rockchip RV1103: one Cortex-A7 (stock image runs up to `1104 MHz`, `ondemand` governor) with NEON
+  and VFPv4, 64 MB DDR2, 128 MB SPI NAND, microSD slot, one USB 2.0 port (USB-C) that can be device
+  or host.
+- Stock system (verified on owner's board, kernel `5.10.110 #10 Mon Jul 29 18:43:47 CST 2024`):
+  Luckfox Buildroot, login `root` / `luckfox`, `preempt no`, `MemTotal 32.8 MB` / `MemAvailable
+  14.2 MB` (`CmaTotal 24.0 MB`, `CmaFree 0.0 MB`), Samba (`smbd`/`nmbd`) using ~12 MB, `hid yes`,
+  `/dev/hidraw*` absent, `usb sound NO`, `usb host yes`. Over the USB cable the board is at
   `172.32.0.93` (RNDIS), with SSH and ADB.
 - The SDK compiler is `arm-rockchip830-linux-uclibcgnueabihf`. This project builds with Debian's
   `arm-linux-gnueabihf` and links statically, which runs on the stock system.
+
+- Our own image (Milestone 6a, measured 23 December 2026): kernel `5.10.160 PREEMPT`, `MemTotal`
+  54.5 MB, about 39 MB available without `monad-pico`. FAT and exFAT are built in. A 26 MB file reads
+  from the SPI NAND in 7.8 s, about 3.3 MB/s.
+- microSD on our image: the slot is `/dev/mmcblk1`. A 128 GB SDXC card with exFAT works and is mounted at
+  `/mnt/sd` (the SDK also mounts it at `/mnt/sdcard`). A card is only found at boot, so power-cycle after
+  inserting one.
 
 ### Power: read before wiring
 
@@ -137,26 +165,19 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
 - `luckfox-config`, then Advanced Options, USB, `host`, then reboot. It rewrites the device tree's
   `dr_mode`. The current mode is in `/sys/devices/platform/ff3e0000.usb2-phy/otg_mode`.
 
-### Measured on the owner's board (stock image, 20 December 2026)
+### SDK defaults that must change for the product (Milestone 6a)
 
-- CPU at most 1104 MHz (governor `ondemand` by default).
-- Linux sees 32.8 MB. 24 MB of that is CMA for the camera, all in use. 14.2 MB available.
-- HID driver present. **USB audio driver absent.** USB in peripheral mode.
-- Samba (`smbd`, `nmbd`) runs at boot and uses about 12 MB.
-- SSH refused connections; ADB worked.
-- Thread stacks default to 8 MB. With `mlockall`, two threads alone exceed the free memory, so every
-  program that locks memory must set small stacks first (see `boardtest/System.cpp`).
+From `LuckfoxTECH/luckfox-pico` (pinned commit `824b817f`), board config
+`project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk`, and
+verified against the owner's stock board:
 
-### SDK defaults that must change for the product (Milestone 6)
-
-From `LuckfoxTECH/luckfox-pico`, board config `BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk`:
-
-| Setting | Stock | Needed |
+| Setting | Stock / SDK default | Needed |
 |---|---|---|
-| `RK_BOOTARGS_CMA_SIZE` | `24M` (camera), becomes `rk_dma_heap_cma=24M` in `sys_bootargs` | As small as possible |
-| Kernel config `luckfox_rv1106_linux_defconfig` | `CONFIG_HID` off, no `PREEMPT` | HID, `HIDRAW`, `PREEMPT` |
-| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` |
-| Already on | `CONFIG_SND_USB_AUDIO`, `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
+| `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | `1M` |
+| Kernel `luckfox_rv1106_linux_defconfig` | No `PREEMPT`, `ondemand` governor; SDK has `HID` off, stock image lacked `SND_USB_AUDIO` and `/dev/hidraw*` | `CONFIG_PREEMPT=y`, `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, `CONFIG_SND_USB_AUDIO=y`, `CONFIG_HID=y`, `CONFIG_HIDRAW=y`, `CONFIG_USB_HID=y` |
+| Buildroot `luckfox_pico_defconfig` & overlays | Samba (`12 MB` RAM), Python3, camera `rkipc`, webbee, Wi-Fi firmware | Minimal rootfs without Samba/Python/camera/Wi-Fi |
+| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
+| Already on | `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
 
 ## Sources
 

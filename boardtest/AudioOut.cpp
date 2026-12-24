@@ -1,4 +1,6 @@
 // Plays the Milestone 1 synth through a USB sound card, with the timing the groovebox needs.
+#include <limits.h>
+#include <pthread.h>
 #include <sys/mman.h>
 
 #include <algorithm>
@@ -43,7 +45,11 @@ bool Open(int card, unsigned periods, pcm*& stream, pcm_config& config, Format& 
     }
     const unsigned minChannels = pcm_params_get_min(limits, PCM_PARAM_CHANNELS);
     const unsigned minRate = pcm_params_get_min(limits, PCM_PARAM_RATE), maxRate = pcm_params_get_max(limits, PCM_PARAM_RATE);
+    const unsigned minPeriod = pcm_params_get_min(limits, PCM_PARAM_PERIOD_SIZE);
+    const unsigned minPeriods = pcm_params_get_min(limits, PCM_PARAM_PERIODS);
     pcm_params_free(limits);
+    if (periods < minPeriods) return false;
+    const unsigned periodFrames = std::max<unsigned>(unsigned(kAudioFrames), minPeriod);
 
     std::string error;
     for (unsigned rate : {48000u, 44100u, 96000u}) {
@@ -53,11 +59,11 @@ bool Open(int card, unsigned periods, pcm*& stream, pcm_config& config, Format& 
                 std::memset(&config, 0, sizeof config);
                 config.channels = channels;
                 config.rate = rate;
-                config.period_size = kAudioFrames;
+                config.period_size = periodFrames;
                 config.period_count = periods;
                 config.format = f.format;
-                config.start_threshold = kAudioFrames * periods;
-                config.stop_threshold = kAudioFrames * periods;
+                config.start_threshold = periodFrames * periods;
+                config.stop_threshold = periodFrames * periods;
                 stream = pcm_open(unsigned(card), 0, PCM_OUT | PCM_NORESTART, &config);
                 if (stream && pcm_is_ready(stream)) {
                     format = f;
@@ -86,7 +92,7 @@ int PlaySound(int seconds) {
         pcm* stream = nullptr;
         pcm_config config;
         Format format{};
-        if (!Open(card, periods, stream, config, format)) break;
+        if (!Open(card, periods, stream, config, format)) continue;
         anyOpened = true;
         const pcm_config* real = pcm_get_config(stream);
         Say("%u Hz, %u channels, %s, %u x %u frames (%.1f ms): ", real->rate, real->channels, format.name, real->period_count,
@@ -94,23 +100,24 @@ int PlaySound(int seconds) {
 
         int dropouts = 0;
         bool failed = false, realTime = false;
-        std::thread audio([&] {
+        auto audioFn = [&] {
             realTime = RealTime(85);
             EnableFlushToZero();
             auto core = std::make_unique<AudioCore>();
-            float mix[kAudioFrames * 2];
-            std::vector<uint8_t> out(kAudioFrames * config.channels * size_t(format.bytes));
-            LockMemory();
-            const int total = seconds * int(config.rate) / int(kAudioFrames);
+            const size_t pf = real->period_size;
+            std::vector<float> mix(pf * 2);
+            std::vector<uint8_t> out(pf * config.channels * size_t(format.bytes));
+            mlockall(MCL_CURRENT | MCL_FUTURE);
+            const int total = seconds * int(config.rate) / int(pf);
             static const uint8_t notes[8] = {45, 52, 57, 60, 64, 60, 57, 52};
             for (int i = 0; i < total && !failed; ++i) {
                 if (i % 48 == 0 && i < total - 96)
                     core->Send({AudioEvent::Type::NoteOn, uint8_t(i / 48 % 4), notes[i / 48 % 8], 0.8f});
-                core->Process(mix, kAudioFrames);
-                for (size_t n = 0; n < kAudioFrames; ++n)
+                core->Process(mix.data(), pf);
+                for (size_t n = 0; n < pf; ++n)
                     for (unsigned c = 0; c < config.channels; ++c)
                         Store(&out[(n * config.channels + c) * size_t(format.bytes)], format, mix[2 * n + (c & 1)] * 0.25f);
-                for (int attempt = 0; pcm_writei(stream, out.data(), kAudioFrames) < 0;) {
+                for (int attempt = 0; pcm_writei(stream, out.data(), pf) < 0;) {
                     if (errno != EPIPE || ++attempt > 3) {
                         failed = true;
                         break;
@@ -119,9 +126,19 @@ int PlaySound(int seconds) {
                     pcm_prepare(stream);
                 }
             }
-            UnlockMemory();
-        });
-        audio.join();
+            munlockall();
+        };
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, std::max<size_t>(256 * 1024, size_t(PTHREAD_STACK_MIN)));
+        pthread_t audio{};
+        const auto trampoline = [](void* arg) -> void* {
+            (*static_cast<decltype(audioFn)*>(arg))();
+            return nullptr;
+        };
+        pthread_create(&audio, &attr, trampoline, &audioFn);
+        pthread_attr_destroy(&attr);
+        pthread_join(audio, nullptr);
         if (failed)
             Say("stopped: %s\n", pcm_get_error(stream));
         else

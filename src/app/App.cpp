@@ -2,19 +2,495 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+
+#include "engine/SampleVoice.h"
+#include "engine/SoundFont.h"
+#include "ui/BrowserView.h"
+#include "ui/FileView.h"
+#include "ui/MixView.h"
 
 namespace monad {
 
 using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
+constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
+constexpr auto kPerformShow = std::chrono::milliseconds(200);
+constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
+constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
+constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
+constexpr int kFontPreviewNote = 60;
+constexpr float kFontPreviewSeconds = 1.5f;
 
-App::App(Mk3Backend& mk3) : mk3_(mk3) {
-    for (int t = 0; t < kNumTracks; ++t)
-        for (int p = 0; p < kNumParams; ++p) model_.params[t][p] = DefaultParam(t, p);
+App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(samplePoolBytes) {
+    InitDefaultPatterns(pattern_);
+    brain_ = {};
+    bank_ = {};
+    for (int t = 0; t < kNumTracks; ++t) {
+        model_.engine[t] = uint8_t(EngineId::DaisyVa);
+        model_.selectedStep[t] = 0;
+        model_.level[t] = kDefaultLevel;
+        model_.pan[t] = kDefaultPan;
+        model_.sendB[t] = 0.0f;
+        model_.pump[t] = 0.0f;
+        pendingEngine_[t] = -1;
+        for (int s = 0; s < kPatternSlots; ++s) {
+            patternBank_[t][s] = SeqTrackPattern{};
+        }
+        patternBank_[t][0] = pattern_.tracks[t];
+        undoPattern_[t] = pattern_.tracks[t];
+        hasUndo_[t] = false;
+        bank_.activePat[t] = 0;
+        bank_.queuedPat[t] = -1;
+        bank_.filledMask[t] = TrackPatternHasSteps(pattern_.tracks[t]) ? 0x01u : 0x00u;
+        for (int p = 0; p < kNumParams; ++p) {
+            const float def = DefaultParam(EngineId::DaisyVa, t, p);
+            model_.params[t][p] = def;
+            lockParams_[t][p] = def;
+        }
+        for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
+    }
+    for (int sc = 0; sc < kNumScenes; ++sc) {
+        scenes_[sc] = SceneSlot{};
+        scenes_[sc].bars = 4;
+        scenes_[sc].inChain = sc < 4;
+        if (sc == 1) scenes_[sc].mutedMask = 0x02u;
+        else if (sc == 2) scenes_[sc].mutedMask = 0x08u;
+        else if (sc == 3) scenes_[sc].mutedMask = 0x01u;
+    }
+    for (int i = 0; i < kNumFxParams; ++i) model_.fx[i] = DefaultFxParam(i);
+    bank_.sceneFilledMask = 0x0Fu;
+    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    PublishPattern();
+    PublishBrain();
+    PublishBank();
+}
+
+void App::SyncTrackMutes() {
+    const auto relaxed = std::memory_order_relaxed;
+    const uint8_t muted = model_.muted.load(relaxed);
+    const uint8_t solo = model_.solo.load(relaxed);
+    for (int t = 0; t < kNumTracks; ++t) {
+        const bool effMute = solo != 0 ? (((solo >> t) & 1u) == 0) : (((muted >> t) & 1u) != 0);
+        SendToAudio({AudioEvent::Type::Mute, uint8_t(t), 0, effMute ? 1.0f : 0.0f});
+    }
+}
+
+void App::PublishBrain() {
+    uiBrain_.Back() = brain_;
+    uiBrain_.Publish();
+}
+
+void App::PublishBank() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    bank_.hasUndo = hasUndo_[track];
+    model_.activePat.store(bank_.activePat[track], std::memory_order_relaxed);
+    model_.activeScene.store(bank_.activeScene, std::memory_order_relaxed);
+    model_.songChain.store(bank_.songChain, std::memory_order_relaxed);
+    uiBank_.Back() = bank_;
+    uiBank_.Publish();
+}
+
+void App::SyncActiveTrackToBank(int track) {
+    track &= 7;
+    const uint8_t slot = bank_.activePat[track] & 3u;
+    patternBank_[track][slot] = pattern_.tracks[track];
+    const uint8_t bit = uint8_t(1u << slot);
+    if (TrackPatternHasSteps(pattern_.tracks[track]))
+        bank_.filledMask[track] |= bit;
+    else
+        bank_.filledMask[track] &= uint8_t(~bit);
+}
+
+void App::ApplyPatternSlot(int track, int slot) {
+    track &= 7;
+    slot &= 3;
+    patternBank_[track][bank_.activePat[track] & 3u] = pattern_.tracks[track];
+    bank_.activePat[track] = uint8_t(slot);
+    bank_.queuedPat[track] = -1;
+    pattern_.tracks[track] = patternBank_[track][slot];
+    if (TrackPatternHasSteps(pattern_.tracks[track]))
+        bank_.filledMask[track] |= uint8_t(1u << slot);
+    else
+        bank_.filledMask[track] &= uint8_t(~(1u << slot));
+    PublishPattern();
+}
+
+void App::RequestPatternSlot(int track, int slot) {
+    track &= 7;
+    slot &= 3;
+    if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
+        ApplyPatternSlot(track, slot);
+    } else {
+        bank_.queuedPat[track] = int8_t(slot);
+        PublishBank();
+    }
+}
+
+void App::ApplyScene(int sceneIdx) {
+    sceneIdx &= 7;
+    const SceneSlot& sc = scenes_[sceneIdx];
+    for (int t = 0; t < kNumTracks; ++t) {
+        patternBank_[t][bank_.activePat[t] & 3u] = pattern_.tracks[t];
+        const uint8_t slot = sc.patternIdx[t] & 3u;
+        bank_.activePat[t] = slot;
+        bank_.queuedPat[t] = -1;
+        pattern_.tracks[t] = patternBank_[t][slot];
+    }
+    bank_.activeScene = uint8_t(sceneIdx);
+    bank_.queuedScene = -1;
+    sceneStartStep_ = core_.SeqStep();
+    model_.muted.store(sc.mutedMask, std::memory_order_relaxed);
+    SyncTrackMutes();
+    PublishPattern();
+}
+
+void App::RequestScene(int sceneIdx) {
+    sceneIdx &= 7;
+    if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
+        ApplyScene(sceneIdx);
+    } else {
+        bank_.queuedScene = int8_t(sceneIdx);
+        PublishBank();
+    }
+}
+
+void App::ServicePatternQueue() {
+    bool anyQueued = bank_.queuedScene >= 0;
+    for (int t = 0; t < kNumTracks; ++t) {
+        if (bank_.queuedPat[t] >= 0) anyQueued = true;
+    }
+
+    if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
+        if (!anyQueued) return;
+        if (bank_.queuedScene >= 0) {
+            ApplyScene(bank_.queuedScene);
+        } else {
+            for (int t = 0; t < kNumTracks; ++t) {
+                if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
+            }
+        }
+        return;
+    }
+
+    const uint32_t step = core_.SeqStep();
+    if (step == lastQuantStep_) return;
+    lastQuantStep_ = step;
+
+    const uint32_t qSteps = bank_.quantize == QuantizeMode::Bar
+                                ? 16u
+                                : (bank_.quantize == QuantizeMode::Half ? 8u : 4u);
+    if ((step % qSteps) != 0u) return;
+
+    if (bank_.queuedScene >= 0) {
+        ApplyScene(bank_.queuedScene);
+    } else if (anyQueued) {
+        for (int t = 0; t < kNumTracks; ++t) {
+            if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
+        }
+    } else if (bank_.songChain) {
+        const uint32_t sceneLen = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
+        if (step >= sceneStartStep_ && (step - sceneStartStep_) >= sceneLen) {
+            int next = (int(bank_.activeScene) + 1) % kNumScenes;
+            for (int i = 0; i < kNumScenes; ++i) {
+                if (scenes_[next].inChain && ((bank_.sceneFilledMask >> next) & 1u) != 0) break;
+                next = (next + 1) % kNumScenes;
+            }
+            ApplyScene(next);
+        }
+    }
+}
+
+void App::HandlePadHit(int pad, float velocity) {
+    const auto relaxed = std::memory_order_relaxed;
+    pad &= 15;
+    if (velocity <= 0.0f && (throwPads_ >> pad & 1)) {  // also when PERFORM was let go first
+        EndThrow(pad);
+        return;
+    }
+    if (velocity > 0.0f && PerformActive()) {
+        StartThrow(pad);
+        return;
+    }
+    const int track = model_.track.load(relaxed);
+    const PadMode mode = PadMode(model_.padMode.load(relaxed));
+
+    if (velocity <= 0.0f) {
+        const uint8_t count = padHeldCount_[pad];
+        for (uint8_t i = 0; i < count; ++i) {
+            SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
+        }
+        padHeldCount_[pad] = 0;
+        if (pattern_.repeat.enabled && pattern_.repeat.noteCount > 0) {
+            pattern_.repeat.noteCount = 0;
+            PublishPattern();
+        }
+        return;
+    }
+
+    if (eraseHeld_) {
+        SeqStep& st = pattern_.tracks[track].steps[pad];
+        st.active = false;
+        st.condA = 1;
+        st.condB = 1;
+        st.ratchet = 1;
+        ClearLocks(st);
+        PublishPattern();
+        return;
+    }
+
+    if (dupHeld_) {
+        const int targetSlot = pad & 3;
+        patternBank_[track][targetSlot] = pattern_.tracks[track];
+        if (TrackPatternHasSteps(patternBank_[track][targetSlot]))
+            bank_.filledMask[track] |= uint8_t(1u << targetSlot);
+        else
+            bank_.filledMask[track] &= uint8_t(~(1u << targetSlot));
+        bank_.dupTarget = uint8_t(targetSlot);
+        ApplyPatternSlot(track, targetSlot);
+        return;
+    }
+
+    if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern) {
+        if (model_.patternFocus.load(relaxed) == 0 && pad < kPatternSlots) {
+            RequestPatternSlot(track, pad);
+            return;
+        }
+        if (model_.patternFocus.load(relaxed) == 1 && pad < kNumScenes) {
+            RequestScene(pad);
+            return;
+        }
+    }
+
+    if (mode == PadMode::Step) {
+        Handle({InputEvent::Type::StepToggle, uint8_t(pad), 1.0f});
+        return;
+    }
+
+    // Release any stale notes on this pad before starting new ones.
+    for (uint8_t i = 0; i < padHeldCount_[pad]; ++i) {
+        SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
+    }
+    padHeldCount_[pad] = 0;
+
+    const int octave = model_.octave.load(relaxed);
+    const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
+                                                     : std::min(1.0f, std::max(0.05f, velocity));
+    uint8_t notes[4] = {};
+    int count = 1;
+    if (mode == PadMode::Pad) {
+        notes[0] = uint8_t(std::min(127, std::max(0, (octave + 1) * 12 + pad)));
+    } else if (mode == PadMode::Keyboard) {
+        notes[0] = PadScaleNote(pad, octave, brain_.root, brain_.scale);
+    } else {
+        count = PadChordNotes(pad, octave, brain_.root, brain_.scale, brain_.chord, notes);
+    }
+
+    if (model_.rec.load(relaxed)) {
+        SeqTrackPattern& trk = pattern_.tracks[track];
+        const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
+        const int sel = model_.selectedStep[track].load(relaxed);
+        const int stepIdx = pattern_.playing ? int(core_.SeqStep() % uint32_t(len)) : sel;
+        SeqStep& st = trk.steps[stepIdx];
+        st.active = true;
+        st.note = notes[0];
+        st.velocity = uint8_t(std::min(127, std::max(1, int(vel * 127.0f + 0.5f))));
+        PublishPattern();
+    } else if (model_.view.load(relaxed) == int(View::Seq)) {
+        const int sel = model_.selectedStep[track].load(relaxed);
+        pattern_.tracks[track].steps[sel].note = notes[0];
+        PublishPattern();
+    }
+
+    padHeldTrack_[pad] = uint8_t(track);
+    padHeldCount_[pad] = uint8_t(count);
+    for (int i = 0; i < count; ++i) {
+        padHeldNotes_[pad][i] = notes[i];
+    }
+
+    if (pattern_.repeat.enabled) {
+        pattern_.repeat.track = uint8_t(track);
+        pattern_.repeat.noteCount = uint8_t(count);
+        pattern_.repeat.velocity = vel;
+        for (int i = 0; i < count; ++i) pattern_.repeat.notes[i] = notes[i];
+        PublishPattern();
+    } else {
+        for (int i = 0; i < count; ++i) {
+            SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), notes[i], vel});
+        }
+    }
+}
+
+// Hold for the pad effects, tap for the strip mode of the same name. SHIFT keeps the effects on the pads
+// until the next tap, for one hand or a mouse.
+void App::HandlePerform(bool down) {
+    const auto relaxed = std::memory_order_relaxed;
+    if (down == performHeld_) return;
+    if (down) {
+        if (!PerformActive()) {
+            ReleaseStripState();  // the strip is about to do something else
+            SetThrowAmount(kThrowAmount);
+        }
+        performHeld_ = true;
+        performUsed_ = shiftHeld_ || performLatched_;
+        performLatched_ = shiftHeld_ && !performLatched_;
+        performDown_ = Clock::now();
+    } else {
+        performHeld_ = false;
+        model_.stripPos.store(-1.0f, relaxed);
+        if (!performUsed_ && Clock::now() - performDown_ < kPerformTap)
+            model_.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+    }
+    ServicePerform();
+}
+
+// The screen waits a moment, so a tap does not make it flash.
+void App::ServicePerform() {
+    const bool shown = performLatched_ || (performHeld_ && (performUsed_ || Clock::now() - performDown_ > kPerformShow));
+    model_.perform.store(shown, std::memory_order_relaxed);
+}
+
+void App::SetThrowAmount(float amount) {
+    model_.throwAmount.store(amount, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::ThrowAmount, 0, 0, amount});
+}
+
+void App::StartThrow(int pad) {
+    const auto relaxed = std::memory_order_relaxed;
+    uint8_t tracks = uint8_t(1u << model_.track.load(relaxed));
+    if (pad == kDrumBreak) {
+        tracks = uint8_t(1u << PumpSource(model_.fx[kPumpSource].load(relaxed)));
+        for (int t = 0; t < kNumTracks; ++t) {
+            float params[kNumParams];
+            for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[t][p].load(relaxed);
+            if (IsDrumSound(EngineId(model_.engine[t].load(relaxed)), params)) tracks |= uint8_t(1u << t);
+        }
+    }
+    performUsed_ = true;
+    throwPads_ |= uint16_t(1u << pad);
+    model_.throwHeld.store(throwPads_, relaxed);
+    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(pad), float(tracks)});
+}
+
+void App::EndThrow(int pad) {
+    throwPads_ &= uint16_t(~(1u << pad));
+    model_.throwHeld.store(throwPads_, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(pad), -1.0f});
+}
+
+void App::ReleaseStripState() {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    SendToAudio({AudioEvent::Type::PitchBend, uint8_t(track), 0, 0.0f});
+    for (int t = 0; t < kNumTracks; ++t) {
+        SendToAudio({AudioEvent::Type::ModOffset, uint8_t(t), 0, 0.0f});
+    }
+    if (stripStrumNote_ >= 0) {
+        SendToAudio({AudioEvent::Type::NoteOff, stripStrumTrack_, uint8_t(stripStrumNote_), 0.0f});
+        stripStrumNote_ = -1;
+    }
+    model_.stripPos.store(-1.0f, relaxed);
+}
+
+void App::HandleStripTouch(float pos) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    const StripMode mode = StripMode(model_.stripMode.load(relaxed));
+
+    if (PerformActive()) {
+        model_.stripPos.store(pos < 0.0f ? -1.0f : std::min(1.0f, pos), relaxed);
+        if (pos < 0.0f) return;  // the amount stays
+        performUsed_ = true;
+        SetThrowAmount(std::min(1.0f, pos));
+        return;
+    }
+    if (pos < 0.0f) {
+        model_.stripPos.store(-1.0f, relaxed);
+        if (mode == StripMode::Pitch) {
+            SendToAudio({AudioEvent::Type::PitchBend, uint8_t(track), 0, 0.0f});
+        } else if (mode == StripMode::Mod) {
+            SendToAudio({AudioEvent::Type::ModOffset, uint8_t(track), 0, 0.0f});
+        } else if (mode == StripMode::Perform) {
+            for (int t = 0; t < kNumTracks; ++t) {
+                SendToAudio({AudioEvent::Type::ModOffset, uint8_t(t), 0, 0.0f});
+            }
+        } else if (stripStrumNote_ >= 0) {
+            SendToAudio({AudioEvent::Type::NoteOff, stripStrumTrack_, uint8_t(stripStrumNote_), 0.0f});
+            stripStrumNote_ = -1;
+        }
+        return;
+    }
+
+    const float p = std::min(1.0f, std::max(0.0f, pos));
+    model_.stripPos.store(p, relaxed);
+
+    if (mode == StripMode::Pitch) {
+        SendToAudio({AudioEvent::Type::PitchBend, uint8_t(track), 0, (p * 2.0f - 1.0f) * 2.0f});
+    } else if (mode == StripMode::Mod) {
+        SendToAudio({AudioEvent::Type::ModOffset, uint8_t(track), 0, p - 0.5f});
+    } else if (mode == StripMode::Perform) {
+        const float off = (p - 0.5f) * 0.6f;
+        for (int t = 0; t < kNumTracks; ++t) {
+            SendToAudio({AudioEvent::Type::ModOffset, uint8_t(t), 0, off});
+        }
+    } else {
+        uint8_t notes[4] = {};
+        const int oct = model_.octave.load(relaxed);
+        const int count = PadChordNotes(0, oct, brain_.root, brain_.scale, brain_.chord, notes);
+        const int zone = std::min(count - 1, std::max(0, int(p * 3.99f)));
+        const int note = notes[zone];
+        if (note != stripStrumNote_) {
+            if (stripStrumNote_ >= 0) {
+                SendToAudio({AudioEvent::Type::NoteOff, stripStrumTrack_, uint8_t(stripStrumNote_), 0.0f});
+            }
+            stripStrumNote_ = note;
+            stripStrumTrack_ = uint8_t(track);
+            const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed) : 0.85f;
+            SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), uint8_t(note), vel});
+        }
+    }
+}
+
+void App::HandleTapTempo() {
+    const auto now = Clock::now();
+    if (tapCount_ > 0) {
+        const float gapMs = std::chrono::duration<float, std::milli>(now - tapTimes_[tapCount_ - 1]).count();
+        if (gapMs > 2000.0f) tapCount_ = 0;
+    }
+    if (tapCount_ < 4) {
+        tapTimes_[tapCount_++] = now;
+    } else {
+        for (int i = 0; i < 3; ++i) tapTimes_[i] = tapTimes_[i + 1];
+        tapTimes_[3] = now;
+    }
+    if (tapCount_ >= 2) {
+        const float totalMs = std::chrono::duration<float, std::milli>(tapTimes_[tapCount_ - 1] - tapTimes_[0]).count();
+        const float avgMs = totalMs / float(tapCount_ - 1);
+        if (avgMs > 1.0f) {
+            pattern_.bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, 60000.0f / avgMs));
+            seqGlobalEnc_[0] = SeqEncoderValue(4, pattern_, 0, 0);
+            PublishPattern();
+        }
+    }
+}
+
+void App::PublishPattern() {
+    for (int t = 0; t < kNumTracks; ++t) SyncActiveTrackToBank(t);
+    ++pattern_.revision;
+    core_.SetPattern(pattern_);
+    uiPattern_.Back() = pattern_;
+    uiPattern_.Publish();
+    PublishBank();
 }
 
 void App::Start() {
     if (running_.exchange(true)) return;
+    loader_.Start();
+    loader_.RequestList();
+    loader_.RequestProjectList();
+    savedProject_ = WriteProject(CollectProject());
     inputThread_ = std::thread([this] { InputLoop(); });
     uiThread_ = std::thread([this] { UiLoop(); });
 }
@@ -23,6 +499,7 @@ void App::Stop() {
     running_ = false;
     if (inputThread_.joinable()) inputThread_.join();
     if (uiThread_.joinable()) uiThread_.join();
+    loader_.Stop();
 }
 
 void App::AudioCallback(void* user, float* stereo, size_t frames) {
@@ -44,10 +521,821 @@ void App::SendToAudio(const AudioEvent& event) {
     while (!core_.Send(event) && running_) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
+void App::ServiceEngineSwaps() {
+    core_.DrainRetired();
+    for (int t = 0; t < kNumTracks; ++t) {
+        if (pendingEngine_[t] < 0 || core_.SwapInFlight(t)) continue;
+        if (StartEngineSwap(t, EngineId(pendingEngine_[t]))) pendingEngine_[t] = -1;
+    }
+}
+
+bool App::StartEngineSwap(int track, EngineId engine) {
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[track][p].load(std::memory_order_relaxed);
+    if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackFile_[track].sample);
+    if (engine == EngineId::SoundFont)
+        return core_.BeginSwap<SoundFontVoice>(track, params, trackFile_[track].font);
+    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch)
+        return core_.BeginSwap<Dx7Voice>(track, params, sources_[track].patch);
+    return core_.SwapEngine(track, engine, params);
+}
+
+EngineId App::NextEngine(int track, EngineId current) const {
+    for (int step = 1; step <= kNumEngines; ++step) {
+        const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
+        const LoadedFile& file = trackFile_[track];
+        if (candidate == EngineId::Sampler     ? file.sample != nullptr
+            : candidate == EngineId::SoundFont ? file.font != nullptr
+                                               : EngineAvailable(candidate))
+            return candidate;
+    }
+    return current;
+}
+
+bool App::LoadFile(int track, const std::string& path, bool downmix, std::string& error) {
+    if (running_ || track < 0 || track >= kNumTracks) {
+        error = "CANNOT LOAD NOW";
+        return false;
+    }
+    LoadOptions options;
+    options.downmix = downmix;
+    LoadError result = LoadError::None;
+    options.name = path.substr(path.find_last_of("/\\") + 1);
+    std::ifstream in(path, std::ios::binary);
+    LoadedFile file;
+    if (in)
+        file = ReadSampleFile(in, samplePool_, options, result);
+    else
+        result = LoadError::CannotOpen;
+    if (!file) {
+        error = LoadErrorText(result);
+        return false;
+    }
+    AssignFile(track, std::move(file), options.name.c_str(), downmix);
+    return true;
+}
+
+// Loading a DX7 voice puts ALGO and FEEDBACK where the voice has them.
+float App::EngineDefault(int track, EngineId engine, int slot) const {
+    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch && slot < 4)
+        return Dx7PatchParam(sources_[track].patch, slot);
+    return DefaultParam(engine, track, slot);
+}
+
+void App::SetTrackEngine(int track, EngineId engine) {
+    model_.engine[track] = uint8_t(engine);
+    for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = EngineDefault(track, engine, p);
+    RequestEngineSwap(track, engine);
+    // A swap sets up the engine only. The filter after it belongs to the track.
+    for (int p = 0; p < kNumParams; ++p)
+        SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+}
+
+void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix) {
+    std::snprintf(sources_[track].file, sizeof sources_[track].file, "%s", name);
+    sources_[track].downmix = downmix;
+    const EngineId engine = file.font ? EngineId::SoundFont : EngineId::Sampler;
+    trackFile_[track] = std::move(file);
+    // A track that already plays this kind of file keeps its knobs, so files can be tried in the same slices.
+    if (model_.engine[track] == uint8_t(engine)) {
+        RequestEngineSwap(track, engine);
+        return;
+    }
+    if (!loads_[track].keepEngine) SetTrackEngine(track, engine);
+}
+
+void App::SelectFile(int direction) {
+    RefreshFileList();
+    const FileList& list = loader_.Files();
+    if (list.count == 0) return;
+    selectedFile_ = std::min(list.count - 1, std::max(0, selectedFile_ + direction));
+    std::memcpy(selectedName_, list.files[selectedFile_].name, sizeof selectedName_);
+    if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
+    PublishSampler();
+}
+
+void App::LoadSelectedFile(const char* name, bool downmix) {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    TrackLoad& load = loads_[track];
+    // Pushing again while this very file is on its way must not start it over.
+    if ((load.wanted || loadingTrack_ == track) && load.downmix == downmix &&
+        std::strcmp(load.name, name) == 0)
+        return;
+    ++load.serial;
+    load.downmix = downmix;
+    load.unloadFirst = load.keepEngine = false;
+    std::snprintf(load.name, sizeof load.name, "%s", name);
+    load.wanted = true;  // ServiceLoader sends it
+}
+
+const char* App::BrowserFile() const {
+    const BrowserList& list = browserLists_[sampler_.browser.type];
+    return list.count > 0 ? list.name : nullptr;
+}
+
+void App::UpdateBrowserLists() {
+    for (int type = 0; type < BrowserState::kTypes; ++type) {
+        const FileList& all = type == BrowserState::Dx7 ? loader_.Banks() : loader_.Files();
+        BrowserList& list = browserLists_[type];
+        list.count = 0;
+        int found = -1;
+        for (int i = 0; i < all.count; ++i) {
+            if (type != BrowserState::Dx7 && IsSoundFontName(all.files[i].name) != (type == BrowserState::Sf2)) continue;
+            if (std::strcmp(all.files[i].name, list.name) == 0) found = list.count;
+            list.files[list.count++] = uint16_t(i);
+        }
+        // Stay on the same file when others have come or gone.
+        list.selected = found >= 0 ? found : std::min(list.selected, std::max(0, list.count - 1));
+        if (list.count > 0) std::memcpy(list.name, all.files[list.files[list.selected]].name, sizeof list.name);
+    }
+}
+
+void App::SelectBrowserFile(int direction) {
+    RefreshFileList();
+    const uint8_t type = sampler_.browser.type;
+    BrowserList& list = browserLists_[type];
+    if (list.count == 0) return;
+    const FileList& all = type == BrowserState::Dx7 ? loader_.Banks() : loader_.Files();
+    if (all.revision != seenList_) return;  // a new list came in just now
+    const int next = std::min(list.count - 1, std::max(0, list.selected + direction));
+    if (next == list.selected) return;
+    list.selected = next;
+    voice_ = 0;
+    std::memcpy(list.name, all.files[list.files[next]].name, sizeof list.name);
+    if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
+    if (sampler_.browser.autoPreview) RequestPreview(kPreviewDelay);
+    PublishSampler();
+}
+
+// Goes on in the next bank after the last voice.
+void App::SelectVoice(int direction) {
+    const BrowserList& list = browserLists_[BrowserState::Dx7];
+    const int next = voice_ + direction;
+    if (next < 0 || next >= kDx7BankVoices) {
+        const int bank = list.selected;
+        SelectBrowserFile(direction);
+        if (list.selected == bank) return;
+        if (direction < 0) voice_ = kDx7BankVoices - 1;
+        PublishSampler();
+        return;
+    }
+    voice_ = next;
+    if (sampler_.browser.autoPreview) RequestPreview(kPreviewDelay);
+    PublishSampler();
+}
+
+bool App::BankReady() const {
+    const char* name = browserLists_[BrowserState::Dx7].name;
+    return dx7Bank_ && std::strcmp(bankName_, name) == 0;
+}
+
+void App::ServiceBank() {
+    BankResult result{};
+    while (loader_.PopBank(result)) {
+        bankPending_ = false;
+        dx7Bank_.reset(result.bank);
+        std::memcpy(bankName_, bankAsked_, sizeof bankName_);
+        if (!dx7Bank_ && sampler_.browser.type == BrowserState::Dx7) {
+            preview_.wanted = false;
+            sampler_.browser.preview = BrowserState::Preview::Error;
+            std::snprintf(sampler_.browser.message, sizeof sampler_.browser.message, "%s", LoadErrorText(result.error));
+        }
+        PublishSampler();
+    }
+    const BrowserList& list = browserLists_[BrowserState::Dx7];
+    if (bankPending_ || sampler_.browser.type != BrowserState::Dx7 || list.count == 0 ||
+        std::strcmp(bankName_, list.name) == 0)
+        return;
+    std::memcpy(bankAsked_, list.name, sizeof bankAsked_);
+    bankPending_ = loader_.RequestBank(bankAsked_);
+}
+
+void App::HandleBrowserEncoder(int slot, float change) {
+    BrowserState& b = sampler_.browser;
+    if (slot == browser::kLevel) {
+        b.level = std::min(1.0f, std::max(0.0f, b.level + change));
+        SendToAudio({AudioEvent::Type::PreviewLevel, 0, 0, b.level});
+        PublishSampler();
+        return;
+    }
+    if (slot != browserTurnSlot_) browserTurn_ = 0.0f;
+    browserTurnSlot_ = slot;
+    browserTurn_ += change;
+    const int steps = int(browserTurn_ / kBrowserStep);
+    if (steps == 0) return;
+    browserTurn_ -= float(steps) * kBrowserStep;
+    switch (slot) {
+        case browser::kType:
+            if (steps > 0 ? b.type + 1 >= BrowserState::kTypes : b.type == 0) return;
+            b.type = uint8_t(b.type + (steps > 0 ? 1 : -1));
+            preview_.wanted = false;
+            DropPreview();
+            break;
+        case browser::kFile: SelectBrowserFile(steps); return;
+        case browser::kPreview:
+            b.autoPreview = steps > 0;
+            if (!b.autoPreview) {
+                preview_.wanted = false;
+                DropPreview();
+            }
+            break;
+        case browser::kTrack: {
+            const int track = model_.track.load(std::memory_order_relaxed);
+            const int next = std::min(kNumTracks - 1, std::max(0, track + (steps > 0 ? 1 : -1)));
+            if (next != track) Handle({InputEvent::Type::Button, uint8_t(int(Button::Track1) + next), 1.0f});
+            return;
+        }
+        case browser::kLoadAs: b.mono = steps > 0; break;
+        default: return;
+    }
+    PublishSampler();
+}
+
+void App::RequestPreview(std::chrono::milliseconds delay) {
+    if (!BrowserFile() && sampler_.listRead) return;  // a list that is still being read may bring one
+    preview_.wanted = true;  // ServicePreview sends it
+    preview_.due = Clock::now() + delay;
+    DropPreview();
+}
+
+// Stops the sound and gives its RAM back, shortly after.
+void App::DropPreview() {
+    if (loadingTrack_ == kPreviewTrack && !preview_.cancelled) {
+        loader_.CancelPreview();
+        preview_.cancelled = true;
+    }
+    core_.StopPreview();
+    preview_.current[0] = 0;
+    sampler_.browser.preview = BrowserState::Preview::Idle;
+}
+
+// Files for the tracks come first. Only the very SoundFont that is about to be loaded may stay, because
+// then the track gets the copy that is already in RAM.
+bool App::PreviewInTheWay(const char* name) {
+    if (IsSoundFontName(name) && std::strcmp(preview_.current, name) == 0) return false;
+    DropPreview();
+    return core_.PreviewBusy();
+}
+
+void App::ServicePreview() {
+    if (Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::Browser) {
+        preview_.wanted = false;
+        DropPreview();
+        return;
+    }
+    if (!preview_.wanted) return;
+    core_.StopPreview();  // again, in case the queue was full
+    if (Clock::now() < preview_.due || loadingTrack_ >= 0 || core_.PreviewBusy()) return;
+    const char* name = BrowserFile();
+    if (!name) {
+        if (sampler_.listRead) preview_.wanted = false;
+        return;
+    }
+    if (sampler_.browser.type == BrowserState::Dx7) {
+        if (!BankReady()) return;  // ServiceBank is on it
+        const Dx7Patch& patch = dx7Bank_->voices[voice_];
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p)
+            params[p] = p < 4 ? Dx7PatchParam(patch, p) : DefaultParam(EngineId::MsfaDx7, 0, p);
+        core_.StartPreview<Dx7Voice>(params, kFontPreviewNote, kFontPreviewSeconds, patch);
+        preview_.wanted = false;
+        return;
+    }
+    if (!loader_.RequestPreview(name, sampler_.browser.mono)) return;
+    preview_.wanted = preview_.cancelled = false;
+    std::snprintf(preview_.current, sizeof preview_.current, "%s", name);
+    loadingTrack_ = kPreviewTrack;
+}
+
+void App::HandleLoadResult(const LoadResult& result) {
+    LoadedFile file;
+    if (result.file) {
+        file = std::move(*result.file);
+        delete result.file;
+    }
+    loadingTrack_ = -1;
+    if (result.track == kPreviewTrack) {
+        if (preview_.cancelled) return;
+        BrowserState& b = sampler_.browser;
+        b.preview = file ? BrowserState::Preview::Idle : BrowserState::Preview::Error;
+        float params[kNumParams];
+        const EngineId engine = file.font ? EngineId::SoundFont : EngineId::Sampler;
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(engine, 0, p);
+        if (file.font)
+            core_.StartPreview<SoundFontVoice>(params, kFontPreviewNote, kFontPreviewSeconds, file.font);
+        else if (file.sample)
+            core_.StartPreview<SampleVoice>(params, kSampleRootNote, float(kPreviewSeconds), file.sample);
+        else
+            std::snprintf(b.message, sizeof b.message, "%s", LoadErrorText(result.error));
+        return;
+    }
+    const int track = result.track & 7;
+    TrackLoad& load = loads_[track];
+    if (result.serial != load.serial) return;  // another file was picked since
+
+    if (file) {
+        AssignFile(track, std::move(file), load.name, load.downmix);
+        sampler_.status = SamplerState::Status::Idle;
+        return;
+    }
+    // If only the old file is in the way, it has to go first. The track is silent until then.
+    const LoadedFile& old = trackFile_[track];
+    if (result.error == LoadError::PoolFull && old && result.bytesNeeded > 0) {
+        bool shared = false;
+        for (int t = 0; t < kNumTracks; ++t) shared = shared || (t != track && trackFile_[t] == old);
+        if (!shared && samplePool_.Used() - old.Bytes() + result.bytesNeeded <= samplePool_.Limit()) {
+            load.wanted = load.unloadFirst = true;
+            trackFile_[track] = {};
+            const EngineId engine = EngineId(model_.engine[track].load(std::memory_order_relaxed));
+            if (engine == EngineId::Sampler || engine == EngineId::SoundFont) RequestEngineSwap(track, engine);
+            return;
+        }
+    }
+    sampler_.status = SamplerState::Status::Error;
+    std::snprintf(sampler_.message, sizeof sampler_.message, "%s", LoadErrorText(result.error));
+}
+
+// Files() can return a new list at any call, so this has to run before an index into the list is used.
+bool App::RefreshFileList() {
+    const FileList& list = loader_.Files();
+    // The loader publishes the banks first, and both lists carry the same revision.
+    if (list.revision == seenList_ || loader_.Banks().revision < list.revision) return false;
+    seenList_ = list.revision;
+    UpdateBrowserLists();
+    // Stay on the same file when others have come or gone.
+    int found = std::min(selectedFile_, std::max(0, list.count - 1));
+    for (int i = 0; i < list.count; ++i)
+        if (std::strcmp(list.files[i].name, selectedName_) == 0) found = i;
+    selectedFile_ = found;
+    if (list.count > 0) std::memcpy(selectedName_, list.files[found].name, sizeof selectedName_);
+    return true;
+}
+
+// Input thread, every 20 ms or sooner.
+void App::ServiceLoader() {
+    const BrowserState::Preview shownPreview = sampler_.browser.preview;
+    bool changed = false;
+    LoadResult result{};
+    while (loader_.PopResult(result)) {
+        HandleLoadResult(result);
+        changed = true;
+    }
+    int shown = -1;
+    bool unloaded = true;  // for a project, the old files of all tracks have to go
+    for (int t = 0; t < kNumTracks; ++t) unloaded = unloaded && pendingEngine_[t] < 0 && !core_.SwapInFlight(t);
+    for (int t = 0; t < kNumTracks; ++t) {
+        TrackLoad& load = loads_[t];
+        if (!load.wanted) continue;
+        if (!PreviewInTheWay(load.name) && loadingTrack_ < 0 && (!load.unloadFirst || unloaded) &&
+            loader_.RequestLoad(t, load.serial, load.name, load.downmix)) {
+            load.wanted = load.unloadFirst = false;
+            loadingTrack_ = t;
+        } else {
+            shown = t;
+        }
+    }
+    if (loadingTrack_ >= 0 && loadingTrack_ < kNumTracks) shown = loadingTrack_;
+    if (shown >= 0) {
+        const uint8_t percent = uint8_t(loader_.Percent());
+        changed = changed || percent != sampler_.percent || shown != sampler_.loadTrack ||
+                  sampler_.status != SamplerState::Status::Loading;
+        sampler_.loadTrack = uint8_t(shown);
+        sampler_.percent = percent;
+        sampler_.status = SamplerState::Status::Loading;
+    }
+    changed = RefreshFileList() || changed;
+    ServiceBank();
+    if (loadingTrack_ == kPreviewTrack && !preview_.cancelled)
+        sampler_.browser.preview = BrowserState::Preview::Loading;
+    ServicePreview();
+    changed = changed || sampler_.browser.preview != shownPreview;
+    const int track = model_.track.load(std::memory_order_relaxed);
+    if (changed || track != samplerTrack_ || trackFile_[track].Id() != samplerShown_ ||
+        sampler_.poolUsed != uint32_t(samplePool_.Used()))
+        PublishSampler();
+}
+
+template <size_t Size>
+static void ShowFolder(char (&to)[Size], const std::string& folder) {
+    // The end of a long path says more than its start.
+    std::snprintf(to, Size, "%s", folder.c_str() + (folder.size() >= Size ? folder.size() - (Size - 1) : 0));
+}
+
+void App::PublishSampler() {
+    RefreshFileList();
+    const int track = model_.track.load(std::memory_order_relaxed);
+    const LoadedFile& file = trackFile_[track];
+    const Sample* sample = file.sample.get();
+    SamplerState& s = sampler_;
+    samplerTrack_ = track;
+    samplerShown_ = file.Id();
+    static const FontPresets none;
+    s.font = file.font ? file.font->presets : none;
+    std::memset(s.name, 0, sizeof s.name);
+    s.frames = sample ? sample->frames : 0;
+    s.sampleRate = sample ? sample->sampleRate : 0;
+    s.channels = sample ? sample->channels : uint8_t(0);
+    if (sample) {
+        std::strncpy(s.name, sample->name.c_str(), sizeof s.name - 1);
+        s.overview = sample->overview;
+    } else {
+        if (file.font) std::strncpy(s.name, file.font->name.c_str(), sizeof s.name - 1);
+        s.overview = {};
+    }
+
+    if (sources_[track].hasPatch)
+        Dx7PatchName(sources_[track].patch, s.patch);
+    else
+        s.patch[0] = 0;
+
+    const FileList& list = loader_.Files();
+    ShowFolder(s.folder, loader_.Folder());
+    s.listRead = list.revision != 0;
+    s.folderFound = list.folderFound;
+    s.fileCount = list.count;
+    s.selectedFile = selectedFile_;
+    const int first = std::max(0, std::min(selectedFile_ - kFileRows / 2, list.count - kFileRows));
+    s.rowCount = std::min(kFileRows, list.count - first);
+    s.selectedRow = selectedFile_ - first;
+    for (int i = 0; i < s.rowCount; ++i) {
+        s.rows[i] = {};
+        std::strncpy(s.rows[i].name, list.files[first + i].name, sizeof s.rows[i].name - 1);
+        s.rows[i].bytes = list.files[first + i].bytes;
+    }
+    BrowserState& b = s.browser;
+    const BrowserList& shown = browserLists_[b.type];
+    for (int type = 0; type < BrowserState::kTypes; ++type) b.count[type] = browserLists_[type].count;
+    b.selected = shown.selected;
+    const bool voices = b.type == BrowserState::Dx7;
+    const int entries = !voices ? shown.count : BankReady() ? kDx7BankVoices : 0;
+    const int chosen = voices ? voice_ : shown.selected;
+    const int top = std::max(0, std::min(chosen - kBrowserRows / 2, entries - kBrowserRows));
+    b.rowCount = std::min(kBrowserRows, entries - top);
+    b.selectedRow = chosen - top;
+    std::snprintf(b.bank, sizeof b.bank, "%.39s", voices && shown.count > 0 ? shown.name : "");
+    for (int i = 0; i < b.rowCount; ++i) {
+        if (voices) {
+            char voice[11];
+            Dx7PatchName(dx7Bank_->voices[top + i], voice);
+            b.rows[i] = {};
+            std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "%02d  %s", top + i + 1, voice);
+            continue;
+        }
+        const SampleFile& listed = list.files[shown.files[top + i]];
+        b.rows[i] = {};
+        std::strncpy(b.rows[i].name, listed.name, sizeof b.rows[i].name - 1);
+        b.rows[i].bytes = listed.bytes;
+    }
+    s.poolUsed = uint32_t(samplePool_.Used());
+    s.poolLimit = uint32_t(samplePool_.Limit());
+    PublishProject();
+    uiSampler_.Back() = s;
+    uiSampler_.Publish();
+}
+
+ProjectData App::CollectProject() const {
+    const auto relaxed = std::memory_order_relaxed;
+    ProjectData p;
+    p.bpm = pattern_.bpm;
+    p.swing = pattern_.swing;
+    p.repeatRate = pattern_.repeat.rate;
+    p.repeatGate = pattern_.repeat.gate;
+    p.repeatVelocity = pattern_.repeat.velocity;
+    p.brain = brain_;
+    p.muted = model_.muted.load(relaxed);
+    p.activeScene = bank_.activeScene & 7u;
+    p.quantize = bank_.quantize;
+    p.songChain = bank_.songChain;
+    std::copy(scenes_, scenes_ + kNumScenes, p.scenes);
+    for (int i = 0; i < kNumFxParams; ++i) p.fx[i] = model_.fx[i].load(relaxed);
+    for (int t = 0; t < kNumTracks; ++t) {
+        ProjectTrack& track = p.tracks[t];
+        const TrackSource& source = sources_[t];
+        track.engine = EngineId(model_.engine[t].load(relaxed));
+        for (int i = 0; i < kNumParams; ++i) track.params[i] = model_.params[t][i].load(relaxed);
+        track.level = model_.level[t].load(relaxed);
+        track.pan = model_.pan[t].load(relaxed);
+        track.sendB = model_.sendB[t].load(relaxed);
+        track.pump = model_.pump[t].load(relaxed);
+        std::memcpy(track.file, source.file, sizeof track.file);
+        track.downmix = source.downmix;
+        track.hasPatch = source.hasPatch;
+        track.patch = source.patch;
+        track.activePattern = bank_.activePat[t] & 3u;
+        std::copy(patternBank_[t], patternBank_[t] + kPatternSlots, track.patterns);
+        track.patterns[track.activePattern] = pattern_.tracks[t];
+    }
+    return p;
+}
+
+// Stops the music, replaces everything a project holds, and leaves the files to the loader.
+void App::ApplyProject(const ProjectData& p) {
+    const auto relaxed = std::memory_order_relaxed;
+    DropPreview();
+    preview_.wanted = false;
+    ReleaseStripState();
+    std::fill(padHeldCount_, padHeldCount_ + 16, uint8_t(0));
+    throwPads_ = 0;
+    model_.throwHeld.store(0, relaxed);
+    SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
+
+    pattern_.playing = false;
+    pattern_.bpm = p.bpm;
+    pattern_.swing = p.swing;
+    pattern_.repeat = {};
+    pattern_.repeat.rate = p.repeatRate;
+    pattern_.repeat.gate = p.repeatGate;
+    pattern_.repeat.velocity = p.repeatVelocity;
+    model_.noteRepeat.store(false, relaxed);
+    model_.repeatRate.store(uint8_t(p.repeatRate), relaxed);
+    model_.repeatGate.store(p.repeatGate, relaxed);
+    model_.repeatVel.store(p.repeatVelocity, relaxed);
+    model_.rec.store(false, relaxed);
+    lockActive_ = false;
+    model_.lockActive.store(false, relaxed);
+    brain_ = p.brain;
+    PublishBrain();
+
+    for (int i = 0; i < kNumFxParams; ++i) {
+        model_.fx[i].store(p.fx[i], relaxed);
+        SendToAudio({AudioEvent::Type::Fx, 0, uint8_t(i), p.fx[i]});
+    }
+
+    bank_.activeScene = p.activeScene;
+    bank_.queuedScene = -1;
+    bank_.quantize = p.quantize;
+    bank_.songChain = p.songChain;
+    sceneStartStep_ = 0;
+    std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
+    model_.muted.store(p.muted, relaxed);
+    model_.solo.store(0, relaxed);
+    SyncTrackMutes();
+
+    for (int t = 0; t < kNumTracks; ++t) {
+        const ProjectTrack& track = p.tracks[t];
+        std::copy(track.patterns, track.patterns + kPatternSlots, patternBank_[t]);
+        bank_.activePat[t] = track.activePattern;
+        bank_.queuedPat[t] = -1;
+        bank_.filledMask[t] = 0;
+        for (int slot = 0; slot < kPatternSlots; ++slot)
+            if (TrackPatternHasSteps(patternBank_[t][slot])) bank_.filledMask[t] |= uint8_t(1u << slot);
+        pattern_.tracks[t] = patternBank_[t][track.activePattern];
+        hasUndo_[t] = false;
+        model_.selectedStep[t].store(0, relaxed);
+
+        TrackSource& source = sources_[t];
+        std::memcpy(source.file, track.file, sizeof source.file);
+        source.downmix = track.downmix;
+        source.hasPatch = track.hasPatch;
+        source.patch = track.patch;
+        trackFile_[t] = {};
+        TrackLoad& load = loads_[t];
+        ++load.serial;  // whatever is still on its way belongs to the old project
+        load.wanted = load.unloadFirst = load.keepEngine = track.file[0] != 0;
+        load.downmix = track.downmix;
+        std::memcpy(load.name, track.file, sizeof load.name);
+
+        // SAMPLER and SOUNDFONT are silent until their file has arrived.
+        model_.engine[t].store(uint8_t(track.engine), relaxed);
+        for (int i = 0; i < kNumParams; ++i) model_.params[t][i].store(track.params[i], relaxed);
+        RequestEngineSwap(t, track.engine);
+        for (int i = 0; i < kNumParams; ++i)
+            SendToAudio({AudioEvent::Type::Param, uint8_t(t), uint8_t(i), track.params[i]});
+        model_.level[t].store(track.level, relaxed);
+        model_.pan[t].store(track.pan, relaxed);
+        SendToAudio({AudioEvent::Type::TrackLevel, uint8_t(t), 0, track.level});
+        SendToAudio({AudioEvent::Type::TrackPan, uint8_t(t), 0, track.pan});
+        model_.sendB[t].store(track.sendB, relaxed);
+        SendToAudio({AudioEvent::Type::TrackSendB, uint8_t(t), 0, track.sendB});
+        model_.pump[t].store(track.pump, relaxed);
+        SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
+    }
+    PublishPattern();
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
+    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
+}
+
+void App::SelectProject(int direction) {
+    ServiceProjects();  // an index into an old list would pick another file
+    const FileList& list = loader_.Projects();
+    if (list.revision != seenProjects_ || list.count == 0) return;
+    selectedProject_ = std::min(list.count - 1, std::max(0, selectedProject_ + direction));
+    std::memcpy(selectedProjectName_, list.files[selectedProject_].name, sizeof selectedProjectName_);
+    if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+    PublishSampler();
+}
+
+void App::SaveProject(bool asNew) {
+    if (projectBusy_) return;
+    savingProject_ = WriteProject(CollectProject());
+    projectBusy_ = loader_.RequestSaveProject(asNew ? "" : projectName_, savingProject_);
+    if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
+    PublishSampler();
+}
+
+void App::LoadSelectedProject() {
+    if (projectBusy_ || selectedProjectName_[0] == 0) return;
+    ProjectState::Status& status = sampler_.project.status;
+    if (status != ProjectState::Status::Confirm && WriteProject(CollectProject()) != savedProject_) {
+        status = ProjectState::Status::Confirm;
+    } else {
+        projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
+        if (projectBusy_) status = ProjectState::Status::Loading;
+    }
+    PublishSampler();
+}
+
+void App::ServiceProjects() {
+    ProjectState& state = sampler_.project;
+    bool changed = false;
+    if (state.status == ProjectState::Status::Confirm &&
+        Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::File) {
+        state.status = ProjectState::Status::Idle;  // the question is no longer on the screen
+        changed = true;
+    }
+    ProjectResult result{};
+    while (loader_.PopProject(result)) {
+        const std::unique_ptr<ProjectData> project(result.project);
+        projectBusy_ = false;
+        changed = true;
+        if (result.error != LoadError::None) {
+            state.status = ProjectState::Status::Error;
+            std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
+            continue;
+        }
+        if (result.saved) {
+            savedProject_ = savingProject_;
+        } else {
+            ApplyProject(*project);
+            savedProject_ = WriteProject(CollectProject());
+        }
+        state.status = result.saved ? ProjectState::Status::Saved : ProjectState::Status::Loaded;
+        std::memcpy(projectName_, result.name, sizeof projectName_);
+        std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+        seenProjects_ = 0;  // find the new selection in the list
+    }
+    const FileList& list = loader_.Projects();
+    if (list.revision != seenProjects_) {
+        seenProjects_ = list.revision;
+        int found = std::min(selectedProject_, std::max(0, list.count - 1));
+        for (int i = 0; i < list.count; ++i)
+            if (std::strcmp(list.files[i].name, selectedProjectName_) == 0) found = i;
+        selectedProject_ = found;
+        if (list.count > 0)
+            std::memcpy(selectedProjectName_, list.files[found].name, sizeof selectedProjectName_);
+        else
+            selectedProjectName_[0] = 0;
+        changed = true;
+    }
+    if (changed) PublishSampler();
+}
+
+void App::PublishProject() {
+    ProjectState& p = sampler_.project;
+    const FileList& list = loader_.Projects();
+    std::snprintf(p.name, sizeof p.name, "%.39s", projectName_);
+    ShowFolder(p.folder, loader_.ProjectFolder());
+    p.listRead = list.revision != 0;
+    p.count = list.count;
+    p.selected = std::min(selectedProject_, std::max(0, list.count - 1));
+    const int top = std::max(0, std::min(p.selected - kBrowserRows / 2, list.count - kBrowserRows));
+    p.rowCount = std::min(kBrowserRows, list.count - top);
+    p.selectedRow = p.selected - top;
+    for (int i = 0; i < p.rowCount; ++i) {
+        p.rows[i] = {};
+        std::snprintf(p.rows[i].name, sizeof p.rows[i].name, "%.63s", list.files[top + i].name);
+        p.rows[i].bytes = list.files[top + i].bytes;
+    }
+    for (int t = 0; t < kNumTracks; ++t) {
+        ProjectState::Track& track = p.tracks[t];
+        track = {};
+        track.engine = EngineId(model_.engine[t].load(std::memory_order_relaxed));
+        if (track.engine == EngineId::MsfaDx7 && sources_[t].hasPatch) {
+            char voice[11];
+            Dx7PatchName(sources_[t].patch, voice);
+            std::snprintf(track.file, sizeof track.file, "%s", voice);
+        } else if (sources_[t].file[0]) {
+            std::snprintf(track.file, sizeof track.file, "%.31s", sources_[t].file);
+            track.load = loads_[t].wanted || loadingTrack_ == t ? ProjectState::Load::Waiting
+                         : trackFile_[t]                        ? ProjectState::Load::Done
+                                                                : ProjectState::Load::Missing;
+        }
+    }
+}
+
+void App::RequestEngineSwap(int track, EngineId engine) {
+    core_.DrainRetired();
+    if (core_.SwapInFlight(track)) {
+        pendingEngine_[track] = int(engine);
+        return;
+    }
+    if (!StartEngineSwap(track, engine)) pendingEngine_[track] = int(engine);
+}
+
 void App::InputLoop() {
     InputEvent event;
-    while (running_)
+    while (running_) {
         if (mk3_.ReadInput(event, 20)) Handle(event);
+        ServicePerform();
+        ServicePatternQueue();
+        ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
+        ServiceEngineSwaps();
+        ServiceLoader();
+        ServiceProjects();
+    }
+}
+
+// Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
+static float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
+// One of the knobs that steps can lock: the 8 parameters of the track, LEVEL, PAN and SEND B.
+void App::TurnTrackKnob(int slot, int encoder, float change) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    if (eraseHeld_) {
+        EraseAutomation(track, slot);
+        return;
+    }
+    std::atomic<float>& knob = slot < kNumParams    ? model_.params[track][slot]
+                               : slot == kLockLevel ? model_.level[track]
+                               : slot == kLockPan   ? model_.pan[track]
+                                                    : model_.sendB[track];
+
+    if (model_.eventsMode.load(relaxed)) {
+        SeqStep& st = pattern_.tracks[track].steps[model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1)];
+        const StepLock* lock = FindLock(st, slot);
+        const float value = Clamp01((lock ? lock->Value01() : knob.load(relaxed)) + change);
+        model_.stepFull.store(!SetLock(st, slot, value), relaxed);
+        PublishPattern();
+        return;
+    }
+
+    const float value = Clamp01(knob.load(relaxed) + change);
+    knob.store(value, relaxed);
+    if (slot < kNumParams)
+        SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), value});
+    else
+        SendToAudio({slot == kLockLevel ? AudioEvent::Type::TrackLevel
+                     : slot == kLockPan ? AudioEvent::Type::TrackPan
+                                        : AudioEvent::Type::TrackSendB,
+                     uint8_t(track), 0, value});
+
+    if (!model_.automation.load(relaxed) || !pattern_.playing) return;
+    ServiceAutomation();  // steps that have already passed keep the value from before this turn
+    if (track != recordingTrack_) StopAutomation();
+    recordingTrack_ = track;
+    recordedStep_ = core_.SeqStep();
+    recording_[slot] = {true, encoder, value, Clock::now()};
+    SeqTrackPattern& trk = pattern_.tracks[track];
+    const uint32_t length = uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))));
+    model_.stepFull.store(!SetLock(trk.steps[recordedStep_ % length], slot, value), relaxed);
+    PublishPattern();
+}
+
+void App::EraseAutomation(int track, int slot) {
+    recording_[slot].on = false;
+    bool changed = false;
+    for (SeqStep& step : pattern_.tracks[track].steps) changed |= ClearLock(step, slot);
+    if (!changed) return;
+    model_.stepFull.store(false, std::memory_order_relaxed);
+    PublishPattern();
+}
+
+void App::StopAutomation() {
+    for (KnobRecording& knob : recording_) knob.on = false;
+}
+
+// Writes the knobs in use into every step that has started since the last call. A knob counts as in use
+// from its first movement until it is let go, so holding it still replaces what was recorded before.
+void App::ServiceAutomation() {
+    const auto relaxed = std::memory_order_relaxed;
+    if (!model_.automation.load(relaxed) || !pattern_.playing) {
+        StopAutomation();
+        return;
+    }
+    const uint32_t now = core_.SeqStep();
+    if (now == recordedStep_) return;
+    SeqTrackPattern& trk = pattern_.tracks[recordingTrack_];
+    const uint32_t length = uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))));
+    // Going back means the sequencer has started again.
+    const uint32_t passed = now > recordedStep_ ? std::min(now - recordedStep_, length) : 1u;
+    recordedStep_ = now;
+    bool changed = false, full = false;
+    for (int slot = 0; slot < kNumLockSlots; ++slot) {
+        KnobRecording& knob = recording_[slot];
+        if (!knob.on) continue;
+        if (model_.touched.load(relaxed) != knob.encoder && Clock::now() - knob.lastTurn > kKnobReleased) {
+            knob.on = false;
+            continue;
+        }
+        for (uint32_t i = 0; i < passed; ++i) full |= !SetLock(trk.steps[(now - i) % length], slot, knob.value);
+        changed = true;
+    }
+    if (!changed) return;
+    model_.stepFull.store(full, relaxed);
+    PublishPattern();
 }
 
 void App::Handle(const InputEvent& e) {
@@ -55,32 +1343,580 @@ void App::Handle(const InputEvent& e) {
     const int track = model_.track.load(relaxed);
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
-            if (model_.view.load(relaxed) != int(View::Sound)) break;
-            std::atomic<float>& param = model_.params[track][e.index & 7];
-            const float value = std::min(1.0f, std::max(0.0f, param.load(relaxed) + e.value));
-            param.store(value, relaxed);
-            SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(e.index & 7), value});
+            const int view = model_.view.load(relaxed);
+            const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+            const int slot = e.index & 7;
+            if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
+            if (overlay == Overlay::Browser) {
+                HandleBrowserEncoder(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::File) {
+                if (slot != 0) break;
+                browserTurn_ = browserTurnSlot_ == kNumEncoders ? browserTurn_ + e.value : e.value;
+                browserTurnSlot_ = kNumEncoders;  // not one of the browser's knobs
+                const int steps = int(browserTurn_ / kBrowserStep);
+                browserTurn_ -= float(steps) * kBrowserStep;
+                if (steps != 0) SelectProject(steps);
+                break;
+            }
+            if (overlay == Overlay::Pad) {
+                const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                if (dir == 0) break;
+                if (slot == 0) {
+                    brain_.root = uint8_t((int(brain_.root) + dir + 12) % 12);
+                    PublishBrain();
+                } else if (slot == 1) {
+                    const int n = int(ScaleId::Count);
+                    brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
+                    PublishBrain();
+                } else if (slot == 2) {
+                    const int n = int(ChordType::Count);
+                    brain_.chord = ChordType((int(brain_.chord) + dir + n) % n);
+                    PublishBrain();
+                } else if (slot == 3) {
+                    const float fv = std::min(1.0f, std::max(0.1f, model_.fixedVelocity.load(relaxed) + e.value));
+                    model_.fixedVelocity.store(fv, relaxed);
+                } else if (slot == 4) {
+                    const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + dir));
+                    model_.octave.store(oct, relaxed);
+                } else if (slot == 5) {
+                    brain_.followMask = (dir > 0) ? 0xFF : 0x00;
+                    PublishBrain();
+                } else if (slot == 6) {
+                    const uint8_t bit = uint8_t(1u << track);
+                    brain_.followMask = dir > 0 ? uint8_t(brain_.followMask | bit) : uint8_t(brain_.followMask & ~bit);
+                    PublishBrain();
+                } else if (slot == 7) {
+                    Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
+                }
+                break;
+            }
+            if (overlay == Overlay::Transport) {
+                const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                if (slot == 0) {
+                    seqGlobalEnc_[0] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[0] + e.value));
+                    pattern_.bpm = kSeqMinBpm + seqGlobalEnc_[0] * (kSeqMaxBpm - kSeqMinBpm);
+                    PublishPattern();
+                } else if (slot == 1) {
+                    seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
+                    pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
+                    PublishPattern();
+                } else if (slot == 2) {
+                    const float vol = std::min(1.0f, std::max(0.0f, model_.masterVolume.load(relaxed) + e.value));
+                    model_.masterVolume.store(vol, relaxed);
+                    SendToAudio({AudioEvent::Type::MasterVolume, 0, 0, vol});
+                } else if (slot == 3 && dir != 0) {
+                    model_.follow.store(dir > 0, relaxed);
+                } else if (slot == 4 && dir != 0) {
+                    const int n = int(RepeatRate::Count);
+                    const int next = std::min(n - 1, std::max(0, int(pattern_.repeat.rate) + dir));
+                    pattern_.repeat.rate = RepeatRate(next);
+                    model_.repeatRate.store(uint8_t(next), relaxed);
+                    PublishPattern();
+                } else if (slot == 5) {
+                    const float gate = std::min(0.95f, std::max(0.1f, pattern_.repeat.gate + e.value));
+                    pattern_.repeat.gate = gate;
+                    model_.repeatGate.store(gate, relaxed);
+                    PublishPattern();
+                } else if (slot == 6) {
+                    const float vel = std::min(1.0f, std::max(0.1f, pattern_.repeat.velocity + e.value));
+                    pattern_.repeat.velocity = vel;
+                    model_.repeatVel.store(vel, relaxed);
+                    PublishPattern();
+                } else if (slot == 7 && dir != 0) {
+                    const int n = int(StripMode::Count);
+                    const int next = (int(model_.stripMode.load(relaxed)) + dir + n) % n;
+                    ReleaseStripState();
+                    model_.stripMode.store(uint8_t(next), relaxed);
+                }
+                break;
+            }
+            if (overlay == Overlay::Pattern) {
+                const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                if (slot == 0 && dir != 0) {
+                    const int next = (int(bank_.activePat[track]) + dir + kPatternSlots) % kPatternSlots;
+                    RequestPatternSlot(track, next);
+                } else if (slot == 1 && dir != 0) {
+                    SeqTrackPattern& trk = pattern_.tracks[track];
+                    trk.length = uint8_t(std::min(kSeqSteps, std::max(1, int(trk.length) + dir)));
+                    if (trk.euclidK > trk.length) trk.euclidK = trk.length;
+                    PublishPattern();
+                } else if (slot == 2) {
+                    bank_.mutateAmount = std::min(1.0f, std::max(0.0f, bank_.mutateAmount + e.value));
+                    PublishBank();
+                } else if (slot == 3 && dir != 0) {
+                    if (hasUndo_[track]) {
+                        pattern_.tracks[track] = undoPattern_[track];
+                        hasUndo_[track] = false;
+                        PublishPattern();
+                    }
+                } else if (slot == 4 && dir != 0) {
+                    const int next = (int(bank_.activeScene) + dir + kNumScenes) % kNumScenes;
+                    RequestScene(next);
+                } else if (slot == 5 && dir != 0) {
+                    const int n = int(QuantizeMode::Count);
+                    bank_.quantize = QuantizeMode((int(bank_.quantize) + dir + n) % n);
+                    PublishBank();
+                } else if (slot == 6 && dir != 0) {
+                    bank_.dupTarget = uint8_t((int(bank_.dupTarget) + dir + kPatternSlots) % kPatternSlots);
+                    PublishBank();
+                } else if (slot == 7) {
+                    const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
+                    SeqStep& st = pattern_.tracks[track].steps[sel];
+                    const StepLock* lock = FindLock(st, kCutoff);
+                    const float cur = lock ? lock->Value01() : 0.5f;
+                    const float next = std::min(1.0f, std::max(0.0f, cur + e.value));
+                    if (next <= 0.01f)
+                        ClearLock(st, kCutoff);
+                    else
+                        model_.stepFull.store(!SetLock(st, kCutoff, next), relaxed);
+                    PublishPattern();
+                }
+                break;
+            }
+            if (view == int(View::Mix) && slot >= 4) {
+                const int fx = FxSlotAt(model_.fxPage.load(relaxed), slot - 4);
+                if (fx == kNoKnob) break;
+                std::atomic<float>& value = fx == kPumpDepthKnob ? model_.pump[track] : model_.fx[fx];
+                float next = std::min(1.0f, std::max(0.0f, value.load(relaxed) + e.value));
+                if (fx == kFxFreeze) next = e.value > 0.0f ? 1.0f : 0.0f;  // a switch
+                value.store(next, relaxed);
+                if (fx >= 0)
+                    SendToAudio({AudioEvent::Type::Fx, 0, uint8_t(fx), next});
+                else
+                    SendToAudio({AudioEvent::Type::TrackPump, uint8_t(track), 0, next});
+                break;
+            }
+            if (view != int(View::Seq)) {
+                // SEND A is the same knob as on the SOUND page.
+                static constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
+                TurnTrackKnob(view == int(View::Mix) ? kMixSlots[slot] : slot, slot, e.value);
+            } else {
+                SeqTrackPattern& trk = pattern_.tracks[track];
+                int sel = model_.selectedStep[track].load(relaxed);
+                if (slot < 4) {
+                    seqEnc_[track][slot] = std::min(1.0f, std::max(0.0f, seqEnc_[track][slot] + e.value));
+                    const float v = seqEnc_[track][slot];
+                    if (slot == 0) {
+                        sel = std::min(kSeqSteps - 1, std::max(0, int(v * float(kSeqSteps - 1) + 0.5f)));
+                        model_.selectedStep[track].store(sel, relaxed);
+                        seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, sel);
+                        seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, sel);
+                    } else if (slot == 1) {
+                        trk.steps[sel].velocity = uint8_t(std::min(127, std::max(1, int(v * 127.0f + 0.5f))));
+                    } else if (slot == 2) {
+                        if (shiftHeld_) {
+                            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                            if (dir != 0) {
+                                static constexpr uint8_t kCondA[7] = {1, 1, 2, 1, 2, 3, 4};
+                                static constexpr uint8_t kCondB[7] = {1, 2, 2, 4, 4, 4, 4};
+                                int ci = 0;
+                                for (int k = 0; k < 7; ++k) {
+                                    if (trk.steps[sel].condA == kCondA[k] && trk.steps[sel].condB == kCondB[k]) {
+                                        ci = k;
+                                        break;
+                                    }
+                                }
+                                ci = std::min(6, std::max(0, ci + dir));
+                                trk.steps[sel].condA = kCondA[ci];
+                                trk.steps[sel].condB = kCondB[ci];
+                            }
+                        } else {
+                            trk.steps[sel].prob = uint8_t(std::min(100, std::max(0, int(v * 100.0f + 0.5f))));
+                        }
+                    } else {
+                        if (shiftHeld_) {
+                            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                            if (dir != 0) {
+                                const int next = std::min(4, std::max(1, int(trk.steps[sel].ratchet) + dir));
+                                trk.steps[sel].ratchet = uint8_t(next);
+                            }
+                        } else {
+                            trk.length = uint8_t(std::min(kSeqSteps, std::max(1, int(v * float(kSeqSteps - 1) + 1.5f))));
+                            if (trk.euclidK > trk.length) trk.euclidK = trk.length;
+                        }
+                    }
+                } else {
+                    const int g = slot - 4;
+                    if (g == 0) {
+                        seqGlobalEnc_[0] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[0] + e.value));
+                        pattern_.bpm = kSeqMinBpm + seqGlobalEnc_[0] * (kSeqMaxBpm - kSeqMinBpm);
+                    } else if (g == 1) {
+                        seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
+                        pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
+                    } else if (g == 2) {
+                        const float cur = SeqEncoderValue(6, pattern_, track, sel);
+                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
+                        const int k = int(next * float(kSeqSteps) + 0.5f);
+                        trk.euclidK = uint8_t(std::min<int>(trk.length, std::max(0, k)));
+                        ApplyEuclidean(trk);
+                    } else {
+                        const float cur = SeqEncoderValue(7, pattern_, track, sel);
+                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
+                        trk.euclidRotate = uint8_t(std::min(kSeqSteps - 1, std::max(0, int(next * 15.0f + 0.5f))));
+                        if (trk.euclidK > 0) ApplyEuclidean(trk);
+                    }
+                }
+                PublishPattern();
+            }
             break;
         }
-        case InputEvent::Type::EncoderTouch: model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed); break;
+        case InputEvent::Type::EncoderTouch:
+            model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed);
+            if (e.value <= 0.5f) model_.stepFull.store(false, relaxed);
+            break;
         case InputEvent::Type::NoteOn:
+            if (model_.view.load(relaxed) == int(View::Seq)) {
+                const int sel = model_.selectedStep[track].load(relaxed);
+                pattern_.tracks[track].steps[sel].note = uint8_t(e.index & 127);
+                PublishPattern();
+            }
             noteTrack_[e.index & 127] = uint8_t(track);
             SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), uint8_t(e.index & 127), e.value});
             break;
         case InputEvent::Type::NoteOff:
             SendToAudio({AudioEvent::Type::NoteOff, noteTrack_[e.index & 127], uint8_t(e.index & 127), 0.0f});
             break;
+        case InputEvent::Type::StepToggle: {
+            const int step = e.index & (kSeqSteps - 1);
+            SeqStep& st = pattern_.tracks[track].steps[step];
+            st.active = !st.active;
+            model_.selectedStep[track].store(step, relaxed);
+            seqEnc_[track][0] = float(step) / float(kSeqSteps - 1);
+            seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, step);
+            seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, step);
+            PublishPattern();
+            break;
+        }
+        case InputEvent::Type::PadHit:
+            HandlePadHit(e.index, e.value);
+            break;
+        case InputEvent::Type::StripTouch:
+            HandleStripTouch(e.value);
+            break;
+        case InputEvent::Type::NavTurn: {
+            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+            if (dir == 0) break;
+            const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+            if (overlay == Overlay::Pad) {
+                const int n = int(ScaleId::Count);
+                brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
+                PublishBrain();
+            } else if (overlay == Overlay::Transport) {
+                const int focus = model_.transportFocus.load(relaxed) & 3;
+                if (focus == 0) {
+                    pattern_.bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern_.bpm + float(dir)));
+                    seqGlobalEnc_[0] = SeqEncoderValue(4, pattern_, 0, 0);
+                    PublishPattern();
+                } else if (focus == 1) {
+                    pattern_.swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern_.swing + float(dir) * 0.02f));
+                    seqGlobalEnc_[1] = SeqEncoderValue(5, pattern_, 0, 0);
+                    PublishPattern();
+                } else if (focus == 2) {
+                    const float vol = std::min(1.0f, std::max(0.0f, model_.masterVolume.load(relaxed) + float(dir) * 0.03f));
+                    model_.masterVolume.store(vol, relaxed);
+                    SendToAudio({AudioEvent::Type::MasterVolume, 0, 0, vol});
+                } else {
+                    const int n = int(RepeatRate::Count);
+                    const int next = std::min(n - 1, std::max(0, int(pattern_.repeat.rate) + dir));
+                    pattern_.repeat.rate = RepeatRate(next);
+                    model_.repeatRate.store(uint8_t(next), relaxed);
+                    PublishPattern();
+                }
+            } else if (overlay == Overlay::Browser) {
+                if (sampler_.browser.type == BrowserState::Dx7)
+                    SelectVoice(dir);
+                else
+                    SelectBrowserFile(dir);
+            } else if (overlay == Overlay::File) {
+                SelectProject(dir);
+            } else if (model_.view.load(relaxed) == int(View::Sound)) {
+                Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
+            } else if (model_.view.load(relaxed) == int(View::Sampler)) {
+                SelectFile(dir);
+            } else if (model_.view.load(relaxed) == int(View::Seq)) {
+                const int next = (model_.selectedStep[track].load(relaxed) + dir + kSeqSteps) % kSeqSteps;
+                model_.selectedStep[track].store(next, relaxed);
+                seqEnc_[track][0] = float(next) / float(kSeqSteps - 1);
+            } else {
+                model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
+            }
+            break;
+        }
         case InputEvent::Type::Button:
+            if (e.index == uint8_t(Button::Shift)) {
+                shiftHeld_ = e.value >= 0.5f;
+                break;
+            }
+            if (e.index == uint8_t(Button::Duplicate)) {
+                const bool down = e.value >= 0.5f;
+                dupHeld_ = down;
+                model_.dupHeld.store(down, relaxed);
+                if (down && shiftHeld_) {
+                    const int nextSlot = (int(bank_.activePat[track]) + 1) % kPatternSlots;
+                    const int dst = int(bank_.dupTarget) & 3;
+                    WeavePatterns(pattern_.tracks[track], patternBank_[track][nextSlot], patternBank_[track][dst]);
+                    if (TrackPatternHasSteps(patternBank_[track][dst]))
+                        bank_.filledMask[track] |= uint8_t(1u << dst);
+                    ApplyPatternSlot(track, dst);
+                }
+                break;
+            }
+            if (e.index == uint8_t(Button::Erase)) {
+                const bool down = e.value >= 0.5f;
+                eraseHeld_ = down;
+                model_.eraseHeld.store(down, relaxed);
+                if (down && shiftHeld_) {
+                    SeqTrackPattern& trk = pattern_.tracks[track];
+                    for (int s = 0; s < kSeqSteps; ++s) {
+                        trk.steps[s].active = false;
+                        trk.steps[s].condA = 1;
+                        trk.steps[s].condB = 1;
+                        trk.steps[s].ratchet = 1;
+                        ClearLocks(trk.steps[s]);
+                    }
+                    trk.euclidK = 0;
+                    PublishPattern();
+                }
+                break;
+            }
+            if (e.index == uint8_t(Button::StripPerform)) {
+                HandlePerform(e.value >= 0.5f);
+                break;
+            }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
                 model_.view.store(e.index, relaxed);
+                model_.overlay.store(uint8_t(Overlay::None), relaxed);
+                if (e.index == uint8_t(Button::ViewSampler)) loader_.RequestList();  // files may have changed
+            } else if (e.index == uint8_t(Button::Play)) {
+                pattern_.playing = !pattern_.playing;
+                PublishPattern();
+            } else if (e.index == uint8_t(Button::Restart)) {
+                ++pattern_.restartCounter;
+                pattern_.playing = true;
+                PublishPattern();
+            } else if (e.index == uint8_t(Button::Stop)) {
+                const auto now = Clock::now();
+                const bool doubleTap =
+                    hasLastStop_ &&
+                    std::chrono::duration<float, std::milli>(now - lastStopTime_).count() <= 400.0f;
+                lastStopTime_ = now;
+                hasLastStop_ = true;
+                pattern_.playing = false;
+                model_.rec.store(false, relaxed);
+                if (doubleTap) {
+                    for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
+                    throwPads_ = 0;
+                    model_.throwHeld.store(0, relaxed);
+                    pattern_.repeat.noteCount = 0;
+                    ReleaseStripState();
+                    SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
+                }
+                PublishPattern();
+            } else if (e.index == uint8_t(Button::Rec)) {
+                model_.rec.store(!model_.rec.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::Follow)) {
+                model_.follow.store(!model_.follow.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::Pattern) || e.index == uint8_t(Button::Scene)) {
+                const uint8_t focus = e.index == uint8_t(Button::Pattern) ? 0 : 1;
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern &&
+                    model_.patternFocus.load(relaxed) == focus) {
+                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
+                } else {
+                    model_.patternFocus.store(focus, relaxed);
+                    model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
+                }
+            } else if (e.index == uint8_t(Button::Browser)) {
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Browser;
+                if (open && shiftHeld_) {
+                    RequestPreview(std::chrono::milliseconds(0));
+                } else {
+                    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Browser), relaxed);
+                    if (!open) {
+                        loader_.RequestList();  // files may have changed
+                        bankName_[0] = 0;
+                    }
+                }
+            } else if (e.index == uint8_t(Button::File)) {
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::File;
+                if (shiftHeld_) {
+                    SaveProject(false);
+                    model_.overlay.store(uint8_t(Overlay::File), relaxed);  // shows how it went
+                } else {
+                    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::File), relaxed);
+                    if (!open) {
+                        loader_.RequestProjectList();
+                        if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+                        PublishSampler();
+                    }
+                }
+            } else if (e.index == uint8_t(Button::Events)) {
+                model_.eventsMode.store(!model_.eventsMode.load(relaxed), relaxed);
+                model_.stepFull.store(false, relaxed);
+            } else if (e.index == uint8_t(Button::Auto)) {
+                model_.automation.store(!model_.automation.load(relaxed), relaxed);
+                model_.stepFull.store(false, relaxed);
+                StopAutomation();
+            } else if (e.index == uint8_t(Button::Lock)) {
+                if (!lockActive_) {
+                    for (int t = 0; t < kNumTracks; ++t) {
+                        for (int p = 0; p < kNumParams; ++p) {
+                            lockParams_[t][p] = model_.params[t][p].load(relaxed);
+                        }
+                    }
+                    lockActive_ = true;
+                } else {
+                    for (int t = 0; t < kNumTracks; ++t) {
+                        for (int p = 0; p < kNumParams; ++p) {
+                            const float v = lockParams_[t][p];
+                            model_.params[t][p].store(v, relaxed);
+                            SendToAudio({AudioEvent::Type::Param, uint8_t(t), uint8_t(p), v});
+                        }
+                    }
+                    lockActive_ = false;
+                }
+                model_.lockActive.store(lockActive_, relaxed);
+            } else if (e.index == uint8_t(Button::Variation)) {
+                if (dupHeld_) {
+                    const int dst = int(bank_.dupTarget) & 3;
+                    WeavePatterns(pattern_.tracks[track], patternBank_[track][dst], patternBank_[track][dst]);
+                    if (TrackPatternHasSteps(patternBank_[track][dst]))
+                        bank_.filledMask[track] |= uint8_t(1u << dst);
+                    ApplyPatternSlot(track, dst);
+                } else if (shiftHeld_) {
+                    if (hasUndo_[track]) {
+                        pattern_.tracks[track] = undoPattern_[track];
+                        hasUndo_[track] = false;
+                        PublishPattern();
+                    }
+                } else {
+                    undoPattern_[track] = pattern_.tracks[track];
+                    hasUndo_[track] = true;
+                    MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
+                    PublishPattern();
+                }
+            } else if (e.index == uint8_t(Button::Select)) {
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern) {
+                    bank_.songChain = !bank_.songChain;
+                    sceneStartStep_ = core_.SeqStep();
+                    PublishBank();
+                } else {
+                    model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
+                }
+            } else if (e.index == uint8_t(Button::Tap)) {
+                HandleTapTempo();
+            } else if (e.index == uint8_t(Button::Tempo) || e.index == uint8_t(Button::Swing) ||
+                       e.index == uint8_t(Button::Volume)) {
+                const uint8_t focus = e.index == uint8_t(Button::Tempo)
+                                          ? 0
+                                          : (e.index == uint8_t(Button::Swing) ? 1 : 2);
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Transport &&
+                    model_.transportFocus.load(relaxed) == focus) {
+                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
+                } else {
+                    model_.transportFocus.store(focus, relaxed);
+                    model_.overlay.store(uint8_t(Overlay::Transport), relaxed);
+                }
+            } else if (e.index == uint8_t(Button::NoteRepeat)) {
+                const bool next = !pattern_.repeat.enabled;
+                pattern_.repeat.enabled = next;
+                if (!next) pattern_.repeat.noteCount = 0;
+                model_.noteRepeat.store(next, relaxed);
+                if (next) {
+                    model_.transportFocus.store(3, relaxed);
+                    model_.overlay.store(uint8_t(Overlay::Transport), relaxed);
+                }
+                PublishPattern();
+            } else if (e.index == uint8_t(Button::StripPitch) || e.index == uint8_t(Button::StripMod) ||
+                       e.index == uint8_t(Button::StripNotes)) {
+                const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
+                ReleaseStripState();
+                model_.stripMode.store(next, relaxed);
             } else if (e.index == uint8_t(Button::Mute)) {
                 const uint8_t muted = model_.muted.load(relaxed) ^ uint8_t(1u << track);
                 model_.muted.store(muted, relaxed);
-                SendToAudio({AudioEvent::Type::Mute, uint8_t(track), 0, float(muted >> track & 1)});
-            } else {
+                SyncTrackMutes();
+            } else if (e.index == uint8_t(Button::Solo)) {
+                const uint8_t solo = model_.solo.load(relaxed) ^ uint8_t(1u << track);
+                model_.solo.store(solo, relaxed);
+                SyncTrackMutes();
+            } else if (e.index == uint8_t(Button::PadMode) || e.index == uint8_t(Button::Keyboard) ||
+                       e.index == uint8_t(Button::Chords)) {
+                const PadMode target = e.index == uint8_t(Button::PadMode)
+                                           ? PadMode::Pad
+                                           : (e.index == uint8_t(Button::Keyboard) ? PadMode::Keyboard
+                                                                                   : PadMode::Chords);
+                if (PadMode(model_.padMode.load(relaxed)) == target) {
+                    const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Pad;
+                    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Pad), relaxed);
+                } else {
+                    model_.padMode.store(uint8_t(target), relaxed);
+                    model_.overlay.store(uint8_t(Overlay::Pad), relaxed);
+                }
+            } else if (e.index == uint8_t(Button::StepMode)) {
+                model_.padMode.store(uint8_t(PadMode::Step), relaxed);
+                model_.view.store(int(View::Seq), relaxed);
+                model_.overlay.store(uint8_t(Overlay::None), relaxed);
+            } else if (e.index == uint8_t(Button::FixedVel)) {
+                model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::PrevTrack)) {
+                const int next = (track + kNumTracks - 1) % kNumTracks;
+                model_.track.store(next, relaxed);
+                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+            } else if (e.index == uint8_t(Button::NextTrack)) {
+                const int next = (track + 1) % kNumTracks;
+                model_.track.store(next, relaxed);
+                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+            } else if (e.index == uint8_t(Button::OctaveDown)) {
+                model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
+            } else if (e.index == uint8_t(Button::OctaveUp)) {
+                model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
+            } else if (e.index == uint8_t(Button::NavPush)) {
+                const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+                if (overlay == Overlay::Pad) {
+                    model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
+                } else if (overlay == Overlay::Transport) {
+                    Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+                } else if (overlay == Overlay::File) {
+                    if (shiftHeld_)
+                        SaveProject(true);
+                    else
+                        LoadSelectedProject();
+                } else if (overlay == Overlay::Browser && sampler_.browser.type == BrowserState::Dx7) {
+                    if (BankReady()) {
+                        sources_[track].patch = dx7Bank_->voices[voice_];
+                        sources_[track].hasPatch = true;
+                        SetTrackEngine(track, EngineId::MsfaDx7);
+                        PublishSampler();
+                    }
+                } else if (overlay == Overlay::Browser) {
+                    if (const char* name = BrowserFile())
+                        LoadSelectedFile(name, shiftHeld_ || sampler_.browser.mono);
+                } else if (model_.view.load(relaxed) == int(View::Seq)) {
+                    const int sel = model_.selectedStep[track].load(relaxed);
+                    Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
+                } else if (model_.view.load(relaxed) == int(View::Sampler)) {
+                    if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
+                } else if (model_.view.load(relaxed) == int(View::Mix)) {
+                    Handle({InputEvent::Type::Button, uint8_t(shiftHeld_ ? Button::Solo : Button::Mute), 1.0f});
+                } else {
+                    Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
+                }
+            } else if (e.index == uint8_t(Button::Engine)) {
+                const EngineId current = EngineId(model_.engine[track].load(relaxed));
+                const EngineId next = NextEngine(track, current);
+                if (next != current) {
+                    model_.engine[track].store(uint8_t(next), relaxed);
+                    for (int p = 0; p < 4; ++p) model_.params[track][p].store(EngineDefault(track, next, p), relaxed);
+                    RequestEngineSwap(track, next);
+                    for (int p = 0; p < 4; ++p)  // what a step lock goes back to when it ends
+                        SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+                    PublishSampler();
+                }
+            } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
                 const int selected = e.index - int(Button::Track1);
-                if (selected < 0 || selected >= kNumTracks) break;
                 model_.track.store(selected, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(selected), 0, 0.0f});
             }
@@ -95,19 +1931,125 @@ void App::UiLoop() {
         UiState s;
         s.view = View(model_.view.load(relaxed));
         s.track = model_.track.load(relaxed);
+        s.engine = EngineId(model_.engine[s.track].load(relaxed));
         s.touchedEncoder = model_.touched.load(relaxed);
         const uint8_t muted = model_.muted.load(relaxed);
+        const uint8_t solo = model_.solo.load(relaxed);
         s.muted = muted >> s.track & 1;
+        s.mutedTracks = muted;
+        s.soloTracks = solo;
+        for (int t = 0; t < kNumTracks; ++t) {
+            s.level[t] = model_.level[t].load(relaxed);
+            s.pan[t] = model_.pan[t].load(relaxed);
+            s.sendB[t] = model_.sendB[t].load(relaxed);
+            s.pump[t] = model_.pump[t].load(relaxed);
+        }
+        for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = model_.fx[i].load(relaxed);
+        s.fxPage = model_.fxPage.load(relaxed);
+        s.perform = model_.perform.load(relaxed);
+        s.throwHeld = model_.throwHeld.load(relaxed);
+        s.throwAmount = model_.throwAmount.load(relaxed);
+        s.padMode = PadMode(model_.padMode.load(relaxed));
+        s.overlay = Overlay(model_.overlay.load(relaxed));
+        s.fixedVel = model_.fixedVel.load(relaxed);
+        s.fixedVelocity = model_.fixedVelocity.load(relaxed);
+        s.octave = model_.octave.load(relaxed);
+        s.rec = model_.rec.load(relaxed);
+        s.follow = model_.follow.load(relaxed);
+        s.eraseHeld = model_.eraseHeld.load(relaxed);
+        s.noteRepeat = model_.noteRepeat.load(relaxed);
+        s.repeatRate = RepeatRate(model_.repeatRate.load(relaxed));
+        s.repeatGate = model_.repeatGate.load(relaxed);
+        s.repeatVel = model_.repeatVel.load(relaxed);
+        s.stripMode = StripMode(model_.stripMode.load(relaxed));
+        s.stripPos = model_.stripPos.load(relaxed);
+        s.masterVolume = model_.masterVolume.load(relaxed);
+        s.transportFocus = model_.transportFocus.load(relaxed);
+        s.lockActive = model_.lockActive.load(relaxed);
+        s.eventsMode = model_.eventsMode.load(relaxed);
+        s.automation = model_.automation.load(relaxed);
+        s.stepFull = model_.stepFull.load(relaxed);
+        s.dupHeld = model_.dupHeld.load(relaxed);
+        s.patternFocus = model_.patternFocus.load(relaxed);
+        s.bank = uiBank_.Read();
+        s.brain = uiBrain_.Read();
         for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
+        const PatternState& pat = uiPattern_.Read();
+        s.pattern = &pat;
+        s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+        s.sampler = &uiSampler_.Read();
         s.audio = &core_.ReadSnapshot();
         ui_.Render(s, mk3_);
 
         PanelState panel;
         panel.view = int(s.view);
         panel.track = s.track;
+        panel.engine = s.engine;
         panel.touchedEncoder = s.touchedEncoder;
         panel.mutedTracks = muted;
-        std::copy(s.params, s.params + kNumEncoders, panel.encoders);
+        panel.soloTracks = solo;
+        panel.padMode = s.padMode;
+        panel.overlay = s.overlay;
+        panel.fixedVel = s.fixedVel;
+        panel.octave = uint8_t(s.octave);
+        panel.rec = s.rec;
+        panel.follow = s.follow;
+        panel.eraseHeld = s.eraseHeld;
+        panel.noteRepeat = s.noteRepeat;
+        panel.repeatRate = s.repeatRate;
+        panel.repeatGate = s.repeatGate;
+        panel.repeatVel = s.repeatVel;
+        panel.stripMode = s.stripMode;
+        panel.stripPos = s.stripPos;
+        panel.perform = s.perform;
+        panel.throwHeld = s.throwHeld;
+        panel.throwAmount = s.throwAmount;
+        panel.masterVolume = s.masterVolume;
+        panel.transportFocus = s.transportFocus;
+        panel.lockActive = s.lockActive;
+        panel.eventsMode = s.eventsMode;
+        panel.automation = s.automation;
+        panel.dupHeld = s.dupHeld;
+        panel.activePat = s.bank.activePat[s.track];
+        panel.activeScene = s.bank.activeScene;
+        panel.songChain = s.bank.songChain;
+        panel.brain = s.brain;
+        panel.playing = pat.playing;
+        panel.seqStep = s.audio->seqStep;
+        panel.seqLength = pat.tracks[s.track].length;
+        panel.seqSelectedStep = uint8_t(s.selectedStep);
+        panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+        panel.seqActiveMask = 0;
+        for (int i = 0; i < kSeqSteps; ++i)
+            if (pat.tracks[s.track].steps[i].active) panel.seqActiveMask |= uint16_t(1u << i);
+        if (s.overlay == Overlay::Pad) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = PadOverlayEncoderValue(i, s.brain, s.track, s.octave, s.fixedVel,
+                                                           s.fixedVelocity, s.engine);
+        } else if (s.overlay == Overlay::Transport) {
+            PatternState eff = pat;
+            eff.repeat.enabled = s.noteRepeat;
+            eff.repeat.rate = s.repeatRate;
+            eff.repeat.gate = s.repeatGate;
+            eff.repeat.velocity = s.repeatVel;
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = TransportOverlayEncoderValue(i, eff, s.masterVolume, s.follow, s.stripMode);
+        } else if (s.overlay == Overlay::Pattern) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = PatternOverlayEncoderValue(i, pat, s.bank, s.track, s.selectedStep);
+        } else if (s.overlay == Overlay::Browser) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = browser::EncoderValue(i, s.sampler->browser, s.track);
+        } else if (s.overlay == Overlay::File) {
+            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = file::EncoderValue(i, s.sampler->project);
+        } else if (s.view == View::Seq) {
+            for (int i = 0; i < kNumEncoders; ++i)
+                panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);
+        } else if (s.view == View::Mix) {
+            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = mix::EncoderValue(i, s);
+        } else {
+            std::copy(s.params, s.params + kNumEncoders, panel.encoders);
+        }
         mk3_.ShowPanel(panel);
 
         next = std::max(next + kFrameTime, Clock::now());

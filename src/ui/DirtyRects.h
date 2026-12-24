@@ -21,8 +21,8 @@ private:
     int count_ = 0;
 };
 
-// The smallest area inside r where the two buffers differ. The left edge and the width are even,
-// because the MK3 takes pixels in pairs. Empty if there is no difference.
+// The smallest area inside r where the two buffers differ, aligned to x and width in multiples of
+// 4 and y and height in multiples of 2, clipped to the screen. Empty if there is no difference.
 Rect ChangedArea(const Framebuffer& now, const Framebuffer& sent, Rect r);
 
 }  // namespace monad

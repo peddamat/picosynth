@@ -16,6 +16,7 @@ template <typename... Args>
     else
         std::printf(format, args...);
     std::printf("\n");
+    std::fflush(stdout);  // threads that still run can crash the exit, which would lose the message
     std::exit(1);
 }
 

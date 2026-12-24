@@ -34,9 +34,44 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Z` / `X` | Octave down / up |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view, mute |
+| Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
+| `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
+| `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `R` | `AUTO`: record knobs into the steps while the sequencer plays |
+| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
+| `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` (default:
+`samples`, on the Luckfox `/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a
+sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
+The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV files,
+SoundFonts and DX7 voices separately and plays each one you stop at before you load it: the first 4 seconds of
+a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`
+banks in the same folder. Up / Down goes through the voices, and the `FILE` knob through the banks. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
+preview on or off, its level, the track, and stereo or mono.
+The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
+selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
+`SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
+for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
+`PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
+While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
+octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
+tap. A short tap still selects the strip mode `PERFORM`.
+
+With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
+it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
+knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A red dot marks the
+knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
+Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
+tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
+folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next
+free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
+`/mnt/sd/PROJECTS`). To give one another name, rename its file.
+Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
+default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
+track 2 and so on.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
 
 ## How it works
@@ -47,15 +82,17 @@ input thread --- AudioEvent queue ---> audio thread (48 kHz, 128 frames)
      +--- Model (atomics) ---> UI thread <--+--- AudioSnapshot
                                   |
                                   +--- changed rectangles ---> Mk3Backend::Blit
+
+input thread <--- requests, results, file list ---> sample loader thread
 ```
 
 | Folder | Contents |
 |---|---|
 | `src/core` | Lock-free queue, snapshot, constants |
 | `src/engine` | `VoiceEngine` interface, test engine, filter and envelope, mixer |
-| `src/ui` | RGB565 renderer, dirty rects, `SOUND` view |
+| `src/ui` | RGB565 renderer, dirty rects, the views |
 | `src/hal` | `AudioBackend` and `Mk3Backend`, with the desktop versions |
-| `src/app` | Connects the threads |
+| `src/app` | Connects the threads, loads samples in the background |
 | `boardtest` | Program that measures the Luckfox (Milestone 2a), see its README |
 
 Rules worth keeping:
@@ -87,7 +124,7 @@ and the Cortex-A7 does not have them.
 
 ## Licences
 
-This project is MIT. DaisySP and PortAudio are MIT, SDL2 is zlib, and JetBrains Mono (baked in as
+This project is MIT. DaisySP, TinySoundFont and PortAudio are MIT, SDL2 is zlib, and JetBrains Mono (baked in as
 bitmaps) is under the SIL Open Font License in `third_party/`. DaisySP's separate LGPL part is not
 used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as
 documentation, and do not copy their code into this project.

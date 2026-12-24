@@ -6,7 +6,11 @@
 
 #include "core/Config.h"
 #include "core/Events.h"
+#include "engine/Harmony.h"
+#include "engine/Params.h"
+#include "engine/Sequencer.h"
 #include "ui/Rect.h"
+#include "ui/UiState.h"
 
 namespace monad {
 
@@ -14,8 +18,42 @@ namespace monad {
 struct PanelState {
     int view = 0;
     int track = 0;
+    EngineId engine = EngineId::DaisyVa;
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
+    uint8_t soloTracks = 0;
+    PadMode padMode = PadMode::Pad;
+    Overlay overlay = Overlay::None;
+    bool fixedVel = false;
+    uint8_t octave = 2;
+    BrainState brain{};
+    bool playing = false;
+    bool rec = false;
+    bool follow = true;
+    bool eraseHeld = false;
+    bool noteRepeat = false;
+    RepeatRate repeatRate = RepeatRate::Sixteenth;
+    float repeatGate = 0.65f;
+    float repeatVel = 0.88f;
+    StripMode stripMode = StripMode::Pitch;
+    float stripPos = -1.0f;
+    bool perform = false;  // the pads play effects, see engine/Throws.h
+    uint16_t throwHeld = 0;
+    float throwAmount = 0.0f;
+    float masterVolume = 1.0f;
+    uint8_t transportFocus = 0;
+    bool lockActive = false;
+    bool eventsMode = false;
+    bool automation = false;
+    bool dupHeld = false;
+    uint8_t activePat = 0;
+    uint8_t activeScene = 0;
+    bool songChain = false;
+    uint16_t seqActiveMask = 0;
+    uint8_t seqLength = 16;
+    uint8_t seqSelectedStep = 0;
+    uint8_t seqStepNote = 48;
+    uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
 };
 
@@ -27,7 +65,7 @@ public:
     virtual bool ReadInput(InputEvent& event, int timeoutMs) = 0;
 
     // UI thread. Sends one area of a 480x272 screen. pixels points at the top-left pixel of the
-    // area, RGB565 in native byte order, stride in pixels. x and w are even.
+    // area, RGB565 in native byte order, stride in pixels. x and w are multiples of 4, y and h are even.
     // Must not return before the transfer is finished or has failed: an MK3 whose transfer is cut
     // short keeps its screens locked until it is power-cycled.
     virtual bool Blit(int screen, const Rect& area, const uint16_t* pixels, int stride) = 0;

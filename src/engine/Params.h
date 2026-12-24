@@ -2,20 +2,102 @@
 // so what the screen shows is what the engine does.
 #pragma once
 #include <cstddef>
+#include <cstdint>
 
 namespace monad {
 
+enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Count };
+constexpr int kNumEngines = int(EngineId::Count);
+
 enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kNumParams };
 
-const char* ParamName(int slot);
-void FormatParam(int slot, float value01, char* text, size_t size);
-float DefaultParam(int track, int slot);
+const char* EngineName(EngineId engine);
+bool EngineAvailable(EngineId engine);
+
+const char* ParamName(EngineId engine, int slot);
+void FormatParam(EngineId engine, int slot, float value01, char* text, size_t size);
+float DefaultParam(EngineId engine, int track, int slot);
+
+// The sounds in a SoundFont, sorted by bank and number. What BANK and PRESET can reach depends on the
+// font, so both the engine and the screen need this list.
+constexpr int kMaxFontPresets = 512;
+struct FontPresets {
+    struct Entry {
+        uint16_t bank = 0, number = 0;
+        char name[21] = {};
+    };
+    int count = 0;
+    Entry entries[kMaxFontPresets];
+};
+// BANK steps through the banks that exist, PRESET through the presets in that bank. 0 if there are none.
+int FontPresetIndex(const FontPresets& font, float bank01, float preset01);
+void FormatFontParam(const FontPresets& font, int slot, const float params[kNumParams], char* text, size_t size);
+
+inline const char* ParamName(int slot) { return ParamName(EngineId::DaisyVa, slot); }
+inline void FormatParam(int slot, float value01, char* text, size_t size) {
+    FormatParam(EngineId::DaisyVa, slot, value01, text, size);
+}
+inline float DefaultParam(int track, int slot) { return DefaultParam(EngineId::DaisyVa, track, slot); }
 
 float CutoffHz(float value01);      // 60 Hz .. 16 kHz
 float Resonance(float value01);     // 0 .. 0.93
 float DecaySeconds(float value01);  // 20 ms .. 1.82 s, time to fall by 60 dB
 bool DecayHolds(float value01);     // fully up: the note sustains while the key is held
 float DetuneCents(float value01);   // 0 .. 50
+
+constexpr int kNumPlaitsModels = 24;
+int PlaitsModelIndex(float value01);  // 0 .. 23
+const char* PlaitsModelName(int model);
+
+float DrumTuneSemitones(float value01);  // -12 .. +12 st
+
+int Dx7AlgoIndex(float value01);      // 0 .. 31
+int Dx7FeedbackIndex(float value01);  // 0 .. 7
+float Dx7RatioMult(float value01);    // 0.25 .. 4.0 (0.5 -> 1.0x)
+
+int SampleSlices(float value01);            // 1 .. 16
+float SamplePitchSemitones(float value01);  // -12 .. +12, whole semitones
+
+// The mixer of each track.
+constexpr float kDefaultLevel = 0.75f;  // 0 dB
+constexpr float kDefaultPan = 0.5f;
+float LevelGain(float value01);  // silent .. +6 dB
+// One side gets quieter and the other never louder, so the middle leaves the sound as it is.
+void PanGains(float value01, float& left, float& right);
+void FormatLevel(float value01, char* text, size_t size);
+void FormatPan(float value01, char* text, size_t size);
+
+// The effects, four knobs a page. SEND A goes to Clouds and SEND B to the delay. The last page is the pump:
+// every note of its source track takes the other tracks down for a moment.
+enum FxSlot {
+    kFxPosition, kFxSize, kFxDensity, kFxTexture,
+    kFxMode, kFxPitch, kFxFeedback, kFxReverb,
+    kDelayTime, kDelayFeedback, kDelayTone, kDelayWidth,
+    kCloudsReturn, kDelayReturn, kDelayToClouds, kFxFreeze,
+    kNumProjectFx,  // what the fx line of a project holds. The pump has its own
+    kPumpSource = kNumProjectFx, kPumpRelease,
+    kNumFxParams
+};
+constexpr int kNumFxPages = 5;
+constexpr int kPumpDepthKnob = -1, kNoKnob = -2;
+int FxSlotAt(int page, int knob);  // knob 0..3. An FxSlot, or one of the two above
+const char* FxParamName(int slot);
+float DefaultFxParam(int slot);
+void FormatFxParam(int slot, float value01, char* text, size_t size);
+constexpr int kNumFxModes = 3;  // SPECTRAL is left out: it misses the audio deadline
+int FxModeIndex(float value01);
+const char* FxModeName(int mode);
+float CloudsPitchSemitones(float value01);  // -24 .. +24, whole semitones
+float DelaySteps(float value01);            // length of a repeat in sixteenth notes
+float DelayLowPassHz(float value01);        // below the middle of TONE
+float DelayHighPassHz(float value01);       // above it
+bool FreezeOn(float value01);
+int PumpSource(float value01);  // a track, 0..7
+float PumpReleaseSeconds(float value01);  // 50 ms .. 1 s
+float PumpCurve(float phase01);  // 1 right after the note, 0 when the release is over
+bool IsDrumSound(EngineId engine, const float params[kNumParams]);
+
+float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 
 constexpr float kAttackSeconds = 0.002f;
 

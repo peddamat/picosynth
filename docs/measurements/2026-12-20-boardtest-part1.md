@@ -75,5 +75,5 @@ in this deliberately busy test.
 
 Not measured. The program stopped as the real-time test began. Cause: every thread had glibc's
 default 8 MB stack, and `mlockall` loads all of it into RAM, which was more than the 14 MB free.
-Fixed in `boardtest` (512 KB stacks, one malloc arena; on x86 the resident size while locked fell
-from 27 MB to 10 MB). To be run again.
+`boardtest` now starts its threads with 256 KB stacks. Later results, from our own image, are in
+`docs/ROADMAP.md`.

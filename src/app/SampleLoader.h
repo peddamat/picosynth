@@ -1,0 +1,162 @@
+// The fourth thread: everything that touches files. It lists the folders, reads samples and DX7 banks, and
+// loads and saves projects, so slow storage never holds up the controller, the screens or the sound.
+//
+//   input thread --(LoadRequest ring)--> loader thread
+//   loader thread --(LoadResult ring)--> input thread
+//   loader thread --(FileList)---------> input thread
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "app/Project.h"
+#include "core/Snapshot.h"
+#include "core/SpscRing.h"
+#include "engine/AudioCore.h"
+#include "engine/Dx7Bank.h"
+#include "engine/Sample.h"
+#include "engine/SoundFont.h"
+#include "engine/WavReader.h"
+
+namespace monad {
+
+constexpr int kMaxFiles = 256;
+constexpr int kPreviewSeconds = 4;  // of a WAV file. A SoundFont is useless until all of it is in RAM
+
+struct SampleFile {
+    char name[kMaxFileName];  // longer names are left out
+    uint32_t bytes;
+};
+
+struct FileList {
+    uint32_t revision = 0;  // 0 = not read yet
+    bool folderFound = false;
+    int count = 0;
+    SampleFile files[kMaxFiles] = {};
+};
+
+// What a file on a track turned into: one of the two, or neither.
+struct LoadedFile {
+    SamplePtr sample;
+    SoundFontPtr font;
+
+    explicit operator bool() const { return sample || font; }
+    bool operator==(const LoadedFile& o) const { return sample == o.sample && font == o.font; }
+    const void* Id() const { return sample ? static_cast<const void*>(sample.get()) : font.get(); }
+    size_t Bytes() const { return sample ? sample->bytes : font ? font->bytes : 0; }
+};
+
+// By the end of the name: .sf2 is a SoundFont, anything else is read as WAV.
+bool IsSoundFontName(const std::string& name);
+LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error);
+
+struct LoadResult {
+    uint8_t track;  // kPreviewTrack for a preview
+    uint32_t serial;
+    LoadError error;
+    size_t bytesNeeded;  // sample RAM the file takes, 0 if unknown
+    LoadedFile* file;    // owned by whoever pops it, null on error
+};
+
+struct BankResult {
+    LoadError error;
+    Dx7Bank* bank;  // owned by whoever pops it, null on error
+};
+
+struct ProjectResult {
+    bool saved;  // else loaded
+    LoadError error;
+    char name[kMaxFileName];
+    ProjectData* project;  // after loading. Owned by whoever pops it, null on error
+};
+
+class SampleLoader {
+public:
+    explicit SampleLoader(SamplePool& pool) : pool_(pool) {}
+    ~SampleLoader() { Stop(); }
+
+    void SetFolder(const std::string& utf8) { folder_ = utf8; }  // before Start
+    const std::string& Folder() const { return folder_; }
+    void SetProjectFolder(const std::string& utf8) { projectFolder_ = utf8; }  // before Start
+    const std::string& ProjectFolder() const { return projectFolder_; }
+    // Called after a project was written, to get it out of the system's cache. Before Start.
+    void SetFlush(void (*flush)()) { flush_ = flush; }
+    // Runs first on the new thread, for example to lower its priority. Before Start.
+    void SetThreadSetup(void (*setup)()) { setup_ = setup; }
+
+    void Start();
+    void Stop();  // gives up on a file that is being read
+
+    // Input thread only. False means the queue is full.
+    bool RequestList() { return requests_.Push(Make(Kind::List)); }
+    bool RequestProjectList() { return requests_.Push(Make(Kind::ListProjects)); }
+    bool RequestLoad(int track, uint32_t serial, const char* name, bool downmix);
+    // One at a time: wait for the result, which also comes after CancelPreview, before the next request.
+    bool RequestPreview(const char* name, bool downmix);
+    void CancelPreview() { keepPreview_ = false; }
+    bool RequestBank(const char* name) { return requests_.Push(Make(Kind::Bank, name)); }
+    bool PopBank(BankResult& result) { return banksRead_.Pop(result); }
+    bool RequestLoadProject(const char* name) { return requests_.Push(Make(Kind::LoadProject, name)); }
+    // Without a name the project gets the next free number.
+    bool RequestSaveProject(const char* name, std::string text);
+    bool PopProject(ProjectResult& result) { return projectsDone_.Pop(result); }
+    bool PopResult(LoadResult& result) { return results_.Pop(result); }
+    const FileList& Files() { return files_.Read(); }     // WAV and SF2
+    const FileList& Banks() { return banks_.Read(); }     // SYX, from the same folder
+    const FileList& Projects() { return projects_.Read(); }
+    int Percent() const { return percent_.load(std::memory_order_relaxed); }  // of the current file
+
+private:
+    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject };
+    struct Request {
+        Kind kind;
+        bool downmix;
+        uint8_t track;
+        uint32_t serial;
+        char name[kMaxFileName];
+        std::string* text;  // SaveProject: owned by the request
+    };
+    static Request Make(Kind kind, const char* name = "");
+    // The same file on several tracks is kept in RAM once.
+    struct Known {
+        std::weak_ptr<const Sample> sample;
+        std::weak_ptr<const SoundFont> font;
+        std::string name;
+        bool downmix;
+        uint64_t size;
+        int64_t modified;
+    };
+
+    void Loop();
+    void ListFolder();
+    void ListProjects();
+    void ReadBank(const Request& request);
+    void LoadProject(const Request& request);
+    void SaveProject(const Request& request);
+    std::string NextProjectName() const;
+    // Waits for room. False when the program ends, and then the caller still owns what is in the result.
+    template <typename Ring, typename Result>
+    bool Deliver(Ring& ring, const Result& result);
+    void Load(const Request& request);
+
+    SamplePool& pool_;
+    std::string folder_, projectFolder_ = "projects";
+    void (*setup_)() = nullptr;
+    void (*flush_)() = nullptr;
+    SpscRing<Request, 16> requests_;
+    SpscRing<LoadResult, 16> results_;
+    SpscRing<BankResult, 4> banksRead_;
+    SpscRing<ProjectResult, 4> projectsDone_;
+    Snapshot<FileList> files_, banks_, projects_;
+    uint32_t revision_ = 0, projectRevision_ = 0;
+    std::vector<Known> known_;  // loader thread
+    std::atomic<int> percent_{0};
+    std::atomic<bool> running_{false};
+    std::atomic<bool> keepPreview_{false};
+    std::thread thread_;
+};
+
+}  // namespace monad

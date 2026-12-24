@@ -20,8 +20,34 @@ public:
     // applied by TrackStrip. Engines are told about them too, and may ignore them.
     virtual void SetParam(int slot, float value01) = 0;
 
+    // Smart Strip pitch bend in semitones (default no-op for unpitched/drum engines).
+    virtual void SetPitchBend(float /*semitones*/) {}
+
     // Overwrites out[0..frames). frames is at most kControlFrames.
     virtual void Process(float* out, size_t frames) = 0;
+
+    // Engines that produce two different channels override both. AudioCore then calls this one
+    // instead of Process. Must not change while the engine is in use.
+    virtual bool IsStereo() const { return false; }
+    virtual void ProcessStereo(float* left, float* right, size_t frames) {
+        Process(left, frames);
+        for (size_t i = 0; i < frames; ++i) right[i] = left[i];
+    }
+
+    // All sound must stop soon, including notes that ignore NoteOff.
+    virtual void Panic() {}
+
+    // True when the engine runs its own amplitude envelope / LPG, so TrackStrip bypasses its amp
+    // envelope while keeping the SVF filter, mute, and FX send.
+    virtual bool HasOwnEnvelope() const { return false; }
+
+    // Queried only when HasOwnEnvelope() is true. False lets AudioCore skip idle processing and
+    // clear the active-voice indicator once the engine has fallen silent.
+    virtual bool IsActive() const { return true; }
+
+    // True when the engine manages multiple simultaneous voices internally (skips mono NoteOff
+    // fallback re-triggering in AudioCore).
+    virtual bool IsPolyphonic() const { return false; }
 };
 
 }  // namespace monad

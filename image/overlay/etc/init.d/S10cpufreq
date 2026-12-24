@@ -1,0 +1,14 @@
+#!/bin/sh
+# Lock the CPU governor to performance even if a runtime tool changed it.
+
+case "$1" in
+start)
+    gov="/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+    [ -w "$gov" ] && echo performance > "$gov"
+    ;;
+stop)
+    ;;
+*)
+    exit 1
+    ;;
+esac

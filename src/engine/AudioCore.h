@@ -3,59 +3,229 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <new>
+#include <type_traits>
+#include <utility>
 
 #include "core/Config.h"
 #include "core/Events.h"
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
-#include "engine/DaisyVoice.h"
+#include "engine/CloudsFx.h"
+#include "engine/EngineSlot.h"
+#include "engine/Limiter.h"
+#include "engine/Params.h"
+#include "engine/Sequencer.h"
+#include "engine/StereoDelay.h"
+#include "engine/Throws.h"
 #include "engine/TrackStrip.h"
 
 namespace monad {
 
 constexpr int kScopePoints = 448;
+// 2 ms linear fade-out (6 control blocks = 96 samples) matches kAttackSeconds and completes within
+// one 128-frame audio period while keeping low-frequency swap steps well below the click bound.
+constexpr int kSwapFadeFrames = int(kControlFrames) * 6;
+
+constexpr int kPreviewTrack = kNumTracks;  // stands for the preview voice where a track number is expected
 
 // What the UI may know about the audio thread.
 struct AudioSnapshot {
-    uint32_t sequence = 0;         // changes with every publish
+    uint32_t sequence = 0;         // changes with every new scope picture
+    uint32_t seqStep = 0;          // monotonic step index from sequencer clock
+    bool seqPlaying = false;
     uint8_t activeVoices = 0;      // bit per track
     uint8_t scopeTrack = 0;
     float scope[kScopePoints] = {};
+    // Peak meters, 1 = full scale. They fall slowly, so the UI misses nothing between two frames.
+    float meter[kNumTracks] = {};  // after level and mute, before the master volume
+    float output[2] = {};          // what goes to the sound card
+    float limiterGain = 1.0f;      // 1 = not limiting
 };
 
 class AudioCore {
 public:
     AudioCore();
+    ~AudioCore();
+
+    AudioCore(const AudioCore&) = delete;
+    AudioCore& operator=(const AudioCore&) = delete;
 
     // Input thread only. False means the queue is full: wait and retry.
     bool Send(const AudioEvent& event) { return events_.Push(event); }
 
+    // Input thread only. Publishes the latest sequencer pattern snapshot lock-free.
+    void SetPattern(const PatternState& pattern);
+
+    // Input thread only. Constructs EngineT in the track's spare buffer and queues a lock-free
+    // swap. Returns false if a previous swap on this track has not retired yet or the queue is full.
+    template <typename EngineT, typename... Args>
+    bool BeginSwap(int track, const float params[kNumParams], Args&&... args) {
+        static_assert(std::is_base_of<VoiceEngine, EngineT>::value, "EngineT must inherit VoiceEngine");
+        static_assert(sizeof(EngineT) <= kEngineStorageSize, "EngineStorage too small for EngineT");
+        static_assert(alignof(EngineT) <= kEngineStorageAlign, "EngineT alignment exceeds EngineStorage");
+        if (track < 0 || track >= kNumTracks || swapInFlight_[track]) return false;
+
+        const uint8_t bank = spareBank_[track];
+        VoiceEngine* next = new (tracks_[track].storage[bank].data) EngineT(std::forward<Args>(args)...);
+        next->Init(float(kSampleRate));
+        for (int p = 0; p < kNumParams; ++p) next->SetParam(p, params[p]);
+        tracks_[track].slotPtr[bank] = next;
+        if (!events_.Push({AudioEvent::Type::SwapEngine, uint8_t(track), bank, 0.0f})) {
+            next->~VoiceEngine();
+            tracks_[track].slotPtr[bank] = nullptr;
+            return false;
+        }
+        swapInFlight_[track] = true;
+        return true;
+    }
+
+    // Input thread only. Constructs the selected shipping engine and queues a swap.
+    bool SwapEngine(int track, EngineId engine, const float params[kNumParams]);
+
+    // Input thread only. The preview is one extra voice for the browser, outside the 8 tracks: it has no
+    // filter and does not show on the scope. EngineT needs its own envelope. Returns false until the
+    // engine of the preview before has been retired, so call StopPreview first and wait for !PreviewBusy.
+    template <typename EngineT, typename... Args>
+    bool StartPreview(const float params[kNumParams], uint8_t note, float seconds, Args&&... args) {
+        static_assert(sizeof(EngineT) <= kEngineStorageSize, "EngineStorage too small for EngineT");
+        static_assert(alignof(EngineT) <= kEngineStorageAlign, "EngineT alignment exceeds EngineStorage");
+        if (previewUse_ != PreviewUse::Free) return false;
+        VoiceEngine* engine = new (preview_.storage.data) EngineT(std::forward<Args>(args)...);
+        engine->Init(float(kSampleRate));
+        for (int p = 0; p < kNumParams; ++p) engine->SetParam(p, params[p]);
+        preview_.engine = engine;
+        if (!events_.Push({AudioEvent::Type::PreviewStart, 0, note, seconds})) {
+            engine->~VoiceEngine();
+            preview_.engine = nullptr;
+            return false;
+        }
+        previewUse_ = PreviewUse::Playing;
+        return true;
+    }
+    void StopPreview();  // input thread only. Fades out, then DrainRetired frees the engine and its file
+    bool PreviewBusy() const { return previewUse_ != PreviewUse::Free; }  // input thread only
+
+    // Input thread only. Destroys any old engines the audio thread has retired and frees their
+    // spare buffers for future swaps. Returns the number of retired engines destroyed.
+    int DrainRetired();
+
+    // Input thread only.
+    bool SwapInFlight(int track) const {
+        return track >= 0 && track < kNumTracks && swapInFlight_[track];
+    }
+
     // Audio thread only. Interleaved stereo, any number of frames.
     void Process(float* stereo, size_t frames);
+
+    // Input thread safe: latest sequencer step index published by the audio thread.
+    uint32_t SeqStep() const { return seqStep_.load(std::memory_order_relaxed); }
 
     // UI thread only.
     const AudioSnapshot& ReadSnapshot() { return snapshot_.Read(); }
 
 private:
     void Apply(const AudioEvent& event);
+    void CompleteSwap(int trackIndex);
+    void RenderPreview();
     void CaptureScope(const float* block, size_t frames);
+    void Publish();
     void PublishScope();
 
     struct Track {
-        DaisyVoice engine;  // replaced by a slot for any VoiceEngine in Milestone 3
+        EngineStorage storage[2];
+        VoiceEngine* slotPtr[2] = {};
         TrackStrip strip;
+        float level = kDefaultLevel, pan = kDefaultPan;
+        Smoother mixGain[2];              // left, right
+        float mixGainCur[2] = {1.0f, 1.0f};
+        Smoother send[2];                 // SEND A and SEND B, after the level
+        float sendCur[2] = {};
+        float sendB = 0.0f;
+        float pump = 0.0f;                // how far the pump takes it down
+        Smoother breakGain;               // DRUM BREAK and SOLO
+        float duckFrom = 1.0f, duckTo = 1.0f;  // pump and breaks together, over this control block
+        float bend = 0.0f;                // from the strip
+        float meter = 0.0f;
+        uint8_t activeBank = 0;
+        int8_t pendingBank = -1;     // >= 0 while fading out old engine before switching
+        int swapFadeRemaining = 0;   // samples left in linear fade-out
+        int swapFadeTotal = 0;
+        int8_t retirePending = -1;   // defensive retry if retired_ ring were ever full
+        bool hasDeferredNote = false;
+        uint8_t deferredNote = 0;
+        float deferredVel = 0.0f;
         uint8_t held[8] = {};  // held notes, newest last
         int heldCount = 0;
         uint8_t note = 45;
     };
 
+    static bool TrackActive(const Track& tr);
+    static void SetMixGains(Track& tr);
+    static void SnapSends(Track& tr);
+    void MixTrack(Track& tr, const float* left, const float* right);
+    void SetFx(int slot, float value01);
+    void SetThrows(uint16_t held);
+    void ApplyBend(Track& tr);
+    void SetSlot(int track, int slot, float value);
+    void SetBase(int track, int slot, float value);
+    void ApplyLocks(int track, const StepLock* locks);
+    void RestoreSlots(int track, uint16_t slots);
+    void StepDucking();
+    void RenderEffects(float samplesPerStep);
+
+    struct Preview {
+        EngineStorage storage;
+        VoiceEngine* engine = nullptr;
+        // Audio thread only:
+        bool playing = false;  // the engine may be used
+        bool retire = false;   // to be reported as soon as the retired_ ring has room
+        int fade = -1;         // samples left of the fade-out, -1 = not fading
+        int untilNoteOff = 0;
+        uint8_t note = 0;
+        Smoother gain;
+    };
+    enum class PreviewUse : uint8_t { Free, Playing, Stopping };
+
     SpscRing<AudioEvent, 1024> events_;
+    SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
+    Snapshot<PatternState> pattern_;
+    Sequencer seq_;
     Track tracks_[kNumTracks];
+    Preview preview_;
+
+    // Input thread only: tracks which buffer is free and whether a swap is awaiting retirement.
+    uint8_t spareBank_[kNumTracks] = {};
+    bool swapInFlight_[kNumTracks] = {};
+    PreviewUse previewUse_ = PreviewUse::Free;
+
+    // Audio thread only: base user parameter values restored after step parameter locks end.
+    float baseParams_[kNumTracks][kNumLockSlots] = {};
+    uint16_t lockMask_[kNumTracks] = {};  // slots that hold a locked value now
 
     // Output of a whole control block, handed out in whatever sizes the sound card asks for.
-    float mix_[kControlFrames] = {};
+    float mix_[2][kControlFrames] = {};  // left, right
     size_t mixRead_ = kControlFrames;
+    float bus_[2][2][kControlFrames] = {};  // SEND A and SEND B
+    CloudsFx clouds_;
+    StereoDelay delay_;
+    float delaySteps_ = 1.0f;
+    Smoother cloudsReturn_, delayReturn_, delayToClouds_;
+    Smoother masterGain_;
+    float pumpPhase_ = 1.0f;  // since the last note of the source: 0 at the note, 1 when the release is over
+    float pumpStep_ = 0.0f;
+    int pumpSource_ = 0;
+    MasterThrows throws_;
+    uint16_t throwHeld_ = 0;  // bit per ThrowId
+    uint8_t throwTracks_[kNumThrows] = {};
+    float throwStrength_ = 1.0f;
+    bool freezeKnob_ = false;
+    Limiter limiter_;
+    float outputMeter_[2] = {};
+    int meterClock_ = 0;
+    bool metersShown_ = false;  // the snapshot holds a meter that is not zero
+    std::atomic<uint32_t> seqStep_{0};
 
     int scopeTrack_ = 0;
     int scopeFill_ = -1;  // -1 = waiting for a trigger
@@ -65,7 +235,10 @@ private:
     int scopeWait_ = 0;
     bool scopeWasSilent_ = false;
     uint32_t sequence_ = 0;
+    uint32_t lastSeqStep_ = 0;
+    bool lastSeqPlaying_ = false;
     float scopeBuffer_[kScopePoints] = {};
+    float scopeShown_[kScopePoints] = {};  // the last complete picture
 };
 
 // Call once at the start of the audio thread. Very small floats are slow on many CPUs.

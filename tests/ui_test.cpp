@@ -20,7 +20,8 @@ struct FakePanel final : Mk3Backend {
     void ShowPanel(const PanelState&) override {}
     bool Blit(int screen, const Rect& r, const uint16_t* pixels, int stride) override {
         CHECK(!r.Empty() && r.x >= 0 && r.y >= 0 && r.x + r.w <= kScreenW && r.y + r.h <= kScreenH);
-        CHECK(r.x % 2 == 0 && r.w % 2 == 0, "the MK3 takes pixel pairs");
+        CHECK(r.x % 4 == 0 && r.w % 4 == 0 && r.y % 2 == 0 && r.h % 2 == 0,
+              "the MK3 requires 4x2-aligned rectangles");
         if (fail) return false;
         for (int y = 0; y < r.h; ++y) std::memcpy(screens[screen].Row(r.y + y) + r.x, pixels + y * stride, size_t(r.w) * 2);
         return true;
@@ -46,12 +47,20 @@ static void WritePpm(const std::string& path, const Framebuffer& fb) {
 }
 
 static AudioSnapshot g_audio;
+static PatternState g_pattern;
+static SamplerState g_sampler;
 
 static UiState Default(int track) {
     UiState s;
     s.track = track;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(track, p);
+    for (float& v : s.level) v = kDefaultLevel;
+    for (float& v : s.pan) v = kDefaultPan;
+    for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = DefaultFxParam(i);
+    InitDefaultPatterns(g_pattern);
+    s.pattern = &g_pattern;
     s.audio = &g_audio;
+    s.sampler = &g_sampler;
     return s;
 }
 
@@ -63,17 +72,211 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(12)) {
+            switch (random(48)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
-                case 2: if (random(6) == 0) s.view = View(random(4)); break;
+                case 2: if (random(4) == 0) s.view = View(random(4)); break;
                 case 3: s.touchedEncoder = random(9) - 1; break;
                 case 4: g_audio.activeVoices = uint8_t(random(256)); ++g_audio.sequence; break;
-                case 5:
+                case 5: s.engine = EngineId(random(kNumEngines)); break;
                 case 6:
+                case 7:
                     ++g_audio.sequence;
                     for (int p = 0; p < kScopePoints; ++p)
                         g_audio.scope[p] = std::sin(float(p) * float(random(9)) * 0.02f) * float(random(100)) * 0.01f;
+                    break;
+                case 8:
+                    g_audio.seqPlaying = random(2) == 1;
+                    g_audio.seqStep = uint32_t(random(64));
+                    ++g_audio.sequence;
+                    break;
+                case 9:
+                    s.selectedStep = random(kSeqSteps);
+                    break;
+                case 10: {
+                    SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
+                    SeqStep& st = trk.steps[random(kSeqSteps)];
+                    st.active = !st.active;
+                    st.velocity = uint8_t(1 + random(127));
+                    st.prob = uint8_t(random(101));
+                    st.note = uint8_t(36 + random(36));
+                    st.condB = uint8_t(1 + random(4));
+                    st.condA = uint8_t(1 + random(st.condB));
+                    st.ratchet = uint8_t(1 + random(4));
+                    ClearLocks(st);
+                    for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
+                        SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
+                    break;
+                }
+                case 11: {
+                    SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
+                    trk.length = uint8_t(1 + random(kSeqSteps));
+                    trk.euclidK = uint8_t(random(trk.length + 1));
+                    trk.euclidRotate = uint8_t(random(kSeqSteps));
+                    ApplyEuclidean(trk);
+                    break;
+                }
+                case 12:
+                    g_pattern.bpm = 60.0f + float(random(141));
+                    g_pattern.swing = float(random(76)) * 0.01f;
+                    g_pattern.playing = random(2) == 1;
+                    break;
+                case 13:
+                    if (random(3) == 0) s.overlay = Overlay(random(6));
+                    break;
+                case 14:
+                    s.padMode = PadMode(random(4));
+                    s.octave = random(8);
+                    break;
+                case 15:
+                    s.fixedVel = !s.fixedVel;
+                    s.fixedVelocity = 0.1f + float(random(91)) * 0.01f;
+                    break;
+                case 16:
+                    s.brain.root = uint8_t(random(12));
+                    s.brain.scale = ScaleId(random(int(ScaleId::Count)));
+                    s.brain.chord = ChordType(random(int(ChordType::Count)));
+                    s.brain.followMask = uint8_t(random(256));
+                    break;
+                case 17:
+                    s.rec = !s.rec;
+                    s.follow = !s.follow;
+                    s.noteRepeat = !s.noteRepeat;
+                    break;
+                case 18:
+                    s.repeatRate = RepeatRate(random(int(RepeatRate::Count)));
+                    s.repeatGate = 0.1f + float(random(86)) * 0.01f;
+                    s.repeatVel = 0.1f + float(random(91)) * 0.01f;
+                    break;
+                case 19:
+                    s.stripMode = StripMode(random(int(StripMode::Count)));
+                    s.stripPos = random(3) == 0 ? -1.0f : float(random(101)) * 0.01f;
+                    break;
+                case 20:
+                    s.masterVolume = float(random(101)) * 0.01f;
+                    s.transportFocus = uint8_t(random(4));
+                    break;
+                case 21:
+                    s.lockActive = !s.lockActive;
+                    s.eventsMode = !s.eventsMode;
+                    s.dupHeld = !s.dupHeld;
+                    s.automation = random(2) == 1;
+                    s.stepFull = random(4) == 0;
+                    break;
+                case 22: {
+                    const int t = random(kNumTracks);
+                    s.bank.activePat[t] = uint8_t(random(kPatternSlots));
+                    s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
+                    s.bank.filledMask[t] = uint8_t(random(16));
+                    break;
+                }
+                case 23:
+                    s.bank.activeScene = uint8_t(random(kNumScenes));
+                    s.bank.queuedScene = random(3) == 0 ? int8_t(-1) : int8_t(random(kNumScenes));
+                    s.bank.quantize = QuantizeMode(random(int(QuantizeMode::Count)));
+                    s.bank.songChain = !s.bank.songChain;
+                    s.bank.dupTarget = uint8_t(random(kPatternSlots));
+                    s.bank.mutateAmount = float(random(101)) * 0.01f;
+                    s.bank.hasUndo = !s.bank.hasUndo;
+                    s.bank.sceneFilledMask = uint8_t(random(256));
+                    break;
+                case 24:
+                    g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
+                    g_sampler.channels = uint8_t(1 + random(2));
+                    std::snprintf(g_sampler.name, sizeof g_sampler.name, "SAMPLE_%d.wav", random(1000));
+                    for (int c = 0; c < kOverviewColumns; ++c) {
+                        g_sampler.overview.high[c] = int8_t(random(128));
+                        g_sampler.overview.low[c] = int8_t(-random(128));
+                    }
+                    break;
+                case 25:
+                    g_sampler.listRead = random(4) != 0;
+                    g_sampler.folderFound = random(4) != 0;
+                    g_sampler.rowCount = random(kFileRows + 1);
+                    g_sampler.selectedRow = random(kFileRows);
+                    for (SamplerState::Row& row : g_sampler.rows) {
+                        std::snprintf(row.name, sizeof row.name, "FILE_%d.wav", random(1000));
+                        row.bytes = uint32_t(random(30000)) * 1000u;
+                    }
+                    std::snprintf(g_sampler.folder, sizeof g_sampler.folder, "/mnt/sd/%d", random(100));
+                    break;
+                case 28: {
+                    BrowserState& b = g_sampler.browser;
+                    b.type = uint8_t(random(BrowserState::kTypes));
+                    for (int& count : b.count) count = random(3) * random(100);
+                    std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
+                    std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
+                    b.selected = random(300);
+                    b.rowCount = random(kBrowserRows + 1);
+                    b.selectedRow = random(kBrowserRows);
+                    for (FileRow& row : b.rows) {
+                        std::snprintf(row.name, sizeof row.name, "FILE_%d.sf2", random(1000));
+                        row.bytes = uint32_t(random(30000)) * 1000u;
+                    }
+                    break;
+                }
+                case 30: {
+                    ProjectState& p = g_sampler.project;
+                    p.status = ProjectState::Status(random(7));
+                    std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
+                    std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
+                    std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
+                    p.listRead = random(4) != 0;
+                    p.count = random(100), p.selected = random(100);
+                    p.rowCount = random(kBrowserRows + 1), p.selectedRow = random(kBrowserRows);
+                    for (FileRow& row : p.rows) {
+                        std::snprintf(row.name, sizeof row.name, "PROJECT_%d.monad", random(1000));
+                        row.bytes = uint32_t(random(30000));
+                    }
+                    for (ProjectState::Track& track : p.tracks) {
+                        track.engine = EngineId(random(kNumEngines));
+                        std::snprintf(track.file, sizeof track.file, "FILE_%d.wav", random(100));
+                        track.load = ProjectState::Load(random(4));
+                    }
+                    break;
+                }
+                case 29: {
+                    BrowserState& b = g_sampler.browser;
+                    b.autoPreview = random(2) == 1;
+                    b.mono = random(2) == 1;
+                    b.level = float(random(101)) * 0.01f;
+                    b.preview = BrowserState::Preview(random(3));
+                    std::snprintf(b.message, sizeof b.message, "ERROR %d", random(10));
+                    break;
+                }
+                case 27: {
+                    FontPresets& font = g_sampler.font;
+                    font.count = random(2) ? 0 : 1 + random(random(2) ? 5 : kMaxFontPresets);
+                    for (int p = 0; p < font.count; ++p) {
+                        font.entries[p].bank = uint16_t(p < 200 ? 0 : p / 100);
+                        font.entries[p].number = uint16_t(random(128));
+                        std::snprintf(font.entries[p].name, sizeof font.entries[p].name, "PRESET %d", random(10000));
+                    }
+                    break;
+                }
+                case 26:
+                    g_sampler.poolLimit = 28u << 20;
+                    g_sampler.poolUsed = uint32_t(random(29)) << 20;
+                    g_sampler.status = SamplerState::Status(random(3));
+                    g_sampler.loadTrack = uint8_t(random(8));
+                    g_sampler.percent = uint8_t(random(101));
+                    g_sampler.fileCount = random(300);
+                    g_sampler.selectedFile = random(300);
+                    std::snprintf(g_sampler.message, sizeof g_sampler.message, "ERROR %d", random(10));
+                    break;
+                case 36: s.mutedTracks = uint8_t(random(256)); s.soloTracks = random(2) ? 0 : uint8_t(random(256)); break;
+                case 37: s.level[random(8)] = float(random(101)) * 0.01f; s.pan[random(8)] = float(random(101)) * 0.01f; break;
+                case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
+                case 40:
+                case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
+                case 42: if (random(3) == 0) s.perform = !s.perform; break;
+                case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
+                case 44: s.throwAmount = float(random(101)) * 0.01f; break;
+                case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
+                case 38:  // without a new scope picture
+                    g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
+                    g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
+                    g_audio.limiterGain = random(2) ? 1.0f : 0.05f + float(random(95)) * 0.01f;
                     break;
                 default: {
                     float& v = s.params[random(kNumParams)];
@@ -118,6 +321,21 @@ static void TestCost() {
     }
     s.track = 1;
     BytesFor(ui, panel, s, "select another track");
+    s.engine = EngineId::Plaits;
+    BytesFor(ui, panel, s, "switch engine");
+    s.view = View::Seq;
+    g_audio.seqPlaying = true;
+    g_audio.seqStep = 0;
+    BytesFor(ui, panel, s, "switch to SEQ view");
+    g_audio.seqStep = 1;
+    ++g_audio.sequence;
+    BytesFor(ui, panel, s, "SEQ playhead advance");
+    s.view = View::Mix;
+    BytesFor(ui, panel, s, "switch to MIX view");
+    for (float& m : g_audio.meter) m = 0.5f;
+    BytesFor(ui, panel, s, "8 meters jump up");
+    for (float& m : g_audio.meter) m *= 0.9f;
+    CHECK(BytesFor(ui, panel, s, "8 meters fall for one frame") < 20000);
 }
 
 static void WritePictures(const std::string& folder) {
@@ -133,9 +351,145 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sound_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sound_right.ppm", panel.screens[1]);
+
+    s.view = View::Sampler;
+    s.engine = EngineId::Sampler;
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::Sampler, 0, p);
+    s.params[0] = 0.08f, s.params[1] = 0.88f, s.params[2] = 7.0f / 15.0f;
+    g_sampler = SamplerState();
+    std::snprintf(g_sampler.name, sizeof g_sampler.name, "Amen_Break_165.wav");
+    g_sampler.frames = 480000, g_sampler.sampleRate = 48000, g_sampler.channels = 2;
+    for (int c = 0; c < kOverviewColumns; ++c) {
+        const float hit = std::exp(-float(c % 56) * 0.06f) * (0.6f + 0.4f * std::sin(float(c * c)));
+        g_sampler.overview.high[c] = int8_t(120.0f * hit), g_sampler.overview.low[c] = int8_t(-110.0f * hit);
+    }
+    std::snprintf(g_sampler.folder, sizeof g_sampler.folder, "/mnt/sd/SAMPLES");
+    g_sampler.listRead = g_sampler.folderFound = true;
+    g_sampler.rowCount = kFileRows, g_sampler.fileCount = 14, g_sampler.selectedRow = 2, g_sampler.selectedFile = 5;
+    for (int i = 0; i < kFileRows; ++i) {
+        std::snprintf(g_sampler.rows[i].name, sizeof g_sampler.rows[i].name, "Kick_Long_%d.wav", i + 3);
+        g_sampler.rows[i].bytes = uint32_t(i + 1) * 700000u;
+    }
+    g_sampler.poolUsed = 15u << 20, g_sampler.poolLimit = 28u << 20;
+    g_sampler.status = SamplerState::Status::Loading, g_sampler.loadTrack = 2, g_sampler.percent = 43;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sampler_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sampler_right.ppm", panel.screens[1]);
+
+    s.view = View::Mix;
+    for (int t = 0; t < 8; ++t) {
+        g_audio.meter[t] = std::pow(10.0f, -float(4 + t * 5 % 17) / 20.0f);
+        s.level[t] = 0.55f + float(t * 3 % 8) * 0.05f;
+        s.pan[t] = 0.5f + float(t % 3 - 1) * 0.2f;
+        s.pump[t] = 0.75f;
+    }
+    g_audio.output[0] = 0.8f, g_audio.output[1] = 0.6f, g_audio.limiterGain = 0.7f;
+    s.mutedTracks = 0x20, s.touchedEncoder = 1;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smix_left.ppm", panel.screens[0]);
+    for (int page = 0; page < kNumFxPages; ++page) {
+        s.fxPage = page;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/smix_right" + std::to_string(page) + ".ppm", panel.screens[1]);
+    }
+    s.perform = true, s.throwHeld = 1u << kLowPassThrow | 1u << kStutter16;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smix_perform.ppm", panel.screens[1]);
+    s.perform = false;
+    s.view = View::Sampler, s.touchedEncoder = -1;
+
+    s.overlay = Overlay::Browser;
+    BrowserState& b = g_sampler.browser;
+    b.count[0] = 14, b.count[1] = 3, b.count[2] = 2, b.selected = 5, b.rowCount = kBrowserRows, b.selectedRow = 3;
+    for (int i = 0; i < kBrowserRows; ++i) {
+        std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);
+        b.rows[i].bytes = uint32_t(i + 1) * 700000u;
+    }
+    b.preview = BrowserState::Preview::Loading;
+    g_sampler.status = SamplerState::Status::Idle;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sbrowser_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sbrowser_right.ppm", panel.screens[1]);
+    ProjectState& project = g_sampler.project;
+    std::snprintf(project.name, sizeof project.name, "PROJECT_002.monad");
+    std::snprintf(project.folder, sizeof project.folder, "/mnt/sd/PROJECTS");
+    project.count = project.rowCount = 3, project.selected = project.selectedRow = 1;
+    for (int i = 0; i < 3; ++i) {
+        std::snprintf(project.rows[i].name, sizeof project.rows[i].name, "PROJECT_00%d.monad", i + 1);
+        project.rows[i].bytes = uint32_t(5000 + i * 900);
+    }
+    for (int t = 0; t < 8; ++t) project.tracks[t].engine = EngineId(t % kNumEngines);
+    std::snprintf(project.tracks[3].file, 32, "BASS    1");
+    std::snprintf(project.tracks[4].file, 32, "Amen_Break_165.wav");
+    std::snprintf(project.tracks[5].file, 32, "General_User.sf2");
+    project.tracks[4].load = ProjectState::Load::Waiting, project.tracks[5].load = ProjectState::Load::Missing;
+    project.status = ProjectState::Status::Confirm;
+    s.overlay = Overlay::File;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::None;
+
+    s.automation = g_pattern.playing = true;
+    s.engine = EngineId::Plaits;
+    for (int slot : {int(kCutoff), int(kReso), int(kLockSendB), int(kLockLevel)})
+        for (int i = 2; i < 9; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
+    s.selectedStep = 8;
+    for (const View view : {View::Sound, View::Seq, View::Sampler, View::Mix}) {
+        s.view = view;
+        s.stepFull = view == View::Mix;
+        CHECK(ui.Render(s, panel));
+        const std::string name = folder + "/sauto" + std::to_string(int(view));
+        WritePpm(name + "_left.ppm", panel.screens[0]);
+        WritePpm(name + "_right.ppm", panel.screens[1]);
+    }
+    s.overlay = Overlay::Pattern;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sauto_events.ppm", panel.screens[1]);
+    s.overlay = Overlay::None;
+    s.automation = s.stepFull = g_pattern.playing = false;
+    s.view = View::Sampler;
+
+    s.engine = EngineId::SoundFont;
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::SoundFont, 0, p);
+    static const char* const names[] = {"Grand Piano", "Bright Piano", "Electric Piano", "Harpsichord", "Celesta",
+                                        "Glockenspiel", "Music Box", "Vibraphone", "Marimba", "Standard Kit"};
+    std::snprintf(g_sampler.name, sizeof g_sampler.name, "General_User.sf2");
+    g_sampler.frames = 0;
+    g_sampler.font.count = 10;
+    for (int i = 0; i < 10; ++i) {
+        FontPresets::Entry& entry = g_sampler.font.entries[i];
+        entry.bank = i == 9 ? 128 : 0, entry.number = uint16_t(i == 9 ? 0 : i);
+        std::snprintf(entry.name, sizeof entry.name, "%s", names[i]);
+    }
+    s.params[1] = 0.6f;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sampler_font_left.ppm", panel.screens[0]);
+    s.view = View::Sound;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sound_font_left.ppm", panel.screens[0]);
+}
+
+static void TestAlignment() {
+    Framebuffer now(kScreenW, kScreenH), sent(kScreenW, kScreenH);
+    const Rect full{0, 0, kScreenW, kScreenH};
+    const int xs[] = {0, 1, 2, 3, 4, 233, 246, 476, 477, 478, 479};
+    const int ys[] = {0, 1, 2, 3, 38, 181, 270, 271};
+    for (int y : ys) {
+        for (int x : xs) {
+            now.Row(y)[x] = 0xFFFF;
+            const Rect r = ChangedArea(now, sent, full);
+            CHECK(!r.Empty() && r.Contains(x, y));
+            CHECK(r.x >= 0 && r.y >= 0 && r.x + r.w <= kScreenW && r.y + r.h <= kScreenH);
+            CHECK(r.x % 4 == 0 && r.w % 4 == 0 && r.y % 2 == 0 && r.h % 2 == 0,
+                  "bad rect (%d,%d,%d,%d) for (%d,%d)", r.x, r.y, r.w, r.h, x, y);
+            now.Row(y)[x] = 0;
+        }
+    }
 }
 
 int main(int argc, char** argv) {
+    TestAlignment();
     TestCost();
     TestRandom();
     if (argc > 1) WritePictures(argv[1]);

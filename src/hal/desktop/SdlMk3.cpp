@@ -9,6 +9,10 @@
 #include <thread>
 
 #include "engine/Params.h"
+#include "engine/Sequencer.h"
+#include "ui/BrowserView.h"
+#include "ui/FileView.h"
+#include "ui/PerformView.h"
 #include "ui/UiState.h"
 
 namespace monad {
@@ -126,7 +130,44 @@ void SdlMk3::Touch(int encoder) {
     if (encoder >= 0) Push(InputEvent::Type::EncoderTouch, encoder, 1.0f);
 }
 
+// The pads and the strip are on the right screen while PERFORM is held.
+bool SdlMk3::PressPerformPage(int x, int y) {
+    {
+        std::lock_guard<std::mutex> lock(screenMutex_);
+        if (!panel_.perform) return false;
+    }
+    x -= kScreenX[1];
+    y -= kScreenY;
+    if (perform::kAmount.Contains(x, y)) {
+        draggingAmount_ = true;
+        DragAmount(x + kScreenX[1]);
+        return true;
+    }
+    for (int pad = 0; pad < 16; ++pad)
+        if (perform::PadRect(pad).Contains(x, y)) {
+            throwPad_ = pad;
+            Push(InputEvent::Type::PadHit, pad, 1.0f);
+            return true;
+        }
+    return false;
+}
+
+void SdlMk3::DragAmount(int x) {
+    const float at = float(x - kScreenX[1] - perform::kAmount.x) / float(perform::kAmount.w);
+    Push(InputEvent::Type::StripTouch, 0, std::min(1.0f, std::max(0.0f, at)));
+}
+
+void SdlMk3::ReleasePerformPage() {
+    if (throwPad_ >= 0) Push(InputEvent::Type::PadHit, throwPad_, 0.0f);
+    if (draggingAmount_) Push(InputEvent::Type::StripTouch, 0, -1.0f);
+    throwPad_ = -1;
+    draggingAmount_ = false;
+}
+
 void SdlMk3::ReleaseAllNotes() {
+    ReleasePerformPage();
+    Push(InputEvent::Type::Button, int(Button::StripPerform), 0.0f);
+    Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
     for (int& note : keyNote_) {
         if (note >= 0) Push(InputEvent::Type::NoteOff, note, 0.0f);
         note = -1;
@@ -145,6 +186,17 @@ void SdlMk3::HandleKey(int key, bool down) {
         }
         return;
     }
+    if (key == SDL_SCANCODE_Q) {
+        const bool shift = down && (SDL_GetModState() & KMOD_SHIFT) != 0;
+        if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 1.0f);
+        Push(InputEvent::Type::Button, int(Button::StripPerform), down ? 1.0f : 0.0f);
+        if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+        return;
+    }
+    if (key == SDL_SCANCODE_C) {
+        Push(InputEvent::Type::Button, int(Button::Erase), down ? 1.0f : 0.0f);
+        return;
+    }
     if (!down) return;
     const auto press = [this](Button b, int offset = 0) { Push(InputEvent::Type::Button, int(b) + offset, 1.0f); };
     if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F4)
@@ -153,12 +205,28 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::Track1, key - SDL_SCANCODE_1);
     else if (key == SDL_SCANCODE_M)
         press(Button::Mute);
+    else if (key == SDL_SCANCODE_R)
+        press(Button::Auto);
+    else if (key == SDL_SCANCODE_N)
+        press(Button::Engine);
+    else if (key == SDL_SCANCODE_SPACE)
+        press(Button::Play);
     else if (key == SDL_SCANCODE_TAB)
         showDirty_ = !showDirty_;
     else if (key == SDL_SCANCODE_Z)
         octave_ = std::max(0, octave_ - 1);
     else if (key == SDL_SCANCODE_X)
         octave_ = std::min(7, octave_ + 1);
+    else if (key == SDL_SCANCODE_UP)
+        Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    else if (key == SDL_SCANCODE_DOWN)
+        Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P) {
+        const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
+        if (shift) press(Button::Shift);
+        press(key == SDL_SCANCODE_B ? Button::Browser : key == SDL_SCANCODE_P ? Button::File : Button::NavPush);
+        if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    }
 }
 
 void SdlMk3::HandleEvent(const SDL_Event& e) {
@@ -176,7 +244,9 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             if (e.window.event == SDL_WINDOWEVENT_LEAVE && dragging_ < 0) Touch(-1);
             break;
         case SDL_MOUSEMOTION:
-            if (dragging_ >= 0) {
+            if (draggingAmount_) {
+                DragAmount(e.motion.x);
+            } else if (dragging_ >= 0) {
                 const int moved = dragY_ - e.motion.y;
                 if (moved != 0) {
                     const float fine = SDL_GetModState() & KMOD_SHIFT ? 0.2f : 1.0f;
@@ -188,7 +258,7 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             }
             break;
         case SDL_MOUSEBUTTONDOWN: {
-            if (e.button.button != SDL_BUTTON_LEFT) break;
+            if (e.button.button != SDL_BUTTON_LEFT || PressPerformPage(e.button.x, e.button.y)) break;
             const int knob = EncoderAt(e.button.x, e.button.y);
             if (knob >= 0) {
                 Touch(knob);
@@ -199,12 +269,26 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             }
             const int b = ButtonAt(e.button.x, e.button.y);
             if (b >= 0 && b < 4) Push(InputEvent::Type::Button, b, 1.0f);
+            if (b == 4) Push(InputEvent::Type::Button, int(Button::Play), 1.0f);
+            if (b == 5) Push(InputEvent::Type::Button, int(Button::Engine), 1.0f);
             if (b == 6) Push(InputEvent::Type::Button, int(Button::Mute), 1.0f);
             if (b == 7) showDirty_ = !showDirty_;
             if (b >= 8) Push(InputEvent::Type::Button, int(Button::Track1) + b - 8, 1.0f);
+            if (b < 0) {
+                int view = 0;
+                {
+                    std::lock_guard<std::mutex> lock(screenMutex_);
+                    view = panel_.view;
+                }
+                const int lx = e.button.x - kScreenX[0];
+                const int ly = e.button.y - kScreenY;
+                if (view == 1 && lx >= 16 && lx < 16 + 16 * 28 && ly >= 36 && ly <= 184)
+                    Push(InputEvent::Type::StepToggle, (lx - 16) / 28, 1.0f);
+            }
             break;
         }
         case SDL_MOUSEBUTTONUP:
+            if (e.button.button == SDL_BUTTON_LEFT) ReleasePerformPage();
             if (e.button.button == SDL_BUTTON_LEFT && dragging_ >= 0) {
                 dragging_ = -1;
                 SDL_CaptureMouse(SDL_FALSE);
@@ -270,10 +354,12 @@ void SdlMk3::Draw() {
         const Rect r = ButtonRect(i);
         const bool track = i >= 8;
         const bool muted = track ? panel.mutedTracks >> (i - 8) & 1 : panel.mutedTracks >> panel.track & 1;
-        const bool available = i != 4 && i != 5;  // PLAY and ENGINE arrive in Milestone 3
+        const bool available = true;
         bool lit = false;
         Color light = accent;
         if (i < 4) lit = i == panel.view;
+        if (i == 4) lit = panel.playing, light = 0x34D399;
+        if (i == 5) lit = true;
         if (i == 6) lit = muted, light = 0xFB7185;
         if (i == 7) lit = showDirty_, light = 0xFBBF24;
         if (track) lit = i - 8 == panel.track, light = kTrackColors[i - 8];
@@ -301,7 +387,16 @@ void SdlMk3::Draw() {
         const Point line[2] = {{x + std::cos(a) * 12.0f, y + std::sin(a) * 12.0f},
                                {x + std::cos(a) * 21.0f, y + std::sin(a) * 21.0f}};
         c.Polyline(line, 2, 3.0f, 0xE2E8F0);
-        const char* label = panel.view == 0 ? ParamName(i) : "-";
+        const char* label = panel.overlay == Overlay::Browser ? browser::ParamName(i)
+                            : panel.overlay == Overlay::File ? file::ParamName(i)
+                            : panel.overlay == Overlay::Pad
+                                ? PadOverlayParamName(i)
+                                : (panel.overlay == Overlay::Transport
+                                       ? TransportOverlayParamName(i)
+                                       : (panel.overlay == Overlay::Pattern
+                                              ? PatternOverlayParamName(i)
+                                              : (panel.view == 0 ? ParamName(panel.engine, i)
+                                                                 : (panel.view == 1 ? SeqParamName(i) : "-"))));
         c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, label, touched ? accent : 0x94A3B8);
     }
 
@@ -310,8 +405,8 @@ void SdlMk3::Draw() {
                   100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
     std::snprintf(line, sizeof line,
-                  "A-K PLAY   Z/X OCTAVE %d   1-8 TRACK   F1-F4 VIEW   M MUTE   TAB DIRTY RECTS   "
-                  "DRAG OR SCROLL KNOBS, SHIFT = FINE", octave_);
+                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   B BROWSE   P FILE   Q PERFORM   R AUTO   C ERASE   M MUTE   TAB DIRTY",
+                  octave_);
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
 
     SDL_UpdateTexture(texture_, nullptr, c.Row(0), kW * 2);

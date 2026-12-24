@@ -1,0 +1,231 @@
+#include <sys/resource.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "app/App.h"
+#include "hal/linux/AlsaBackend.h"
+#include "hal/linux/Mk3Usb.h"
+#include "hal/linux/WebMk3.h"
+
+using namespace monad;
+
+namespace {
+
+volatile std::sig_atomic_t g_stop = 0;
+
+void HandleSignal(int) { g_stop = 1; }
+
+// Best-effort governor switch so single-core embedded CPUs do not downclock between periods.
+class CpuGovernorGuard {
+public:
+    CpuGovernorGuard() {
+        if (FILE* f = std::fopen(kGovernorPath, "r")) {
+            char buf[64]{};
+            if (std::fgets(buf, sizeof buf, f)) {
+                previous_ = buf;
+                while (!previous_.empty() &&
+                       (previous_.back() == '\n' || previous_.back() == '\r' || previous_.back() == ' ')) {
+                    previous_.pop_back();
+                }
+            }
+            std::fclose(f);
+        }
+        if (!previous_.empty() && previous_ != "performance") {
+            changed_ = WriteGovernor("performance");
+        }
+    }
+
+    ~CpuGovernorGuard() {
+        if (changed_ && !previous_.empty()) WriteGovernor(previous_.c_str());
+    }
+
+    CpuGovernorGuard(const CpuGovernorGuard&) = delete;
+    CpuGovernorGuard& operator=(const CpuGovernorGuard&) = delete;
+
+private:
+    static constexpr const char* kGovernorPath = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
+
+    static bool WriteGovernor(const char* value) {
+        FILE* f = std::fopen(kGovernorPath, "w");
+        if (!f) return false;
+        const bool ok = std::fputs(value, f) >= 0;
+        return std::fclose(f) == 0 && ok;
+    }
+
+    std::string previous_;
+    bool changed_ = false;
+};
+
+int Usage(FILE* out) {
+    std::fprintf(out,
+                 "monad-pico (Linux)\n"
+                 "  --auto        use MK3 USB if connected, else web UI (default)\n"
+                 "  --mk3         force Maschine MK3 USB (hidraw + usbdevfs)\n"
+                 "  --web         force web UI bridge\n"
+                 "  --bgr565      swap R/B channels on MK3 screen packets\n"
+                 "  --no-rle      disable run-length encoding on MK3 screens\n"
+                 "  --no-btn-leds disable MK3 0x80 button LED output reports\n"
+                 "  --dump-hid    hex-dump raw MK3 HID reports to stdout\n"
+                 "  --port N      web UI port (default 8080)\n"
+                 "  --card N      ALSA card index (default auto)\n"
+                 "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
+                 "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
+                 "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
+                 "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
+                 "  --no-audio    run without an ALSA device\n"
+                 "  --help        show this help\n");
+    return out == stdout ? 0 : 1;
+}
+
+enum class Mode { Auto, Mk3, Web };
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    int port = 8080;
+    int card = -1;
+    bool noAudio = false, downmix = false;
+    std::vector<std::string> wavs;
+    std::string samples = "/mnt/sd/SAMPLES";
+    std::string projects = "/mnt/sd/PROJECTS";
+    Mode mode = Mode::Auto;
+    Mk3Usb::Options mk3Options;
+
+    for (int i = 1; i < argc; ++i) {
+        const auto is = [&](const char* flag) { return std::strcmp(argv[i], flag) == 0; };
+        if (is("--help") || is("-h")) {
+            return Usage(stdout);
+        } else if (is("--auto")) {
+            mode = Mode::Auto;
+        } else if (is("--mk3")) {
+            mode = Mode::Mk3;
+        } else if (is("--web")) {
+            mode = Mode::Web;
+        } else if (is("--bgr565")) {
+            mk3Options.bgr565 = true;
+        } else if (is("--no-rle")) {
+            mk3Options.useRle = false;
+        } else if (is("--no-btn-leds")) {
+            mk3Options.buttonLeds = false;
+        } else if (is("--dump-hid")) {
+            mk3Options.dumpHid = true;
+        } else if (is("--port") && i + 1 < argc) {
+            port = std::atoi(argv[++i]);
+            if (port <= 0 || port > 65535) return Usage(stderr);
+        } else if (is("--card") && i + 1 < argc) {
+            card = std::atoi(argv[++i]);
+            if (card < 0) return Usage(stderr);
+        } else if (is("--samples") && i + 1 < argc) {
+            samples = argv[++i];
+        } else if (is("--projects") && i + 1 < argc) {
+            projects = argv[++i];
+        } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
+            wavs.push_back(argv[++i]);
+        } else if (is("--downmix")) {
+            downmix = true;
+        } else if (is("--no-audio")) {
+            noAudio = true;
+        } else {
+            return Usage(stderr);
+        }
+    }
+
+    std::signal(SIGINT, HandleSignal);
+    std::signal(SIGTERM, HandleSignal);
+    std::signal(SIGPIPE, SIG_IGN);
+
+    CpuGovernorGuard governor;
+
+    const bool wantMk3 = mode == Mode::Mk3 || (mode == Mode::Auto && Mk3Usb::IsConnected());
+    std::unique_ptr<Mk3Usb> mk3Usb;
+    std::unique_ptr<WebMk3> web;
+    Mk3Backend* backend = nullptr;
+
+    if (wantMk3) {
+        mk3Usb = std::make_unique<Mk3Usb>(mk3Options);
+        std::string err;
+        if (mk3Usb->Open(err)) {
+            backend = mk3Usb.get();
+        } else {
+            std::fprintf(stderr, "Cannot open Maschine MK3 USB: %s\n", err.c_str());
+            std::fflush(stderr);
+            if (mode == Mode::Mk3) return 1;
+            mk3Usb.reset();
+        }
+    }
+
+    if (!backend) {
+        web = std::make_unique<WebMk3>(port);
+        std::string webError;
+        if (!web->Start(webError)) {
+            std::fprintf(stderr, "Cannot start WebMk3 on port %d: %s\n", port, webError.c_str());
+            std::fflush(stderr);
+            return 1;
+        }
+        backend = web.get();
+    }
+
+    auto app = std::make_unique<App>(*backend);
+    app->SetSampleFolder(samples);
+    app->SetProjectFolder(projects);
+    // On Linux this changes the calling thread only, not the whole process.
+    app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
+    app->SetLoaderFlush([] { sync(); });
+    for (size_t i = 0; i < wavs.size(); ++i) {
+        std::string why;
+        if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
+    }
+
+    std::unique_ptr<AudioBackend> audio;
+    if (!noAudio) {
+        auto alsa = std::make_unique<AlsaBackend>(card);
+        if (alsa->Start(App::AudioCallback, app.get())) {
+            audio = std::move(alsa);
+        } else {
+            std::fprintf(stderr, "ALSA open failed: %s (falling back to null audio)\n", alsa->Error());
+            std::fflush(stderr);
+        }
+    }
+    if (!audio) {
+        auto nullAudio = std::make_unique<LinuxNullAudioBackend>();
+        if (!nullAudio->Start(App::AudioCallback, app.get())) {
+            std::fprintf(stderr, "Null audio failed: %s\n", nullAudio->Error());
+            std::fflush(stderr);
+            if (web) web->Stop();
+            if (mk3Usb) mk3Usb->Close();
+            return 1;
+        }
+        audio = std::move(nullAudio);
+    }
+
+    app->Start();
+
+    if (mk3Usb) {
+        std::printf("MONAD-PICO connected to Maschine MK3 USB (hidraw + usbdevfs%s%s)\n",
+                    mk3Options.useRle ? ", RLE" : "", mk3Options.bgr565 ? ", BGR565" : "");
+    } else {
+        std::printf("MONAD-PICO listening on http://0.0.0.0:%d/\n", port);
+    }
+    std::printf("Audio: %s\n", audio->Description());
+    std::fflush(stdout);
+
+    while (!g_stop) {
+        if (web) web->SetStatus(app->AudioLoad(), audio->Description());
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+
+    app->Stop();
+    audio->Stop();
+    if (web) web->Stop();
+    if (mk3Usb) mk3Usb->Close();
+    return 0;
+}

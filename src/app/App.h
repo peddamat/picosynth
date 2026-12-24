@@ -1,13 +1,20 @@
-// Wires the three threads together.
+// Wires the threads together.
 //
 //   input thread --(AudioEvent ring)--> audio thread
 //   audio thread --(AudioSnapshot)----> UI thread
 //   input thread --(Model atomics)----> UI thread
+//   input thread <--(rings, FileList)-> sample loader thread (see SampleLoader.h)
 #pragma once
 #include <atomic>
+#include <chrono>
+#include <memory>
+#include <string>
 #include <thread>
 
+#include "app/Project.h"
+#include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
+#include "engine/Sample.h"
 #include "hal/AudioBackend.h"
 #include "hal/Mk3Backend.h"
 #include "ui/Ui.h"
@@ -16,11 +23,20 @@ namespace monad {
 
 class App {
 public:
-    explicit App(Mk3Backend& mk3);
+    explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
     ~App() { Stop(); }
 
-    void Start();  // input and UI threads
+    void Start();  // input, UI and loader threads
     void Stop();
+
+    // Before Start only. The loader's setup function runs on its own thread.
+    void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
+    void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
+    void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
+    void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
+
+    // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
+    bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
 
     // Give this to AudioBackend::Start, with the App as user pointer.
     static void AudioCallback(void* app, float* stereo, size_t frames);
@@ -32,20 +48,206 @@ private:
     // Written by the input thread only.
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
-        std::atomic<uint8_t> muted{0};
+        std::atomic<uint8_t> muted{0}, solo{0};
+        std::atomic<uint8_t> engine[kNumTracks];
+        std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<uint8_t> padMode{0};
+        std::atomic<uint8_t> overlay{0};
+        std::atomic<bool> fixedVel{false};
+        std::atomic<float> fixedVelocity{110.0f / 127.0f};
+        std::atomic<int> octave{2};
+        std::atomic<bool> rec{false};
+        std::atomic<bool> follow{true};
+        std::atomic<bool> eraseHeld{false};
+        std::atomic<bool> noteRepeat{false};
+        std::atomic<uint8_t> repeatRate{uint8_t(RepeatRate::Sixteenth)};
+        std::atomic<float> repeatGate{0.65f};
+        std::atomic<float> repeatVel{0.88f};
+        std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
+        std::atomic<float> stripPos{-1.0f};
+        std::atomic<float> masterVolume{1.0f};
+        std::atomic<uint8_t> transportFocus{0};
+        std::atomic<bool> lockActive{false};
+        std::atomic<bool> eventsMode{false};
+        std::atomic<bool> automation{false};
+        std::atomic<bool> stepFull{false};
+        std::atomic<bool> dupHeld{false};
+        std::atomic<uint8_t> patternFocus{0};
+        std::atomic<uint8_t> activePat{0};
+        std::atomic<uint8_t> activeScene{0};
+        std::atomic<bool> songChain{false};
         std::atomic<float> params[kNumTracks][kNumParams];
+        std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks], pump[kNumTracks];
+        std::atomic<float> fx[kNumFxParams];
+        std::atomic<int> fxPage{0};
+        std::atomic<bool> perform{false};
+        std::atomic<uint16_t> throwHeld{0};
+        std::atomic<float> throwAmount{kThrowAmount};
     };
 
     void InputLoop();
     void UiLoop();
     void Handle(const InputEvent& event);
     void SendToAudio(const AudioEvent& event);
+    void SyncTrackMutes();
+    void PublishPattern();
+    void PublishBrain();
+    void PublishBank();
+    void SyncActiveTrackToBank(int track);
+    void RequestPatternSlot(int track, int slot);
+    void ApplyPatternSlot(int track, int slot);
+    void RequestScene(int sceneIdx);
+    void ApplyScene(int sceneIdx);
+    void ServicePatternQueue();
+    void ServiceEngineSwaps();
+    void RequestEngineSwap(int track, EngineId engine);
+    bool StartEngineSwap(int track, EngineId engine);
+    EngineId NextEngine(int track, EngineId current) const;
+    void AssignFile(int track, LoadedFile file, const char* name, bool downmix);
+    void SetTrackEngine(int track, EngineId engine);
+    float EngineDefault(int track, EngineId engine, int slot) const;
+    void SelectFile(int direction);
+    void LoadSelectedFile(const char* name, bool downmix);
+    void HandleBrowserEncoder(int slot, float change);
+    void SelectBrowserFile(int direction);
+    void RequestPreview(std::chrono::milliseconds delay);
+    void DropPreview();
+    bool PreviewInTheWay(const char* name);
+    void ServicePreview();
+    bool RefreshFileList();
+    void UpdateBrowserLists();
+    const char* BrowserFile() const;
+    void SelectVoice(int direction);
+    bool BankReady() const;
+    void ServiceBank();
+    ProjectData CollectProject() const;
+    void ApplyProject(const ProjectData& project);
+    void SelectProject(int direction);
+    void SaveProject(bool asNew);
+    void LoadSelectedProject();
+    void ServiceProjects();
+    void PublishProject();
+    void ServiceLoader();
+    void HandleLoadResult(const LoadResult& result);
+    void PublishSampler();
+    void HandlePadHit(int pad, float velocity);
+    void HandleStripTouch(float pos);
+    void ReleaseStripState();
+    void HandlePerform(bool down);
+    bool PerformActive() const { return performHeld_ || performLatched_; }
+    void SetThrowAmount(float amount);
+    void StartThrow(int pad);
+    void EndThrow(int pad);
+    void ServicePerform();
+    void HandleTapTempo();
+    void TurnTrackKnob(int slot, int encoder, float change);
+    void EraseAutomation(int track, int slot);
+    void StopAutomation();
+    void ServiceAutomation();
 
     Mk3Backend& mk3_;
+    SamplePool samplePool_;
+    SampleLoader loader_{samplePool_};
+    LoadedFile trackFile_[kNumTracks];  // input thread
+    struct TrackSource {  // what a project has to remember. The file may be missing
+        char file[kMaxFileName] = {};
+        bool downmix = false;
+        bool hasPatch = false;
+        Dx7Patch patch;
+    };
+    TrackSource sources_[kNumTracks];
+    struct TrackLoad {
+        uint32_t serial = 0;       // of the newest request. Results of older ones are thrown away
+        bool wanted = false;       // not sent to the loader yet
+        bool unloadFirst = false;  // waiting for the old file to leave RAM
+        bool downmix = false;
+        bool keepEngine = false;  // for a project, where the track may play something else
+        char name[kMaxFileName] = {};
+    };
+    TrackLoad loads_[kNumTracks];
+    int loadingTrack_ = -1;  // one file at a time, so that a newer pick replaces one that still waits
+    int selectedFile_ = 0;
+    char selectedName_[kMaxFileName] = {};
+    uint32_t seenList_ = 0;
+    struct BrowserList {
+        uint16_t files[kMaxFiles];  // indexes into the loader's list for this type
+        int count = 0;
+        int selected = 0;
+        char name[kMaxFileName] = {};  // of the selected file
+    };
+    BrowserList browserLists_[BrowserState::kTypes];
+    std::unique_ptr<Dx7Bank> dx7Bank_;     // the selected one, null if it could not be read
+    char bankName_[kMaxFileName] = {};  // which file dx7Bank_ came from, empty if none was read
+    char bankAsked_[kMaxFileName] = {};
+    bool bankPending_ = false;
+    int voice_ = 0;
+    uint32_t seenProjects_ = 0;
+    int selectedProject_ = 0;
+    char selectedProjectName_[kMaxFileName] = {};
+    char projectName_[kMaxFileName] = {};  // where SHIFT + FILE saves, empty for a new project
+    std::string savedProject_;             // as it was last saved or loaded, to notice changes
+    std::string savingProject_;
+    bool projectBusy_ = false;
+    float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
+    int browserTurnSlot_ = -1;
+    struct PreviewRequest {
+        bool wanted = false;  // not sent to the loader yet
+        std::chrono::steady_clock::time_point due{};
+        bool cancelled = false;           // the loader's result comes too late
+        char current[kMaxFileName] = {};  // the file being loaded or played, empty if none
+    };
+    PreviewRequest preview_;
+    SamplerState sampler_;
+    Snapshot<SamplerState> uiSampler_;
+    int samplerTrack_ = -1;      // what sampler_ was last filled for
+    const void* samplerShown_ = nullptr;
     AudioCore core_;
     Ui ui_;
     Model model_;
-    uint8_t noteTrack_[128] = {};  // input thread: the track each held note was started on
+    PatternState pattern_;
+    Snapshot<PatternState> uiPattern_;
+    BrainState brain_;
+    Snapshot<BrainState> uiBrain_;
+    SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
+    SeqTrackPattern undoPattern_[kNumTracks];
+    bool hasUndo_[kNumTracks] = {};
+    SceneSlot scenes_[kNumScenes];
+    PatternBankSummary bank_;
+    Snapshot<PatternBankSummary> uiBank_;
+    float lockParams_[kNumTracks][kNumParams] = {};
+    bool lockActive_ = false;
+    bool dupHeld_ = false;
+    struct KnobRecording {  // a knob that AUTO is writing into the steps
+        bool on = false;
+        int encoder = 0;
+        float value = 0.0f;
+        std::chrono::steady_clock::time_point lastTurn{};
+    };
+    KnobRecording recording_[kNumLockSlots];
+    int recordingTrack_ = 0;
+    uint32_t recordedStep_ = 0;  // the last step they were written into
+    uint32_t rngState_ = 0xC0FFEE11u;
+    uint32_t lastQuantStep_ = 0;
+    uint32_t sceneStartStep_ = 0;
+    float seqEnc_[kNumTracks][4] = {};
+    float seqGlobalEnc_[4] = {};
+    uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
+    uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
+    uint8_t padHeldCount_[16] = {};
+    uint8_t padHeldTrack_[16] = {};
+    bool shiftHeld_ = false;
+    bool eraseHeld_ = false;
+    std::chrono::steady_clock::time_point lastStopTime_{};
+    bool hasLastStop_ = false;
+    std::chrono::steady_clock::time_point tapTimes_[4]{};
+    int tapCount_ = 0;
+    bool performHeld_ = false, performLatched_ = false;
+    bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
+    std::chrono::steady_clock::time_point performDown_{};
+    uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    int stripStrumNote_ = -1;
+    uint8_t stripStrumTrack_ = 0;
+    int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer
     std::atomic<bool> running_{false};
     std::atomic<float> load_{0.0f};
     bool audioThreadReady_ = false;

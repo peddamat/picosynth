@@ -1,8 +1,6 @@
 #include <dirent.h>
 #include <pthread.h>
 #include <sched.h>
-#include <malloc.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -49,27 +47,6 @@ static std::string ReadText(const std::string& path) {
     return text;
 }
 
-void UseSmallThreadStacks() {
-    pthread_attr_t attributes;
-    pthread_attr_init(&attributes);
-    pthread_attr_setstacksize(&attributes, 512 * 1024);
-    pthread_setattr_default_np(&attributes);
-    pthread_attr_destroy(&attributes);
-    // One heap for all threads. Otherwise glibc maps a new heap per thread, and locking memory
-    // locks those too.
-    mallopt(M_ARENA_MAX, 1);
-}
-
-double LockMemory() {
-    if (mlockall(MCL_CURRENT | MCL_FUTURE) != 0) return -1.0;
-    const std::string status = ReadText("/proc/self/status");
-    // Locking loads every page into RAM, so resident memory is what it really costs.
-    const size_t at = status.find("VmRSS:");
-    return at == std::string::npos ? 0.0 : std::atoi(status.c_str() + at + 6) / 1024.0;
-}
-
-void UnlockMemory() { munlockall(); }
-
 static bool Exists(const char* path) { return access(path, F_OK) == 0; }
 
 static std::vector<std::string> List(const char* folder) {
@@ -111,17 +88,19 @@ void ShowSystem() {
     const std::string most = ReadText("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq");
     Say("cpu       %d core(s), now %d MHz, max %d MHz, governor was %s\n", int(sysconf(_SC_NPROCESSORS_ONLN)),
         std::atoi(mhz.c_str()) / 1000, std::atoi(most.c_str()) / 1000, ReadText(kGovernor).c_str());
-    Say("drivers   hid %s, usb sound %s, usb host %s\n", Exists("/sys/bus/hid") ? "yes" : "NO",
+    Say("drivers   hid %s, hidraw %s, usb sound %s, usb host %s\n", Exists("/sys/bus/hid") ? "yes" : "NO",
+        Exists("/sys/class/hidraw") ? "yes" : "NO",
         Exists("/sys/bus/usb/drivers/snd-usb-audio") ? "yes" : "NO",
         Exists("/sys/bus/platform/drivers/xhci-hcd") ? "yes" : "NO");
     std::string usbDrivers;
-    for (const auto& name : List("/sys/bus/usb/drivers")) usbDrivers += " " + name;
-    Say("usb drivers%s\n", usbDrivers.c_str());
+    for (const auto& name : List("/sys/bus/usb/drivers"))
+        if (name[0] != '.') usbDrivers += " " + name;
+    Say("usb drivers%s\n", usbDrivers.empty() ? " none" : usbDrivers.c_str());
     std::string modules;
     const std::string loaded = ReadText("/proc/modules");
     for (size_t at = 0; at < loaded.size();) {
-        const size_t end = loaded.find('\n', at);
         modules += " " + loaded.substr(at, loaded.find(' ', at) - at);
+        const size_t end = loaded.find('\n', at);
         if (end == std::string::npos) break;
         at = end + 1;
     }
@@ -147,7 +126,7 @@ void ShowMemory() {
     Say("\n== MEMORY\n");
     Say("total %.1f MB, available now %.1f MB\n", mb("MemTotal:"), mb("MemAvailable:"));
     Say("reserved for the camera (CMA) %.1f MB, of which free %.1f MB\n", mb("CmaTotal:"), mb("CmaFree:"));
-    Say("free %.1f MB, cached %.1f MB, kernel slab %.1f MB, page tables %.1f MB\n", mb("MemFree:"), mb("Cached:"),
+    Say("free %.1f MB, cached %.1f MB, kernel slab %.1f MB, page tables %.1f MB\n", mb("MemFree:"), mb("\nCached:"),
         mb("Slab:"), mb("PageTables:"));
     Say("boot options: %s\n", ReadText("/proc/cmdline").c_str());
     Say("the groovebox wants about 34 MB: 28 samples, 4 engines and effects, 2 screens and program\n");
@@ -175,5 +154,7 @@ void ShowUsb() {
 int FindUsbSoundCard() {
     for (int card = 0; card < 8; ++card)
         if (Exists(("/proc/asound/card" + std::to_string(card) + "/usbid").c_str())) return card;
+    for (int card = 0; card < 8; ++card)
+        if (ReadText("/proc/asound/card" + std::to_string(card) + "/id") == "UAC2Gadget") return card;
     return -1;
 }

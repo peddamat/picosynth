@@ -1,0 +1,1085 @@
+// The WAV reader, the sample pool, the sampler and SoundFont engines and the loader thread.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <random>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "MakeSoundFont.h"
+#include "app/SampleLoader.h"
+#include "check.h"
+#include "engine/AudioCore.h"
+#include "engine/Params.h"
+#include "engine/SampleVoice.h"
+#include "engine/WavReader.h"
+
+using namespace monad;
+
+// ---- Builds WAV files in memory.
+
+static void Put(std::string& s, uint32_t v, int bytes) {
+    for (int i = 0; i < bytes; ++i) s.push_back(char(v >> (8 * i) & 255));
+}
+
+struct WavSpec {
+    int tag = 1, channels = 1, rate = 48000, bits = 16;
+    bool extensible = false, oddChunk = false;
+};
+
+static std::string MakeWav(const WavSpec& spec, const std::vector<float>& values) {
+    std::string data;
+    for (float v : values) {
+        if (spec.tag == 3) {
+            uint32_t raw;
+            std::memcpy(&raw, &v, 4);
+            Put(data, raw, 4);
+        } else {
+            const double full = spec.bits == 16 ? 32768.0 : 8388608.0;
+            Put(data, uint32_t(int32_t(std::lrint(double(v) * full))), spec.bits / 8);
+        }
+    }
+    std::string body = "WAVE";
+    if (spec.oddChunk) {
+        body += "LIST";
+        Put(body, 3, 4);
+        body += std::string("abc\0", 4);  // 3 bytes and the padding byte
+    }
+    body += "fmt ";
+    Put(body, spec.extensible ? 40 : 16, 4);
+    Put(body, spec.extensible ? 0xFFFE : uint32_t(spec.tag), 2);
+    Put(body, uint32_t(spec.channels), 2);
+    Put(body, uint32_t(spec.rate), 4);
+    Put(body, uint32_t(spec.rate * spec.channels * spec.bits / 8), 4);
+    Put(body, uint32_t(spec.channels * spec.bits / 8), 2);
+    Put(body, uint32_t(spec.bits), 2);
+    if (spec.extensible) {
+        Put(body, 22, 2);
+        Put(body, uint32_t(spec.bits), 2);
+        Put(body, 3, 4);
+        Put(body, uint32_t(spec.tag), 2);
+        body += std::string("\0\0\0\0\x10\0\x80\0\0\xAA\0\x38\x9B\x71", 14);
+    }
+    body += "data";
+    Put(body, uint32_t(data.size()), 4);
+    body += data;
+    std::string file = "RIFF";
+    Put(file, uint32_t(body.size()), 4);
+    return file + body;
+}
+
+static SamplePtr Read(const std::string& file, SamplePool& pool, LoadError& error, bool downmix = false) {
+    std::istringstream in(file, std::ios::binary);
+    LoadOptions options;
+    options.downmix = downmix;
+    return ReadWav(in, pool, options, error);
+}
+
+static void TestWavFormats() {
+    std::vector<float> values;
+    for (int i = 0; i < 3000; ++i) values.push_back(float(i * 37 % 60000 - 30000) / 32768.0f);
+    for (int tag : {1, 3})
+        for (int bits : {16, 24, 32})
+            for (int channels : {1, 2})
+                for (int variant = 0; variant < 4; ++variant) {
+                    if ((tag == 3) != (bits == 32)) continue;
+                    WavSpec spec;
+                    spec.tag = tag, spec.bits = bits, spec.channels = channels, spec.rate = 44100;
+                    spec.extensible = (variant & 1) != 0, spec.oddChunk = (variant & 2) != 0;
+                    SamplePool pool;
+                    LoadError error = LoadError::ReadFailed;
+                    const SamplePtr s = Read(MakeWav(spec, values), pool, error);
+                    CHECK(s && error == LoadError::None, "%d bit, %d channels: %s", bits, channels, LoadErrorText(error));
+                    CHECK(s->frames == values.size() / size_t(channels) && s->channels == channels && s->sampleRate == 44100);
+                    for (size_t i = 0; i < values.size(); ++i)
+                        CHECK(s->Data()[i] == int(std::lrint(values[i] * 32768.0f)), "value %d", int(i));
+                }
+
+    // Loud, broken and out-of-range float values must not wrap around.
+    WavSpec f;
+    f.tag = 3, f.bits = 32;
+    SamplePool pool;
+    LoadError error;
+    const SamplePtr s = Read(MakeWav(f, {2.0f, -2.0f, std::nanf(""), INFINITY, 1.0f}), pool, error);
+    CHECK(s && s->Data()[0] == 32767 && s->Data()[1] == -32768 && s->Data()[2] == 0 && s->Data()[3] == 0 && s->Data()[4] == 32767);
+
+    // Downmix: the average, in half the memory.
+    WavSpec st;
+    st.channels = 2;
+    const std::string stereo = MakeWav(st, {0.5f, 0.25f, -0.5f, 0.5f, 0.999f, 0.999f});
+    const SamplePtr both = Read(stereo, pool, error), mono = Read(stereo, pool, error, true);
+    CHECK(both->channels == 2 && mono->channels == 1 && mono->frames == 3 && mono->bytes * 2 == both->bytes);
+    CHECK(mono->Data()[0] == 12288 && mono->Data()[1] == 0);
+}
+
+static void TestWavMalformed() {
+    WavSpec spec;
+    spec.channels = 2, spec.oddChunk = true;
+    const std::string good = MakeWav(spec, std::vector<float>(64, 0.25f));
+    const size_t dataAt = good.find("data") + 8;
+    SamplePool pool;
+    LoadError error;
+    // Cut off anywhere: a clear error, or the frames that are really there.
+    for (size_t n = 0; n < good.size(); ++n) {
+        const SamplePtr s = Read(good.substr(0, n), pool, error);
+        if (n < dataAt + 4)
+            CHECK(!s && error != LoadError::None, "%d bytes", int(n));
+        else
+            CHECK(s && s->frames == (n - dataAt) / 4, "%d bytes", int(n));
+    }
+    // Any byte wrong: must not crash or leak pool memory.
+    for (size_t n = 0; n < dataAt; ++n)
+        for (int v : {0, 1, 127, 128, 255}) {
+            std::string bad = good;
+            bad[n] = char(v);
+            Read(bad, pool, error);
+        }
+    CHECK(pool.Used() == 0);
+
+    std::string huge = good;
+    for (size_t i = dataAt - 4; i < dataAt; ++i) huge[i] = char(0xFF);
+    const SamplePtr s = Read(huge, pool, error);
+    CHECK(s && s->frames == 32, "a header that promises 4 GB must not reserve it");
+
+    WavSpec eight;
+    eight.bits = 24, eight.rate = 1000;
+    CHECK(!Read(MakeWav(eight, {0.0f}), pool, error) && error == LoadError::Unsupported);
+    CHECK(!Read(MakeWav(WavSpec{}, {}), pool, error) && error == LoadError::Empty);
+    CHECK(!ReadWavFile("no/such/file.wav", pool, {}, error) && error == LoadError::CannotOpen);
+}
+
+static void TestPool() {
+    SamplePool pool(10000);
+    auto a = pool.Allocate(2000, 1);
+    CHECK(a && pool.Used() == a->bytes && a->bytes >= 4000);
+    CHECK(!pool.Allocate(2000, 2), "8000 more bytes must not fit");
+    CHECK(pool.Used() == a->bytes, "a refused sample must not count");
+    CHECK(!pool.Allocate(0xFFFFFFFFu, 2) && !pool.Allocate(0, 1) && !pool.Allocate(10, 3));
+    LoadError error;
+    CHECK(!Read(MakeWav(WavSpec{}, std::vector<float>(4000, 0.0f)), pool, error) && error == LoadError::PoolFull);
+    a.reset();
+    CHECK(pool.Used() == 0 && pool.Allocate(2000, 2));
+}
+
+static void TestRegions() {
+    unsigned seed = 1;
+    const auto random = [&] { return (seed = seed * 1103515245u + 12345u) >> 8 & 0xFFFFu; };
+    for (int i = 0; i < 20000; ++i) {
+        const uint32_t frames = i % 2 ? 1 + random() % 600 : 1 + random() * 200;
+        const float start = float(random()) / 65535.0f, end = float(random()) / 65535.0f;
+        const int slices = 1 + int(random() % 16);
+        uint32_t at = SliceRegion(frames, start, end, slices, 0).start;
+        for (int s = 0; s < slices; ++s) {
+            const SampleRegion r = SliceRegion(frames, start, end, slices, s);
+            CHECK(r.start == at && r.start <= r.end && r.end <= frames, "slices must join up inside the sample");
+            at = r.end;
+        }
+        CHECK(at - SliceRegion(frames, start, end, slices, 0).start >= std::min(frames, kMinSampleRegion));
+    }
+}
+
+// ---- The engine by itself, without the filter.
+
+static std::shared_ptr<Sample> SineSample(SamplePool& pool, double hz, uint32_t rate, uint32_t frames, int channels = 1) {
+    auto s = pool.Allocate(frames, channels);
+    CHECK(s);
+    s->sampleRate = rate;
+    for (uint32_t i = 0; i < frames; ++i)
+        for (int c = 0; c < channels; ++c)
+            s->Data()[i * uint32_t(channels) + uint32_t(c)] =
+                c == 0 ? int16_t(std::lrint(16000.0 * std::sin(6.283185307179586 * hz * i / rate))) : int16_t(0);
+    return s;
+}
+
+static void Setup(VoiceEngine& v) {
+    v.Init(float(kSampleRate));
+    for (int p = 0; p < kNumParams; ++p) v.SetParam(p, DefaultParam(EngineId::Sampler, 0, p));
+}
+static std::vector<float> Render(VoiceEngine& v, size_t blocks) {
+    std::vector<float> out(blocks * kControlFrames);
+    for (size_t b = 0; b < blocks; ++b) v.Process(&out[b * kControlFrames], kControlFrames);
+    return out;
+}
+static float MaxStep(const std::vector<float>& x) {
+    float s = std::fabs(x[0]);
+    for (size_t i = 1; i < x.size(); ++i) s = std::max(s, std::fabs(x[i] - x[i - 1]));
+    return s;
+}
+// Counts rising zero crossings between the first and the last, interpolated.
+static double MeasureHz(const std::vector<float>& x) {
+    double first = -1, last = -1;
+    int count = 0;
+    for (size_t i = 1; i < x.size(); ++i)
+        if (x[i - 1] < 0 && x[i] >= 0) {
+            last = double(i - 1) + double(x[i - 1] / (x[i - 1] - x[i]));
+            if (first < 0) first = last;
+            else ++count;
+        }
+    return count * double(kSampleRate) / (last - first);
+}
+
+static void TestPitch() {
+    SamplePool pool;
+    for (uint32_t rate : {22050u, 44100u, 48000u, 96000u}) {
+        const auto sample = SineSample(pool, 440.0, rate, rate * 3);
+        for (int note : {24, 43, 48, 55, 60})
+            for (float knob : {0.0f, 0.5f, 1.0f}) {
+                SampleVoice v(sample);
+                Setup(v);
+                v.SetParam(3, knob);
+                v.NoteOn(uint8_t(note), 1.0f);
+                const double expected = 440.0 * std::pow(2.0, (note - kSampleRootNote + (knob - 0.5f) * 24.0) / 12.0);
+                const double cents = 1200.0 * std::log2(MeasureHz(Render(v, 600)) / expected);
+                CHECK(std::fabs(cents) < 1.0, "%d Hz file, note %d: %.2f cents off", int(rate), note, cents);
+            }
+    }
+}
+
+static void TestSlices() {
+    SamplePool pool;
+    const auto sample = pool.Allocate(16 * 4800, 1);
+    for (uint32_t i = 0; i < sample->frames; ++i) sample->Data()[i] = int16_t((1 + i / 4800) * 1000);
+    for (int slice = 0; slice < 16; ++slice) {
+        SampleVoice v(sample);
+        Setup(v);
+        v.SetParam(2, 1.0f);  // 16 slices
+        v.NoteOn(uint8_t(kFirstSliceNote + slice), 1.0f);
+        v.NoteOff(uint8_t(kFirstSliceNote + slice));  // slices ignore it
+        const auto x = Render(v, 299);
+        for (size_t i = 100; i < 4600; ++i)
+            CHECK(std::fabs(x[i] - float((slice + 1) * 1000) / 32768.0f) < 1e-4f, "slice %d at %d", slice, int(i));
+        CHECK(v.IsActive());
+        Render(v, 3);
+        CHECK(!v.IsActive(), "slice %d must stop at its end", slice);
+    }
+    // Notes below and above the pads wrap around.
+    SampleVoice v(sample);
+    Setup(v);
+    v.SetParam(2, 1.0f);
+    v.NoteOn(kFirstSliceNote - 1, 1.0f);
+    CHECK(std::fabs(Render(v, 20).back() - 16000.0f / 32768.0f) < 1e-4f);
+}
+
+static void TestNotesAndClicks() {
+    SamplePool pool;
+    const auto sample = SineSample(pool, 100.0, 48000, 48000);
+    const float natural = 16000.0f / 32768.0f * 6.2832f * 100.0f / 48000.0f;  // per note, at the root
+    SampleVoice v(sample);
+    Setup(v);
+    v.SetParam(0, 0.2025f);  // START on the peak of the wave
+    std::vector<float> x;
+    const auto add = [&](size_t blocks) {
+        const auto y = Render(v, blocks);
+        x.insert(x.end(), y.begin(), y.end());
+    };
+    // Steals, retriggers, a release and a panic. Nine notes in a row, but only 4 may play.
+    for (int i = 0; i < 9; ++i) {
+        v.NoteOn(uint8_t(kSampleRootNote - 4 + i), 1.0f);
+        add(20);
+    }
+    v.NoteOn(kSampleRootNote, 1.0f);
+    v.NoteOn(kSampleRootNote, 1.0f);
+    add(20);
+    v.NoteOff(kSampleRootNote);
+    add(20);
+    v.Panic();
+    add(20);
+    CHECK(!v.IsActive(), "panic must silence everything");
+    float peak = 0;
+    for (float s : x) peak = std::max(peak, std::fabs(s));
+    CHECK(peak < 4.6f * 16000.0f / 32768.0f, "too many notes at once: %f", double(peak));
+    // The fade-in goes from 0 to full in 16 samples, which bounds every step.
+    CHECK(MaxStep(x) < 2 * 0.49f / 16.0f + 8 * natural, "click of %f", double(MaxStep(x)));
+
+    // The end of a sample that does not end at zero.
+    SampleVoice e(sample);
+    Setup(e);
+    e.SetParam(0, 0.5025f);
+    e.SetParam(1, 0.6025f);
+    e.NoteOn(kSampleRootNote, 1.0f);
+    Render(e, 10);
+    const auto tail = Render(e, 400);
+    float worst = 0;
+    for (size_t i = 1; i < tail.size(); ++i) worst = std::max(worst, std::fabs(tail[i] - tail[i - 1]));
+    CHECK(worst < natural + 0.49f / 90.0f && !e.IsActive(), "click of %f at the end", double(worst));
+
+    // One slice: release ends the note, and DECAY shortens it.
+    SampleVoice r(sample);
+    Setup(r);
+    r.NoteOn(36, 1.0f);
+    Render(r, 300);
+    CHECK(r.IsActive());
+    r.NoteOff(36);
+    Render(r, 400);
+    CHECK(!r.IsActive(), "must stop after the release");
+    r.SetParam(kDecay, 0.0f);
+    r.NoteOn(36, 1.0f);
+    Render(r, 300);
+    CHECK(!r.IsActive(), "DECAY must end the note");
+}
+
+// Anything goes in, nothing bad comes out.
+static void TestExtremes() {
+    SamplePool pool;
+    unsigned seed = 5;
+    const auto random = [&] { return float((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) / 32767.0f; };
+    for (uint32_t frames : {1u, 2u, 100u, 257u, 30000u})
+        for (int channels : {1, 2}) {
+            const auto sample = pool.Allocate(frames, channels);
+            sample->sampleRate = channels == 1 ? 192000 : 8000;
+            for (uint32_t i = 0; i < frames * uint32_t(channels); ++i) sample->Data()[i] = random() > 0.5f ? 32767 : -32768;
+            SampleVoice v(sample);
+            Setup(v);
+            float left[kControlFrames], right[kControlFrames];
+            for (int i = 0; i < 4000; ++i) {
+                v.SetParam(i % kNumParams, random());
+                if (i % 3 == 0) v.NoteOn(uint8_t(random() * 127.0f), random());
+                if (i % 5 == 0) v.NoteOff(uint8_t(random() * 127.0f));
+                if (i % 7 == 0) v.SetPitchBend(random() * 4.0f - 2.0f);
+                v.ProcessStereo(left, right, kControlFrames);
+                for (size_t n = 0; n < kControlFrames; ++n)
+                    CHECK(std::isfinite(left[n]) && std::isfinite(right[n]) && std::fabs(left[n]) < 16.0f);
+            }
+        }
+    SampleVoice none;
+    Setup(none);
+    none.NoteOn(kSampleRootNote, 1.0f);
+    CHECK(!none.IsActive() && Render(none, 1)[0] == 0.0f);
+}
+
+// ---- Through the whole audio core.
+
+static std::vector<float> RenderCore(AudioCore& c, size_t frames, size_t period = kAudioFrames) {
+    std::vector<float> stereo(frames * 2);
+    for (size_t at = 0; at < frames; at += period) c.Process(&stereo[at * 2], std::min(period, frames - at));
+    return stereo;
+}
+
+static std::unique_ptr<AudioCore> SamplerCore(const SamplePtr& sample) {
+    auto c = std::make_unique<AudioCore>();
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::Sampler, 0, p);
+    CHECK(c->BeginSwap<SampleVoice>(0, params, sample));
+    for (int p = 0; p < kNumParams; ++p) c->Send({AudioEvent::Type::Param, 0, uint8_t(p), params[p]});
+    RenderCore(*c, kAudioFrames);
+    CHECK(c->DrainRetired() == 1);
+    return c;
+}
+
+static void TestStereoPath() {
+    SamplePool pool;
+    const auto sample = SineSample(pool, 300.0, 48000, 48000, 2);  // sound on the left only
+    {
+        auto c = SamplerCore(sample);
+        c->Send({AudioEvent::Type::NoteOn, 0, kSampleRootNote, 1.0f});
+        const auto x = RenderCore(*c, 9600);
+        float left = 0, right = 0;
+        for (size_t i = 0; i < x.size(); i += 2) {
+            left = std::max(left, std::fabs(x[i]));
+            right = std::max(right, std::fabs(x[i + 1]));
+        }
+        CHECK(left > 0.2f && right == 0.0f, "left %f, right %f", double(left), double(right));
+
+        // The card's buffer size must not matter in stereo either.
+        auto a = SamplerCore(sample), b = SamplerCore(sample);
+        a->Send({AudioEvent::Type::NoteOn, 0, 64, 1.0f});
+        b->Send({AudioEvent::Type::NoteOn, 0, 64, 1.0f});
+        CHECK(RenderCore(*a, 4800, 128) == RenderCore(*b, 4800, 16 * 7));
+
+        // A mono engine on another track still lands in the middle.
+        auto m = SamplerCore(sample);
+        m->Send({AudioEvent::Type::NoteOn, 1, 45, 1.0f});
+        const auto y = RenderCore(*m, 4800);
+        for (size_t i = 0; i < y.size(); i += 2) CHECK(y[i] == y[i + 1]);
+
+        // Panic stops slices, which ignore NoteOff.
+        m->Send({AudioEvent::Type::Param, 0, 2, 0.1f});
+        m->Send({AudioEvent::Type::NoteOn, 0, 36, 1.0f});
+        RenderCore(*m, 480);
+        m->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        RenderCore(*m, 480);
+        for (float v : RenderCore(*m, 480)) CHECK(v == 0.0f, "panic");
+
+        // The sample stays alive while an engine uses it, and no longer.
+        CHECK(sample.use_count() == 5);
+    }
+    CHECK(sample.use_count() == 1, "engines must let go of the sample");
+}
+
+// ---- The loader thread, on real files.
+
+namespace fs = std::filesystem;
+
+static void WriteFile(const fs::path& path, const std::string& bytes) {
+    std::ofstream out(path, std::ios::binary);
+    out.write(bytes.data(), std::streamsize(bytes.size()));
+    CHECK(out.good());
+}
+
+template <typename Condition>
+static void WaitFor(Condition done, const char* what) {
+    for (int i = 0; i < 4000; ++i) {
+        if (done()) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(false, "timed out: %s", what);
+}
+
+static LoadResult NextResult(SampleLoader& loader) {
+    LoadResult r{};
+    WaitFor([&] { return loader.PopResult(r); }, "load result");
+    return r;
+}
+
+// ---- SoundFonts.
+
+static SoundFontPtr ReadFont(const std::string& file, SamplePool& pool, LoadError& error, size_t* needed = nullptr) {
+    std::istringstream in(file, std::ios::binary);
+    LoadOptions options;
+    options.name = "font.sf2";
+    options.bytesNeeded = needed;
+    return ReadSoundFont(in, pool, options, error);
+}
+
+// BANK and PRESET values that select one preset of MakeSoundFont.h.
+static void SelectPreset(SoundFontVoice& v, int index) {
+    v.SetParam(0, index < 2 ? 0.0f : index == 2 ? 0.5f : 1.0f);
+    v.SetParam(1, index == 1 ? 1.0f : 0.0f);
+}
+static void SetupFont(SoundFontVoice& v, int preset) {
+    v.Init(float(kSampleRate));
+    for (int p = 0; p < kNumParams; ++p) v.SetParam(p, DefaultParam(EngineId::SoundFont, 0, p));
+    SelectPreset(v, preset);
+}
+static void RenderSides(SoundFontVoice& v, size_t blocks, std::vector<float>& left, std::vector<float>& right) {
+    left.resize(blocks * kControlFrames), right.resize(blocks * kControlFrames);
+    for (size_t b = 0; b < blocks; ++b) v.ProcessStereo(&left[b * kControlFrames], &right[b * kControlFrames], kControlFrames);
+}
+static float PeakLevel(const std::vector<float>& x) {
+    float p = 0;
+    for (float s : x) p = std::max(p, std::fabs(s));
+    return p;
+}
+
+static void TestFontReading() {
+    const std::string file = SoundFontMaker::Make();
+    SamplePool pool;
+    LoadError error;
+    size_t needed = 0;
+    {
+        const SoundFontPtr font = ReadFont(file, pool, error, &needed);
+        CHECK(font && error == LoadError::None, "%s", LoadErrorText(error));
+        CHECK(font->name == "font.sf2" && font->bytes == needed && pool.Used() == needed);
+        const size_t samples = size_t(SoundFontMaker::kLength + 46) * 2 * 2;
+        CHECK(needed >= samples && needed < samples + 4000, "samples must stay 16-bit: %d bytes", int(needed));
+
+        const FontPresets& p = font->presets;
+        const int banks[4] = {0, 0, 8, 128}, numbers[4] = {0, 5, 5, 0};
+        const char* const names[4] = {"Sine", "Stereo", "Filter", "Kit"};
+        CHECK(p.count == 4);
+        for (int i = 0; i < 4; ++i)
+            CHECK(p.entries[i].bank == banks[i] && p.entries[i].number == numbers[i] &&
+                  std::string(p.entries[i].name) == names[i], "preset %d", i);
+        // Every knob position is a preset that exists, and every preset can be reached.
+        int reached = 0;
+        for (int b = 0; b <= 20; ++b)
+            for (int n = 0; n <= 20; ++n) reached |= 1 << FontPresetIndex(p, float(b) / 20.0f, float(n) / 20.0f);
+        CHECK(reached == 15);
+        char text[16];
+        const float params[kNumParams] = {1.0f, 0.3f, 0.5f, 1.0f};
+        FormatFontParam(p, 0, params, text, sizeof text);
+        CHECK(std::string(text) == "BK 128");
+        FormatFontParam(p, 1, params, text, sizeof text);
+        CHECK(std::string(text) == "000");
+    }
+    CHECK(pool.Used() == 0);
+    SamplePool small(needed - 1);
+    CHECK(!ReadFont(file, small, error, &needed) && error == LoadError::PoolFull && needed > small.Limit());
+    CHECK(small.Used() == 0);
+
+    std::string packed = file;  // mark the first sample as compressed, like an .sf3
+    packed[packed.rfind("shdr") + 8 + 44] = 0x11;
+    CHECK(!ReadFont(packed, pool, error) && error == LoadError::Unsupported);
+}
+
+// Damaged files: an error, or a font that plays without reading outside its memory (run this with ASan).
+static void TestFontMalformed() {
+    const std::string good = SoundFontMaker::Make();
+    const size_t samplesAt = good.find("smpl") + 8, tablesAt = good.find("pdta");
+    SamplePool pool;
+    LoadError error;
+    int loaded = 0, refused = 0;
+    const auto attempt = [&](const std::string& file) {
+        const SoundFontPtr font = ReadFont(file, pool, error);
+        if (!font) {
+            CHECK(error != LoadError::None);
+            ++refused;
+            return;
+        }
+        ++loaded;
+        SoundFontVoice v(font);
+        SetupFont(v, 0);
+        std::vector<float> left, right;
+        for (int i = 0; i < 4; ++i) {
+            SelectPreset(v, i);
+            for (int note : {0, 36, 60, 127}) v.NoteOn(uint8_t(note), 1.0f);
+            RenderSides(v, 20, left, right);
+            for (size_t n = 0; n < left.size(); ++n) CHECK(std::isfinite(left[n]) && std::isfinite(right[n]));
+        }
+    };
+    for (size_t n = 0; n < good.size(); n += n > samplesAt + 8 && n + 100 < tablesAt ? 97 : 1) attempt(good.substr(0, n));
+    CHECK(loaded == 0, "a cut-off file has no complete tables");
+    refused = 0;
+    for (size_t n = 0; n < good.size(); n = n == samplesAt ? tablesAt : n + 1)
+        for (int v : {0, 1, 127, 255}) {
+            std::string bad = good;
+            bad[n] = char(v);
+            attempt(bad);
+        }
+    CHECK(loaded > 100 && refused > 100, "%d loaded, %d refused", loaded, refused);
+    CHECK(pool.Used() == 0);
+}
+
+static void TestFontPlaying() {
+    SamplePool pool;
+    LoadError error;
+    const SoundFontPtr font = ReadFont(SoundFontMaker::Make(), pool, error);
+    std::vector<float> left, right;
+
+    for (int note : {36, 60, 67, 84})
+        for (float detune : {0.0f, 0.5f, 1.0f}) {
+            SoundFontVoice v(font);
+            SetupFont(v, 0);
+            v.SetParam(2, detune);
+            v.NoteOn(uint8_t(note), 1.0f);
+            const double expected = 480.0 * std::pow(2.0, (note - 60 + detune - 0.5) / 12.0);
+            const double cents = 1200.0 * std::log2(MeasureHz(Render(v, 600)) / expected);
+            CHECK(std::fabs(cents) < 1.0, "note %d: %.2f cents off", note, cents);
+        }
+    {
+        SoundFontVoice v(font);
+        SetupFont(v, 0);
+        v.NoteOn(60, 1.0f);
+        v.SetPitchBend(2.0f);
+        Render(v, 100);
+        const double cents = 1200.0 * std::log2(MeasureHz(Render(v, 600)) / (480.0 * std::pow(2.0, 2.0 / 12.0)));
+        CHECK(std::fabs(cents) < 1.0, "bend %.2f cents off", cents);
+    }
+
+    // Hard left and hard right, then both in the middle.
+    SoundFontVoice s(font);
+    SetupFont(s, 1);
+    s.NoteOn(60, 1.0f);
+    RenderSides(s, 300, left, right);
+    CHECK(std::fabs(MeasureHz(left) - 480.0) < 1.0 && std::fabs(MeasureHz(right) - 960.0) < 1.0);
+    CHECK(std::fabs(PeakLevel(left) - SoundFontMaker::kLevel) < 0.01f, "level %f", double(PeakLevel(left)));
+    s.SetParam(3, 0.0f);
+    RenderSides(s, 10, left, right);
+    CHECK(left == right && PeakLevel(left) > 0.1f, "STEREO at 0 is mono");
+
+    // BANK and PRESET leave a sounding note alone, and its key still ends it.
+    SelectPreset(s, 3);
+    CHECK(s.IsActive());
+    s.NoteOff(60);
+    RenderSides(s, 60, left, right);
+    CHECK(!s.IsActive(), "note-off after PRESET");
+
+    // Four notes at most, and no clicks from steals, repeats, releases or a panic.
+    SoundFontVoice v(font);
+    SetupFont(v, 0);
+    std::vector<float> x;
+    const auto add = [&](size_t blocks) {
+        const auto y = Render(v, blocks);
+        x.insert(x.end(), y.begin(), y.end());
+    };
+    for (int i = 0; i < 9; ++i) v.NoteOn(uint8_t(56 + i), 1.0f), add(60);
+    CHECK(PeakLevel(Render(v, 300)) < 4.05f * 0.7072f * SoundFontMaker::kLevel, "too many notes at once");
+    x.clear();
+    for (int i = 0; i < 9; ++i) v.NoteOn(uint8_t(56 + i), 1.0f), add(60);
+    v.NoteOn(60, 1.0f);
+    v.NoteOn(60, 1.0f);
+    add(20);
+    v.NoteOff(60);
+    add(20);
+    v.Panic();
+    add(60);
+    CHECK(!v.IsActive(), "panic must silence everything");
+    const float natural = 0.7072f * SoundFontMaker::kLevel * 6.2832f * 480.0f / 48000.0f * 1.26f;
+    CHECK(MaxStep(x) < 8 * natural + 0.1f, "click of %f", double(MaxStep(x)));
+
+    v.SetParam(kDecay, 0.0f);
+    v.NoteOn(60, 1.0f);
+    Render(v, 120);
+    CHECK(!v.IsActive(), "DECAY must end the note");
+
+    SoundFontVoice none;
+    SetupFont(none, 0);
+    none.NoteOn(60, 1.0f);
+    CHECK(!none.IsActive() && Render(none, 1)[0] == 0.0f);
+}
+
+static void TestOverview() {
+    SamplePool pool;
+    for (uint32_t frames : {1u, 5u, 448u, 1000u, 100000u}) {
+        const auto s = pool.Allocate(frames, 2);
+        for (uint32_t i = 0; i < frames; ++i) {
+            s->Data()[2 * i] = i < frames / 2 ? 32767 : 0;
+            s->Data()[2 * i + 1] = -32768;
+        }
+        BuildOverview(*s);
+        CHECK(s->overview.low[0] == -127 && s->overview.low[kOverviewColumns - 1] == -127);
+        if (frames > 1) CHECK(s->overview.high[0] == 126 && s->overview.high[kOverviewColumns - 1] == 0);
+    }
+}
+
+// The browser's extra voice: heard without a track, faded out cleanly, and freed on this thread.
+static void TestPreviewVoice() {
+    SamplePool pool;
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::Sampler, 0, p);
+    auto c = std::make_unique<AudioCore>();
+    const auto peak = [&](size_t frames) {
+        float highest = 0.0f;
+        for (float v : RenderCore(*c, frames)) highest = std::max(highest, std::fabs(v));
+        return highest;
+    };
+    const auto start = [&](float seconds) {
+        return c->StartPreview<SampleVoice>(params, kSampleRootNote, seconds, SineSample(pool, 300.0, 48000, 48000, 1));
+    };
+    CHECK(!c->PreviewBusy() && start(0.5f) && c->PreviewBusy());
+    CHECK(!start(0.5f), "only one at a time");
+    CHECK(peak(9600) > 0.08f);
+
+    c->Send({AudioEvent::Type::PreviewLevel, 0, 0, 0.0f});
+    peak(4800);
+    CHECK(peak(480) < 0.001f, "LEVEL must work while it plays");
+    c->Send({AudioEvent::Type::PreviewLevel, 0, 0, 1.0f});
+    CHECK(peak(4800) > 0.08f);
+
+    c->StopPreview();
+    const std::vector<float> end = RenderCore(*c, 480);
+    for (size_t i = 2; i < end.size(); ++i)
+        CHECK(std::fabs(end[i] - end[i - 2]) < 0.02f, "click at %d", int(i));
+    CHECK(end.back() == 0.0f && c->PreviewBusy() && pool.Used() > 0);
+    CHECK(c->DrainRetired() == 1 && !c->PreviewBusy() && pool.Used() == 0, "the file must leave RAM");
+
+    CHECK(start(0.1f));
+    CHECK(peak(4800) > 0.08f);
+    peak(9600);
+    CHECK(peak(4800) == 0.0f, "it ends by itself");
+    c->StopPreview();
+    peak(16);
+    peak(16);
+    CHECK(c->DrainRetired() == 1);
+
+    CHECK(start(0.5f));
+    peak(4800);
+    c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+    peak(4800);
+    CHECK(peak(480) == 0.0f, "a double STOP silences it too");
+    c.reset();
+    CHECK(pool.Used() == 0);
+}
+
+// A 32-voice dump with random contents. valid = false also breaks every limit of the DX7.
+static std::string MakeBank(std::minstd_rand& random, bool valid) {
+    std::string file("\xF0\x43\x00\x09\x20\x00", 6);
+    for (int v = 0; v < kDx7BankVoices; ++v) {
+        Dx7Patch patch;
+        for (uint8_t& b : patch.bytes) b = uint8_t(random() >> 8);
+        if (valid) LimitDx7Patch(patch);
+        std::string voice(reinterpret_cast<const char*>(patch.bytes), sizeof patch.bytes);
+        char name[11];
+        std::snprintf(name, sizeof name, "VOICE %-4d", v + 1);
+        file += voice.replace(118, 10, name);
+    }
+    return file + "\x55\xF7";
+}
+
+static bool ReadBankText(const std::string& file, Dx7Bank& bank) {
+    std::istringstream in(file, std::ios::binary);
+    return ReadDx7Bank(in, bank);
+}
+
+static void TestDx7Banks() {
+    std::minstd_rand random(5);
+    Dx7Bank bank;
+    const std::string file = MakeBank(random, true);
+    CHECK(file.size() == 4104 && ReadBankText(file, bank));
+    CHECK(std::memcmp(bank.voices, file.data() + 6, 4096) == 0, "a valid voice must stay as it is");
+    char name[11];
+    Dx7PatchName(bank.voices[31], name);
+    CHECK(std::string(name) == "VOICE 32");
+    CHECK(ReadBankText(file.substr(6, 4096), bank), "a bank without header");
+    CHECK(ReadBankText("other data" + file, bank), "a dump with something before it");
+    for (size_t size : {size_t(0), size_t(5), size_t(6), size_t(4095), size_t(4101)})
+        CHECK(!ReadBankText(file.substr(0, size), bank), "%d bytes", int(size));
+    CHECK(!ReadBankText(std::string(5000, 'x'), bank));
+
+    // ALGO and FEEDBACK at the voice's own positions must give the voice's own values.
+    for (int i = 0; i < 32; ++i) {
+        Dx7Patch patch;
+        patch.bytes[110] = uint8_t(i), patch.bytes[111] = uint8_t(i & 7);
+        CHECK(Dx7AlgoIndex(Dx7PatchParam(patch, 0)) == i && Dx7FeedbackIndex(Dx7PatchParam(patch, 3)) == (i & 7));
+    }
+
+    // Whatever a file contains, the engine must survive it.
+    for (int round = 0; round < 12; ++round) {
+        CHECK(ReadBankText(MakeBank(random, false), bank));
+        for (const Dx7Patch& patch : bank.voices) {
+            auto voice = std::make_unique<Dx7Voice>(patch);
+            voice->Init(48000.0f);
+            for (int p = 0; p < 4; ++p) voice->SetParam(p, float(random() % 101) * 0.01f);
+            float block[kControlFrames];
+            for (int note : {0, 60, 127}) voice->NoteOn(uint8_t(note), 1.0f);
+            for (int i = 0; i < 40; ++i) {
+                voice->Process(block, kControlFrames);
+                for (float v : block) CHECK(std::isfinite(v));
+            }
+        }
+    }
+}
+
+static ProjectData RandomProject(std::minstd_rand& random) {
+    const auto pick = [&](int n) { return int((random() >> 8) % unsigned(n)); };
+    const auto part = [&] { return float(pick(100001)) / 100000.0f; };
+    ProjectData p;
+    p.bpm = kSeqMinBpm + part() * (kSeqMaxBpm - kSeqMinBpm);
+    p.swing = part() * kSeqMaxSwing;
+    p.repeatRate = RepeatRate(pick(int(RepeatRate::Count)));
+    p.repeatGate = part(), p.repeatVelocity = part();
+    p.brain = {uint8_t(pick(12)), ScaleId(pick(int(ScaleId::Count))), ChordType(pick(int(ChordType::Count))), uint8_t(pick(256))};
+    p.muted = uint8_t(pick(256));
+    p.activeScene = uint8_t(pick(kNumScenes));
+    p.quantize = QuantizeMode(pick(int(QuantizeMode::Count)));
+    p.songChain = pick(2) != 0;
+    for (SceneSlot& s : p.scenes) {
+        s.mutedMask = uint8_t(pick(256)), s.bars = uint8_t(1 + pick(255)), s.inChain = pick(2) != 0;
+        for (uint8_t& slot : s.patternIdx) slot = uint8_t(pick(kPatternSlots));
+    }
+    for (float& v : p.fx) v = part();
+    for (ProjectTrack& t : p.tracks) {
+        t.engine = EngineId(pick(kNumEngines));
+        for (float& v : t.params) v = part();
+        t.level = part(), t.pan = part(), t.sendB = part(), t.pump = part();
+        if (pick(2)) std::snprintf(t.file, sizeof t.file, "a file %d \xC3\xBC.wav", pick(100));
+        if (t.file[0]) t.downmix = pick(2) != 0;
+        t.hasPatch = pick(2) != 0;
+        if (t.hasPatch)
+            for (uint8_t& b : t.patch.bytes) b = uint8_t(pick(256));
+        LimitDx7Patch(t.patch);
+        t.activePattern = uint8_t(pick(kPatternSlots));
+        for (SeqTrackPattern& pattern : t.patterns) {
+            pattern.length = uint8_t(1 + pick(16)), pattern.euclidK = uint8_t(pick(17)), pattern.euclidRotate = uint8_t(pick(16));
+            for (SeqStep& s : pattern.steps) {
+                if (pick(2)) continue;
+                s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint8_t(1 + pick(16)), uint8_t(1 + pick(4)),
+                     uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), {}, pick(2) != 0};
+                for (int l = pick(6); l > 0; --l) SetLock(s, pick(kNumLockSlots), part());
+            }
+        }
+    }
+    return p;
+}
+
+static void TestProjectFormat() {
+    std::minstd_rand random(9);
+    auto p = std::make_unique<ProjectData>(), back = std::make_unique<ProjectData>();
+    std::string text;
+    for (int i = 0; i < 100; ++i) {
+        *p = RandomProject(random);
+        text = WriteProject(*p);
+        *back = {};
+        CHECK(ReadProject(text, *back) == LoadError::None);
+        CHECK(WriteProject(*back) == text);
+        // The text itself must not leave anything out.
+        CHECK(back->bpm == p->bpm && back->tracks[7].params[7] == p->tracks[7].params[7]);
+        CHECK(back->tracks[6].level == p->tracks[6].level && back->tracks[6].pan == p->tracks[6].pan &&
+              back->tracks[6].sendB == p->tracks[6].sendB && back->fx[15] == p->fx[15]);
+    CHECK(back->tracks[6].pump == p->tracks[6].pump && back->fx[kPumpRelease] == p->fx[kPumpRelease]);
+        CHECK(std::memcmp(back->tracks[3].patterns, p->tracks[3].patterns, sizeof p->tracks[3].patterns) == 0);
+        CHECK(std::strcmp(back->tracks[5].file, p->tracks[5].file) == 0);
+        CHECK(back->tracks[2].hasPatch == p->tracks[2].hasPatch &&
+              std::memcmp(back->tracks[2].patch.bytes, p->tracks[2].patch.bytes, kDx7PatchBytes) == 0);
+        CHECK(std::memcmp(back->scenes, p->scenes, sizeof p->scenes) == 0);
+    }
+
+    // Cut off anywhere, it is refused, and the project in memory stays as it was.
+    const std::string before = WriteProject(*back);
+    for (size_t size = 0; size < text.size(); size += size < 200 || size + 200 > text.size() ? 1 : 37) {
+        CHECK(ReadProject(text.substr(0, size), *back) == LoadError::BadProject, "%d bytes", int(size));
+        CHECK(size % 5 != 0 || WriteProject(*back) == before);
+    }
+    // Damaged anywhere, it is refused or still holds only allowed values.
+    for (int i = 0; i < 3000; ++i) {
+        std::string damaged = text;
+        for (int k = 0; k < 1 + i % 4; ++k) damaged[random() % damaged.size()] = char(random() >> 8);
+        auto read = std::make_unique<ProjectData>();
+        if (ReadProject(damaged, *read) != LoadError::None) continue;
+        const std::string again = WriteProject(*read);
+        CHECK(ReadProject(again, *read) == LoadError::None && WriteProject(*read) == again);
+    }
+
+    const std::string head = "monad-project 1\n";
+    const auto read = [&](const std::string& lines) { return ReadProject(lines, *back); };
+    CHECK(read(head + "end\n") == LoadError::None);
+    CHECK(back->tracks[0].level == kDefaultLevel && back->tracks[0].pan == kDefaultPan, "projects from before the mixer");
+    CHECK(back->fx[kFxDensity] == DefaultFxParam(kFxDensity) && back->tracks[0].sendB == 0.0f);
+    const std::string track = "track 1 plaits 1 0 0 0 0 0.5 0 0 0.25\n";
+    CHECK(read(head + track + "end\n") == LoadError::None && back->tracks[0].params[kFxSend] == 0.0f &&
+          back->tracks[0].params[kCutoff] == 0.5f, "FX SEND from before the effects");
+    CHECK(read(head + "step 1 1 1 1 48 100 100 8 1 1 1 4 99\nstep 1 1 2 0 48 100 100 8 1 1 1 4 99\nend\n") == LoadError::None);
+    CHECK(back->tracks[0].patterns[0].steps[0].locks[0].slot == kCutoff && back->tracks[0].patterns[0].steps[0].locks[0].value == 99);
+    CHECK(LockCount(back->tracks[0].patterns[0].steps[1]) == 0, "a lock without a note did nothing in older versions");
+    // Older versions read the step line only, so a single lock on a note must stay there.
+    CHECK(WriteProject(*back).find("locks ") == std::string::npos);
+    CHECK(read(head + "locks 2 1 3 2 4 10 9 20\nend\n") == LoadError::None && LockCount(back->tracks[1].patterns[0].steps[2]) == 2);
+    const std::string effects = "fx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1\n";
+    CHECK(read(head + effects + track + "end\n") == LoadError::None && back->tracks[0].params[kFxSend] == 0.25f);
+    CHECK(read("monad-project 1\r\nbpm 90\r\nend\r\n") == LoadError::None && back->bpm == 90.0f, "edited on Windows");
+    CHECK(read(head + "colour 1 2 3\nend\n") == LoadError::None, "a later version may add keys");
+    CHECK(read("monad-project 2\nend\n") == LoadError::Unsupported);
+    for (const char* bad : {"bpm nan", "bpm 1e9", "bpm", "track 9 dx7 1 0 0 0 0 0 0 0 0", "track 1 organ 1 0 0 0 0 0 0 0 0",
+                            "track 1 dx7 1 0 0 0", "step 1 1 17 1 48 1 1 1 1 1 1 0 0", "file 1 0 ../secret.wav", "file 1 0 ",
+                            "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff", "mix 1 2 0", "mix 1 0.5", "sendb 1 2", "locks 1 1 1 5 0 0 1 0 2 0 3 0 4 0", "locks 1 1 1 1 11 0", "locks 1 1 1 1 4 256", "locks 1 1 1 2 4 0 4 0",
+                            "locks 1 1 1 2 4 0", "locks 1 1 1 0", "step 1 1 1 1 48 1 1 1 1 1 1 8 0",
+                            "fx 0 0 0", "pump 0 0 0"})
+        CHECK(read(head + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
+}
+
+static ProjectResult NextProject(SampleLoader& loader) {
+    ProjectResult result{};
+    WaitFor([&] { return loader.PopProject(result); }, "project");
+    return result;
+}
+
+static std::string FileText(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+static void TestProjectFiles() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_project_test_" + std::to_string(std::random_device()()));
+    const fs::path projects = folder / "sub" / "projects";
+    std::minstd_rand random(3);
+    const std::string one = WriteProject(RandomProject(random)), two = WriteProject(RandomProject(random));
+    SamplePool pool;
+    {
+        SampleLoader loader(pool);
+        loader.SetFolder(folder.u8string());
+        loader.SetProjectFolder(projects.u8string());
+        loader.Start();
+        loader.RequestProjectList();
+        WaitFor([&] { return loader.Projects().revision == 1; }, "project list");
+        CHECK(!loader.Projects().folderFound && loader.Projects().count == 0);
+
+        CHECK(loader.RequestSaveProject("", one));  // also makes the folder
+        ProjectResult saved = NextProject(loader);
+        CHECK(saved.saved && saved.error == LoadError::None && std::string(saved.name) == "PROJECT_001.monad");
+        CHECK(loader.Projects().count == 1 && FileText(projects / saved.name) == one);
+        WriteFile(projects / "project_041.MONAD", two);
+        loader.RequestSaveProject("", two);
+        CHECK(std::string(NextProject(loader).name) == "PROJECT_042.monad", "never the name of an old one");
+        loader.RequestSaveProject("PROJECT_001.monad", two);
+        CHECK(NextProject(loader).error == LoadError::None && FileText(projects / "PROJECT_001.monad") == two);
+
+        loader.RequestLoadProject("PROJECT_001.monad");
+        const ProjectResult loaded = NextProject(loader);
+        CHECK(!loaded.saved && loaded.project && WriteProject(*loaded.project) == two);
+        delete loaded.project;
+        WriteFile(projects / "bad.monad", two.substr(0, 500));
+        loader.RequestLoadProject("bad.monad");
+        const ProjectResult bad = NextProject(loader);
+        CHECK(!bad.project && bad.error == LoadError::BadProject);
+        loader.RequestLoadProject("gone.monad");
+        CHECK(NextProject(loader).error == LoadError::CannotOpen);
+        for (const auto& entry : fs::directory_iterator(projects)) CHECK(entry.path().extension() != ".tmp");
+
+        // A save that still waits when the program ends is done, and does not take an old name.
+        for (int i = 0; i < 3; ++i) loader.RequestSaveProject("", one);
+        loader.Stop();
+        CHECK(FileText(projects / "PROJECT_001.monad") == two && FileText(projects / "PROJECT_045.monad") == one);
+    }
+    WriteFile(folder / "in the way", "x");
+    SampleLoader blocked(pool);
+    blocked.SetProjectFolder((folder / "in the way").u8string());
+    blocked.Start();
+    blocked.RequestSaveProject("", one);
+    CHECK(NextProject(blocked).error == LoadError::WriteFailed);
+    blocked.Stop();
+    fs::remove_all(folder);
+}
+
+static void TestPreviewLoading() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_preview_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    WavSpec spec;
+    WriteFile(folder / "long.wav", MakeWav(spec, std::vector<float>(size_t(spec.rate) * 6, 0.25f)));
+    WriteFile(folder / "font.sf2", SoundFontMaker::Make());
+    SamplePool pool;
+    SampleLoader loader(pool);
+    loader.SetFolder(folder.u8string());
+    loader.Start();
+
+    loader.RequestPreview("long.wav", false);
+    const LoadResult start = NextResult(loader);
+    CHECK(start.track == kPreviewTrack && start.file && start.file->sample->frames == uint32_t(spec.rate) * 4);
+    loader.RequestLoad(0, 1, "long.wav", false);
+    const LoadResult whole = NextResult(loader);
+    CHECK(whole.file && whole.file->sample->frames == uint32_t(spec.rate) * 6, "a preview is no substitute for the file");
+    loader.RequestPreview("long.wav", false);
+    const LoadResult known = NextResult(loader);
+    CHECK(known.file && *known.file == *whole.file, "but the file is one for a preview");
+
+    loader.RequestPreview("font.sf2", false);
+    const LoadResult font = NextResult(loader);
+    loader.RequestLoad(1, 1, "font.sf2", false);
+    const LoadResult loaded = NextResult(loader);
+    CHECK(font.file && loaded.file && *font.file == *loaded.file);
+    delete start.file;
+    delete known.file;
+    delete font.file;
+    delete loaded.file;
+    delete whole.file;
+
+    for (int i = 0; i < 50; ++i) {  // wherever the loader is, a result comes and nothing stays behind
+        loader.RequestPreview("long.wav", false);
+        std::this_thread::sleep_for(std::chrono::microseconds(i * 100));
+        loader.CancelPreview();
+        const LoadResult result = NextResult(loader);
+        CHECK((result.file != nullptr) != (result.error == LoadError::Cancelled));
+        delete result.file;
+    }
+    CHECK(pool.Used() == 0);
+    loader.Stop();
+    fs::remove_all(folder);
+}
+
+static void TestLoader() {
+    // Several builds may run their tests at the same time, so each run needs its own folder.
+    const std::string unique = std::to_string(std::random_device()());
+    const fs::path folder = fs::temp_directory_path() / fs::u8path("monad_sample_test_\xC3\xBC" + unique);
+    fs::remove_all(folder);
+    fs::create_directories(folder / "sub.wav");  // a folder with a tempting name
+    const std::vector<float> values(4000, 0.25f);
+    WavSpec stereo;
+    stereo.channels = 2;
+    const std::string wav = MakeWav(stereo, values);
+    WriteFile(folder / "b.WAV", wav);
+    WriteFile(folder / "A.wav", wav);
+    WriteFile(folder / fs::u8path("c\xC3\xBC.wav"), wav);
+    WriteFile(folder / "._A.wav", "junk");
+    WriteFile(folder / "notes.txt", "junk");
+    WriteFile(folder / "broken.wav", "junk");
+    WriteFile(folder / "d.SF2", SoundFontMaker::Make());
+
+    SamplePool pool(20000);
+    {
+        SampleLoader loader(pool);
+        loader.SetFolder(folder.u8string());
+        CHECK(loader.Files().revision == 0);
+        loader.Start();
+        CHECK(loader.RequestList());
+        WaitFor([&] { return loader.Files().revision == 1; }, "file list");
+        const FileList& list = loader.Files();
+        CHECK(list.folderFound && list.count == 5, "%d files", list.count);
+        CHECK(std::string(list.files[0].name) == "A.wav" && std::string(list.files[1].name) == "b.WAV" &&
+              std::string(list.files[2].name) == "broken.wav" && std::string(list.files[3].name) == "c\xC3\xBC.wav" && std::string(list.files[4].name) == "d.SF2");
+        CHECK(list.files[0].bytes == wav.size());
+
+        CHECK(loader.RequestLoad(3, 7, "A.wav", false));
+        const LoadResult first = NextResult(loader);
+        CHECK(first.track == 3 && first.serial == 7 && first.error == LoadError::None && first.file);
+        CHECK(first.file->sample->name == "A.wav" && first.file->sample->channels == 2 && loader.Percent() == 100);
+        CHECK(first.bytesNeeded == first.file->sample->bytes);
+
+        // The same file again must not take RAM twice, but its mono version is another sample.
+        const size_t used = pool.Used();
+        loader.RequestLoad(4, 1, "A.wav", false);
+        const LoadResult again = NextResult(loader);
+        CHECK(again.file && *again.file == *first.file && pool.Used() == used);
+        loader.RequestLoad(4, 2, "A.wav", true);
+        const LoadResult mono = NextResult(loader);
+        CHECK(mono.file && mono.file->sample->channels == 1 && pool.Used() > used);
+
+        // A changed file is read again.
+        WriteFile(folder / "A.wav", MakeWav(stereo, std::vector<float>(400, 0.5f)));
+        loader.RequestLoad(4, 3, "A.wav", false);
+        const LoadResult changed = NextResult(loader);
+        CHECK(changed.file && changed.file->sample->frames == 200);
+
+        loader.RequestLoad(0, 1, "c\xC3\xBC.wav", false);
+        const LoadResult full = NextResult(loader);
+        CHECK(!full.file && full.error == LoadError::PoolFull && full.bytesNeeded == first.bytesNeeded);
+        loader.RequestLoad(0, 1, "broken.wav", false);
+        CHECK(NextResult(loader).error == LoadError::NotWav);
+        loader.RequestLoad(0, 1, "gone.wav", false);
+        CHECK(NextResult(loader).error == LoadError::CannotOpen);
+
+        delete first.file;
+        delete again.file;
+        delete mono.file;
+        delete changed.file;
+        CHECK(pool.Used() == 0, "the loader must not keep samples alive");
+
+        // A SoundFont is kept once too. There is no mono version of it.
+        SamplePool roomy;
+        SampleLoader fonts(roomy);
+        fonts.SetFolder(folder.u8string());
+        fonts.Start();
+        fonts.RequestLoad(1, 1, "d.SF2", false);
+        fonts.RequestLoad(2, 1, "d.SF2", true);
+        const LoadResult font = NextResult(fonts), same = NextResult(fonts);
+        CHECK(font.file && font.file->font && !font.file->sample && *font.file == *same.file && fonts.Percent() == 100);
+        CHECK(font.file->font->name == "d.SF2" && font.file->Bytes() == roomy.Used());
+        delete font.file;
+        delete same.file;
+        CHECK(roomy.Used() == 0);
+        fonts.Stop();
+
+        loader.RequestLoad(0, 1, "b.WAV", false);  // nobody takes this one: Stop has to
+        WaitFor([&] { return pool.Used() > 0; }, "load");
+    }
+    CHECK(pool.Used() == 0, "Stop must free results nobody took");
+
+    SampleLoader missing(pool);
+    missing.SetFolder((folder / "no such folder").u8string());
+    missing.Start();
+    missing.RequestList();
+    WaitFor([&] { return missing.Files().revision == 1; }, "missing folder");
+    CHECK(!missing.Files().folderFound && missing.Files().count == 0);
+    missing.Stop();
+    fs::remove_all(folder);
+}
+
+int main() {
+    EnableFlushToZero();
+    TestWavFormats();
+    TestWavMalformed();
+    TestPool();
+    TestRegions();
+    TestPitch();
+    TestSlices();
+    TestNotesAndClicks();
+    TestExtremes();
+    TestStereoPath();
+    TestFontReading();
+    TestFontMalformed();
+    TestFontPlaying();
+    TestOverview();
+    TestDx7Banks();
+    TestProjectFormat();
+    TestProjectFiles();
+    TestPreviewVoice();
+    TestPreviewLoading();
+    TestLoader();
+    std::puts("sample_test ok");
+}

@@ -1,0 +1,538 @@
+#include "engine/Sequencer.h"
+
+#include <cstdio>
+
+namespace monad {
+
+namespace {
+
+int ClampInt(int v, int lo, int hi) {
+    return std::max(lo, std::min(hi, v));
+}
+
+float Clamp01(float v) {
+    return std::max(0.0f, std::min(1.0f, v));
+}
+
+}  // namespace
+
+void Sequencer::Reset() {
+    wasPlaying_ = false;
+    globalStep_ = 0;
+    stepDisplay_ = 0;
+    lastRestartCounter_ = 0;
+    sampleCursor_ = 0.0;
+    nextStepSample_ = 0.0;
+    rngState_ = 0x9E3779B9u;
+    for (int t = 0; t < kNumTracks; ++t) {
+        gateRemaining_[t] = 0;
+        activeNote_[t] = 255;
+        ratchetLeft_[t] = 0;
+        ratchetCountdown_[t] = 0.0;
+        ratchetPeriod_[t] = 0.0;
+        ratchetGate_[t] = 0;
+        ratchetNote_[t] = 0;
+        ratchetVel_[t] = 0.0f;
+    }
+    repeatWasActive_ = false;
+    repeatCursor_ = 0.0;
+    repeatNextSample_ = 0.0;
+    repeatGateRemaining_ = 0;
+    repeatActiveTrack_ = 0;
+    repeatActiveCount_ = 0;
+    for (int i = 0; i < 4; ++i) repeatActiveNotes_[i] = 0;
+}
+
+const StepLock* FindLock(const SeqStep& step, int slot) {
+    for (const StepLock& lock : step.locks)
+        if (slot >= 0 && lock.slot == slot) return &lock;
+    return nullptr;
+}
+
+bool SetLock(SeqStep& step, int slot, float value01) {
+    if (slot < 0 || slot >= kNumLockSlots) return false;
+    for (StepLock& lock : step.locks) {
+        if (lock.slot >= 0 && lock.slot != slot) continue;
+        lock.slot = int8_t(slot);
+        lock.value = uint8_t(Clamp01(value01) * 255.0f + 0.5f);
+        return true;
+    }
+    return false;
+}
+
+bool ClearLock(SeqStep& step, int slot) {
+    if (!FindLock(step, slot)) return false;
+    StepLock kept[kStepLocks];
+    int count = 0;
+    for (const StepLock& lock : step.locks)
+        if (lock.slot != slot) kept[count++] = lock;
+    std::copy(kept, kept + kStepLocks, step.locks);
+    return true;
+}
+
+void ClearLocks(SeqStep& step) {
+    for (StepLock& lock : step.locks) lock = {};
+}
+
+int LockCount(const SeqStep& step) {
+    int count = 0;
+    while (count < kStepLocks && step.locks[count].slot >= 0) ++count;
+    return count;
+}
+
+uint16_t LockedSlots(const SeqTrackPattern& track) {
+    uint16_t slots = 0;
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    for (int s = 0; s < len; ++s)
+        for (const StepLock& lock : track.steps[s].locks)
+            if (lock.slot >= 0) slots |= uint16_t(1u << lock.slot);
+    return slots;
+}
+
+const char* LockName(EngineId engine, int slot) {
+    static constexpr const char* const kMixer[] = {"LEVEL", "PAN", "SEND B"};
+    if (slot < kNumParams) return ParamName(engine, slot);
+    return slot < kNumLockSlots ? kMixer[slot - kNumParams] : "";
+}
+
+void InitDefaultPatterns(PatternState& state) {
+    state.playing = false;
+    state.bpm = 124.0f;
+    state.swing = 0.0f;
+    state.revision = 0;
+    state.restartCounter = 0;
+    state.repeat = NoteRepeatState{};
+
+    for (int t = 0; t < kNumTracks; ++t) {
+        SeqTrackPattern& trk = state.tracks[t];
+        trk.length = 16;
+        trk.euclidK = 0;
+        trk.euclidRotate = 0;
+        for (int s = 0; s < kSeqSteps; ++s) {
+            trk.steps[s] = SeqStep{};
+        }
+    }
+
+    // Track 0: bass / VA line.
+    static constexpr int kBassSteps[6] = {0, 3, 6, 8, 12, 14};
+    static constexpr uint8_t kBassNotes[6] = {36, 36, 43, 39, 41, 43};
+    for (int i = 0; i < 6; ++i) {
+        SeqStep& st = state.tracks[0].steps[kBassSteps[i]];
+        st.active = true;
+        st.note = kBassNotes[i];
+        st.velocity = 110;
+    }
+
+    // Track 1: synth / Plaits stabs.
+    state.tracks[1].steps[4].active = true;
+    state.tracks[1].steps[4].note = 55;
+    state.tracks[1].steps[4].velocity = 96;
+    state.tracks[1].steps[4].gate = 6;
+
+    state.tracks[1].steps[12].active = true;
+    state.tracks[1].steps[12].note = 58;
+    state.tracks[1].steps[12].velocity = 96;
+    state.tracks[1].steps[12].gate = 6;
+
+    // Track 2: 808 kit matching DaisyDrumVoice MIDI pitch classes.
+    static constexpr int kKickSteps[2] = {0, 8};
+    for (int s : kKickSteps) {
+        state.tracks[2].steps[s].active = true;
+        state.tracks[2].steps[s].note = 36;
+        state.tracks[2].steps[s].velocity = 118;
+    }
+    static constexpr int kSnareSteps[2] = {4, 12};
+    for (int s : kSnareSteps) {
+        state.tracks[2].steps[s].active = true;
+        state.tracks[2].steps[s].note = 38;
+        state.tracks[2].steps[s].velocity = 118;
+    }
+    static constexpr int kClosedHatSteps[4] = {2, 6, 10, 14};
+    for (int s : kClosedHatSteps) {
+        state.tracks[2].steps[s].active = true;
+        state.tracks[2].steps[s].note = 42;
+        state.tracks[2].steps[s].velocity = 100;
+    }
+    state.tracks[2].steps[15].active = true;
+    state.tracks[2].steps[15].note = 46;
+    state.tracks[2].steps[15].velocity = 85;
+
+    // Track 3: Euclidean 5/16 lead with subtle melodic movement.
+    static constexpr uint8_t kLeadNotes[kSeqSteps] = {
+        60, 62, 63, 65, 67, 63, 60, 65, 67, 63, 70, 67, 65, 63, 62, 60,
+    };
+    for (int s = 0; s < kSeqSteps; ++s) {
+        state.tracks[3].steps[s].note = kLeadNotes[s];
+    }
+    state.tracks[3].euclidK = 5;
+    state.tracks[3].euclidRotate = 0;
+    ApplyEuclidean(state.tracks[3]);
+}
+
+void ApplyEuclidean(SeqTrackPattern& track) {
+    const int n = ClampInt(int(track.length), 1, kSeqSteps);
+    const int k = ClampInt(int(track.euclidK), 0, n);
+    const int rot = int(track.euclidRotate) % n;
+
+    for (int s = 0; s < kSeqSteps; ++s) {
+        track.steps[s].active = false;
+    }
+    for (int i = 0; i < n; ++i) {
+        const int idx = (i + rot) % n;
+        track.steps[idx].active = (k > 0) && (((i * k) % n) < k);
+    }
+}
+
+const char* SeqParamName(int slot) {
+    static const char* const names[kNumEncoders] = {
+        "STEP", "VELOCITY", "PROB %", "LENGTH", "BPM", "SWING", "EUCLID K", "ROTATE",
+    };
+    return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
+}
+
+void FormatSeqParam(int slot, const PatternState& pattern, int track, int selectedStep, char* text, size_t size) {
+    if (!text || size == 0) return;
+
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
+    const SeqTrackPattern& trk = pattern.tracks[t];
+    const SeqStep& step = trk.steps[s];
+    const int len = ClampInt(int(trk.length), 1, kSeqSteps);
+
+    switch (slot) {
+        case 0:
+            std::snprintf(text, size, "S%d", s + 1);
+            break;
+        case 1:
+            std::snprintf(text, size, "%d", int(step.velocity));
+            break;
+        case 2:
+            std::snprintf(text, size, "%d%%", int(step.prob));
+            break;
+        case 3:
+            std::snprintf(text, size, "%d STP", len);
+            break;
+        case 4: {
+            const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
+            std::snprintf(text, size, "%d", int(bpm + 0.5f));
+            break;
+        }
+        case 5: {
+            const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
+            std::snprintf(text, size, "%d%%", int(swing * 100.0f + 0.5f));
+            break;
+        }
+        case 6:
+            std::snprintf(text, size, "%d/%d", int(trk.euclidK), len);
+            break;
+        case 7:
+            std::snprintf(text, size, "+%d", int(trk.euclidRotate));
+            break;
+        default:
+            text[0] = '\0';
+            break;
+    }
+}
+
+void FormatNoteName(uint8_t note, EngineId engine, char* text, size_t size) {
+    if (!text || size == 0) return;
+
+    const int n = int(note & 127);
+    const int pc = n % 12;
+    if (engine == EngineId::DaisyDrum) {
+        const char* label = "OH HAT";
+        switch (pc) {
+            case 0:
+                label = "KICK";
+                break;
+            case 1:
+                label = "KICK+";
+                break;
+            case 2:
+                label = "SNARE";
+                break;
+            case 3:
+            case 4:
+                label = "SNARE+";
+                break;
+            case 5:
+            case 6:
+            case 7:
+            case 8:
+                label = "CH HAT";
+                break;
+            default:
+                label = "OH HAT";
+                break;
+        }
+        std::snprintf(text, size, "%s", label);
+        return;
+    }
+
+    static const char* const noteNames[12] = {
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    };
+    const int octave = n / 12 - 1;
+    std::snprintf(text, size, "%s%d", noteNames[pc], octave);
+}
+
+float SeqEncoderValue(int slot, const PatternState& pattern, int track, int selectedStep) {
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
+    const SeqTrackPattern& trk = pattern.tracks[t];
+    const SeqStep& step = trk.steps[s];
+    const int len = ClampInt(int(trk.length), 1, kSeqSteps);
+
+    switch (slot) {
+        case 0:
+            return Clamp01(float(s) / float(kSeqSteps - 1));
+        case 1:
+            return Clamp01(float(step.velocity) / 127.0f);
+        case 2:
+            return Clamp01(float(step.prob) / 100.0f);
+        case 3:
+            return Clamp01(float(len - 1) / float(kSeqSteps - 1));
+        case 4:
+            return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
+        case 5:
+            return Clamp01(pattern.swing / kSeqMaxSwing);
+        case 6:
+            return Clamp01(float(trk.euclidK) / float(kSeqSteps));
+        case 7:
+            return Clamp01(float(trk.euclidRotate) / float(kSeqSteps - 1));
+        default:
+            return 0.0f;
+    }
+}
+
+const char* RepeatRateName(RepeatRate rate) {
+    static constexpr const char* const kNames[int(RepeatRate::Count)] = {
+        "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32",
+    };
+    const int idx = ClampInt(int(rate), 0, int(RepeatRate::Count) - 1);
+    return kNames[idx];
+}
+
+double RepeatRateSteps(RepeatRate rate) {
+    static constexpr double kSteps[int(RepeatRate::Count)] = {
+        4.0, 2.0, 4.0 / 3.0, 1.0, 2.0 / 3.0, 0.5,
+    };
+    const int idx = ClampInt(int(rate), 0, int(RepeatRate::Count) - 1);
+    return kSteps[idx];
+}
+
+const char* StripModeName(StripMode mode) {
+    static constexpr const char* const kNames[int(StripMode::Count)] = {
+        "PITCH", "MOD", "PERFORM", "NOTES",
+    };
+    const int idx = ClampInt(int(mode), 0, int(StripMode::Count) - 1);
+    return kNames[idx];
+}
+
+const char* TransportOverlayParamName(int slot) {
+    static constexpr const char* const kNames[kNumEncoders] = {
+        "BPM", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "RPT VEL", "STRIP",
+    };
+    return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
+}
+
+float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float masterVolume, bool follow,
+                                   StripMode stripMode) {
+    switch (slot) {
+        case 0:
+            return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
+        case 1:
+            return Clamp01(pattern.swing / kSeqMaxSwing);
+        case 2:
+            return Clamp01(masterVolume);
+        case 3:
+            return follow ? 1.0f : 0.0f;
+        case 4:
+            return Clamp01(float(int(pattern.repeat.rate)) / float(int(RepeatRate::Count) - 1));
+        case 5:
+            return Clamp01(pattern.repeat.gate);
+        case 6:
+            return Clamp01(pattern.repeat.velocity);
+        case 7:
+            return Clamp01(float(int(stripMode)) / float(int(StripMode::Count) - 1));
+        default:
+            return 0.0f;
+    }
+}
+
+void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
+                                 StripMode stripMode, char* text, size_t size) {
+    if (!text || size == 0) return;
+    switch (slot) {
+        case 0: {
+            const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
+            std::snprintf(text, size, "%.1f", double(bpm));
+            break;
+        }
+        case 1: {
+            const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
+            std::snprintf(text, size, "%d%%", int(swing * 100.0f + 0.5f));
+            break;
+        }
+        case 2:
+            std::snprintf(text, size, "%d%%", int(Clamp01(masterVolume) * 100.0f + 0.5f));
+            break;
+        case 3:
+            std::snprintf(text, size, "%s", follow ? "ON" : "OFF");
+            break;
+        case 4:
+            std::snprintf(text, size, "%s", RepeatRateName(pattern.repeat.rate));
+            break;
+        case 5:
+            std::snprintf(text, size, "%d%%", int(Clamp01(pattern.repeat.gate) * 100.0f + 0.5f));
+            break;
+        case 6:
+            std::snprintf(text, size, "%d", int(Clamp01(pattern.repeat.velocity) * 127.0f + 0.5f));
+            break;
+        case 7:
+            std::snprintf(text, size, "%s", StripModeName(stripMode));
+            break;
+        default:
+            text[0] = '\0';
+            break;
+    }
+}
+
+namespace {
+uint32_t NextMutateRand(uint32_t& s) {
+    if (s == 0) s = 0xC0FFEE11u;
+    s ^= s << 13;
+    s ^= s >> 17;
+    s ^= s << 5;
+    return s;
+}
+}  // namespace
+
+bool TrackPatternHasSteps(const SeqTrackPattern& track) {
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    for (int s = 0; s < len; ++s) {
+        if (track.steps[s].active || LockCount(track.steps[s]) > 0) return true;
+    }
+    return false;
+}
+
+void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState) {
+    const float amt = Clamp01(amount);
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    for (int s = 0; s < len; ++s) {
+        SeqStep& st = track.steps[s];
+        if (st.active) {
+            const int dv = int(NextMutateRand(rngState) % 49u) - 24;
+            const int scaled = int(float(dv) * (0.25f + 0.75f * amt));
+            st.velocity = uint8_t(ClampInt(int(st.velocity) + scaled, 16, 127));
+            if (amt > 0.35f && (NextMutateRand(rngState) % 100u) < uint32_t(amt * 35.0f)) {
+                st.prob = uint8_t(ClampInt(55 + int(NextMutateRand(rngState) % 46u), 1, 100));
+            }
+            if (amt > 0.6f && (NextMutateRand(rngState) % 100u) < uint32_t(amt * 25.0f)) {
+                st.ratchet = uint8_t(1 + (NextMutateRand(rngState) % 3u));
+            }
+        }
+    }
+    const int flips = std::max(1, int(amt * 3.0f + 0.5f));
+    for (int i = 0; i < flips; ++i) {
+        const int idx = int(NextMutateRand(rngState) % uint32_t(len));
+        track.steps[idx].active = !track.steps[idx].active;
+        if (track.steps[idx].active && track.steps[idx].velocity < 32) {
+            track.steps[idx].velocity = 100;
+        }
+    }
+}
+
+void WeavePatterns(const SeqTrackPattern& rhythmSrc, const SeqTrackPattern& pitchSrc, SeqTrackPattern& dst) {
+    SeqTrackPattern out = rhythmSrc;
+    for (int s = 0; s < kSeqSteps; ++s) {
+        out.steps[s].note = pitchSrc.steps[s].note;
+    }
+    dst = out;
+}
+
+const char* QuantizeModeName(QuantizeMode q) {
+    static constexpr const char* const kNames[int(QuantizeMode::Count)] = {
+        "OFF", "1 BAR", "1/2", "1/4",
+    };
+    return kNames[ClampInt(int(q), 0, int(QuantizeMode::Count) - 1)];
+}
+
+const char* PatternOverlayParamName(int slot) {
+    static constexpr const char* const kNames[kNumEncoders] = {
+        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "DUP TO", "P-LOCK",
+    };
+    return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
+}
+
+float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                                 int selectedStep) {
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
+    const SeqTrackPattern& trk = pat.tracks[t];
+    const SeqStep& step = trk.steps[s];
+    switch (slot) {
+        case 0:
+            return Clamp01(float(bank.activePat[t]) / float(kPatternSlots - 1));
+        case 1:
+            return Clamp01(float(ClampInt(int(trk.length), 1, kSeqSteps) - 1) / float(kSeqSteps - 1));
+        case 2:
+            return Clamp01(bank.mutateAmount);
+        case 3:
+            return bank.hasUndo ? 1.0f : 0.0f;
+        case 4:
+            return Clamp01(float(bank.activeScene) / float(kNumScenes - 1));
+        case 5:
+            return Clamp01(float(int(bank.quantize)) / float(int(QuantizeMode::Count) - 1));
+        case 6:
+            return Clamp01(float(bank.dupTarget) / float(kPatternSlots - 1));
+        case 7:
+            return FindLock(step, kCutoff) ? FindLock(step, kCutoff)->Value01() : 0.0f;
+        default:
+            return 0.0f;
+    }
+}
+
+void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
+                               int selectedStep, char* text, size_t size) {
+    if (!text || size == 0) return;
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
+    const SeqTrackPattern& trk = pat.tracks[t];
+    const SeqStep& step = trk.steps[s];
+    switch (slot) {
+        case 0:
+            std::snprintf(text, size, "P%d", int(bank.activePat[t] & 3u) + 1);
+            break;
+        case 1:
+            std::snprintf(text, size, "%d STP", ClampInt(int(trk.length), 1, kSeqSteps));
+            break;
+        case 2:
+            std::snprintf(text, size, "%d%%", int(Clamp01(bank.mutateAmount) * 100.0f + 0.5f));
+            break;
+        case 3:
+            std::snprintf(text, size, "%s", bank.hasUndo ? "READY" : "NONE");
+            break;
+        case 4:
+            std::snprintf(text, size, "S%d", int(bank.activeScene & 7u) + 1);
+            break;
+        case 5:
+            std::snprintf(text, size, "%s", QuantizeModeName(bank.quantize));
+            break;
+        case 6:
+            std::snprintf(text, size, "P%d", int(bank.dupTarget & 3u) + 1);
+            break;
+        case 7:
+            if (const StepLock* lock = FindLock(step, kCutoff)) {
+                std::snprintf(text, size, "%d%%", int(lock->Value01() * 100.0f + 0.5f));
+            } else {
+                std::snprintf(text, size, "OFF");
+            }
+            break;
+        default:
+            text[0] = '\0';
+            break;
+    }
+}
+
+}  // namespace monad
