@@ -14,7 +14,7 @@ plan changes.
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Not started |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Planned, waiting for approval |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
 ## Milestone 1: what exists
@@ -157,6 +157,15 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 5. **4e. `FILE`:** **Done.** `FILE` lists the projects, `SHIFT` + `FILE` saves the current one, and in the list
    `SHIFT` + push saves a new one. Loading over unsaved changes asks for a second push. DX7 `.syx` banks
    are the browser's third list. Files cannot be deleted or renamed on the device for now.
+
+### Milestone 5: Mix and FX (proposed, one PR per task)
+
+1. **5a. Mixer:** level, pan and meter per track, master limiter, left screen of `MIX / FX`.
+2. **5b. FX buses:** `SEND A` to Clouds, `SEND B` to a tempo-synced delay, right screen of `MIX / FX`.
+3. **5c. `Pump` and throws:** sidechain ducker per track, momentary effects on the pads while `PERFORM`
+   is held.
+4. **5d. `AUTO`:** knob movements recorded into steps, with up to 4 locks per step.
+5. **5e. `MACRO`:** 4 macro knobs with up to 4 targets each.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)
 
