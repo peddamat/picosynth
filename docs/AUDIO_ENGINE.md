@@ -42,7 +42,7 @@ Two parts of the order are easy to break:
 
 ```mermaid
 flowchart LR
-    e["VoiceEngine<br/>mono or stereo"] --> f["Low-pass<br/>12 dB/oct"] --> a["Envelope<br/>and mute"] --> g["Level, pan,<br/>pump, breaks"]
+    e["VoiceEngine<br/>mono or stereo"] --> f["Low-pass<br/>12 dB/oct"] --> a["Envelope<br/>and mute"] --> g["Trim, level, pan,<br/>pump, breaks"]
     g --> mix(("Mix"))
     g -- "SEND A" --> ba["Clouds"]
     g -- "SEND B" --> bb["Ping-pong delay"]
@@ -52,7 +52,8 @@ flowchart LR
     mix --> t["Throws"] --> m["Volume<br/>x 0.7"] --> l["Limiter<br/>-0.3 dBFS"]
 ```
 
-Sends are taken after level, pan and pump. A muted track sends nothing new, but its echoes ring out. The preview
+Sends are taken after level, pan and pump. The trim is the gain that comes with a track's
+sound (`TrackTrim`), on top of its level. A muted track sends nothing new, but its echoes ring out. The preview
 joins between the throws and the volume, so it has no effects but cannot exceed the limiter.
 
 ### Idle tracks cost nothing

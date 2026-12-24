@@ -11,6 +11,8 @@
 
 #include "MakeSoundFont.h"
 #include "check.h"
+#include "app/Sounds.h"
+#include "engine/Dx7Voice.h"
 #include "engine/CloudsFx.h"
 #include "engine/Limiter.h"
 #include "engine/Resampler.h"
@@ -62,6 +64,9 @@ void operator delete(void* p, size_t) noexcept { operator delete(p); }
 #endif
 
 using Core = std::unique_ptr<AudioCore>;
+
+// The window that factory sounds are in: the loudest 400 ms, RMS, not weighted by how the ear hears.
+constexpr double kQuietest = -24.5, kLoudest = -18.5;
 
 static void Param(AudioCore& c, int track, int slot, float v) {
     CHECK(c.Send({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), v}));
@@ -302,6 +307,73 @@ static void TestEngineSwapClicks() {
     CHECK(Peak(Render(*c, 1200)) == 0.0f, "track must be silent after swap fade-out");
 }
 
+// The trim of a sound works on top of the mixer's level.
+static void TestTrim() {
+    const auto level = [](float trimDb) {
+        Core c = std::make_unique<AudioCore>();
+        CHECK(c->Send({AudioEvent::Type::TrackTrim, 0, 0, trimDb}));
+        Note(*c, 0, 45, true, 0.3f);  // quiet enough to stay below the limiter
+        return Rms(Render(*c, 24000));
+    };
+    const double plain = level(0.0f);
+    CHECK(std::fabs(20.0 * std::log10(level(-6.0f) / plain) + 6.0) < 0.2);
+    CHECK(std::fabs(20.0 * std::log10(level(6.0f) / plain) - 6.0) < 0.2);
+    CHECK(std::fabs(level(40.0f) - level(kMaxTrimDb)) < 1e-6, "limited to the range");
+}
+
+// The loudest 400 ms of a sound in dB, and its highest sample.
+static void Measure(const Sound& sound, double& loudness, float& peak) {
+    Core c = std::make_unique<AudioCore>();
+    if (sound.hasPatch)
+        CHECK(c->BeginSwap<Dx7Voice>(0, sound.params, sound.patch));
+    else
+        CHECK(c->SwapEngine(0, sound.engine, sound.params));
+    for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, sound.params[i]);
+    CHECK(c->Send({AudioEvent::Type::TrackTrim, 0, 0, sound.trim}));
+    Render(*c, 4800);  // the swap
+    c->DrainRetired();
+
+    // A kit plays its kick, snare and hi-hat one after another. Everything else holds C3.
+    const bool kit = sound.engine == EngineId::DaisyDrum;
+    std::vector<float> out;
+    for (int note : {kit ? 36 : 48, kit ? 38 : 48, kit ? 42 : 48}) {
+        Note(*c, 0, note, true);
+        const std::vector<float> on = Render(*c, 19200);
+        out.insert(out.end(), on.begin(), on.end());
+        Note(*c, 0, note, false);
+        const std::vector<float> off = Render(*c, 4800);
+        out.insert(out.end(), off.begin(), off.end());
+    }
+    peak = Peak(out);
+    double most = 0.0;
+    for (size_t at = 0; at + 19200 <= out.size(); at += 2400)
+        most = std::max(most, Rms(std::vector<float>(out.begin() + at, out.begin() + at + 19200)));
+    loudness = 20.0 * std::log10(most + 1e-12);
+}
+
+// Every factory sound is audible, does not clip, and is about as loud as the others, so that auditioning
+// does not favour one of them.
+static void TestFactorySounds() {
+    SoundList list;
+    CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None && !list.fromNewer);
+    bool hasInit[kNumEngines] = {};
+    for (size_t i = 0; i < list.sounds.size(); ++i) {
+        const Sound& s = list.sounds[i];
+        hasInit[int(s.engine)] |= s.name == "Init";
+        CHECK(!s.about.empty() && !s.category.empty(), "%s", s.name.c_str());
+        for (size_t k = 0; k < i; ++k)
+            CHECK(list.sounds[k].engine != s.engine || list.sounds[k].name != s.name, "two called %s", s.name.c_str());
+        double loudness = 0.0;
+        float peak = 0.0f;
+        Measure(s, loudness, peak);
+        const std::string what = std::string(EngineName(s.engine)) + " " + s.name;
+        CHECK(loudness > kQuietest && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
+        CHECK(peak < 0.89f, "%s peaks at %.2f", what.c_str(), double(peak));
+    }
+    for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::DaisyDrum, EngineId::MsfaDx7})
+        CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));
+}
+
 static void TestNoHeap() {
     SamplePool pool;
     std::shared_ptr<Sample> sample = pool.Allocate(9600, 2);
@@ -367,6 +439,7 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::ModOffset, uint8_t((i / 32) & 7), 0, (float((i / 32) % 5) - 2.0f) * 0.2f});
         }
         c->Send({AudioEvent::Type::TrackPump, uint8_t(i & 7), 0, float(i % 3) * 0.5f});
+        c->Send({AudioEvent::Type::TrackTrim, uint8_t(i & 7), 0, float(i % 25) - 12.0f});
         c->Send({AudioEvent::Type::Throw, 0, uint8_t(i / 5 & 15), i % 5 < 2 ? float(i & 255) : -1.0f});
         c->Send({AudioEvent::Type::ThrowAmount, 0, 0, float(i % 11) * 0.1f});
         // A preview starts, changes level, reaches its NoteOff and stops, with both kinds of file.
@@ -1914,6 +1987,8 @@ int main() {
     TestResampler();
     TestClouds();
     TestMixer();
+    TestTrim();
+    TestFactorySounds();
     TestPump();
     TestMasterThrows();
     TestThrows();

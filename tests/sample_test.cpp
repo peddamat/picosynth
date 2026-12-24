@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "MakeSoundFont.h"
+#include "app/Sounds.h"
 #include "app/SampleLoader.h"
 #include "check.h"
 #include "engine/AudioCore.h"
@@ -832,6 +833,7 @@ static std::string DescribeProject(const ProjectData& p) {
         FormatLevel(track.level, text, sizeof text);
         add("\n  level %s", text);
         FormatPan(track.pan, text, sizeof text);
+        if (track.trim != 0.0f) add(" trim %.1f", double(track.trim));
         add(" pan %s send b %.3f pump %.3f file '%s' mono %d", text, double(track.sendB), double(track.pump), track.file,
             int(track.downmix));
         if (track.check.known) add(" bytes %llu crc %08x", (unsigned long long)(track.check.bytes), unsigned(track.check.crc));
@@ -1001,7 +1003,7 @@ static void TestProjectFormat() {
                             "file 1 path=\"a/../../b.wav\"", "file 1 path=\"C:x.wav\"", "file 1 path=\"a\\\\b.wav\"", "file 1 path=\"\"",
                             "file 1 path=\"a//b.wav\"", "file 1 path=\"a/\"", "file 1 path=\"./a.wav\"", "file 1 path=\"..\"",
                             "file 1 bytes=-1", "file 1 bytes=1e9", "file 1 bytes=9999999999999999999", "file 1 crc32=8C1F02AA",
-                            "file 1 crc32=1", "file 1 crc32=0x1f02aa",
+                            "file 1 crc32=1", "file 1 crc32=0x1f02aa", "track 1 trim=12.5", "track 1 trim=x",
                             "patch 1 dx7=00ff", "macro value=1", "macro 0 value=1", "macro 1 value=2", "macro 1 cutoff=0:0.5",
                             "macro 1 cutoff=1:1.5", "macro 1 cutoff=1:", "macro 1 cutoff=1:0.5:", "macro 1 cutoff=1:0.5:9",
                             "macro 1 cutoff=1:nan"})
@@ -1030,6 +1032,37 @@ static void TestProjectFormat() {
         }
 }
 
+static void TestSounds() {
+    SoundList list;
+    const auto read = [&](const std::string& lines) { return ReadSounds("monad-sounds 1\n" + lines + "end\n", list); };
+    CHECK(read("sound engine=plaits category=bass name=\"Rubber\" model=modal timbre=0.25 trim=-3 about=\"A \\\"b\\\"\"\n") ==
+          LoadError::None && !list.fromNewer && list.sounds.size() == 1);
+    const Sound& s = list.sounds[0];
+    CHECK(s.engine == EngineId::Plaits && s.name == "Rubber" && s.category == "bass" && s.about == "A \"b\"");
+    CHECK(PlaitsModelIndex(s.params[0]) == 20 && s.params[2] == 0.25f && s.trim == -3.0f && !s.hasPatch);
+    CHECK(s.params[1] == DefaultParam(EngineId::Plaits, 0, 1) && s.params[kFxSend] == 0.0f, "absent knobs");
+
+    // A DX7 voice decides its own ALGO and FEEDBACK. The order of the fields does not matter.
+    std::string hex(size_t(kDx7PatchBytes) * 2, '0');
+    hex[220] = '0', hex[221] = '7';  // byte 110: algorithm 8
+    CHECK(read("sound name=Voice dx7=" + hex + " engine=dx7\n") == LoadError::None && list.sounds[0].hasPatch &&
+          Dx7AlgoIndex(list.sounds[0].params[0]) == 7 && list.sounds[0].trim == 0.0f);
+
+    // What a later version may write is left out, and reported.
+    CHECK(read("sound engine=organ name=A\nsound engine=drum name=B colour=red\n") == LoadError::None && list.fromNewer &&
+          list.sounds.size() == 1 && list.sounds[0].name == "B");
+    CHECK(read("sound engine=plaits name=A model=vowel\n") == LoadError::None && list.fromNewer);
+    CHECK(read("sound engine=daisy name=A fxsend=1\n") == LoadError::None && list.fromNewer, "not part of a sound");
+    CHECK(read("kit name=A\n") == LoadError::None && list.fromNewer);
+    for (const char* bad : {"sound name=A", "sound engine=daisy", "sound engine=daisy name=\"\"", "sound 1 engine=daisy name=A",
+                            "sound engine=daisy name=A trim=13", "sound engine=daisy name=A cutoff=2",
+                            "sound engine=dx7 name=A dx7=00ff", "sound engine=daisy name=AAAAAAAAAAAAAAAAAAAAAAAA"})
+        CHECK(read(std::string(bad) + "\n") == LoadError::BadProject, "%s", bad);
+    CHECK(ReadSounds("monad-sounds 2\nend\n", list) == LoadError::Unsupported);
+    CHECK(ReadSounds("monad-sounds 1\n", list) == LoadError::BadProject, "cut off");
+    CHECK(ReadSounds("monad-sounds 1\r\nsound engine=daisy name=A\r\nend\r\n", list) == LoadError::None, "Windows");
+}
+
 static std::string FileText(const std::filesystem::path& path);
 
 // Projects that were saved once must always load the same. If one of these fails after a change to a range, a
@@ -1052,7 +1085,7 @@ static void TestSavedProjects() {
         CHECK(p->fromNewer == (name.find("newer") != std::string::npos), "%s", name.c_str());
         CHECK(ReadProject(WriteProject(*p), *again) == LoadError::None && DescribeProject(*again) == expected, "%s", name.c_str());
     }
-    CHECK(count >= 9);
+    CHECK(count >= 12);
 }
 
 static ProjectResult NextProject(SampleLoader& loader) {
@@ -1529,6 +1562,7 @@ int main(int argc, char** argv) {
     TestOverview();
     TestDx7Banks();
     TestProjectFormat();
+    TestSounds();
     TestSavedProjects();
     TestProjectFiles();
     TestPreviewVoice();

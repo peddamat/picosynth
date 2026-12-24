@@ -33,6 +33,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
         model_.pan[t] = kDefaultPan;
         model_.sendB[t] = 0.0f;
         model_.pump[t] = 0.0f;
+        model_.trim[t] = 0.0f;
         pendingEngine_[t] = -1;
         for (int s = 0; s < kPatternSlots; ++s) {
             patternBank_[t][s] = SeqTrackPattern{};
@@ -710,8 +711,14 @@ float App::EngineDefault(int track, EngineId engine, int slot) const {
     return DefaultParam(engine, track, slot);
 }
 
+void App::SetTrim(int track, float db) {
+    model_.trim[track].store(db, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::TrackTrim, uint8_t(track), 0, db});
+}
+
 void App::SetTrackEngine(int track, EngineId engine) {
     model_.engine[track] = uint8_t(engine);
+    SetTrim(track, 0.0f);  // it belongs to the sound that goes
     for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = EngineDefault(track, engine, p);
     RequestEngineSwap(track, engine);
     // A swap sets up the engine only. The filter after it belongs to the track.
@@ -1159,6 +1166,7 @@ ProjectData App::CollectProject() const {
         track.pan = model_.pan[t].load(relaxed);
         track.sendB = model_.sendB[t].load(relaxed);
         track.pump = model_.pump[t].load(relaxed);
+        track.trim = model_.trim[t].load(relaxed);
         std::memcpy(track.file, source.file, sizeof track.file);
         track.check = source.check;
         track.downmix = source.downmix;
@@ -1261,6 +1269,7 @@ void App::ApplyProject(const ProjectData& p) {
         SendToAudio({AudioEvent::Type::TrackSendB, uint8_t(t), 0, track.sendB});
         model_.pump[t].store(track.pump, relaxed);
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
+        SetTrim(t, track.trim);
     }
     macros_ = {};
     std::copy(p.macros, p.macros + kNumMacros, macros_.macros);
@@ -2357,6 +2366,7 @@ void App::Handle(const InputEvent& e) {
                 const EngineId next = NextEngine(track, current);
                 if (next != current) {
                     model_.engine[track].store(uint8_t(next), relaxed);
+                    SetTrim(track, 0.0f);
                     for (int p = 0; p < 4; ++p)
                         engineKnobs_[track][int(current)][p] = model_.params[track][p].load(relaxed);
                     engineKept_[track][int(current)] = true;
