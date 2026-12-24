@@ -1,6 +1,7 @@
 # Sound presets (Milestone 10)
 
-Status: **plan, waiting for the owner's approval.** No code yet.
+Status: **plan, waiting for the owner's approval.** The drum fixes (10d) are done. The sound page follows
+`UI_PLAN.md`, which the owner approved (decision 8, `design/subscreens/sound.png`).
 
 ## What can be imported
 
@@ -28,66 +29,70 @@ It is applied to the track ahead of that level, and has no knob. Loading a sound
 It does **not** contain `FX SEND`, the mixer's level, pan, send B, pump, mute or patterns. Those belong to the mix and the song, so
 trying sounds does not upset them.
 
-## Workflow
+## The sound page
 
-`BROWSER` gets a fourth `TYPE`, `SOUND`. It opens with it from `SOUND`, `SEQ` and `MIX / FX`. From `SAMPLER` it opens
-with the last file type, as now. The left hand is on the 4D encoder and the right hand stays on the pads.
+One page, opened by `BROWSER` and by `PLUG-IN`, on the tab of the track's engine. The left hand is on the 4D encoder and
+the right hand stays on the pads.
 
 ```mermaid
 flowchart LR
-    A[BROWSER] --> B[List open<br>nothing changed]
+    A[BROWSER or PLUG-IN] --> B[Page open<br>nothing changed]
     B -- turn 4D --> C[Audition<br>the track plays it]
     C -- turn 4D --> C
-    C -- push 4D --> D[Kept]
+    C -- USE IT or push --> D[Kept]
     D -- turn 4D --> C
-    C -- leave any other way --> E[Old sound back]
-    D -- BROWSER --> F[Closed, new sound]
+    C -- UNDO --> B
+    D -- UNDO --> B
+    C -- DONE or leave --> E[Closed<br>old sound back]
+    D -- DONE --> F[Closed<br>new sound]
 ```
 
-| Action | Result |
+| Control | Result |
 |---|---|
-| Open | Nothing changes until the list moves |
-| Turn the 4D encoder or knob 2 | The highlighted sound goes onto the selected track, after about 80 ms of rest. Pads and the running pattern play it through filter and effects |
-| Push the 4D encoder | Keeps it. The browser stays open, as after loading a file |
-| Leave without a push: `BROWSER`, a view button, another overlay, a track change, `ENGINE` | The old engine, knobs, DX7 voice and macro rest positions come back |
+| 4D encoder or knob `SOUND`, turn | The highlighted sound goes onto the track after about 80 ms of rest. Pads and the running pattern play it through filter and effects |
+| `USE IT`, or push the 4D encoder | Keeps it. The page stays open. The key is lit while there is something to keep |
+| `UNDO` | The sound the track had when the page opened, also after `USE IT` |
+| `DONE`, or leaving in any other way | Closes. A sound that was not kept goes back: engine, knobs, DX7 voice and macro rest positions |
 | `SHIFT` + `FILE` while auditioning | The old sound comes back first, so a project never stores an audition |
-| Knob 3, `SCOPE` | `ENGINE` (default each time): sounds of this track's engine. `ALL`: every engine, and loading may change it |
-| Knob 4, `CATEGORY` | `ALL`, `BASS`, `KEYS`, `LEAD`, `PAD`, `PLUCK`, `DRUM`, `FX` |
-| Knob 5, `TRACK` | As now. The track that was left gets its old sound back |
+| Knob `ENGINE` | The tabs: `ANALOG`, `PLAITS`, `DRUM`, `DX7`, `SAMPLER`, `MINE` |
+| Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
+| Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |
+| `SAVE MINE`, `FAVOURITE`, tab `MINE` | Dim until 10i |
 
-On a `SAMPLER` or `SOUNDFONT` track, `ENGINE` scope says that there are no sounds. `ALL` works, and the file stays in
-RAM so that leaving puts it back.
-
-MK3 lights: `BROWSER` blinks during an audition and is lit steadily otherwise. None of this has been tried on a real
-MK3.
+- **The lists.** Each synth tab lists its sounds. `PLAITS` lists our sounds first and the 24 models below them, each
+  model a sound with default knobs. `DX7` lists our voices, then the voices of the `.syx` banks under the bank's name.
+- **Files.** The `SAMPLER` tab lists WAV and SF2 files and behaves as `BROWSER` does today: the preview does not touch
+  the track, and `USE IT` loads. There the right-hand knobs are `LOAD AS` (stereo or mono) and the preview `LEVEL`.
+- **The right screen** says what the highlighted entry is, in words, and what its four knobs are or do.
+- **Lights.** `USE IT` blinks on the beat while a sound is not kept, as the rule for "waits for a second press" says.
+  None of this has been tried on a real MK3.
 
 ## Mockups
 
-Drawn with the app's own renderer, fonts and widgets at 480 x 272 per screen. Sound names, values and counts are
-placeholders.
+Drawn with the app's own renderer and `Theme.h` at 480 x 272 per screen. Sound names, texts, values and counts are
+placeholders. The keys above the right screen are task 11b of `UI_PLAN.md`.
 
 **1. Opened on a Plaits track.** The green dot marks the sound the track has.
 
-![Browser opened](design/presets/1-open.png)
+![Page opened](design/presets/1-open.png)
 
-**2. Scrolled.** The track already plays `Glass Bell`, and the amber badge says it is not kept yet.
+**2. Scrolled.** The track already plays `Glass Bell`.
 
 ![Audition](design/presets/2-audition.png)
 
-**3. `SCOPE` = `ALL`, `CATEGORY` = `BASS`.** The engine changes with the sound.
+**3. Further down the same tab,** the plain Plaits models.
 
-![All engines](design/presets/3-all-engines.png)
+![Plaits models](design/presets/3-plaits-models.png)
 
-**4. Kept, browser closed.** The name is in the header of the right screen. The left header has no room for it next to
-the `AUTO` badge.
+**4. Another engine.** The pattern's step locks now move other knobs, and the page says so.
 
-![Kept](design/presets/4-kept.png)
+![Another engine](design/presets/4-analog-locks.png)
 
-**5. A knob turned afterwards.** `*` means that the track no longer matches the preset.
+**5. Kept, then a knob turned.** The title of the `SOUND` view carries the name. `*` means edited.
 
-![Edited](design/presets/5-edited.png)
+![Kept and edited](design/presets/5-kept.png)
 
-**6. Plaits `6-OP` models.** The patch name replaces the label `HARMONICS`. Ten characters do not fit inside the arc.
+**6. Plaits `6-OP` models.** `HARMONICS` shows the patch name.
 
 ![6-OP names](design/presets/6-6op-names.png)
 
@@ -97,13 +102,13 @@ Factory sounds are a text file in the repository, `presets/factory.sounds`, buil
 the project format, with choices stored by name:
 
 ```
-sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5 trim=-3
+sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5 trim=-3 about="Short and round."
 ```
 
-A DX7 sound adds `dx7=` with the 128 bytes, as the `patch` record does. User sounds (later) are the same lines in files
+`category` is shown beside the name in the list, and `about` is the line on the right screen. A DX7 sound adds `dx7=` with the 128 bytes, as the `patch` record does. User sounds (later) are the same lines in files
 under `SOUNDS/`.
 
-A project adds `sound="Rubber Bass"` and `trim=-3` to its `track` record. The name is only for the header and the
+A project adds `sound="Rubber Bass"` and `trim=-3` to its `track` record. The name is only for the title and the
 list's dot. The knobs stay in `param` and the trim in `track`, so a changed or removed factory sound never changes a song. An older program loads such a project, says that it
 does not know everything in it, and saves a new file.
 
@@ -118,29 +123,32 @@ does not know everything in it, and saves a new file.
 
 ## Tasks (one PR each)
 
-1. **10a.** File format with `trim`, the trim in the track and in projects, a built-in factory list with an `Init` sound
-   per engine, and the render test.
-2. **10b.** `SOUND` in `BROWSER`: audition, keep, restore, name on the `SOUND` view and in projects.
-3. **10c.** Names of the `6-OP` patches.
+1. **10a.** File format with `trim` and `about`, the trim in the track and in projects, a built-in factory list with an
+   `Init` sound per engine, and the render test.
+2. **10b.** The sound page with the synth tabs: audition, `USE IT`, `UNDO`, `DONE`, name on the `SOUND` view and in
+   projects. Needs 11b.
+3. **10c.** The `SAMPLER` tab and the `.syx` voices. The page replaces the old `BROWSER`.
 4. **10d. Done** ([PR #47](https://github.com/peddamat/picosynth/pull/47), merged 24 December 2026). The `DAISY DRUM`
    kick was a click because DaisySP's port scales two of its values wrongly. It is now Plaits' 808 kick. The closed
    and open hi-hat had the same kind of fault and are now Plaits' too. The snare is unchanged: its filter values look
    doubtful in the same way, but this has not been looked into.
-5. **10e.** End Plaits `CHIPTUNE` notes. In a trial rendering all 24 settings tried still sounded 3 s after release.
+5. **10e.** Names of the `6-OP` patches.
+6. **10f.** End Plaits `CHIPTUNE` notes. In a trial rendering all 24 settings tried still sounded 3 s after release.
    From reading the code, the wrapper leaves the envelope amount at 0. Reproduce it first.
-6. **10f.** Upgrade `DAISY VA` (below).
-7. **10g.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
-   them to WAV files. Claude writes and measures them, but cannot hear them. **The owner listens and rejects.** Comes
-   after 10d to 10f, which change what the sounds can do. Kits
-   tried before 10d have to be redone.
-8. **10h. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
+7. **10g.** Upgrade `DAISY VA` (below).
+8. **10h.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
+   them to WAV files, and the texts for the 24 Plaits models. Claude writes and measures the sounds, but cannot hear
+   them. **The owner listens and rejects.** Comes after 10e to 10g, which change what the sounds can do. Kits tried
+   before 10d have to be redone.
+9. **10i. Later:** `SAVE MINE`, the `MINE` tab and `FAVOURITE`. Saved sounds go to `SOUNDS/`, named on the name page of
+   task 11g.
 
-10d changed how existing projects and demo songs sound, and 10e will too. 10f must not.
+10d changed how existing projects and demo songs sound, and 10f will too. 10g must not.
 
-## `DAISY VA` upgrade (10f)
+## `DAISY VA` upgrade (10g)
 
 Today it has no filter envelope or glide, and velocity changes only loudness. It gets four more knobs, on a second page
-of `SOUND`:
+of the `SOUND` view:
 
 | Knob | Does |
 |---|---|
@@ -151,32 +159,36 @@ of `SOUND`:
 
 - **`ENV AMT`, `GLIDE` and `VEL` are off when absent or at zero**, and existing projects and demo songs then sound as
   before. `ENV DECAY` is a time and only matters when `ENV AMT` or `VEL` is up.
-- Pressing `CHANNEL` / `PLUG-IN` again on `SOUND` flips the page. The arrows stay free for Milestone 9's plan. Only the
-  left screen's knobs change. The right screen keeps `CUTOFF`, `RESO`, `DECAY` and `FX SEND`.
+- Pressing `SOUND` above the screen, or `CHANNEL`, again while on the `SOUND` view flips the page. `PLUG-IN` opens the
+  sound page, and the arrows choose pages of steps. Only the left screen's knobs change.
 - The filter is in `TrackStrip`, so the envelope goes there. Other engines could use it later.
 - The knobs can be locked to steps and moved by macros like the others, and are part of a sound and of a project. This
   is the larger part of the task: eight knobs per track is built into locks, macros, the project format and the views.
 - A Moog-style ladder filter (DaisySP's MIT `LadderFilter`) is **not** included. Its CPU cost has to be measured on the
   board first.
 
-**Page 1** is today's page with `1/2` in the header. With the envelope in use, the right screen shows where it opens the
-filter to and how fast it falls.
+**Page 1**, with the envelope in use. The grey curve shows where it opens the filter to, and the white line how fast it
+falls.
 
-![DAISY VA page 1](design/presets/7-va-page1.png)
+![ANALOG knobs 1](design/presets/7-analog-knobs-1.png)
 
-**Page 2**, with `ENV AMT` touched.
+**Page 2.**
 
-![DAISY VA page 2](design/presets/8-va-page2.png)
+![ANALOG knobs 2](design/presets/8-analog-knobs-2.png)
 
 **Page 2 with everything off**, as on an existing project.
 
-![DAISY VA page 2, off](design/presets/9-va-page2-off.png)
+![ANALOG knobs 2, off](design/presets/9-analog-knobs-2-off.png)
 
 ## Open for the owner
 
 | # | Question | Recommendation |
 |---|---|---|
-| 1 | Does a sound leave `FX SEND` alone? | Yes |
-| 2 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 3), as `ENGINE` keeps them today |
-| 3 | The 96 `6-OP` patches: names on the knob only, or also entries in the sound list? | Knob only. Listed, they would outnumber our own sounds |
-| 4 | Where the new `DAISY VA` knobs go | A second page of `SOUND`, as in mockups 7 to 9 |
+| 1 | Where do sounds go on the `PLAITS` tab, which your drawing fills with the models? | Above the models (mockups 1 to 3) |
+| 2 | The page has no list across engines, and no category filter | Leave both out. The category is shown beside each name |
+| 3 | What does `LOAD KNOBS` = `NO` keep? | As in the table above: my reading of your drawing |
+| 4 | Do the `SAMPLER` and `DX7` tabs take over everything `BROWSER` does today? | Yes, in 10c |
+| 5 | Does a sound leave `FX SEND` alone? | Yes |
+| 6 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 4), as `ENGINE` keeps them today |
+| 7 | The 96 `6-OP` patches: also entries in the sound list? | No, names on the knob only |
+| 8 | Where the new `DAISY VA` knobs go | A second page of the `SOUND` view (mockups 7 to 9) |
