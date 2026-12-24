@@ -37,6 +37,9 @@ struct PanelState {
     float repeatVel = 0.88f;
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
+    bool perform = false;  // the pads play effects, see engine/Throws.h
+    uint16_t throwHeld = 0;
+    float throwAmount = 0.0f;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
     bool lockActive = false;

@@ -38,6 +38,10 @@ void Fall(float& meter, float peak) {
     if (peak > meter) meter = peak;
 }
 constexpr float kPreviewVelocity = 0.8f;
+
+float SamplesPerStep(float bpm) {
+    return float(kSampleRate) * 15.0f / std::max(kSeqMinBpm, std::min(kSeqMaxBpm, bpm));
+}
 }  // namespace
 
 AudioCore::AudioCore() {
@@ -46,6 +50,7 @@ AudioCore::AudioCore() {
     for (int i = 0; i < kNumFxParams; ++i) SetFx(i, DefaultFxParam(i));
     for (int t = 0; t < kNumTracks; ++t) {
         tracks_[t].activeBank = 0;
+        tracks_[t].breakGain.Reset(1.0f);
         for (Smoother& gain : tracks_[t].mixGain) gain.Reset(1.0f);
         spareBank_[t] = 1;
         swapInFlight_[t] = false;
@@ -95,6 +100,7 @@ void AudioCore::SetMixGains(Track& tr) {
 
 void AudioCore::SnapSends(Track& tr) {
     tr.send[0].Set(tr.strip.FxSend());
+    tr.send[1].Set(tr.sendB);
     for (int b = 0; b < 2; ++b) {
         tr.send[b].Snap();
         tr.sendCur[b] = tr.send[b].Step();
@@ -111,7 +117,10 @@ void AudioCore::SetFx(int slot, float v) {
         case kFxPitch: clouds_.SetPitch(CloudsPitchSemitones(v)); break;
         case kFxFeedback: clouds_.SetKnob(CloudsFx::kFeedback, v); break;
         case kFxReverb: clouds_.SetKnob(CloudsFx::kReverb, v); break;
-        case kFxFreeze: clouds_.SetFreeze(FreezeOn(v)); break;
+        case kFxFreeze:
+            freezeKnob_ = FreezeOn(v);
+            clouds_.SetFreeze(freezeKnob_ || (throwHeld_ >> kFreezeThrow & 1));
+            break;
         case kDelayTime: delaySteps_ = DelaySteps(v); break;
         case kDelayFeedback: delay_.SetFeedback(v); break;
         case kDelayTone: delay_.SetTone(v); break;
@@ -119,13 +128,43 @@ void AudioCore::SetFx(int slot, float v) {
         case kCloudsReturn: cloudsReturn_.Set(LevelGain(v)); break;
         case kDelayReturn: delayReturn_.Set(LevelGain(v)); break;
         case kDelayToClouds: delayToClouds_.Set(v); break;
+        case kPumpSource: pumpSource_ = PumpSource(v); break;
+        case kPumpRelease: pumpStep_ = float(kControlFrames) / (PumpReleaseSeconds(v) * float(kSampleRate)); break;
     }
 }
 
-void AudioCore::RenderEffects(float bpm) {
+void AudioCore::SetThrows(uint16_t held) {
+    const uint16_t changed = held ^ throwHeld_;
+    throwHeld_ = held;
+    throws_.SetHeld(held);
+    if (changed >> kFreezeThrow & 1) clouds_.SetFreeze(freezeKnob_ || (held >> kFreezeThrow & 1));
+    if (changed & (1u << kOctaveDown | 1u << kOctaveUp))
+        for (Track& tr : tracks_) ApplyBend(tr);
+}
+
+void AudioCore::ApplyBend(Track& tr) {
+    const int octave = int(throwHeld_ >> kOctaveUp & 1) - int(throwHeld_ >> kOctaveDown & 1);
+    tr.slotPtr[tr.activeBank]->SetPitchBend(tr.bend + 12.0f * float(octave));
+}
+
+// Runs after the notes of this control block, so the pump is down before the note that starts it is loud.
+void AudioCore::StepDucking() {
+    const float down = PumpCurve(pumpPhase_);
+    pumpPhase_ = std::min(1.0f, pumpPhase_ + pumpStep_);
+    for (int t = 0; t < kNumTracks; ++t) {
+        Track& tr = tracks_[t];
+        float open = 1.0f;
+        for (const int id : {int(kDrumBreak), int(kSoloThrow)})
+            if ((throwHeld_ >> id & 1) && !(throwTracks_[id] >> t & 1)) open = 1.0f - throwStrength_;
+        tr.breakGain.Set(open);
+        tr.duckFrom = tr.duckTo;
+        tr.duckTo = tr.breakGain.Step() * (t == pumpSource_ ? 1.0f : 1.0f - tr.pump * down);
+    }
+}
+
+void AudioCore::RenderEffects(float samplesPerStep) {
     float wet[2][kControlFrames];
     const float delayGain = delayReturn_.Step(), across = delayToClouds_.Step(), cloudsGain = cloudsReturn_.Step();
-    const float samplesPerStep = float(kSampleRate) * 15.0f / std::max(kSeqMinBpm, std::min(kSeqMaxBpm, bpm));
     if (delay_.Process(bus_[1], wet, int(delaySteps_ * samplesPerStep + 0.5f)))
         for (int c = 0; c < 2; ++c)
             for (size_t n = 0; n < kControlFrames; ++n) {
@@ -142,7 +181,10 @@ void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
     const float* const in[2] = {left, right};
     float sendFrom[2], sendStep[2];
     bool sending[2];
-    tr.send[0].Set(tr.strip.FxSend());
+    const int bit = int(&tr - tracks_);
+    const auto thrown = [&](int id) { return throwHeld_ >> id & throwTracks_[id] >> bit & 1 ? throwStrength_ : 0.0f; };
+    tr.send[0].Set(std::max(tr.strip.FxSend(), thrown(kCloudsThrow)));
+    tr.send[1].Set(std::max(tr.sendB, thrown(kDelayThrow)));
     for (int b = 0; b < 2; ++b) {
         sendFrom[b] = tr.sendCur[b];
         tr.sendCur[b] = tr.send[b].Step();
@@ -152,7 +194,8 @@ void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
     }
     float peak = 0.0f;
     for (int c = 0; c < 2; ++c) {
-        const float from = tr.mixGainCur[c], to = tr.mixGain[c].Step();
+        const float next = tr.mixGain[c].Step();
+        const float from = tr.mixGainCur[c] * tr.duckFrom, to = next * tr.duckTo;
         const float step = (to - from) / float(kControlFrames);
         for (size_t n = 0; n < kControlFrames; ++n) {
             const float x = in[c][n] * (from + step * float(n + 1));
@@ -161,7 +204,7 @@ void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
                 if (sending[b]) bus_[b][c][n] += x * (sendFrom[b] + sendStep[b] * float(n + 1));
             peak = std::max(peak, std::fabs(x));
         }
-        tr.mixGainCur[c] = to;
+        tr.mixGainCur[c] = next;
     }
     if (peak * kMixGain > tr.meter) tr.meter = peak * kMixGain;
 }
@@ -251,6 +294,7 @@ void AudioCore::CompleteSwap(int trackIndex) {
     t.heldCount = 0;
     t.strip.SetBypassEnvelope(t.slotPtr[t.activeBank]->HasOwnEnvelope());
     t.strip.Reset();
+    ApplyBend(t);
     if (!retired_.Push({uint8_t(trackIndex), oldBank})) t.retirePending = int8_t(oldBank);
 
     if (t.hasDeferredNote) {
@@ -269,6 +313,7 @@ void AudioCore::Apply(const AudioEvent& e) {
     Track& t = tracks_[ti];
     switch (e.type) {
         case AudioEvent::Type::NoteOn:
+            if (ti == pumpSource_) pumpPhase_ = 0.0f;  // also when it is muted
             if (t.pendingBank >= 0) {
                 t.hasDeferredNote = true;
                 t.deferredNote = e.index;
@@ -331,8 +376,22 @@ void AudioCore::Apply(const AudioEvent& e) {
             SetMixGains(t);
             break;
         case AudioEvent::Type::TrackSendB:
-            t.send[1].Set(e.value);
+            t.sendB = e.value;
             if (!TrackActive(t)) SnapSends(t);
+            break;
+        case AudioEvent::Type::TrackPump:
+            t.pump = e.value;
+            break;
+        case AudioEvent::Type::Throw: {
+            const int id = e.index & (kNumThrows - 1);
+            const uint16_t bit = uint16_t(1u << id);
+            if (e.value >= 0.0f) throwTracks_[id] = uint8_t(e.value);
+            SetThrows(uint16_t(e.value < 0.0f ? throwHeld_ & ~bit : throwHeld_ | bit));
+            break;
+        }
+        case AudioEvent::Type::ThrowAmount:
+            throws_.SetAmount(e.value);
+            throwStrength_ = ThrowStrength(e.value);
             break;
         case AudioEvent::Type::Fx:
             SetFx(e.index, e.value);
@@ -354,6 +413,9 @@ void AudioCore::Apply(const AudioEvent& e) {
             }
             break;
         case AudioEvent::Type::Panic:
+            SetThrows(0);
+            throws_.Clear();
+            pumpPhase_ = 1.0f;
             for (int k = 0; k < kNumTracks; ++k) {
                 Track& tr = tracks_[k];
                 for (int h = 0; h < tr.heldCount; ++h) {
@@ -361,7 +423,8 @@ void AudioCore::Apply(const AudioEvent& e) {
                 }
                 tr.heldCount = 0;
                 tr.hasDeferredNote = false;
-                tr.slotPtr[tr.activeBank]->SetPitchBend(0.0f);
+                tr.bend = 0.0f;
+                ApplyBend(tr);
                 tr.slotPtr[tr.activeBank]->Panic();
                 if (plockMask_[k] != 0) {
                     for (int p = 0; p < kNumParams; ++p) {
@@ -384,7 +447,8 @@ void AudioCore::Apply(const AudioEvent& e) {
             masterGain_.Set(e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value));
             break;
         case AudioEvent::Type::PitchBend:
-            t.slotPtr[t.activeBank]->SetPitchBend(e.value);
+            t.bend = e.value;
+            ApplyBend(t);
             break;
         case AudioEvent::Type::ModOffset:
             t.strip.SetModOffset(e.value);
@@ -450,6 +514,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 Publish();
             }
 
+            StepDucking();
             std::memset(mix_, 0, sizeof mix_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];
@@ -487,7 +552,9 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
-            RenderEffects(pat.bpm);
+            const float samplesPerStep = SamplesPerStep(pat.bpm);
+            RenderEffects(samplesPerStep);
+            throws_.Process(mix_, double(samplesPerStep), seq_.BlockStart());
             RenderPreview();
             const float master = kMixGain * masterGain_.Step();
             for (auto& channel : mix_)

@@ -500,6 +500,9 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.noteRepeat != lastSentPanel_.noteRepeat ||
                        state.repeatRate != lastSentPanel_.repeatRate ||
                        state.stripMode != lastSentPanel_.stripMode ||
+                       state.perform != lastSentPanel_.perform ||
+                       state.throwHeld != lastSentPanel_.throwHeld ||
+                       std::fabs(state.throwAmount - lastSentPanel_.throwAmount) > 1e-3f ||
                        std::fabs(state.stripPos - lastSentPanel_.stripPos) > 1e-3f ||
                        std::fabs(state.masterVolume - lastSentPanel_.masterVolume) > 1e-3f ||
                        state.transportFocus != lastSentPanel_.transportFocus ||
@@ -1129,7 +1132,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     char seqNote[16];
     FormatNoteName(panel_.seqStepNote, panel_.engine, seqNote, sizeof(seqNote));
 
-    char mid[640];
+    char mid[704];
     std::snprintf(mid, sizeof(mid),
                   "\",\"touched\":%d,\"muted\":%u,\"solo\":%u,\"padMode\":%d,\"padOverlay\":%s,\"overlay\":%d,"
                   "\"fixedVel\":%s,\"octave\":%u,\"root\":\"%s\",\"scale\":\"%s\",\"chord\":\"%s\","
@@ -1137,6 +1140,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                   "\"repeatRate\":%d,\"stripMode\":%d,\"stripPos\":%.3f,\"masterVolume\":%.3f,"
                   "\"transportFocus\":%u,\"lockActive\":%s,\"eventsMode\":%s,\"dupHeld\":%s,"
                   "\"activePat\":%u,\"activeScene\":%u,\"songChain\":%s,\"seqMask\":%u,\"seqLen\":%u,"
+                  "\"perform\":%s,\"throwHeld\":%u,\"throwAmount\":%.3f,"
                   "\"seqSel\":%u,\"seqStep\":%u,\"seqNote\":\"",
                   panel_.touchedEncoder, unsigned(panel_.mutedTracks), unsigned(panel_.soloTracks),
                   int(panel_.padMode), panel_.overlay == Overlay::Pad ? "true" : "false", int(panel_.overlay),
@@ -1150,7 +1154,8 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                   panel_.lockActive ? "true" : "false", panel_.eventsMode ? "true" : "false",
                   panel_.dupHeld ? "true" : "false", unsigned(panel_.activePat), unsigned(panel_.activeScene),
                   panel_.songChain ? "true" : "false",
-                  unsigned(panel_.seqActiveMask), unsigned(panel_.seqLength), unsigned(panel_.seqSelectedStep),
+                  unsigned(panel_.seqActiveMask), unsigned(panel_.seqLength), panel_.perform ? "true" : "false",
+                  unsigned(panel_.throwHeld), double(panel_.throwAmount), unsigned(panel_.seqSelectedStep),
                   unsigned(panel_.seqStep));
     out += mid;
     AppendJsonEscaped(out, seqNote);
@@ -1158,7 +1163,10 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     for (int i = 0; i < 16; ++i) {
         if (i > 0) out.push_back(',');
         char lbl[16];
-        FormatPadLabel(panel_.padMode, i, int(panel_.octave), panel_.engine, panel_.brain, lbl, sizeof(lbl));
+        if (panel_.perform)
+            std::snprintf(lbl, sizeof(lbl), "%s", ThrowName(i));
+        else
+            FormatPadLabel(panel_.padMode, i, int(panel_.octave), panel_.engine, panel_.brain, lbl, sizeof(lbl));
         out.push_back('"');
         AppendJsonEscaped(out, lbl);
         out.push_back('"');

@@ -171,5 +171,20 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **A new delay time fades in** instead of sliding, so changing the tempo does not bend the pitch.
 - **`FX SEND` starts at 0 %**, and projects from before the effects load with 0 % (the owner's decision). They
   have no `fx` line, that is how `ReadProject` recognises them. `FX SEND` step locks are kept.
+- **`Pump` reacts to notes, not to sound.** Every note of the source track starts it in the same 16-frame block, so
+  it adds no latency. It also works when the source is muted, and the source never ducks itself.
+- **A repeat starts on the beat.** Until then the part that will be repeated is still playing. Pressing a pad a
+  little late therefore catches the beat that has just begun. With the sequencer stopped it starts at once.
+- **While repeating, the memory records the repeat itself.** The loop can run for as long as the pad is held, and
+  a second pad can repeat a part of it.
+- **At 70 % on the strip, where it starts, effects without a sweep are complete.** The two filters and the bitcrush
+  go further above that. Octaves are always exact.
+- **`DRUM BREAK` keeps the pump's source, `DRUM` tracks, and tracks on the three Plaits drum models.** A WAV
+  loop is not recognised as drums, unless it is the pump's source.
+- **`SOLO`, `DELAY` and `CLOUDS` on the pads are for the selected track**, the others for the whole mix. The
+  browser preview stays outside all of them.
+- **An effect ends with its pad, not with `PERFORM`**, so one hand is enough after the start.
+- **DX7 pitch bend is given to MSFA beyond MIDI's range**, which would end at 3 semitones. This also corrected
+  the strip, which bent DX7 tracks by 3 semitones instead of 2.
 - **The picture on the Clouds page shows the knobs, not the real grains.** Moving grains would have to be sent
   to the MK3 all the time.

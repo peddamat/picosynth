@@ -1,4 +1,4 @@
-// The MIX / FX view. Left: level, pan and meter of all tracks. Right: four pages with the effects.
+// The MIX / FX view. Left: level, pan and meter of all tracks. Right: five pages with the effects.
 #pragma once
 #include <cstddef>
 
@@ -12,7 +12,8 @@ constexpr Rect kHeader{0, 0, kScreenW, 28};
 constexpr int kChannelW = 57;
 constexpr Rect ChannelRect(int track) { return {12 + track * kChannelW, 34, kChannelW, 152}; }
 constexpr Rect kPicture{12, 38, 456, 146};
-constexpr int kReturnsPage = kNumFxPages - 1;  // shows the output instead of a picture
+constexpr int kReturnsPage = 3;  // shows the output instead of a picture
+constexpr int kPumpPage = 4;
 constexpr int kMasterBars = 3;  // left, right, limiter
 constexpr Rect BarRect(int bar) { return {12, 40 + bar * 48, 456, 44}; }
 

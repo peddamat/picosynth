@@ -75,9 +75,12 @@ private:
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
         std::atomic<float> params[kNumTracks][kNumParams];
-        std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks];
+        std::atomic<float> level[kNumTracks], pan[kNumTracks], sendB[kNumTracks], pump[kNumTracks];
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
+        std::atomic<bool> perform{false};
+        std::atomic<uint16_t> throwHeld{0};
+        std::atomic<float> throwAmount{kThrowAmount};
     };
 
     void InputLoop();
@@ -128,6 +131,12 @@ private:
     void HandlePadHit(int pad, float velocity);
     void HandleStripTouch(float pos);
     void ReleaseStripState();
+    void HandlePerform(bool down);
+    bool PerformActive() const { return performHeld_ || performLatched_; }
+    void SetThrowAmount(float amount);
+    void StartThrow(int pad);
+    void EndThrow(int pad);
+    void ServicePerform();
     void HandleTapTempo();
 
     Mk3Backend& mk3_;
@@ -217,6 +226,10 @@ private:
     bool hasLastStop_ = false;
     std::chrono::steady_clock::time_point tapTimes_[4]{};
     int tapCount_ = 0;
+    bool performHeld_ = false, performLatched_ = false;
+    bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
+    std::chrono::steady_clock::time_point performDown_{};
+    uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer

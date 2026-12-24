@@ -119,7 +119,8 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r9 & 0x40u) != 0) PushButton(Button::Mute, out);
 
     // Transport / Mix / Mode column shortcuts.
-    if ((r6 & 0x01u) != 0) PushButton(Button::StripPerform, out);
+    if ((r6 & 0x01u) != 0) PushButton(Button::StripPerform, out, 1.0f);
+    if ((f6 & 0x01u) != 0) PushButton(Button::StripPerform, out, 0.0f);
     if ((r6 & 0x02u) != 0) PushButton(Button::Restart, out);
     if ((r6 & 0x04u) != 0) PushButton(Button::Erase, out, 1.0f);
     if ((f6 & 0x04u) != 0) PushButton(Button::Erase, out, 0.0f);
@@ -342,14 +343,17 @@ void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]) {
     out[0] = 0x81;
 
     const uint8_t trackCol = kTrackPalette[state.track & 7];
-    const bool stripTouched = state.stripPos >= 0.0f;
-    const float stripNorm = stripTouched ? std::min(1.0f, std::max(0.0f, state.stripPos)) : 0.5f;
+    const bool stripTouched = state.perform || state.stripPos >= 0.0f;  // PERFORM keeps showing its amount
+    const float stripValue = state.perform ? state.throwAmount : state.stripPos;
+    const float stripNorm = stripTouched ? std::min(1.0f, std::max(0.0f, stripValue)) : 0.5f;
     const int stripLed = int(stripNorm * 24.0f + 0.5f);
     for (int i = 0; i < 25; ++i) {
         uint8_t intensity = 0;
         if (stripTouched) {
             bool lit = false;
-            if (state.stripMode == StripMode::Pitch)
+            if (state.perform)
+                lit = i <= stripLed;
+            else if (state.stripMode == StripMode::Pitch)
                 lit = i >= std::min(12, stripLed) && i <= std::max(12, stripLed);
             else if (state.stripMode == StripMode::Mod || state.stripMode == StripMode::Perform)
                 lit = i <= stripLed;
@@ -370,7 +374,11 @@ void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]) {
         uint8_t col = trackCol;
         uint8_t intensity = 0;
 
-        if (state.padMode == PadMode::Step) {
+        if (state.perform) {
+            const bool held = ((state.throwHeld >> padMus) & 1u) != 0;
+            if (held) col = kWhitePalette;
+            intensity = held ? 3 : 1;
+        } else if (state.padMode == PadMode::Step) {
             if (padMus == ph) {
                 col = kWhitePalette;
                 intensity = 3;
@@ -419,7 +427,7 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[25] = light(state.lockActive);
     out[26] = light(state.stripMode == StripMode::Pitch);
     out[27] = light(state.stripMode == StripMode::Mod);
-    out[28] = light(state.stripMode == StripMode::Perform);
+    out[28] = light(state.perform || state.stripMode == StripMode::Perform);
     out[29] = light(state.stripMode == StripMode::Notes);
     for (int t = 0; t < 8; ++t) {
         const uint8_t brightness = (t == state.track) ? 3u : (((state.mutedTracks >> t) & 1u) ? 0u : 1u);

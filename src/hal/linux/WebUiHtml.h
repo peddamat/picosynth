@@ -447,7 +447,7 @@ h1 span{color:#64748b}
           <div class="grid4">
             <button class="strip-btn" data-btn="37" data-sm="0"><span class="btn-t">PITCH</span></button>
             <button class="strip-btn" data-btn="38" data-sm="1"><span class="btn-t">MOD</span></button>
-            <button class="strip-btn" data-btn="39" data-sm="2"><span class="btn-t">PERFORM</span><span class="btn-s">All Trks</span></button>
+            <button class="strip-btn" id="b-perform" data-hold-btn="39" data-sm="2" title="Tap: strip moves all filters. Hold (or key Q): pads play effects. SHIFT + PERFORM keeps them on the pads"><span class="btn-t">PERFORM</span><span class="btn-s">Hold: FX</span></button>
             <button class="strip-btn" data-btn="40" data-sm="3"><span class="btn-t">NOTES</span></button>
           </div>
           <div class="smart-leds" id="smart-leds"></div>
@@ -499,7 +499,7 @@ h1 span{color:#64748b}
   </section>
 
   <div class="hints mono">
-    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Tab: Dirty</span>
+    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Q (hold): Perform | Tab: Dirty</span>
     <span>Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
   </div>
 </main>
@@ -516,6 +516,7 @@ const panel = {
   muted: 0, solo: 0, playing: false,
   rec: false, follow: true, eraseHeld: false, noteRepeat: false,
   repeatRate: 3, stripMode: 0, stripPos: -1, masterVolume: 1.0,
+  perform: false, throwHeld: 0, throwAmount: 0.7,
   overlay: 0, transportFocus: 0,
   lockActive: false, eventsMode: false, dupHeld: false,
   activePat: 0, activeScene: 0, songChain: false,
@@ -548,6 +549,7 @@ function releaseAll() {
   send('b:26:0');
   send('b:30:0');
   send('b:45:0');
+  send('b:39:0');
   syncPadLit();
 }
 
@@ -729,13 +731,15 @@ smartRibbon.addEventListener('pointerup', endStrip);
 smartRibbon.addEventListener('pointercancel', endStrip);
 
 function renderStrip() {
-  const touched = panel.stripPos >= 0;
-  const pos = touched ? Math.max(0, Math.min(1, panel.stripPos)) : 0.5;
+  const touched = panel.perform || panel.stripPos >= 0;
+  const value = panel.perform && panel.stripPos < 0 ? panel.throwAmount : panel.stripPos;
+  const pos = touched ? Math.max(0, Math.min(1, value)) : 0.5;
   const aLed = Math.round(pos * 24);
   for (let i = 0; i < 25; i++) {
     let lit = false;
     if (touched) {
-      if (panel.stripMode === 0) lit = i >= Math.min(12, aLed) && i <= Math.max(12, aLed);
+      if (panel.perform) lit = i <= aLed;
+      else if (panel.stripMode === 0) lit = i >= Math.min(12, aLed) && i <= Math.max(12, aLed);
       else if (panel.stripMode === 1 || panel.stripMode === 2) lit = i <= aLed;
       else lit = Math.abs(i - aLed) <= 1;
     } else if (panel.stripMode === 0 && i === 12) {
@@ -746,7 +750,7 @@ function renderStrip() {
   smartCursor.style.display = touched ? 'block' : 'none';
   if (touched) smartCursor.style.left = (pos * 100).toFixed(1) + '%';
   document.querySelectorAll('[data-sm]').forEach(b => {
-    b.classList.toggle('active', Number(b.dataset.sm) === panel.stripMode);
+    b.classList.toggle('active', panel.perform ? b.dataset.sm === '2' : Number(b.dataset.sm) === panel.stripMode);
   });
 }
 
@@ -780,7 +784,7 @@ for (let row = 0; row < 4; row++) {
     p.addEventListener('pointerdown', e => {
       e.preventDefault();
       send('ph:' + idx + ':0.85');
-      if (panel.padMode === 3) return;
+      if (panel.padMode === 3 && !panel.perform) return;
       p.setPointerCapture(e.pointerId);
       heldPads.set(e.pointerId, idx);
       litPads.add(idx);
@@ -855,12 +859,12 @@ function renderEncoders() {
 
 function syncPadLit() {
   for (let i = 0; i < 16; i++) {
-    padEls[i].el.classList.toggle('lit', panel.padMode !== 3 && litPads.has(i));
+    padEls[i].el.classList.toggle('lit', panel.perform ? ((panel.throwHeld >> i) & 1) === 1 : panel.padMode !== 3 && litPads.has(i));
   }
 }
 
 function renderPads() {
-  const isStep = panel.padMode === 3;
+  const isStep = panel.padMode === 3 && !panel.perform;
   const len = Math.max(1, panel.seqLen || 16);
   const ph = panel.playing ? (panel.seqStep % len) : -1;
   const labels = panel.padLabels || [];
@@ -979,6 +983,7 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '8') { send('b:' + (5 + Number(k)) + ':1'); return; }
+  if (k === 'q') { send('b:39:1'); return; }
   if (k === 'm') { send('b:4:1'); return; }
   if (k === 'l') { send('b:15:1'); return; }
   if (k === 'n') { send('b:5:1'); return; }
@@ -997,6 +1002,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => {
   if (e.key === 'Shift' && !fineLock) { send('b:26:0'); return; }
   const k = e.key.toLowerCase();
+  if (k === 'q') { send('b:39:0'); return; }
   const note = heldKeyNotes.get(k);
   if (note !== undefined) {
     heldKeyNotes.delete(k);

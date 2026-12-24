@@ -16,6 +16,8 @@ namespace monad {
 
 using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
+constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
+constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
 constexpr int kFontPreviewNote = 60;
@@ -31,6 +33,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
         model_.level[t] = kDefaultLevel;
         model_.pan[t] = kDefaultPan;
         model_.sendB[t] = 0.0f;
+        model_.pump[t] = 0.0f;
         pendingEngine_[t] = -1;
         for (int s = 0; s < kPatternSlots; ++s) {
             patternBank_[t][s] = SeqTrackPattern{};
@@ -202,6 +205,14 @@ void App::ServicePatternQueue() {
 void App::HandlePadHit(int pad, float velocity) {
     const auto relaxed = std::memory_order_relaxed;
     pad &= 15;
+    if (velocity <= 0.0f && (throwPads_ >> pad & 1)) {  // also when PERFORM was let go first
+        EndThrow(pad);
+        return;
+    }
+    if (velocity > 0.0f && PerformActive()) {
+        StartThrow(pad);
+        return;
+    }
     const int track = model_.track.load(relaxed);
     const PadMode mode = PadMode(model_.padMode.load(relaxed));
 
@@ -311,6 +322,63 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 }
 
+// Hold for the pad effects, tap for the strip mode of the same name. SHIFT keeps the effects on the pads
+// until the next tap, for one hand or a mouse.
+void App::HandlePerform(bool down) {
+    const auto relaxed = std::memory_order_relaxed;
+    if (down == performHeld_) return;
+    if (down) {
+        if (!PerformActive()) {
+            ReleaseStripState();  // the strip is about to do something else
+            SetThrowAmount(kThrowAmount);
+        }
+        performHeld_ = true;
+        performUsed_ = shiftHeld_ || performLatched_;
+        performLatched_ = shiftHeld_ && !performLatched_;
+        performDown_ = Clock::now();
+    } else {
+        performHeld_ = false;
+        model_.stripPos.store(-1.0f, relaxed);
+        if (!performUsed_ && Clock::now() - performDown_ < kPerformTap)
+            model_.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+    }
+    ServicePerform();
+}
+
+// The screen waits a moment, so a tap does not make it flash.
+void App::ServicePerform() {
+    const bool shown = performLatched_ || (performHeld_ && (performUsed_ || Clock::now() - performDown_ > kPerformShow));
+    model_.perform.store(shown, std::memory_order_relaxed);
+}
+
+void App::SetThrowAmount(float amount) {
+    model_.throwAmount.store(amount, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::ThrowAmount, 0, 0, amount});
+}
+
+void App::StartThrow(int pad) {
+    const auto relaxed = std::memory_order_relaxed;
+    uint8_t tracks = uint8_t(1u << model_.track.load(relaxed));
+    if (pad == kDrumBreak) {
+        tracks = uint8_t(1u << PumpSource(model_.fx[kPumpSource].load(relaxed)));
+        for (int t = 0; t < kNumTracks; ++t) {
+            float params[kNumParams];
+            for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[t][p].load(relaxed);
+            if (IsDrumSound(EngineId(model_.engine[t].load(relaxed)), params)) tracks |= uint8_t(1u << t);
+        }
+    }
+    performUsed_ = true;
+    throwPads_ |= uint16_t(1u << pad);
+    model_.throwHeld.store(throwPads_, relaxed);
+    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(pad), float(tracks)});
+}
+
+void App::EndThrow(int pad) {
+    throwPads_ &= uint16_t(~(1u << pad));
+    model_.throwHeld.store(throwPads_, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(pad), -1.0f});
+}
+
 void App::ReleaseStripState() {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
@@ -330,6 +398,13 @@ void App::HandleStripTouch(float pos) {
     const int track = model_.track.load(relaxed);
     const StripMode mode = StripMode(model_.stripMode.load(relaxed));
 
+    if (PerformActive()) {
+        model_.stripPos.store(pos < 0.0f ? -1.0f : std::min(1.0f, pos), relaxed);
+        if (pos < 0.0f) return;  // the amount stays
+        performUsed_ = true;
+        SetThrowAmount(std::min(1.0f, pos));
+        return;
+    }
     if (pos < 0.0f) {
         model_.stripPos.store(-1.0f, relaxed);
         if (mode == StripMode::Pitch) {
@@ -940,6 +1015,7 @@ ProjectData App::CollectProject() const {
         track.level = model_.level[t].load(relaxed);
         track.pan = model_.pan[t].load(relaxed);
         track.sendB = model_.sendB[t].load(relaxed);
+        track.pump = model_.pump[t].load(relaxed);
         std::memcpy(track.file, source.file, sizeof track.file);
         track.downmix = source.downmix;
         track.hasPatch = source.hasPatch;
@@ -958,6 +1034,8 @@ void App::ApplyProject(const ProjectData& p) {
     preview_.wanted = false;
     ReleaseStripState();
     std::fill(padHeldCount_, padHeldCount_ + 16, uint8_t(0));
+    throwPads_ = 0;
+    model_.throwHeld.store(0, relaxed);
     SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
 
     pattern_.playing = false;
@@ -1028,6 +1106,8 @@ void App::ApplyProject(const ProjectData& p) {
         SendToAudio({AudioEvent::Type::TrackPan, uint8_t(t), 0, track.pan});
         model_.sendB[t].store(track.sendB, relaxed);
         SendToAudio({AudioEvent::Type::TrackSendB, uint8_t(t), 0, track.sendB});
+        model_.pump[t].store(track.pump, relaxed);
+        SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
     }
     PublishPattern();
     for (int t = 0; t < kNumTracks; ++t)
@@ -1157,6 +1237,7 @@ void App::InputLoop() {
     InputEvent event;
     while (running_) {
         if (mk3_.ReadInput(event, 20)) Handle(event);
+        ServicePerform();
         ServicePatternQueue();
         ServiceEngineSwaps();
         ServiceLoader();
@@ -1172,6 +1253,7 @@ void App::Handle(const InputEvent& e) {
             const int view = model_.view.load(relaxed);
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
             int slot = e.index & 7;
+            if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
             if (overlay == Overlay::Browser) {
                 HandleBrowserEncoder(slot, e.value);
                 break;
@@ -1304,18 +1386,21 @@ void App::Handle(const InputEvent& e) {
             }
             if (view == int(View::Mix) && slot != 2) {
                 using Type = AudioEvent::Type;
-                const int fx = model_.fxPage.load(relaxed) * 4 + slot - 4;
+                const int fx = slot < 4 ? kNoKnob : FxSlotAt(model_.fxPage.load(relaxed), slot - 4);
+                if (slot >= 4 && fx == kNoKnob) break;
                 std::atomic<float>& value = slot == 0   ? model_.level[track]
                                             : slot == 1 ? model_.pan[track]
                                             : slot == 3 ? model_.sendB[track]
-                                                        : model_.fx[fx];
+                                            : fx == kPumpDepthKnob ? model_.pump[track]
+                                                                   : model_.fx[fx];
                 float next = std::min(1.0f, std::max(0.0f, value.load(relaxed) + e.value));
                 if (slot >= 4 && fx == kFxFreeze) next = e.value > 0.0f ? 1.0f : 0.0f;  // a switch
                 value.store(next, relaxed);
-                if (slot >= 4)
+                if (fx >= 0)
                     SendToAudio({Type::Fx, 0, uint8_t(fx), next});
                 else
-                    SendToAudio({slot == 0 ? Type::TrackLevel : slot == 1 ? Type::TrackPan : Type::TrackSendB,
+                    SendToAudio({slot == 0 ? Type::TrackLevel : slot == 1 ? Type::TrackPan
+                                 : slot == 3 ? Type::TrackSendB : Type::TrackPump,
                                  uint8_t(track), 0, next});
                 break;
             }
@@ -1522,6 +1607,10 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
+            if (e.index == uint8_t(Button::StripPerform)) {
+                HandlePerform(e.value >= 0.5f);
+                break;
+            }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
                 model_.view.store(e.index, relaxed);
@@ -1545,6 +1634,8 @@ void App::Handle(const InputEvent& e) {
                 model_.rec.store(false, relaxed);
                 if (doubleTap) {
                     for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
+                    throwPads_ = 0;
+                    model_.throwHeld.store(0, relaxed);
                     pattern_.repeat.noteCount = 0;
                     ReleaseStripState();
                     SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
@@ -1660,7 +1751,7 @@ void App::Handle(const InputEvent& e) {
                 }
                 PublishPattern();
             } else if (e.index == uint8_t(Button::StripPitch) || e.index == uint8_t(Button::StripMod) ||
-                       e.index == uint8_t(Button::StripPerform) || e.index == uint8_t(Button::StripNotes)) {
+                       e.index == uint8_t(Button::StripNotes)) {
                 const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
                 ReleaseStripState();
                 model_.stripMode.store(next, relaxed);
@@ -1770,9 +1861,13 @@ void App::UiLoop() {
             s.level[t] = model_.level[t].load(relaxed);
             s.pan[t] = model_.pan[t].load(relaxed);
             s.sendB[t] = model_.sendB[t].load(relaxed);
+            s.pump[t] = model_.pump[t].load(relaxed);
         }
         for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = model_.fx[i].load(relaxed);
         s.fxPage = model_.fxPage.load(relaxed);
+        s.perform = model_.perform.load(relaxed);
+        s.throwHeld = model_.throwHeld.load(relaxed);
+        s.throwAmount = model_.throwAmount.load(relaxed);
         s.padMode = PadMode(model_.padMode.load(relaxed));
         s.overlay = Overlay(model_.overlay.load(relaxed));
         s.fixedVel = model_.fixedVel.load(relaxed);
@@ -1823,6 +1918,9 @@ void App::UiLoop() {
         panel.repeatVel = s.repeatVel;
         panel.stripMode = s.stripMode;
         panel.stripPos = s.stripPos;
+        panel.perform = s.perform;
+        panel.throwHeld = s.throwHeld;
+        panel.throwAmount = s.throwAmount;
         panel.masterVolume = s.masterVolume;
         panel.transportFocus = s.transportFocus;
         panel.lockActive = s.lockActive;

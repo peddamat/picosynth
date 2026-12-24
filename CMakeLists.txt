@@ -31,14 +31,14 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
                 src/engine/Dx7Voice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
                 src/engine/PlaitsVoice.cpp
                 src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
-                src/engine/StereoDelay.cpp src/engine/TrackStrip.cpp)
+                src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/Project.cpp src/app/SampleLoader.cpp
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
     src/ui/MixView.cpp src/ui/PadView.cpp
-    src/ui/PatternView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp
+    src/ui/PatternView.cpp src/ui/PerformView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp
     src/ui/Ui.cpp)
 target_include_directories(monad_core PUBLIC src)
 target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})

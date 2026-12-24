@@ -15,6 +15,7 @@
 #include "engine/Limiter.h"
 #include "engine/Resampler.h"
 #include "engine/StereoDelay.h"
+#include "engine/Throws.h"
 #include "stmlib/utils/random.h"
 #include "engine/AudioCore.h"
 #include "engine/Harmony.h"
@@ -364,6 +365,9 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::PitchBend, uint8_t((i / 32) & 7), 0, float((i / 32) % 5 - 2)});
             c->Send({AudioEvent::Type::ModOffset, uint8_t((i / 32) & 7), 0, (float((i / 32) % 5) - 2.0f) * 0.2f});
         }
+        c->Send({AudioEvent::Type::TrackPump, uint8_t(i & 7), 0, float(i % 3) * 0.5f});
+        c->Send({AudioEvent::Type::Throw, 0, uint8_t(i / 5 & 15), i % 5 < 2 ? float(i & 255) : -1.0f});
+        c->Send({AudioEvent::Type::ThrowAmount, 0, 0, float(i % 11) * 0.1f});
         // A preview starts, changes level, reaches its NoteOff and stops, with both kinds of file.
         if (i % 64 == 0 && !c->PreviewBusy()) {
             if (i & 64)
@@ -1291,6 +1295,225 @@ static void TestMixer() {
     CHECK(step(Render(*c, 2400)) < steady * 1.5f + 0.005f);
 }
 
+static void Throw(AudioCore& c, int id, bool on, int tracks = 255) {
+    CHECK(c.Send({AudioEvent::Type::Throw, 0, uint8_t(id), on ? float(tracks) : -1.0f}));
+}
+
+static void TestPump() {
+    const auto render = [](float depth, int source, bool mute) {
+        Core c = std::make_unique<AudioCore>();
+        for (int t = 0; t < 2; ++t) Param(*c, t, kDecay, 1.0f);
+        c->Send({AudioEvent::Type::TrackLevel, 0, 0, 0.0f});  // only the effect of track 1 is wanted
+        c->Send({AudioEvent::Type::Mute, 0, 0, mute ? 1.0f : 0.0f});
+        c->Send({AudioEvent::Type::TrackPump, 1, 0, depth});
+        c->Send({AudioEvent::Type::Fx, 0, kPumpSource, float(source) / 7.0f});
+        Note(*c, 1, 57, true);
+        Render(*c, 48000);
+        Note(*c, 0, 36, true);
+        return Render(*c, 48000);
+    };
+    const auto loudness = [](const std::vector<float>& x, float from, float to) {
+        return Rms({x.begin() + long(from * 48000.0f), x.begin() + long(to * 48000.0f)});
+    };
+    const auto plain = render(0.0f, 0, false);
+    const auto full = render(1.0f, 0, true);  // a muted source works too
+    const auto half = render(0.5f, 0, false);
+    // One control block and the limiter's look-ahead after the note, the other track is down.
+    const std::vector<float> start(full.begin() + 16 + 48, full.begin() + 16 + 48 + 240);
+    CHECK(Peak(start) < 0.02f * Peak(plain), "peak %f", double(Peak(start)));
+    CHECK(std::fabs(loudness(half, 0.002f, 0.012f) / loudness(plain, 0.002f, 0.012f) - 0.5) < 0.03);
+    const float release = PumpReleaseSeconds(DefaultFxParam(kPumpRelease));
+    CHECK(loudness(full, release * 0.4f, release * 0.6f) < 0.75 * loudness(plain, release * 0.4f, release * 0.6f));
+    for (size_t i = size_t((release + 0.01f) * 48000.0f); i < plain.size(); ++i) CHECK(full[i] == plain[i]);
+    CHECK(render(1.0f, 1, false) == plain, "the source does not duck itself, and track 1 is not the source now");
+}
+
+// The effects on the finished mix, without the rest of the core.
+static void TestMasterThrows() {
+    constexpr double kStep = 6000.0;  // 120 BPM
+    struct Rig {
+        MasterThrows throws;
+        std::vector<float> in, out;
+        unsigned seed = 1;
+        float hz = 0.0f;  // 0 = noise
+        void Run(int frames, bool playing = true) {
+            for (int f = 0; f < frames; f += int(kControlFrames)) {
+                const double at = playing ? double(in.size()) : -1.0;
+                float mix[2][kControlFrames];
+                for (size_t n = 0; n < kControlFrames; ++n) {
+                    seed = seed * 1103515245u + 12345u;
+                    const float x = hz > 0.0f ? 0.5f * std::sin(6.2831853f * hz * float(in.size()) / 48000.0f)
+                                              : float(seed >> 16 & 0x7FFF) / 32768.0f - 0.5f;
+                    mix[0][n] = x;
+                    mix[1][n] = -x;
+                    in.push_back(x);
+                }
+                throws.Process(mix, kStep, at);
+                for (size_t n = 0; n < kControlFrames; ++n) {
+                    CHECK(std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike");
+                    out.push_back(mix[0][n]);
+                }
+            }
+        }
+    };
+    const auto close = [](float a, float b) { return std::fabs(a - b) < 1e-6f; };
+    {
+        // Pressed late in the second eighth. It plays on, and from the next eighth it repeats.
+        Rig r;
+        r.Run(12000 + 8000);
+        CHECK(r.in == r.out, "nothing held, nothing changed");
+        r.throws.SetHeld(1u << kStutter8);
+        r.Run(4000 + 24000 + 4000);
+        for (size_t i = 0; i < 24000; ++i) CHECK(r.out[i] == r.in[i], "before the beat, at %zu", i);
+        for (size_t i = 24000 + 100; i < r.out.size(); ++i) {
+            const size_t in = i % 12000;
+            if (in >= 100 && in < 12000 - 70) CHECK(close(r.out[i], r.in[12000 + in]), "repeat, at %zu", i);
+        }
+        // A newer pad takes over on its own beat, and the older one again when it is let go.
+        r.throws.SetHeld(1u << kStutter8 | 1u << kStutter16);
+        r.Run(6000 + 12000);
+        const size_t end = r.out.size();
+        for (size_t i = end - 5000; i < end - 1000; ++i) CHECK(close(r.out[i], r.out[i - 6000]));
+        // Let go: the live sound is back within 2 ms, and the next repeat has something to repeat.
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = end + 96; i < r.out.size(); ++i) CHECK(close(r.out[i], r.in[i]));
+        r.Run(32);
+        // Stopped, it starts at once.
+        r.throws.SetHeld(1u << kStutter32);
+        const size_t press = r.out.size();
+        r.Run(6000, false);
+        for (size_t i = press + 100; i < press + 2900; ++i)
+            CHECK(close(r.out[i], r.in[i - 3000]), "at %zu", i - press);
+    }
+    {
+        // A short amount cuts every repeat short.
+        Rig r;
+        r.Run(24000);
+        r.throws.SetAmount(0.0f);
+        r.throws.SetHeld(1u << kStutter8);
+        r.Run(24000);
+        for (size_t i = 36000 + 1300; i < 48000 - 1; ++i) CHECK(r.out[i] == 0.0f);
+        CHECK(std::fabs(r.out[36000 + 600]) > 0.0f);
+    }
+    const auto through = [&](int id, float hz) {
+        Rig r;
+        r.hz = hz;
+        r.Run(4800);
+        r.throws.SetHeld(uint16_t(1u << id));
+        r.Run(48000);
+        const double level = Rms({r.out.end() - 24000, r.out.end()}) / Rms({r.in.end() - 24000, r.in.end()});
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = r.out.size() - 4000; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i], "gone when let go");
+        return level;
+    };
+    CHECK(through(kLowPassThrow, 60.0f) > 0.9 && through(kLowPassThrow, 5000.0f) < 0.02);
+    CHECK(through(kHighPassThrow, 60.0f) < 0.02 && through(kHighPassThrow, 8000.0f) > 0.9);
+    CHECK(std::fabs(through(kBitcrush, 200.0f) - 1.0) < 0.1);
+    {
+        // Every effect at once, at both ends of the strip, stays within bounds.
+        for (float amount : {0.0f, 1.0f}) {
+            Rig r;
+            r.throws.SetAmount(amount);
+            for (int i = 0; i < 400; ++i) {
+                r.throws.SetHeld(uint16_t(i * 2654435761u >> 16));
+                r.Run(240);
+            }
+            CHECK(Peak(r.out) < 3.0f, "peak %f", double(Peak(r.out)));
+        }
+    }
+}
+
+static void TestThrows() {
+    // Octaves, on engines that make their pitch in different ways. The DX7 is also exact at the strip's 2.
+    for (const EngineId engine : {EngineId::DaisyVa, EngineId::Plaits, EngineId::MsfaDx7}) {
+        const auto measure = [&](int id, float bend, double expected) {
+            Core c = std::make_unique<AudioCore>();
+            float params[kNumParams];
+            for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(engine, 0, p);
+            params[kDecay] = 1.0f;
+            if (engine == EngineId::DaisyVa) params[kDetune] = params[kFold] = params[kSub] = 0.0f;
+            if (engine == EngineId::Plaits) params[0] = 8.0f / 23.0f, params[1] = 0.5f, params[2] = 0.0f;
+            CHECK(c->SwapEngine(0, engine, params));
+            for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+            Render(*c, 480);
+            c->DrainRetired();
+            if (id >= 0) Throw(*c, id, true);
+            c->Send({AudioEvent::Type::PitchBend, 0, 0, bend});
+            Note(*c, 0, 57, true);
+            return 1200.0 * std::log2(MeasureHz(Render(*c, 24000), expected) / expected);
+        };
+        const double normal = measure(-1, 0.0f, 220.0);
+        for (const auto& [id, bend, hz] : {std::make_tuple(int(kOctaveUp), 0.0f, 440.0),
+                                           std::make_tuple(int(kOctaveDown), 0.0f, 110.0),
+                                           std::make_tuple(-1, 2.0f, 220.0 * std::pow(2.0, 2.0 / 12.0))}) {
+            const double off = measure(id, bend, hz) - normal;
+            CHECK(std::fabs(off) < 8.0, "%s, pad %d, bend %.0f: %.1f cents off", EngineName(engine), id, double(bend), off);
+        }
+    }
+
+    // DRUM BREAK and SOLO: only the tracks they name go on. Ending them brings the others back.
+    for (const int id : {int(kDrumBreak), int(kSoloThrow)}) {
+        Core c = std::make_unique<AudioCore>(), alone = std::make_unique<AudioCore>();
+        for (int t = 0; t < 2; ++t) Param(*c, t, kDecay, 1.0f);
+        Param(*alone, 0, kDecay, 1.0f);
+        Note(*c, 0, 45, true, 0.3f);
+        Note(*c, 1, 60, true, 0.3f);
+        Note(*alone, 0, 45, true, 0.3f);
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        Throw(*c, id, true, 1);
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        const auto x = Render(*c, 4800), y = Render(*alone, 4800);
+        float difference = 0;
+        for (size_t i = 0; i < x.size(); ++i) difference = std::max(difference, std::fabs(x[i] - y[i]));
+        CHECK(difference < 1e-4f, "%f", double(difference));
+        Throw(*c, id, false);
+        Render(*c, 4800);
+        CHECK(Rms(Render(*c, 4800)) > 1.2 * Rms(Render(*alone, 4800)));
+    }
+
+    // DELAY and CLOUDS open the send of the tracks they name, and the tail goes on without the note.
+    for (const int id : {int(kDelayThrow), int(kCloudsThrow)}) {
+        for (const int tracks : {1, 2}) {
+            Core c = std::make_unique<AudioCore>();
+            Param(*c, 0, kDecay, 0.2f);
+            if (id == kCloudsThrow) c->Send({AudioEvent::Type::Fx, 0, kFxDensity, 0.95f});
+            Throw(*c, id, true, tracks);
+            for (int i = 0; i < 4; ++i) {
+                Note(*c, 0, 57, true);
+                Render(*c, 4800);
+                Note(*c, 0, 57, false);
+            }
+            Throw(*c, id, false);
+            Render(*c, 9600);
+            const float tail = Peak(Render(*c, 24000));
+            CHECK(tracks == 1 ? tail > 0.005f : tail == 0.0f, "%s: tail %f", ThrowName(id), double(tail));
+        }
+    }
+
+    // The card's buffer size changes nothing, whatever is held. Panic lets go of everything.
+    Core a = std::make_unique<AudioCore>(), b = std::make_unique<AudioCore>();
+    for (AudioCore* c : {a.get(), b.get()}) {
+        PatternState pattern;
+        InitDefaultPatterns(pattern);
+        pattern.playing = true;
+        c->SetPattern(pattern);
+        for (int t = 1; t < kNumTracks; ++t) c->Send({AudioEvent::Type::TrackPump, uint8_t(t), 0, 0.8f});
+        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush)})
+            Throw(*c, id, true);
+    }
+    const auto loud = RenderStereo(*a, 96000);
+    CHECK(loud == RenderStereo(*b, 96000, 37));
+    CHECK(Peak(loud) > 0.02f && Peak(loud) <= kLimiterCeiling);
+    a->SetPattern(PatternState());
+    a->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+    Render(*a, 480);
+    CHECK(Peak(Render(*a, 48000)) == 0.0f, "nothing repeats after Panic");
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -1313,6 +1536,9 @@ int main() {
     TestResampler();
     TestClouds();
     TestMixer();
+    TestPump();
+    TestMasterThrows();
+    TestThrows();
     TestNoHeap();
     std::puts("audio_test ok");
 }

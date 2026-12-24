@@ -148,7 +148,11 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p) {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Float(track.sendB, 0.0f, 1.0f);
     } else if (key == "fx") {
-        for (float& v : p.fx) f.Float(v, 0.0f, 1.0f);
+        for (int i = 0; i < kNumProjectFx; ++i) f.Float(p.fx[i], 0.0f, 1.0f);
+    } else if (key == "pump") {
+        f.Float(p.fx[kPumpSource], 0.0f, 1.0f);
+        f.Float(p.fx[kPumpRelease], 0.0f, 1.0f);
+        for (ProjectTrack& track : p.tracks) f.Float(track.pump, 0.0f, 1.0f);
     } else if (key == "file") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Int(track.downmix, 0, 1);
@@ -207,7 +211,11 @@ std::string WriteProject(const ProjectData& p) {
         for (uint8_t slot : s.patternIdx) slots += " " + std::to_string(slot + 1);
         Line(out, "scene %d %d %d %d%s", i + 1, int(s.mutedMask), int(s.bars), int(s.inChain), slots.c_str());
     }
-    Line(out, "fx%s", Numbers(p.fx).c_str());
+    float fx[kNumProjectFx], pump[2 + kNumTracks] = {p.fx[kPumpSource], p.fx[kPumpRelease]};
+    std::copy(p.fx, p.fx + kNumProjectFx, fx);
+    for (int t = 0; t < kNumTracks; ++t) pump[2 + t] = p.tracks[t].pump;
+    Line(out, "fx%s", Numbers(fx).c_str());
+    Line(out, "pump%s", Numbers(pump).c_str());
     for (int t = 0; t < kNumTracks; ++t) {
         const ProjectTrack& track = p.tracks[t];
         const std::string params = Numbers(track.params);

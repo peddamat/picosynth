@@ -77,7 +77,10 @@ struct AudioEvent {
         TrackLevel,  // value: 0..1, see LevelGain
         TrackPan,    // value: 0..1, see PanGains
         TrackSendB,
+        TrackPump,  // value: how far the pump takes the track down, 0..1
         Fx,  // index: FxSlot. value: 0..1
+        Throw,  // index: ThrowId. value: -1 ends it, otherwise a bit per track it is for
+        ThrowAmount,
         ScopeTrack,
         SwapEngine,
         Panic,

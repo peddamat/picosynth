@@ -767,7 +767,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
     for (ProjectTrack& t : p.tracks) {
         t.engine = EngineId(pick(kNumEngines));
         for (float& v : t.params) v = part();
-        t.level = part(), t.pan = part(), t.sendB = part();
+        t.level = part(), t.pan = part(), t.sendB = part(), t.pump = part();
         if (pick(2)) std::snprintf(t.file, sizeof t.file, "a file %d \xC3\xBC.wav", pick(100));
         if (t.file[0]) t.downmix = pick(2) != 0;
         t.hasPatch = pick(2) != 0;
@@ -801,6 +801,7 @@ static void TestProjectFormat() {
         CHECK(back->bpm == p->bpm && back->tracks[7].params[7] == p->tracks[7].params[7]);
         CHECK(back->tracks[6].level == p->tracks[6].level && back->tracks[6].pan == p->tracks[6].pan &&
               back->tracks[6].sendB == p->tracks[6].sendB && back->fx[15] == p->fx[15]);
+    CHECK(back->tracks[6].pump == p->tracks[6].pump && back->fx[kPumpRelease] == p->fx[kPumpRelease]);
         CHECK(std::memcmp(back->tracks[3].patterns, p->tracks[3].patterns, sizeof p->tracks[3].patterns) == 0);
         CHECK(std::strcmp(back->tracks[5].file, p->tracks[5].file) == 0);
         CHECK(back->tracks[2].hasPatch == p->tracks[2].hasPatch &&
@@ -839,7 +840,7 @@ static void TestProjectFormat() {
     CHECK(read("monad-project 2\nend\n") == LoadError::Unsupported);
     for (const char* bad : {"bpm nan", "bpm 1e9", "bpm", "track 9 dx7 1 0 0 0 0 0 0 0 0", "track 1 organ 1 0 0 0 0 0 0 0 0",
                             "track 1 dx7 1 0 0 0", "step 1 1 17 1 48 1 1 1 1 1 1 0 0", "file 1 0 ../secret.wav", "file 1 0 ",
-                            "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff", "mix 1 2 0", "mix 1 0.5", "sendb 1 2", "fx 0 0 0"})
+                            "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff", "mix 1 2 0", "mix 1 0.5", "sendb 1 2", "fx 0 0 0", "pump 0 0 0"})
         CHECK(read(head + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
 }
 

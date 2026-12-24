@@ -8,6 +8,7 @@
 #include "ui/MixView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
+#include "ui/PerformView.h"
 #include "ui/SamplerView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
@@ -381,17 +382,22 @@ uint64_t MixEncoderKey(const UiState& s, int slot) {
     return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text);
 }
 uint64_t MixHeaderRightKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.fxPage).Add(FxModeIndex(s.fx[kFxMode])).Add(mix::RepeatMs(s));
+    return Key().Add(s.track).Add(s.fxPage).Add(FxModeIndex(s.fx[kFxMode])).Add(mix::RepeatMs(s))
+        .Add(PumpSource(s.fx[kPumpSource]));
 }
 uint64_t MixPictureKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.fxPage < 2);
     if (s.fxPage < 2)
         for (int i = kFxPosition; i <= kFxTexture; ++i) k.Add(s.fx[i]);
+    else if (s.fxPage == mix::kPumpPage)
+        k.Add(s.fxPage).Add(s.pump[s.track]).Add(PumpSource(s.fx[kPumpSource])).Add(s.fx[kPumpRelease]).Add(mix::RepeatMs(s));
     else
         k.Add(mix::RepeatMs(s)).Add(s.fx[kDelayFeedback]).Add(s.fx[kDelayWidth]);
     return k.Add(FreezeOn(s.fx[kFxFreeze]));
 }
+uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
+uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 uint64_t FileHelpKey(const UiState&, int) { return Key(); }
 uint64_t BrowserEncoderKey(const UiState& s, int slot) {
     const BrowserState& b = SamplerOf(s).browser;
@@ -571,6 +577,26 @@ const Ui::Page& Ui::PageFor(const UiState& state, int screen) {
                                      {EncoderRect(2), mix::DrawEncoder, MixEncoderKey, 6},
                                      {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 7}},
                                     6};
+    static const Page performPage = {{{perform::kHeader, perform::DrawHeader, TrackKey, 0},
+                                      {perform::PadRect(0), perform::DrawPad, PerformPadKey, 0},
+                                      {perform::PadRect(1), perform::DrawPad, PerformPadKey, 1},
+                                      {perform::PadRect(2), perform::DrawPad, PerformPadKey, 2},
+                                      {perform::PadRect(3), perform::DrawPad, PerformPadKey, 3},
+                                      {perform::PadRect(4), perform::DrawPad, PerformPadKey, 4},
+                                      {perform::PadRect(5), perform::DrawPad, PerformPadKey, 5},
+                                      {perform::PadRect(6), perform::DrawPad, PerformPadKey, 6},
+                                      {perform::PadRect(7), perform::DrawPad, PerformPadKey, 7},
+                                      {perform::PadRect(8), perform::DrawPad, PerformPadKey, 8},
+                                      {perform::PadRect(9), perform::DrawPad, PerformPadKey, 9},
+                                      {perform::PadRect(10), perform::DrawPad, PerformPadKey, 10},
+                                      {perform::PadRect(11), perform::DrawPad, PerformPadKey, 11},
+                                      {perform::PadRect(12), perform::DrawPad, PerformPadKey, 12},
+                                      {perform::PadRect(13), perform::DrawPad, PerformPadKey, 13},
+                                      {perform::PadRect(14), perform::DrawPad, PerformPadKey, 14},
+                                      {perform::PadRect(15), perform::DrawPad, PerformPadKey, 15},
+                                      {perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}},
+                                     18};
+    if (state.perform && screen == 1) return performPage;
     if (overlay == Overlay::Pad) return padPages[screen];
     if (overlay == Overlay::Transport) return transportPages[screen];
     if (overlay == Overlay::Pattern) return patternPages[screen];
@@ -593,10 +619,11 @@ void Ui::Invalidate() {
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
     const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
-                         state.fxPage != shownFxPage_;
+                         state.fxPage != shownFxPage_ || state.perform != shownPerform_;
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
     shownFxPage_ = state.fxPage;
+    shownPerform_ = state.perform;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
