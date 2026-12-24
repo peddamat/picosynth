@@ -76,6 +76,10 @@ knobs that the pattern moves. `ERASE` + a knob removes its recording from the pa
 `SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
 tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how
 far each target moves, up or down, and `ERASE` + a knob removes a target, or all targets of a macro.
+A scene is a pattern for each track, the muted tracks and a length in bars. `SCENE` shows all 8, and pads 1-8 play them.
+There, `DUPLICATE` + a pad stores what plays now in that scene, and `ERASE` + a pad empties it. The knobs change the
+scene with the coloured frame: its bars, whether it is in the song, and the pattern and mute of each track. The `SCENE`
+knob picks another one without playing it. `SELECT` plays all scenes that are in the song, one after another.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the

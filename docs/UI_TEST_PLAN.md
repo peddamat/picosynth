@@ -136,7 +136,7 @@ Test these as tasks too. A failure is a feature decision, not a usability bug.
 
 | Expected of an advanced groovebox | Today |
 |---|---|
-| Store and edit a scene | No way found in `App.cpp`: scenes come from the defaults or a project file |
+| Store and edit a scene | On the `SCENE` screen: `DUPLICATE` + pad stores, `ERASE` + pad empties, the knobs change |
 | Undo any edit | Only `VARIATION` |
 | Settings, sampling from an input, MIDI setup on the device | Not built (see the roadmap) |
 | Patterns over 16 steps, song arrangement | 16 steps; scene chain only |
@@ -157,7 +157,7 @@ proposals, and the owner decides.
 | F3 | High | `SHIFT` + `ERASE` cannot be undone | App | One undo covering clear, euclid and variation |
 | F4 | High | Cycling through the engines resets the engine knobs, even back on the first one | App | Keep knob values per engine and track |
 | F5 | Medium | A scene change drops the user's own mutes | App | Keep manual mutes, or show that scenes own them |
-| F6 | Medium | Scenes cannot be made or edited | Code | Add "store to scene" |
+| F6 | Medium | Scenes cannot be made or edited | Code | Add "store to scene". **Done** |
 | F7 | Medium | After `STEP`, pads in `SOUND` toggle steps and the screen does not change | App | Leave step mode with the view, or show it in every header |
 | F8 | Medium | `PATTERN` and `SCENE` screens are identical to the pixel, and both buttons light | App | Highlight the half the pads control, light only that button |
 | F9 | Medium | `SOUND` shows no sign of playing or recording; the header says `READY` | App | Transport and record state in every header |

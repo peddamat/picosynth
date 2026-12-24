@@ -187,8 +187,14 @@ static void TestRandom() {
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
                     s.bank.hasUndo = !s.bank.hasUndo;
                     s.bank.sceneFilledMask = uint8_t(random(256));
-                    s.bank.sceneMuted[random(kNumScenes)] = uint8_t(random(256));
-                    s.bank.scenePattern[random(kNumScenes)][random(kNumTracks)] = uint8_t(random(kPatternSlots));
+                    s.bank.sceneInSong = uint8_t(random(256));
+                    s.bank.editScene = uint8_t(random(kNumScenes));
+                    for (int i = 0; i < kNumScenes; ++i) {
+                        s.bank.sceneMuted[i] = uint8_t(random(256));
+                        s.bank.sceneBars[i] = uint8_t(1 + random(255));
+                        for (uint8_t& slot : s.bank.scenePattern[i]) slot = uint8_t(random(kPatternSlots));
+                    }
+                    s.patternFocus = uint8_t(random(2));
                     break;
                 case 24:
                     g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
