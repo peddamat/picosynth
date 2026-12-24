@@ -650,8 +650,10 @@ void TestPadLights() {
         s.patternFocus = 1;
         s.activeScene = 2;
         s.queuedScene = 7;
+        s.filledScenes = 0x7;
         r = Reports(s);
-        CHECK(r.Pad(2) == Bright(kWhite) && r.Pad(1) == Dim(kWhite) && r.Pad(7) == 0 && r.Pad(8) == 0);
+        CHECK(r.Pad(2) == Bright(kWhite) && r.Pad(1) == Bright(kTracks[1]) && r.Pad(3) == Dim(kTracks[1]));
+        CHECK(r.Pad(7) == 0 && r.Pad(8) == 0);
     }
     {  // while a button is held
         PanelState s;
