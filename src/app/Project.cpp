@@ -85,8 +85,16 @@ private:
 bool IsDefault(const SeqStep& s) {
     const SeqStep d;
     return s.note == d.note && s.velocity == d.velocity && s.prob == d.prob && s.gate == d.gate &&
-           s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet && s.plockSlot == d.plockSlot &&
-           s.plockValue == d.plockValue && s.active == d.active;
+           s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet &&
+           (!s.active || LockCount(s) == 0) && s.active == d.active;
+}
+
+// The step line has room for one lock, from before there were four. Then only notes could have one.
+StepLock LockInStepLine(const SeqStep& s) {
+    if (s.active)
+        for (const StepLock& lock : s.locks)
+            if (lock.slot >= 0 && lock.slot < kNumParams) return lock;
+    return {};
 }
 
 int HexDigit(char c) {
@@ -181,8 +189,25 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p) {
         f.Int(s.condA, 1, 4);
         f.Int(s.condB, 1, 4);
         f.Int(s.ratchet, 1, 4);
-        f.Int(s.plockSlot, -1, kNumParams - 1);
-        f.Int(s.plockValue, 0, 255);
+        StepLock lock;
+        f.Int(lock.slot, -1, kNumParams - 1);
+        f.Int(lock.value, 0, 255);
+        ClearLocks(s);
+        if (s.active && lock.slot >= 0) s.locks[0] = lock;
+    } else if (key == "locks") {
+        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
+        SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];
+        SeqStep& s = pattern.steps[f.Index(kSeqSteps)];
+        ClearLocks(s);
+        int count = 0;
+        f.Int(count, 1, kStepLocks);
+        for (int i = 0; i < count && f.Ok(); ++i) {
+            StepLock lock;
+            f.Int(lock.slot, 0, kNumLockSlots - 1);
+            f.Int(lock.value, 0, 255);
+            if (!f.Ok() || FindLock(s, lock.slot)) return f.Fail();
+            s.locks[i] = lock;
+        }
     }
 }
 }  // namespace
@@ -237,10 +262,17 @@ std::string WriteProject(const ProjectData& p) {
                  int(pattern.euclidRotate));
             for (int i = 0; i < kSeqSteps; ++i) {
                 const SeqStep& s = pattern.steps[i];
-                if (IsDefault(s)) continue;
-                Line(out, "step %d %d %d %d %d %d %d %d %d %d %d %d %d", t + 1, slot + 1, i + 1, int(s.active),
-                     int(s.note), int(s.velocity), int(s.prob), int(s.gate), int(s.condA), int(s.condB),
-                     int(s.ratchet), int(s.plockSlot), int(s.plockValue));
+                const StepLock first = LockInStepLine(s);
+                if (!IsDefault(s))
+                    Line(out, "step %d %d %d %d %d %d %d %d %d %d %d %d %d", t + 1, slot + 1, i + 1, int(s.active),
+                         int(s.note), int(s.velocity), int(s.prob), int(s.gate), int(s.condA), int(s.condB),
+                         int(s.ratchet), int(first.slot), int(first.value));
+                const int count = LockCount(s);
+                if (count == (first.slot >= 0 ? 1 : 0)) continue;
+                std::string locks;
+                for (int l = 0; l < count; ++l)
+                    locks += " " + std::to_string(s.locks[l].slot) + " " + std::to_string(s.locks[l].value);
+                Line(out, "locks %d %d %d %d%s", t + 1, slot + 1, i + 1, count, locks.c_str());
             }
         }
     }

@@ -188,3 +188,17 @@ changed, and the owner approved the plan with them on 20 December 2026.
   the strip, which bent DX7 tracks by 3 semitones instead of 2.
 - **The picture on the Clouds page shows the knobs, not the real grains.** Moving grains would have to be sent
   to the MK3 all the time.
+- **A lock lasts until the next note, or the next lock of the same knob**, as before. Patterns with the old single
+  lock per step sound exactly the same (compared sample by sample). Without another note, a lock also ends at the
+  next step once no step of the pattern locks that knob any more, so an erased lock cannot stay on a track.
+- **After a stop, a note played by hand ends all locks.** The knobs on the screen are then what is heard.
+- **A fifth knob does not push out another one.** It still works live, and the screen shows `STEP FULL`.
+- **`AUTO` writes while a knob is held**, not only while it moves, so an old recording can be flattened. Knobs that
+  do not report touch count as let go 300 ms after the last movement.
+- **With `EVENTS` on, knobs edit the selected step** and `AUTO` does not record.
+- **`ERASE` + a knob does not turn it.** Clearing a pattern or a step with `ERASE` also clears its locks.
+- **Projects keep one lock in the `step` line**, where older versions expect it, and write all of them in an extra
+  `locks` line if there are more. Old projects can contain locks on steps without a note. They did nothing then, so
+  they are dropped when loading.
+- **`ENGINE` also sends the new engine's knob values to the audio thread**, which needs them when a lock ends. Before,
+  the first four knobs went back to the values of the old engine.

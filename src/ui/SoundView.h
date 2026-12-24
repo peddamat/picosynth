@@ -20,5 +20,10 @@ void DrawFilter(Framebuffer&, const UiState&, int);
 void DrawEnvelope(Framebuffer&, const UiState&, int);
 void DrawEncoder(Framebuffer&, const UiState&, int slot);
 
+// Also on the other views: whether AUTO is on, and which knobs the steps of the track move.
+int AutoBadge(const UiState& s);  // for widget keys: 0 = not shown
+void DrawAutoBadge(Framebuffer& fb, const UiState& s);  // in the middle of a header
+void DrawAutomatedDot(Framebuffer& fb, int column);
+
 }  // namespace sound
 }  // namespace monad

@@ -145,16 +145,15 @@ void DrawEventsBar(Framebuffer& fb, const UiState& s, int) {
     if (s.eventsMode) fb.Fill(kEventsBar, 0xFB7185, 34);
     fb.Outline(kEventsBar, s.eventsMode ? 0xFB7185 : 0x232838);
 
-    fb.Text(kFontBodyBold, 24, 172, s.eventsMode ? "EVENTS (P-LOCK): ON" : "EVENTS (P-LOCK): OFF",
+    fb.Text(kFontBodyBold, 24, 172, s.eventsMode ? "EVENTS: ON" : "EVENTS: OFF",
             s.eventsMode ? 0xFB7185 : kDim);
 
-    char right[64];
-    if (step.plockSlot >= 0 && step.plockSlot < kNumParams) {
-        std::snprintf(right, sizeof right, "S%d %s %d%%", sel + 1, ParamName(s.engine, step.plockSlot),
-                      int(float(step.plockValue) * 100.0f / 255.0f + 0.5f));
-    } else {
-        std::snprintf(right, sizeof right, "S%d NO P-LOCK", sel + 1);
-    }
+    char right[96];
+    int at = std::snprintf(right, sizeof right, LockCount(step) > 0 ? "S%d" : "S%d NO P-LOCK", sel + 1);
+    for (const StepLock& lock : step.locks)
+        if (lock.slot >= 0)
+            at += std::snprintf(right + at, sizeof right - size_t(at), " %s %d%%", LockName(s.engine, lock.slot),
+                                int(lock.Value01() * 100.0f + 0.5f));
     fb.TextRight(kFontSmall, 456, 172, right, 0xF8FAFC);
 }
 

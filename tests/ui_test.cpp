@@ -103,8 +103,9 @@ static void TestRandom() {
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
                     st.ratchet = uint8_t(1 + random(4));
-                    st.plockSlot = random(2) == 0 ? int8_t(-1) : int8_t(random(kNumParams));
-                    st.plockValue = uint8_t(random(256));
+                    ClearLocks(st);
+                    for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
+                        SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
                     break;
                 }
                 case 11: {
@@ -159,6 +160,8 @@ static void TestRandom() {
                     s.lockActive = !s.lockActive;
                     s.eventsMode = !s.eventsMode;
                     s.dupHeld = !s.dupHeld;
+                    s.automation = random(2) == 1;
+                    s.stepFull = random(4) == 0;
                     break;
                 case 22: {
                     const int t = random(kNumTracks);
@@ -426,6 +429,26 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
     s.overlay = Overlay::None;
+
+    s.automation = g_pattern.playing = true;
+    s.engine = EngineId::Plaits;
+    for (int slot : {int(kCutoff), int(kReso), int(kLockSendB), int(kLockLevel)})
+        for (int i = 2; i < 9; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
+    s.selectedStep = 8;
+    for (const View view : {View::Sound, View::Seq, View::Sampler, View::Mix}) {
+        s.view = view;
+        s.stepFull = view == View::Mix;
+        CHECK(ui.Render(s, panel));
+        const std::string name = folder + "/sauto" + std::to_string(int(view));
+        WritePpm(name + "_left.ppm", panel.screens[0]);
+        WritePpm(name + "_right.ppm", panel.screens[1]);
+    }
+    s.overlay = Overlay::Pattern;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sauto_events.ppm", panel.screens[1]);
+    s.overlay = Overlay::None;
+    s.automation = s.stepFull = g_pattern.playing = false;
+    s.view = View::Sampler;
 
     s.engine = EngineId::SoundFont;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::SoundFont, 0, p);

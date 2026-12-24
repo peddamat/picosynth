@@ -14,7 +14,7 @@ plan changes.
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a to 5c done) |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a to 5d done) |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
 ## Milestone 1: what exists
@@ -172,7 +172,9 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    1/16T), low-pass, high-pass, octave down and up, drum break, solo, bitcrush, Clouds freeze, delay and Clouds
    throws. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads. Measured on the
    board, audio thread: 8 Plaits tracks with delay, `STRETCH`, pump and seven pads held 69 %, without a dropout.
-4. **5d. `AUTO`:** knob movements recorded into steps, with up to 4 locks per step.
+4. **5d. `AUTO`:** **Done.** With `AUTO` on and the sequencer playing, a turned knob is written into every step that
+   passes until it is let go. A step holds up to 4 locks and needs no note. `LEVEL`, `PAN` and `SEND B` can be
+   locked too, also in `EVENTS`. `ERASE` + a knob clears it from the pattern. Projects store all of it.
 5. **5e. `MACRO`:** 4 macro knobs with up to 4 targets each.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)

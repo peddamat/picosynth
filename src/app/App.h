@@ -69,6 +69,8 @@ private:
         std::atomic<uint8_t> transportFocus{0};
         std::atomic<bool> lockActive{false};
         std::atomic<bool> eventsMode{false};
+        std::atomic<bool> automation{false};
+        std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> patternFocus{0};
         std::atomic<uint8_t> activePat{0};
@@ -138,6 +140,10 @@ private:
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
+    void TurnTrackKnob(int slot, int encoder, float change);
+    void EraseAutomation(int track, int slot);
+    void StopAutomation();
+    void ServiceAutomation();
 
     Mk3Backend& mk3_;
     SamplePool samplePool_;
@@ -211,6 +217,15 @@ private:
     float lockParams_[kNumTracks][kNumParams] = {};
     bool lockActive_ = false;
     bool dupHeld_ = false;
+    struct KnobRecording {  // a knob that AUTO is writing into the steps
+        bool on = false;
+        int encoder = 0;
+        float value = 0.0f;
+        std::chrono::steady_clock::time_point lastTurn{};
+    };
+    KnobRecording recording_[kNumLockSlots];
+    int recordingTrack_ = 0;
+    uint32_t recordedStep_ = 0;  // the last step they were written into
     uint32_t rngState_ = 0xC0FFEE11u;
     uint32_t lastQuantStep_ = 0;
     uint32_t sceneStartStep_ = 0;

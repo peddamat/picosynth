@@ -44,6 +44,7 @@ struct PanelState {
     uint8_t transportFocus = 0;
     bool lockActive = false;
     bool eventsMode = false;
+    bool automation = false;
     bool dupHeld = false;
     uint8_t activePat = 0;
     uint8_t activeScene = 0;

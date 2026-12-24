@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <type_traits>
 
+#include "ui/SoundView.h"
+
 namespace monad {
 namespace seq {
 
@@ -75,7 +77,7 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     FormatNoteName(step.note, s.engine, note, sizeof note);
 
     char extra[32] = "";
-    const char* pl = (step.plockSlot >= 0 && step.plockSlot < kNumParams) ? " PL" : "";
+    const char* pl = LockCount(step) > 0 ? " PL" : "";
     if (step.condB > 1 && step.ratchet > 1)
         std::snprintf(extra, sizeof extra, " %u:%u x%u%s", unsigned(step.condA), unsigned(step.condB),
                       unsigned(step.ratchet), pl);
@@ -120,7 +122,7 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
         if (i == sel) fb.Outline(colRect, 0xFFFFFF);
 
         const Color markerCol =
-            step.plockSlot >= 0
+            LockCount(step) > 0
                 ? 0xFB7185
                 : (step.ratchet > 1 ? 0x38BDF8 : ((step.prob < 100 || step.condB > 1) ? 0xFBBF24 : 0x262C3D));
         fb.Fill({x + 5, 46, 18, 3}, markerCol);
@@ -143,6 +145,7 @@ void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
     std::snprintf(status, sizeof status, "%d BPM " MONAD_BULLET " SWG %d%%", BpmInt(pat.bpm),
                   SwingPercent(pat.swing));
     Header(fb, "8-TRACK MATRIX", status, Accent(s));
+    sound::DrawAutoBadge(fb, s);
 }
 
 void DrawMatrix(Framebuffer& fb, const UiState& s, int) {
