@@ -1,0 +1,129 @@
+# Sound presets (Milestone 10)
+
+Status: **plan, waiting for the owner's approval.** No code yet.
+
+## What can be imported
+
+Very little. The pinned upstream sources were checked on 24 December 2026.
+
+| Engine | What upstream has | Plan |
+|---|---|---|
+| `DAISY VA`, `DAISY DRUM` | No presets (our own engines on DaisySP parts) | Design our own |
+| `PLAITS` | No knob presets. Models `6-OP A/B/C` contain 32 named DX7-format patches each, **already compiled into our binary** and picked by `HARMONICS` | Design our own, and show the 96 patch names |
+| `MSFA DX7` | One `epiano` voice in the code. The source tree also has `rom1a.syx`, Yamaha's factory bank | Design our own voices. Do not bundle the ROM: the repository's Apache licence does not clearly cover Yamaha's sounds |
+| `SAMPLER`, `SOUNDFONT` | The sound is the file | Not in this milestone. A sound library needs its own licence check |
+
+The 96 Plaits patches were put together from DX7 cartridges and user banks (`plaits/resources/fm_patches.py`). Showing
+their names adds no new data to the binary.
+
+## What a sound is
+
+The engine, its four knobs, `CUTOFF`, `RESO`, `DECAY`, and for DX7 the 128-byte voice.
+
+It does **not** contain `FX SEND`, level, pan, send B, pump, mute or patterns. Those belong to the mix and the song, so
+trying sounds does not upset them.
+
+## Workflow
+
+`BROWSER` gets a fourth `TYPE`, `SOUND`. It opens with it from `SOUND`, `SEQ` and `MIX / FX`. From `SAMPLER` it opens
+with the last file type, as now. The left hand is on the 4D encoder and the right hand stays on the pads.
+
+```mermaid
+flowchart LR
+    A[BROWSER] --> B[List open<br>nothing changed]
+    B -- turn 4D --> C[Audition<br>the track plays it]
+    C -- turn 4D --> C
+    C -- push 4D --> D[Kept]
+    D -- turn 4D --> C
+    C -- leave any other way --> E[Old sound back]
+    D -- BROWSER --> F[Closed, new sound]
+```
+
+| Action | Result |
+|---|---|
+| Open | Nothing changes until the list moves |
+| Turn the 4D encoder or knob 2 | The highlighted sound goes onto the selected track, after about 80 ms of rest. Pads and the running pattern play it through filter and effects |
+| Push the 4D encoder | Keeps it. The browser stays open, as after loading a file |
+| Leave without a push: `BROWSER`, a view button, another overlay, a track change, `ENGINE` | The old engine, knobs, DX7 voice and macro rest positions come back |
+| `SHIFT` + `FILE` while auditioning | The old sound comes back first, so a project never stores an audition |
+| Knob 3, `SCOPE` | `ENGINE` (default each time): sounds of this track's engine. `ALL`: every engine, and loading may change it |
+| Knob 4, `CATEGORY` | `ALL`, `BASS`, `KEYS`, `LEAD`, `PAD`, `PLUCK`, `DRUM`, `FX` |
+| Knob 5, `TRACK` | As now. The track that was left gets its old sound back |
+
+On a `SAMPLER` or `SOUNDFONT` track, `ENGINE` scope says that there are no sounds. `ALL` works, and the file stays in
+RAM so that leaving puts it back.
+
+MK3 lights: `BROWSER` blinks during an audition and is lit steadily otherwise. None of this has been tried on a real
+MK3.
+
+## Mockups
+
+Drawn with the app's own renderer, fonts and widgets at 480 x 272 per screen. Sound names, values and counts are
+placeholders.
+
+**1. Opened on a Plaits track.** The green dot marks the sound the track has.
+
+![Browser opened](design/presets/1-open.png)
+
+**2. Scrolled.** The track already plays `Glass Bell`, and the amber badge says it is not kept yet.
+
+![Audition](design/presets/2-audition.png)
+
+**3. `SCOPE` = `ALL`, `CATEGORY` = `BASS`.** The engine changes with the sound.
+
+![All engines](design/presets/3-all-engines.png)
+
+**4. Kept, browser closed.** The name is in the header of the right screen. The left header has no room for it next to
+the `AUTO` badge.
+
+![Kept](design/presets/4-kept.png)
+
+**5. A knob turned afterwards.** `*` means that the track no longer matches the preset.
+
+![Edited](design/presets/5-edited.png)
+
+**6. Plaits `6-OP` models.** The patch name replaces the label `HARMONICS`. Ten characters do not fit inside the arc.
+
+![6-OP names](design/presets/6-6op-names.png)
+
+## Storage
+
+Factory sounds are a text file in the repository, `presets/factory.sounds`, built into the binary. It uses the names of
+the project format, with choices stored by name:
+
+```
+sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5
+```
+
+A DX7 sound adds `dx7=` with the 128 bytes, as the `patch` record does. User sounds (later) are the same lines in files
+under `SOUNDS/`.
+
+A project adds `sound="Rubber Bass"` to its `track` record, only for the header and the list's dot. The knobs stay in
+`param`, so a changed or removed factory sound never changes a song. An older program loads such a project, says that it
+does not know everything in it, and saves a new file.
+
+## Engine details
+
+- Sounds of the same engine are sent as parameter changes. Another engine or another DX7 voice is an engine swap, which
+  already fades the old one out, and a newer request replaces one that is still waiting. Nothing new runs on the audio
+  thread.
+- Loading moves knobs the same way `ENGINE` does, so macros keep their current rules.
+- Sounds differ in loudness, which misleads when auditioning. A test renders every factory sound and requires it to be
+  audible, not to clip, and to lie within a loudness window.
+
+## Tasks (one PR each)
+
+1. **10a.** File format, built-in factory list with an `Init` sound per engine, and the render test.
+2. **10b.** `SOUND` in `BROWSER`: audition, keep, restore, name on the `SOUND` view and in projects.
+3. **10c.** Names of the `6-OP` patches.
+4. **10d.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
+   them to WAV files. Claude writes and measures them, but cannot hear them. **The owner listens and rejects.**
+5. **10e. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
+
+## Open for the owner
+
+| # | Question | Recommendation |
+|---|---|---|
+| 1 | Does a sound leave `FX SEND` alone? | Yes |
+| 2 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 3), as `ENGINE` keeps them today |
+| 3 | The 96 `6-OP` patches: names on the knob only, or also entries in the sound list? | Knob only. Listed, they would outnumber our own sounds |
