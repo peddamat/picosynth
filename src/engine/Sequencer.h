@@ -10,7 +10,8 @@
 
 namespace monad {
 
-constexpr int kSeqSteps = 16;
+constexpr int kSeqSteps = 64;   // a power of two
+constexpr int kPageSteps = 16;  // what the pads and the step grid show at a time
 constexpr int kPatternSlots = 4;
 constexpr int kNumScenes = 8;
 constexpr float kSeqMinBpm = 60.0f;
@@ -44,6 +45,10 @@ struct PatternBankSummary {
     float mutateAmount = 0.25f;
     bool hasUndo = false;
     uint8_t sceneFilledMask = 0x0F;
+    uint8_t sceneMuted[kNumScenes] = {};  // bit per track
+    uint8_t scenePattern[kNumScenes][kNumTracks] = {};
+    uint64_t stepMask[kNumTracks][kPatternSlots] = {};  // the active steps of every pattern
+    uint8_t pages[kNumTracks][kPatternSlots] = {};      // how many pages of steps it has
 };
 
 enum class RepeatRate : uint8_t {
@@ -74,11 +79,15 @@ struct StepLock {
     float Value01() const { return float(value) / 255.0f; }
 };
 
+constexpr int kGateUnits = 16;      // note lengths are held in sixteenths of a step
+constexpr int kMaxNoteSteps = 64;   // the longest note, which may be longer than its pattern
+constexpr int kMaxGate = kMaxNoteSteps * kGateUnits;
+
 struct SeqStep {
     uint8_t note = 48;
     uint8_t velocity = 108;
     uint8_t prob = 100;
-    uint8_t gate = 8;  // 1..16 sixteenths of a step (8 = 50% gate)
+    uint16_t gate = 8;  // 1..kMaxGate
     uint8_t condA = 1; // 1..4 cycle condition numerator
     uint8_t condB = 1; // 1..4 cycle condition denominator (1:1 = always)
     uint8_t ratchet = 1; // 1..4 sub-step triggers
@@ -111,8 +120,29 @@ struct PatternState {
     bool playing = false;
     uint32_t revision = 0;
     uint32_t restartCounter = 0;
+    uint32_t switchId = 0;  // the last PatternSwitch that is part of this
+    uint8_t source[kNumTracks] = {};  // changes when a track gets another pattern, which ends its note
     NoteRepeatState repeat{};
 };
+
+// Patterns that take over at a step that has not come yet. The input thread hands them over ahead of time, because
+// it only notices a step after the step has started. The audio thread switches exactly there and plays these until a
+// PatternState with the same switchId arrives.
+struct PatternSwitch {
+    uint32_t id = 0;  // counts up, 0 = never used
+    uint32_t atStep = 0;
+    uint8_t trackMask = 0;  // which tracks change
+    bool setMutes = false;
+    uint8_t muted = 0;  // what is silent from then on, with solo taken into account
+    SeqTrackPattern tracks[kNumTracks];
+    uint8_t source[kNumTracks] = {};  // as PatternState has it once the switch is part of it
+};
+
+// Pages of a pattern. Its last page may be partly beyond its length. Steps on later pages cannot be selected.
+inline int PageCount(const SeqTrackPattern& track) {
+    return (std::max(1, std::min(kSeqSteps, int(track.length))) + kPageSteps - 1) / kPageSteps;
+}
+inline int SelectableSteps(const SeqTrackPattern& track) { return PageCount(track) * kPageSteps; }
 
 const StepLock* FindLock(const SeqStep& step, int slot);  // null if there is none
 bool SetLock(SeqStep& step, int slot, float value01);     // false if the step already has 4 other locks
@@ -133,7 +163,15 @@ const char* RepeatRateName(RepeatRate rate);
 double RepeatRateSteps(RepeatRate rate);
 const char* StripModeName(StripMode mode);
 
+// Plays the pattern twice in one pass. Returns false if there is no room for that.
+bool DoublePattern(SeqTrackPattern& track);
+
 const char* SeqParamName(int slot);
+// The positions of the NOTE knob: fine up to one step, then quarters of a step, then whole steps.
+constexpr int kGatePositions = 88;
+int GateAt(int position);
+int GatePosition(int gate);  // the nearest
+float BpmEncoderValue(const PatternState& pattern);
 void FormatSeqParam(int slot, const PatternState& pattern, int track, int selectedStep, char* text, size_t size);
 void FormatNoteName(uint8_t note, EngineId engine, char* text, size_t size);
 float SeqEncoderValue(int slot, const PatternState& pattern, int track, int selectedStep);
@@ -166,8 +204,20 @@ public:
 
     void Reset();
 
+    // The pattern that plays on a track: the one of the switch between its step and its PatternState.
+    const SeqTrackPattern& TrackOf(const PatternState& pattern, const PatternSwitch& next, int track) const {
+        return FromSwitch(pattern, next, track) ? next.tracks[track] : pattern.tracks[track];
+    }
+    uint32_t SwitchedId() const { return switchedId_; }  // of the last switch that took place
+
     template <typename EmitFn>
     void AdvanceBlock(const PatternState& pattern, size_t frames, EmitFn&& emit) {
+        static const PatternSwitch none;
+        AdvanceBlock(pattern, none, frames, emit);
+    }
+
+    template <typename EmitFn>
+    void AdvanceBlock(const PatternState& pattern, const PatternSwitch& next, size_t frames, EmitFn&& emit) {
         const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
         const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
         const double stepSamples = double(kSampleRate) * 60.0 / (double(bpm) * 4.0);
@@ -185,6 +235,7 @@ public:
         }
 
         blockStart_ = -1.0;
+        position_ = 0.0;
         if (!pattern.playing) {
             if (wasPlaying_) ReleaseAllTracks(emit);
             wasPlaying_ = false;
@@ -203,13 +254,15 @@ public:
             nextStepSample_ = 0.0;
         }
 
+        const double blockSteps = double(frames) / stepSamples;  // so a held note follows the tempo
         for (int t = 0; t < kNumTracks; ++t) {
+            EndOrphan(pattern, next, t, emit);
             if (activeNote_[t] != 255) {
-                gateRemaining_[t] -= int(frames);
-                if (gateRemaining_[t] <= 0) {
+                gateRemaining_[t] -= blockSteps;
+                if (gateRemaining_[t] <= 1e-9) {
                     emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
                     activeNote_[t] = 255;
-                    gateRemaining_[t] = 0;
+                    gateRemaining_[t] = 0.0;
                 }
             }
             if (ratchetLeft_[t] > 0) {
@@ -229,8 +282,12 @@ public:
 
         while (sampleCursor_ >= nextStepSample_) {
             stepDisplay_ = globalStep_;
+            if (next.id != switchedId_ && int32_t(next.id - pattern.switchId) > 0 && globalStep_ >= next.atStep) {
+                switchedId_ = next.id;
+                for (int t = 0; t < kNumTracks; ++t) EndOrphan(pattern, next, t, emit);
+            }
             for (int t = 0; t < kNumTracks; ++t) {
-                const SeqTrackPattern& trk = pattern.tracks[t];
+                const SeqTrackPattern& trk = TrackOf(pattern, next, t);
                 const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
                 const int s = int(globalStep_ % uint32_t(len));
                 const SeqStep& step = trk.steps[s];
@@ -246,16 +303,14 @@ public:
                         }
                         const uint8_t note = uint8_t(step.note & 127);
                         const float vel = float(step.velocity) / 127.0f;
-                        const int stepGate = std::max(
-                            int(kControlFrames),
-                            int(stepSamples * double(std::max<uint8_t>(1, step.gate)) / 16.0));
+                        const double length = double(std::max(1, std::min(kMaxGate, int(step.gate)))) / kGateUnits;
                         const int rCount = std::max(1, std::min(4, int(step.ratchet)));
                         emit(Trigger{uint8_t(t), note, vel, true, step.locks});
                         activeNote_[t] = note;
+                        noteStep_[t] = uint8_t(s);
                         if (rCount > 1) {
                             const double subPeriod = stepSamples / double(rCount);
-                            const int subGate = std::max(int(kControlFrames),
-                                                         std::min(stepGate, int(subPeriod * 0.65)));
+                            const double subGate = std::min(length, 0.65 / double(rCount));
                             gateRemaining_[t] = subGate;
                             ratchetLeft_[t] = uint8_t(rCount - 1);
                             ratchetPeriod_[t] = subPeriod;
@@ -264,7 +319,7 @@ public:
                             ratchetNote_[t] = note;
                             ratchetVel_[t] = vel;
                         } else {
-                            gateRemaining_[t] = stepGate;
+                            gateRemaining_[t] = length;
                             ratchetLeft_[t] = 0;
                         }
                     }
@@ -282,14 +337,35 @@ public:
 
         blockStart_ = sampleCursor_;
         sampleCursor_ += double(frames);
+        position_ = sampleCursor_ / stepSamples;
     }
 
+    // In steps from the first one, without swing. 0 while stopped.
+    double Position() const { return position_; }
     uint32_t StepCount() const { return stepDisplay_; }
     bool Playing() const { return wasPlaying_; }
     // Samples from the first step to the start of the last block, without swing. Negative while stopped.
     double BlockStart() const { return blockStart_; }
 
 private:
+    bool FromSwitch(const PatternState& pattern, const PatternSwitch& next, int track) const {
+        return next.id == switchedId_ && int32_t(next.id - pattern.switchId) > 0 && (next.trackMask >> track & 1);
+    }
+
+    // A note can outlast its step by a long time, but not the step itself or the pattern it is in.
+    template <typename EmitFn>
+    void EndOrphan(const PatternState& pattern, const PatternSwitch& next, int t, EmitFn&& emit) {
+        const uint8_t source = FromSwitch(pattern, next, t) ? next.source[t] : pattern.source[t];
+        const SeqTrackPattern& trk = TrackOf(pattern, next, t);
+        const bool gone = source != source_[t] || noteStep_[t] >= trk.length || !trk.steps[noteStep_[t]].active;
+        source_[t] = source;
+        if (!gone) return;
+        if (activeNote_[t] != 255) emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
+        activeNote_[t] = 255;
+        gateRemaining_[t] = 0.0;
+        ratchetLeft_[t] = 0;
+    }
+
     template <typename EmitFn>
     void ReleaseAllTracks(EmitFn&& emit) {
         for (int t = 0; t < kNumTracks; ++t) {
@@ -368,20 +444,24 @@ private:
     }
 
     bool wasPlaying_ = false;
+    uint32_t switchedId_ = 0;  // stays when the sequencer is reset
     uint32_t globalStep_ = 0;
     uint32_t stepDisplay_ = 0;
     uint32_t lastRestartCounter_ = 0;
     double sampleCursor_ = 0.0;
     double blockStart_ = -1.0;
+    double position_ = 0.0;
     double nextStepSample_ = 0.0;
     uint32_t rngState_ = 0x9E3779B9u;
-    int gateRemaining_[kNumTracks]{};
+    double gateRemaining_[kNumTracks]{};  // in steps
+    uint8_t noteStep_[kNumTracks]{};      // the step that started the note
+    uint8_t source_[kNumTracks]{};
     uint8_t activeNote_[kNumTracks]{};
 
     uint8_t ratchetLeft_[kNumTracks]{};
     double ratchetCountdown_[kNumTracks]{};
     double ratchetPeriod_[kNumTracks]{};
-    int ratchetGate_[kNumTracks]{};
+    double ratchetGate_[kNumTracks]{};
     uint8_t ratchetNote_[kNumTracks]{};
     float ratchetVel_[kNumTracks]{};
 

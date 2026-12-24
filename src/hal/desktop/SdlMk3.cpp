@@ -10,10 +10,8 @@
 
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
-#include "ui/BrowserView.h"
-#include "ui/FileView.h"
-#include "ui/MacroView.h"
 #include "ui/PerformView.h"
+#include "ui/SeqView.h"
 #include "ui/UiState.h"
 
 namespace monad {
@@ -222,7 +220,18 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::NavTurn, 0, -1.0f);
     else if (key == SDL_SCANCODE_DOWN)
         Push(InputEvent::Type::NavTurn, 0, 1.0f);
-    else if (key == SDL_SCANCODE_O) {
+    else if (key == SDL_SCANCODE_LEFT)
+        press(Button::PagePrev);
+    else if (key == SDL_SCANCODE_RIGHT) {
+        bool twice = (SDL_GetModState() & KMOD_SHIFT) != 0;  // as with DUPLICATE held, which means a bundle in FILE
+        {
+            std::lock_guard<std::mutex> lock(screenMutex_);
+            twice = twice && panel_.overlay != Overlay::File;
+        }
+        if (twice) press(Button::Duplicate);
+        press(Button::PageNext);
+        if (twice) Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+    } else if (key == SDL_SCANCODE_O) {
         press(Button::Duplicate);
         Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
     } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
@@ -290,8 +299,8 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
                 }
                 const int lx = e.button.x - kScreenX[0];
                 const int ly = e.button.y - kScreenY;
-                if (view == 1 && lx >= 16 && lx < 16 + 16 * 28 && ly >= 36 && ly <= 184)
-                    Push(InputEvent::Type::StepToggle, (lx - 16) / 28, 1.0f);
+                const int step = view == 1 ? seq::StepAt(lx, ly) : -1;
+                if (step >= 0) Push(InputEvent::Type::StepToggle, step, 1.0f);
             }
             break;
         }
@@ -366,9 +375,9 @@ void SdlMk3::Draw() {
         bool lit = false;
         Color light = accent;
         if (i < 4) lit = i == panel.view;
-        if (i == 4) lit = panel.playing, light = 0x34D399;
+        if (i == 4) lit = panel.playing, light = 0x38E070;
         if (i == 5) lit = true;
-        if (i == 6) lit = muted, light = 0xFB7185;
+        if (i == 6) lit = muted, light = 0xF8F8F8;
         if (i == 7) lit = showDirty_, light = 0xFBBF24;
         if (track) lit = i - 8 == panel.track, light = kTrackColors[i - 8];
         c.Fill(r, 0x22252E);
@@ -395,18 +404,7 @@ void SdlMk3::Draw() {
         const Point line[2] = {{x + std::cos(a) * 12.0f, y + std::sin(a) * 12.0f},
                                {x + std::cos(a) * 21.0f, y + std::sin(a) * 21.0f}};
         c.Polyline(line, 2, 3.0f, 0xE2E8F0);
-        const char* label = panel.overlay == Overlay::Browser ? browser::ParamName(i)
-                            : panel.overlay == Overlay::File ? file::ParamName(i)
-                            : panel.overlay == Overlay::Macro ? macro::ParamName(i)
-                            : panel.overlay == Overlay::Pad
-                                ? PadOverlayParamName(i)
-                                : (panel.overlay == Overlay::Transport
-                                       ? TransportOverlayParamName(i)
-                                       : (panel.overlay == Overlay::Pattern
-                                              ? PatternOverlayParamName(i)
-                                              : (panel.view == 0 ? ParamName(panel.engine, i)
-                                                                 : (panel.view == 1 ? SeqParamName(i) : "-"))));
-        c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, label, touched ? accent : 0x94A3B8);
+        c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, panel.knobNames[i], touched ? accent : 0x94A3B8);
     }
 
     char line[160];

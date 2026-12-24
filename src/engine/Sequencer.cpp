@@ -158,11 +158,11 @@ void InitDefaultPatterns(PatternState& state) {
     state.tracks[2].steps[15].velocity = 85;
 
     // Track 3: Euclidean 5/16 lead with subtle melodic movement.
-    static constexpr uint8_t kLeadNotes[kSeqSteps] = {
+    static constexpr uint8_t kLeadNotes[16] = {
         60, 62, 63, 65, 67, 63, 60, 65, 67, 63, 70, 67, 65, 63, 62, 60,
     };
     for (int s = 0; s < kSeqSteps; ++s) {
-        state.tracks[3].steps[s].note = kLeadNotes[s];
+        state.tracks[3].steps[s].note = kLeadNotes[s % 16];
     }
     state.tracks[3].euclidK = 5;
     state.tracks[3].euclidRotate = 0;
@@ -183,11 +183,39 @@ void ApplyEuclidean(SeqTrackPattern& track) {
     }
 }
 
+bool DoublePattern(SeqTrackPattern& track) {
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    if (len * 2 > kSeqSteps) return false;
+    std::copy(track.steps, track.steps + len, track.steps + len);
+    track.length = uint8_t(len * 2);
+    track.euclidK = uint8_t(ClampInt(int(track.euclidK), 0, len) * 2);  // the same steps again
+    track.euclidRotate = uint8_t(track.euclidRotate % len);
+    return true;
+}
+
 const char* SeqParamName(int slot) {
     static const char* const names[kNumEncoders] = {
-        "STEP", "VELOCITY", "PROB %", "LENGTH", "BPM", "SWING", "EUCLID K", "ROTATE",
+        "STEP", "VELOCITY", "CHANCE", "LENGTH", "NOTE LENGTH", "SWING", "EUCLID", "ROTATE",
     };
     return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
+}
+
+int GateAt(int position) {
+    const int p = ClampInt(position, 0, kGatePositions - 1);
+    if (p < 16) return p + 1;                // 1/16 to 1 step
+    if (p < 28) return 16 + (p - 15) * 4;    // to 4 steps
+    return 64 + (p - 27) * 16;               // to 64 steps
+}
+
+int GatePosition(int gate) {
+    const int g = ClampInt(gate, 1, kMaxGate);
+    if (g <= 16) return g - 1;
+    if (g <= 64) return 15 + (g - 16 + 2) / 4;
+    return 27 + (g - 64 + 8) / 16;
+}
+
+float BpmEncoderValue(const PatternState& pattern) {
+    return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
 }
 
 void FormatSeqParam(int slot, const PatternState& pattern, int track, int selectedStep, char* text, size_t size) {
@@ -212,11 +240,14 @@ void FormatSeqParam(int slot, const PatternState& pattern, int track, int select
         case 3:
             std::snprintf(text, size, "%d STP", len);
             break;
-        case 4: {
-            const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
-            std::snprintf(text, size, "%d", int(bpm + 0.5f));
+        case 4:
+            if (step.gate < kGateUnits)
+                std::snprintf(text, size, "%d%%", int(step.gate) * 100 / kGateUnits);
+            else if (step.gate % kGateUnits != 0)
+                std::snprintf(text, size, "%.2f", double(step.gate) / kGateUnits);  // no room for STP
+            else
+                std::snprintf(text, size, "%d STP", int(step.gate) / kGateUnits);
             break;
-        }
         case 5: {
             const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
             std::snprintf(text, size, "%d%%", int(swing * 100.0f + 0.5f));
@@ -285,7 +316,7 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
 
     switch (slot) {
         case 0:
-            return Clamp01(float(s) / float(kSeqSteps - 1));
+            return Clamp01(float(s) / float(SelectableSteps(trk) - 1));
         case 1:
             return Clamp01(float(step.velocity) / 127.0f);
         case 2:
@@ -293,13 +324,13 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
         case 3:
             return Clamp01(float(len - 1) / float(kSeqSteps - 1));
         case 4:
-            return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
+            return float(GatePosition(step.gate)) / float(kGatePositions - 1);
         case 5:
             return Clamp01(pattern.swing / kSeqMaxSwing);
         case 6:
-            return Clamp01(float(trk.euclidK) / float(kSeqSteps));
+            return Clamp01(float(trk.euclidK) / float(len));
         case 7:
-            return Clamp01(float(trk.euclidRotate) / float(kSeqSteps - 1));
+            return Clamp01(float(trk.euclidRotate) / float(std::max(1, len - 1)));
         default:
             return 0.0f;
     }
@@ -331,7 +362,7 @@ const char* StripModeName(StripMode mode) {
 
 const char* TransportOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "BPM", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "RPT VEL", "STRIP",
+        "TEMPO", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "VELOCITY", "STRIP",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
@@ -460,7 +491,7 @@ const char* QuantizeModeName(QuantizeMode q) {
 
 const char* PatternOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "DUP TO", "P-LOCK",
+        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "COPY TO", "CUTOFF LOCK",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }

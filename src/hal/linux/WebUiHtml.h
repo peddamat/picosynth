@@ -10,10 +10,10 @@ inline constexpr const char kWebUiHtml[] = R"HTML(<!DOCTYPE html>
 <title>MONAD-PICO // Maschine MK3</title>
 <style>
 :root{
-  --active-accent:#38BDF8;
+  --active-accent:#38B8FF;
   --active-glow:rgba(56,189,248,.48);
-  --active-pad-hi:#38BDF888;
-  --active-pad-lo:#38BDF844;
+  --active-pad-hi:#38B8FF88;
+  --active-pad-lo:#38B8FF44;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{
@@ -251,17 +251,17 @@ h1 span{color:#64748b}
 .grp-btn:active{transform:translateY(1px)}
 .grp-btn.active{
   border-color:#ffffff;
-  box-shadow:0 0 0 1px #ffffff,0 0 12px var(--grp-col,#38BDF8);
+  box-shadow:0 0 0 1px #ffffff,0 0 12px var(--grp-col,#38B8FF);
 }
 .grp-btn.muted{opacity:.58}
 .grp-bar{
   position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0 0 3px 3px;
-  background-color:var(--grp-col,#38BDF8);
+  background-color:var(--grp-col,#38B8FF);
 }
 .grp-l{display:flex;align-items:center;gap:5px}
 .grp-dot{
-  width:7px;height:7px;border-radius:50%;background-color:var(--grp-col,#38BDF8);
-  box-shadow:0 0 6px var(--grp-col,#38BDF8);flex-shrink:0;
+  width:7px;height:7px;border-radius:50%;background-color:var(--grp-col,#38B8FF);
+  box-shadow:0 0 6px var(--grp-col,#38B8FF);flex-shrink:0;
 }
 .grp-name{font-size:10px;font-weight:700}
 .grp-badges{display:flex;gap:3px}
@@ -389,8 +389,8 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h40" data-btn="3" data-view-mark="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
           <button class="hw-btn h40" data-btn="2" data-view-mark="2"><span class="btn-t">SAMPLING</span></button>
-          <button class="hw-btn h28" data-btn="21" title="Previous Track"><span class="btn-t">&lt;</span></button>
-          <button class="hw-btn h28" data-btn="22" title="Next Track"><span class="btn-t">&gt;</span></button>
+          <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Previous 16 steps (left arrow key)"><span class="btn-t">&lt;</span></button>
+          <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Next 16 steps (right arrow key)"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
           <button class="hw-btn h36" id="b-auto" data-btn="50"><span class="btn-t">AUTO</span></button>
@@ -529,7 +529,7 @@ body.learning .chassis{cursor:crosshair}
 <script>
 (() => {
 const W = 480, H = 272;
-const COLORS = ['#38BDF8','#FB7185','#A78BFA','#34D399','#FBBF24','#F472B6','#60A5FA','#2DD4BF'];
+const COLORS = ['#38B8FF','#FF8838','#A888FF','#38E090','#FFD038','#FF68B0','#5878FF','#30E0D0'];
 const GROUPS = ['A','B','C','D','E','F','G','H'];
 const KEYS = 'awsedftgyhujk';
 
@@ -544,7 +544,7 @@ const panel = {
   activePat: 0, activeScene: 0, songChain: false,
   padMode: 0, padOverlay: false, fixedVel: false,
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
-  seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
+  seqMask: 0, seqLen: 16, seqPage: 0, seqPages: 1, seqSel: 0, seqStep: 0, seqNote: 'C3',
   padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
@@ -635,8 +635,10 @@ lcds[0].addEventListener('pointerdown', e => {
   const r = lcds[0].getBoundingClientRect();
   const x = (e.clientX - r.left) * W / r.width;
   const y = (e.clientY - r.top) * H / r.height;
-  if (x >= 16 && x < 464 && y >= 36 && y <= 184) {
-    send('st:' + Math.min(15, Math.max(0, Math.floor((x - 16) / 28))));
+  // Like seq::StepAt in SeqView.cpp: four groups of four steps, 24 pixels each.
+  if (x >= 0 && x < W && y >= 56 && y < 186) {
+    const inGroup = Math.min(3, Math.max(0, Math.floor((x % 120 - 11) / 24)));
+    send('st:' + (Math.floor(x / 120) * 4 + inGroup));
   }
 });
 
@@ -875,7 +877,7 @@ function renderEncoders() {
     const e = encEls[i];
     e.ndl.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 24 24)');
     e.arc.setAttribute('stroke-dasharray', (v * 89.5).toFixed(1) + ' 120');
-    e.lbl.textContent = (panel.paramNames && panel.paramNames[i]) || ('P' + (i + 1));
+    e.lbl.textContent = (panel.paramNames && panel.paramNames[i]) || '';
     const active = panel.touched === i || dragEnc === i || hoverEnc === i;
     e.well.classList.toggle('touched', active);
     e.lbl.style.color = active ? accent : '#94a3b8';
@@ -892,18 +894,19 @@ function renderPads() {
   const isStep = panel.padMode === 3 && !panel.perform;
   const len = Math.max(1, panel.seqLen || 16);
   const ph = panel.playing ? (panel.seqStep % len) : -1;
+  const first = (panel.seqPage || 0) * 16;
   const labels = panel.padLabels || [];
   for (let i = 0; i < 16; i++) {
     const pe = padEls[i];
     pe.el.classList.remove('step-off', 'step-on', 'step-ph', 'step-sel', 'step-dim');
-    pe.main.textContent = labels[i] || (isStep ? ('S' + (i + 1)) : ('P' + (i + 1)));
+    pe.main.textContent = labels[i] || (isStep ? ('S' + (first + i + 1)) : ('P' + (i + 1)));
     if (isStep) {
-      const on = ((panel.seqMask >> i) & 1) === 1 && i < len;
-      pe.sub.textContent = i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
+      const on = ((panel.seqMask >> i) & 1) === 1 && first + i < len;
+      pe.sub.textContent = first + i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
       pe.el.classList.add(on ? 'step-on' : 'step-off');
-      if (i === ph) pe.el.classList.add('step-ph');
-      if (i === panel.seqSel) pe.el.classList.add('step-sel');
-      if (i >= len) pe.el.classList.add('step-dim');
+      if (first + i === ph) pe.el.classList.add('step-ph');
+      if (first + i === panel.seqSel) pe.el.classList.add('step-sel');
+      if (first + i >= len) pe.el.classList.add('step-dim');
     } else {
       pe.sub.textContent = String(i + 1);
     }
@@ -936,9 +939,9 @@ function renderPanel() {
   const isMuted = ((panel.muted >> panel.track) & 1) === 1;
   const isSolo = ((panel.solo >> panel.track) & 1) === 1;
 
-  setSoftLed(document.getElementById('btn-play'), !!panel.playing, '#34D399');
+  setSoftLed(document.getElementById('btn-play'), !!panel.playing, '#38E070');
   setSoftLed(document.getElementById('btn-engine'), true, accent);
-  setSoftLed(document.getElementById('btn-mute'), isMuted, '#FB7185');
+  setSoftLed(document.getElementById('btn-mute'), isMuted, '#F8F8F8');
   setSoftLed(document.getElementById('btn-dirty'), dirtyOn, '#FBBF24');
 
   document.getElementById('t-play').classList.toggle('play-on', !!panel.playing);
@@ -959,6 +962,8 @@ function renderPanel() {
   document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
   document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
   document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
+  document.getElementById('b-pgprev').classList.toggle('lit-amber', panel.seqPage > 0);
+  document.getElementById('b-pgnext').classList.toggle('lit-amber', panel.seqPage + 1 < panel.seqPages);
   document.getElementById('b-auto').classList.toggle('lit-red', !!panel.automation);
   document.getElementById('b-file').classList.toggle('active', panel.overlay === 5);
   document.getElementById('b-macro').classList.toggle('active', panel.overlay === 6);
@@ -1006,6 +1011,7 @@ window.addEventListener('keydown', e => {
     if (!e.repeat) send('b:' + (Number(e.key[1]) - 1) + ':1');
     return;
   }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); if (!e.repeat) send('b:' + (e.key === 'ArrowLeft' ? 52 : 53) + ':1'); return; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); send('nt:' + (e.key === 'ArrowDown' ? 1 : -1)); return; }
   if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) send('b:25:1'); return; }
   if (e.repeat) return;

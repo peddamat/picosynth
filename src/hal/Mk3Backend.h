@@ -50,12 +50,14 @@ struct PanelState {
     uint8_t activePat = 0;
     uint8_t activeScene = 0;
     bool songChain = false;
-    uint16_t seqActiveMask = 0;
+    uint8_t seqPage = 0, seqPages = 1;  // the pads show the steps of one page
+    uint16_t seqActiveMask = 0;         // of that page
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;
     uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
+    char knobNames[kNumEncoders][16] = {};  // as on the screens, empty without a function. For the simulators
 };
 
 class Mk3Backend {

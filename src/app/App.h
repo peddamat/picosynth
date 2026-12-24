@@ -7,6 +7,7 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <thread>
@@ -52,6 +53,7 @@ private:
         std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<int> seqPage{0};
         std::atomic<uint8_t> padMode{0};
         std::atomic<uint8_t> overlay{0};
         std::atomic<bool> fixedVel{false};
@@ -96,10 +98,41 @@ private:
     void PublishBank();
     void SyncActiveTrackToBank(int track);
     void RequestPatternSlot(int track, int slot);
+    bool CanUndo(int track) const { return hasUndo_[track] && undoSlot_[track] == (bank_.activePat[track] & 3); }
+    void KeepForUndo(int track, const SeqTrackPattern& before);
+    void Undo(int track);
+    void SlotOverwritten(int track, int slot);
+    void TakePatternSlot(int track, int slot);
     void ApplyPatternSlot(int track, int slot);
     void RequestScene(int sceneIdx);
     void ApplyScene(int sceneIdx);
+    // Patterns or a scene that start at a later step.
+    struct PlannedSwitch {
+        uint32_t atStep = 0;
+        uint32_t revision = 0;  // of the patterns, because an edit has to be sent again
+        uint8_t solo = 0;       // decides with the scene what is silent
+        int8_t scene = -1;
+        int8_t pattern[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
+
+        bool Any() const {
+            bool any = scene >= 0;
+            for (int8_t p : pattern) any = any || p >= 0;
+            return any;
+        }
+        bool operator!=(const PlannedSwitch& o) const {
+            return atStep != o.atStep || revision != o.revision || solo != o.solo || scene != o.scene ||
+                   std::memcmp(pattern, o.pattern, sizeof pattern) != 0;
+        }
+    };
+    PlannedSwitch PlanSwitch() const;
+    void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
+    void ReadStepKnobs(int track, int step);
+    void SelectStep(int track, int step);
+    void ToggleStep(int track, int step);
+    void TurnPage(int direction);
+    void ServicePage();
+    void EndRecordedNote(int pad);
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
@@ -235,7 +268,10 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     SeqTrackPattern undoPattern_[kNumTracks];
+    float engineKnobs_[kNumTracks][kNumEngines][4] = {};
+    bool engineKept_[kNumTracks][kNumEngines] = {};
     bool hasUndo_[kNumTracks] = {};
+    uint8_t undoSlot_[kNumTracks] = {};  // the pattern slot that undoPattern_ belongs to
     SceneSlot scenes_[kNumScenes];
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;
@@ -256,14 +292,24 @@ private:
     int recordingTrack_ = 0;
     uint32_t recordedStep_ = 0;  // the last step they were written into
     uint32_t rngState_ = 0xC0FFEE11u;
-    uint32_t lastQuantStep_ = 0;
+    PatternSwitch nextSwitch_;  // the last one that went to the audio thread
+    PlannedSwitch planned_;     // what it does. Empty once it is done
     uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};
-    float seqGlobalEnc_[4] = {};
+    float seqGlobalEnc_[2] = {};  // BPM and swing
+    int pageTrack_ = 0;  // the track that seqPage was last shown for
+    float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
     uint8_t padHeldTrack_[16] = {};
+    // The step that REC wrote when a pad was hit. It gets its length when the pad is let go.
+    struct RecordedNote {
+        bool on = false;
+        uint8_t track = 0, step = 0, note = 0, source = 0;
+        uint32_t start = 0;  // AudioCore::SeqPosition
+    };
+    RecordedNote recorded_[16];
     bool shiftHeld_ = false;
     bool eraseHeld_ = false;
     std::chrono::steady_clock::time_point lastStopTime_{};

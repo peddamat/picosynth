@@ -331,6 +331,7 @@ static void TestNoHeap() {
             pat.playing = true;
             SeqStep& st = pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps];
             st.active = true;
+            st.gate = uint16_t(1 + (i * 37) % kMaxGate);
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
@@ -536,6 +537,48 @@ static void TestDaisyDrum() {
         CHECK((c->ReadSnapshot().activeVoices & 1) == 0, "DaisyDrum active voice flag must clear after note %d", note);
     }
 
+    // The kick has a body, not just a click: at the default DECAY it still rings after 150 ms.
+    {
+        Core c = makeDrum();
+        Note(*c, 0, 36, true, 0.9f);
+        const float hit = Peak(Render(*c, 2400));
+        Render(*c, 4800);
+        const float body = Peak(Render(*c, 2400));
+        CHECK(body > hit * 0.1f, "kick must ring on (hit %f, after 150 ms %f)", double(hit), double(body));
+    }
+
+    // The same for the closed hat: a short tick, but not one that is over in a few milliseconds.
+    {
+        Core c = makeDrum();
+        Note(*c, 0, 42, true, 0.9f);
+        const float hit = Peak(Render(*c, 960));
+        Render(*c, 480);
+        const float tail = Peak(Render(*c, 480));
+        CHECK(tail > hit * 0.05f, "closed hat must last (hit %f, after 30 ms %f)", double(hit), double(tail));
+    }
+
+    // Panic cuts even the longest open hat.
+    {
+        Core c = makeDrum();
+        Param(*c, 0, 1, 1.0f);
+        Note(*c, 0, 46, true, 1.0f);
+        Render(*c, 4800);
+        c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        Render(*c, 9600);
+        CHECK(Peak(Render(*c, 4800)) < 0.001f, "panic must silence the open hat");
+    }
+
+    // Panic cuts even the longest kick.
+    {
+        Core c = makeDrum();
+        Param(*c, 0, 1, 1.0f);
+        Note(*c, 0, 36, true, 1.0f);
+        Render(*c, 4800);
+        c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        Render(*c, 9600);
+        CHECK(Peak(Render(*c, 4800)) < 0.001f, "panic must silence the kick");
+    }
+
     // Closed hi-hat chokes a ringing open hi-hat quickly.
     {
         Core cOpen = makeDrum();
@@ -567,6 +610,202 @@ static void TestDaisyDrum() {
     }
 }
 
+// A switch that is handed over early takes place at its step, and holds until the pattern itself arrives.
+static void TestPatternSwitch() {
+    const auto state = std::make_unique<PatternState>();
+    PatternState& pat = *state;
+    pat.playing = true;
+    pat.bpm = 120.0f;  // 6000 frames per step
+    for (SeqTrackPattern& track : pat.tracks) track = {};
+    const auto fill = [](SeqTrackPattern& track, uint8_t note) {
+        for (SeqStep& s : track.steps) s = {}, s.active = true, s.note = note;
+    };
+    fill(pat.tracks[0], 40), fill(pat.tracks[1], 50);
+    const auto nextMemory = std::make_unique<PatternSwitch>();
+    PatternSwitch& next = *nextMemory;
+    Sequencer seq;
+    // Plays up to the end of a step, and returns the notes of the two tracks at that step.
+    const auto play = [&](uint32_t step) {
+        int notes[2] = {};
+        do {
+            for (int block = 0; block < 375; ++block)
+                seq.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                    CHECK(tr.track < 2);
+                    if (tr.noteOn) notes[tr.track] = tr.note;
+                });
+        } while (seq.StepCount() < step);
+        CHECK(seq.StepCount() == step);
+        return notes[0] * 100 + notes[1];
+    };
+    CHECK(play(0) == 4050);
+    next.id = 1, next.atStep = 4, next.trackMask = 1;
+    fill(next.tracks[0], 60);
+    CHECK(play(3) == 4050 && seq.SwitchedId() == 0);
+    CHECK(play(4) == 6050 && seq.SwitchedId() == 1, "exactly at its step, and only this track");
+    CHECK(play(7) == 6050, "until the pattern arrives");
+    fill(pat.tracks[0], 60), pat.switchId = 1;
+    CHECK(play(8) == 6050);
+    fill(pat.tracks[0], 61);
+    CHECK(play(9) == 6150, "then edits count again");
+    // Taken back in time.
+    next.id = 2, next.atStep = 12;
+    CHECK(play(11) == 6150);
+    next.id = 3, next.atStep = UINT32_MAX;
+    CHECK(play(13) == 6150 && seq.SwitchedId() == 1);
+    // Too late for its step, so at the next one.
+    next.id = 4, next.atStep = 12, next.trackMask = 2;
+    fill(next.tracks[1], 70);
+    CHECK(play(14) == 6170 && seq.SwitchedId() == 4);
+    pat.tracks[1] = next.tracks[1], pat.switchId = 4;
+    // Started again: the steps count from 0, and the switch waits for its own.
+    next.id = 5, next.atStep = 2, next.trackMask = 3;
+    fill(next.tracks[0], 80), fill(next.tracks[1], 90);
+    ++pat.restartCounter;
+    CHECK(play(0) == 6170 && play(1) == 6170 && play(2) == 8090);
+}
+
+// Notes from a sixteenth of a step up to several bars, and everything that ends one early.
+static void TestLongNotes() {
+    constexpr int kStepBlocks = 375;  // at 120 BPM
+    const auto state = std::make_unique<PatternState>();
+    const auto nextMemory = std::make_unique<PatternSwitch>();
+    PatternState& pat = *state;
+    PatternSwitch& next = *nextMemory;
+    std::unique_ptr<Sequencer> seq;
+    int block = 0, held = 0;
+    std::vector<int> on, off;  // the blocks in which notes start and end
+    const auto play = [&](int blocks) {
+        for (const int end = block + blocks; block < end; ++block)
+            seq->AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                (tr.noteOn ? on : off).push_back(block);
+                held += tr.noteOn ? 1 : -1;
+                CHECK(held == 0 || held == 1, "a note must end before the next one starts");
+            });
+    };
+    const auto start = [&](int gate) {
+        pat = {}, next = {};
+        for (SeqTrackPattern& track : pat.tracks) track = {};
+        pat.playing = true;
+        pat.bpm = 120.0f;
+        pat.tracks[0].steps[0].active = true;
+        pat.tracks[0].steps[0].gate = uint16_t(gate);
+        seq = std::make_unique<Sequencer>();
+        block = held = 0;
+        on.clear(), off.clear();
+    };
+    const auto about = [](int a, int b) { return std::abs(a - b) <= 1; };
+
+    for (int gate : {1, 8, 16, 40, 160, 255}) {
+        start(gate);
+        play(16 * kStepBlocks);
+        CHECK(on.size() == 1 && off.size() == 1 && about(off[0] - on[0], gate * kStepBlocks / 16), "gate %d", gate);
+    }
+    // Longer than the pattern: it lasts until its step comes round again.
+    start(kMaxGate);
+    play(33 * kStepBlocks);
+    CHECK(on.size() == 3 && off.size() == 2 && off[0] == on[1] && off[1] == on[2]);
+    // Unless that step does not play, and then the whole length counts.
+    start(20 * kGateUnits);
+    pat.tracks[0].steps[0].condA = 1, pat.tracks[0].steps[0].condB = 2;
+    play(32 * kStepBlocks);
+    CHECK(on.size() == 1 && off.size() == 1 && about(off[0], 20 * kStepBlocks));
+    // It is counted in steps, also when the tempo changes in the middle.
+    start(8 * kGateUnits);
+    play(4 * kStepBlocks);
+    pat.bpm = 60.0f;
+    play(9 * kStepBlocks);
+    CHECK(off.size() == 1 && about(off[0], 12 * kStepBlocks));
+    // The next note ends it.
+    start(kMaxGate);
+    pat.tracks[0].steps[3].active = true;
+    play(4 * kStepBlocks);
+    CHECK(on.size() == 2 && off.size() >= 1 && off[0] == on[1] && about(on[1], 3 * kStepBlocks));
+
+    // Edits that leave the step alone do not end it. The others do, at once.
+    const auto cut = [&](const char* what, bool ends, auto change) {
+        start(kMaxGate);
+        play(2 * kStepBlocks + 10);
+        change();
+        const int at = block;
+        play(2);
+        CHECK(on.size() >= 1 && (ends ? !off.empty() && off[0] == at : off.empty()), "%s", what);
+    };
+    cut("another step", false, [&] { pat.tracks[0].steps[9].velocity = 3; });
+    cut("its own velocity", false, [&] { pat.tracks[0].steps[0].velocity = 3; });
+    cut("cleared", true, [&] { pat.tracks[0].steps[0].active = false; });
+    cut("another pattern", true, [&] { ++pat.source[0]; });
+    cut("another track's pattern", false, [&] { ++pat.source[1]; });
+    cut("stop", true, [&] { pat.playing = false; });
+    cut("restart", true, [&] { ++pat.restartCounter; });
+    start(kMaxGate);
+    pat.tracks[0].steps[0].active = false, pat.tracks[0].steps[5].active = true;
+    play(6 * kStepBlocks);
+    pat.tracks[0].length = 4;
+    play(1);
+    CHECK(on.size() == 1 && off.size() == 1, "beyond the end of the pattern");
+
+    // A planned switch ends it exactly at its step, and the pattern's arrival afterwards ends nothing.
+    start(kMaxGate);
+    next.id = 1, next.atStep = 4, next.trackMask = 1, next.source[0] = 1;
+    next.tracks[0].steps[4].active = true, next.tracks[0].steps[4].gate = kMaxGate;
+    play(4 * kStepBlocks + 10);
+    CHECK(on.size() == 2 && off.size() == 1 && off[0] == on[1] && about(on[1], 4 * kStepBlocks));
+    pat.tracks[0] = next.tracks[0], pat.source[0] = 1, pat.switchId = 1;
+    play(kStepBlocks);
+    CHECK(on.size() == 2 && off.size() == 1);
+    start(kMaxGate);
+    next.id = 1, next.atStep = 4, next.trackMask = 2, next.source[1] = 1;
+    play(5 * kStepBlocks);
+    CHECK(on.size() == 1 && off.empty(), "a switch of another track");
+
+    // The knob reaches every position, and a length between two of them goes to a neighbour.
+    int last = 0;
+    for (int i = 0; i < kGatePositions; ++i) {
+        CHECK(GateAt(i) > last && GatePosition(GateAt(i)) == i, "position %d", i);
+        last = GateAt(i);
+    }
+    CHECK(GateAt(0) == 1 && GateAt(15) == kGateUnits && last == kMaxGate);
+    for (int gate = 1; gate <= kMaxGate; ++gate)
+        CHECK(std::abs(GateAt(GatePosition(gate)) - gate) <= (gate < 64 ? 2 : 8), "gate %d", gate);
+}
+
+static bool SameStep(const SeqStep& a, const SeqStep& b) {
+    for (int slot = 0; slot < kNumLockSlots; ++slot) {
+        const StepLock *x = FindLock(a, slot), *y = FindLock(b, slot);
+        if (!x != !y || (x && x->value != y->value)) return false;
+    }
+    return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+}
+
+static void TestDoublePattern() {
+    SeqTrackPattern p{};
+    p.length = 5;
+    for (int s = 0; s < kSeqSteps; ++s) p.steps[s].note = uint8_t(s);
+    p.steps[1].active = p.steps[4].active = true, p.steps[4].gate = 40;
+    SetLock(p.steps[1], kCutoff, 0.5f);
+    CHECK(DoublePattern(p) && p.length == 10);
+    for (int s = 0; s < 5; ++s) CHECK(SameStep(p.steps[s + 5], p.steps[s]) && p.steps[s].note == s, "step %d", s);
+    CHECK(p.steps[9].active && p.steps[9].gate == 40 && FindLock(p.steps[6], kCutoff) && p.steps[10].note == 10);
+    CHECK(DoublePattern(p) && DoublePattern(p) && p.length == 40);
+    const auto before = std::make_unique<SeqTrackPattern>(p);
+    CHECK(!DoublePattern(p) && p.length == 40 && SameStep(p.steps[63], before->steps[63]), "80 steps are too many");
+
+    // A Euclidean pattern stays one, so that turning its knobs goes on from there.
+    for (int length : {7, 16, 32})
+        for (int k = 0; k <= length; ++k)
+            for (int rotate : {0, 3, 15, 31}) {
+                SeqTrackPattern euclid{};
+                euclid.length = uint8_t(length), euclid.euclidK = uint8_t(k), euclid.euclidRotate = uint8_t(rotate);
+                ApplyEuclidean(euclid);
+                CHECK(DoublePattern(euclid));
+                SeqTrackPattern again = euclid;
+                ApplyEuclidean(again);
+                for (int s = 0; s < kSeqSteps; ++s)
+                    CHECK(again.steps[s].active == euclid.steps[s].active, "E(%d,%d) + %d, step %d", k, length, rotate, s);
+            }
+}
+
 static void TestSequencer() {
     // Silent when stopped.
     {
@@ -578,7 +817,7 @@ static void TestSequencer() {
         CHECK(Peak(Render(*c, 4800)) == 0.0f, "sequencer must stay silent when stopped");
     }
 
-    // Exact 16th-note timing at 124 BPM (5806.45 samples/step) with zero drift over 16 steps.
+    // Exact 16th-note timing at 124 BPM (5806.45 samples/step) with zero drift over the longest pattern.
     {
         Sequencer seq;
         PatternState pat{};
@@ -590,10 +829,11 @@ static void TestSequencer() {
             pat.tracks[0].steps[s].note = uint8_t(48 + s);
             pat.tracks[0].steps[s].gate = 4;
         }
+        pat.tracks[0].length = kSeqSteps;
         const double stepSamples = double(kSampleRate) * 60.0 / (124.0 * 4.0);
         int onsets[kSeqSteps] = {};
         int onsetCount = 0;
-        for (int sample = 0; sample < 100000 && onsetCount < kSeqSteps; sample += int(kControlFrames)) {
+        for (int sample = 0; sample < 400000 && onsetCount < kSeqSteps; sample += int(kControlFrames)) {
             seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
                 if (tr.noteOn && tr.track == 0 && onsetCount < kSeqSteps) onsets[onsetCount++] = sample;
             });
@@ -604,6 +844,30 @@ static void TestSequencer() {
             CHECK(std::fabs(double(onsets[s]) - expected) <= double(kControlFrames),
                   "step %d fired at %d, expected %.1f", s, onsets[s], expected);
         }
+    }
+
+    // Conditions count passes of the whole pattern, and the last step belongs to it.
+    {
+        Sequencer seq;
+        PatternState pat{};
+        pat.bpm = 200.0f;
+        pat.playing = true;
+        pat.tracks[0].length = kSeqSteps;
+        SeqStep& last = pat.tracks[0].steps[kSeqSteps - 1];
+        last.active = true, last.condA = 2, last.condB = 2;
+        std::vector<uint32_t> hits;
+        while (seq.StepCount() < 4 * kSeqSteps)
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn) hits.push_back(seq.StepCount());
+            });
+        CHECK(hits.size() == 2 && hits[0] == 2 * kSeqSteps - 1 && hits[1] == 4 * kSeqSteps - 1, "%d hits", int(hits.size()));
+
+        SeqTrackPattern euc{};
+        euc.length = kSeqSteps, euc.euclidK = 21, euc.euclidRotate = kSeqSteps - 1;
+        ApplyEuclidean(euc);
+        int active = 0;
+        for (const SeqStep& s : euc.steps) active += s.active;
+        CHECK(active == 21);
     }
 
     // Swing delays odd steps (1, 3, ...) without shifting even steps.
@@ -1638,6 +1902,9 @@ int main() {
     TestDaisyDrum();
     TestDx7();
     TestSequencer();
+    TestPatternSwitch();
+    TestLongNotes();
+    TestDoublePattern();
     TestHarmony();
     TestTransportAndStrip();
     TestPatternsAndPlocks();

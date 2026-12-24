@@ -1,24 +1,20 @@
 // The FILE overlay: the list of projects, and what is in the current one.
 #pragma once
-#include "ui/Framebuffer.h"
-#include "ui/UiState.h"
+#include "ui/Theme.h"
 
 namespace monad {
 namespace file {
 
-constexpr Rect kHeader{0, 0, kScreenW, 28};
-constexpr Rect kList{12, 38, 456, 144};
-constexpr Rect kTracks{12, 38, 456, 144};
-constexpr Rect kHelp{0, 192, kScreenW, kScreenH - 192};
+constexpr Rect kList{theme::kLeft, theme::kTop, theme::kWidth, kBrowserRows * theme::kRowH};
+constexpr Rect kTracks{theme::kLeft, 54, theme::kWidth, 134};
+constexpr Rect kHelp{0, theme::kKnobTop, kScreenW, kScreenH - theme::kKnobTop};
 
 const char* ParamName(int slot);  // only the first knob has a function
-float EncoderValue(int slot, const ProjectState& state);
 
-void DrawHeaderLeft(Framebuffer&, const UiState&, int);
-void DrawHeaderRight(Framebuffer&, const UiState&, int);
+theme::Title TitleOf(const UiState&, int screen);
+theme::Knob KnobOf(const UiState&, int slot);
 void DrawList(Framebuffer&, const UiState&, int);
 void DrawTracks(Framebuffer&, const UiState&, int);
-void DrawEncoder(Framebuffer&, const UiState&, int slot);
 void DrawHelp(Framebuffer&, const UiState&, int);
 
 }  // namespace file

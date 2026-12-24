@@ -145,6 +145,9 @@ changed, and the owner approved the plan with them on 20 December 2026.
   `SAMPLES` would take twice the space, and could collide with other files of the same name.
 - **Only a saved project becomes a bundle**, so the two never differ under one name. `DUPLICATE` makes it, because that
   button already means copying and had no use in the `FILE` screen.
+- **The audio thread switches patterns and scenes, not the input thread.** The input thread sees a step only after it
+  has started, so it hands over the next patterns early, with the step they start at (`PatternSwitch`). Before that, a
+  note on the first step of a new pattern came a whole bar late.
 - **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two
   projects together may not fit into 28 MB. Master volume is not saved, so that loading never gets loud.
 - **A track copies the 128 bytes of its DX7 voice**, and a project contains them. The bank is not needed again.
@@ -221,3 +224,76 @@ changed, and the owner approved the plan with them on 20 December 2026.
   the same turn move something else. While it waits, knobs only assign. A new target starts at +50 %.
 - **Macros move the knobs that steps can lock.** Those belong to a track. The effects and `PUMP` are left out.
 - **Macros are not recorded by `AUTO`**, which writes one track at a time. A step lock wins over a macro.
+
+## Visual design (24 December 2026)
+
+The screens no longer follow the look of `docs/design/mk3_pico_groovebox.html`. The mockup is still right about what
+each view contains. `docs/design/screens/` has pictures of the four views, written by `ui_test`.
+
+- **Four columns of 120 pixels on each screen**, because the MK3 has four buttons above and four knobs below each one.
+  A knob's name, value and bar are above the knob, and the top row names the button above it.
+- **Text moves towards its knob.** The knobs are 28 mm apart and a column is 24 mm wide. So the outer columns are aligned
+  to the outside and the inner ones are centred. That puts short text within 3 mm of the middle of its knob.
+- **No capital is lower than 10 pixels.** That is 2 mm, the size of the words printed on the buttons of the MK3.
+- **The value is the largest text of a knob.** It is read at arm's length while turning. It is 18 pixels high, or
+  3.6 mm.
+- **On `SOUND`, a touched knob takes over the title** of its screen: its name, its value, and how many steps and
+  which macro move it. The MK3 reports the touch before the knob turns.
+- **The bar under a value shows what kind of knob it is:** one line for a range, a mark in the middle for plus and minus,
+  pieces for a choice, full or empty for a switch.
+- **Colour means a track, or a state.** Each track has one colour, on the screens and on the pads. Red is for
+  recording and errors, green for play and amber for a notice. Everything else is grey. Track 2 was red, and is
+  orange now for that reason.
+- **The track number, tempo and beat stay in the same place on every page**, and so do `REC`, `AUTO` and `EVENTS`.
+- **Barlow Semi Condensed instead of JetBrains Mono.** Names fit without abbreviations. Its figures all have the same
+  width, so a value does not move while it changes. The sizes are chosen so capitals are a whole number of pixels high.
+- **Black background without frames.** Filled panels separate things, so there are fewer lines to look at. The
+  amount of data for the MK3 stays about the same.
+
+## Long notes (Milestone 9a)
+
+- **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is
+  replaced by another pattern. Otherwise a drone could go on for several bars with nothing on the screen to stop it.
+  A step that does not play, because of its probability or condition, does not end the note before it.
+- **`PatternState::source` tells an edit from another pattern.** Both arrive as a new `PatternState`, and only the
+  second one ends notes. A planned switch carries the value that the pattern will have after it.
+- **The rest of a note is counted in steps, not frames**, so it keeps its place when the tempo changes.
+- **`NOTE` took the knob of `BPM`** on the `SEQ` view. The tempo has its own button, and note length had no control.
+
+## Pages of steps (Milestone 9b)
+
+- **The selected step is on the page that was chosen last.** Turning the page moves the selection along, and selecting
+  a step turns the page, so the knobs change something that can be seen. Another track shows the same page, and its
+  selection comes to it. Only `FOLLOW` shows another page than the one with the selected step.
+- **Choosing a page turns `FOLLOW` off** while the sequencer plays. Otherwise it would turn back with the next step.
+- **Only pages that the pattern reaches can be chosen.** A 16-step pattern works as if there were no pages, and
+  `STEP` keeps its fine range there.
+- **The arrows are for pages in every view**, not only in `SEQ`, because the pads can show steps in all of them.
+
+## 64 steps (Milestone 9c)
+
+- **Every pattern has room for 64 steps**, whatever its length. Fixed arrays need no allocation, and the whole
+  pattern goes to the audio thread as before. One edit copies about 28 KB instead of 6 KB, on the input thread.
+- **Position 1 of a pattern is not where it was switched on.** `step = global step % length`, so tracks of different
+  lengths keep their places. A 64-step pattern that starts in bar 2 starts at step 17.
+- **The version 1 reader keeps its own limit of 16 steps.** Files of that version can hold no more, so more is damage.
+- **Knobs with steps remember small turns** (`TurnStepped`), unless the value changed elsewhere. `LENGTH` would
+  otherwise jump after a change of pattern, and `EUCLID K` would never move with slow turns.
+
+## Recording lengths and doubling (Milestone 9d)
+
+- **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
+  buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
+- **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
+- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
+  another pattern into the slot drops it.
+
+## 808 kick and hi-hat (24 December 2026)
+
+- **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the
+  knob to a negative number, where the original takes 0 to 1, and it multiplies both FM amounts by 50. The kick was a
+  click that fell 40 dB in 0.08 s. Now `DECAY` runs from 0.17 s to 1.9 s, and the default is 0.49 s. Existing
+  projects and demo songs have a longer and louder kick. Because it rings, the engine now has a `Panic`.
+- **The hi-hat is Plaits' too**, the same one as its `HI-HAT` model's main output. DaisySP's `SetDecay` gives it -1.2
+  to 0.5 instead of 0 to 1, and it passes a filter resonance of 3 to 9 where its `Svf` takes 0 to 1. A closed hat fell
+  40 dB in 5 ms. Now it takes 40 to 180 ms, and an open hat 0.3 to 1.6 s.

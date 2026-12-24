@@ -38,6 +38,8 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `N` | Next engine on the track |
 | `L` | Solo (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
+| Left / Right | The 16 steps before or after, in longer patterns |
+| `Shift`+Right | Make the pattern twice as long, with its steps repeated (hold `DUPLICATE` and press `>` on the controller and the web page) |
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
@@ -68,7 +70,7 @@ tap. A short tap still selects the strip mode `PERFORM`.
 
 With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
 it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
-knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A red dot marks the
+knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A white dot marks the
 knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
 `MACRO` (`V`) opens four knobs that each move up to four others, on any tracks. To assign some, touch the macro, press
 `SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
@@ -154,7 +156,7 @@ and the Cortex-A7 does not have them.
 
 ## Licences
 
-This project is MIT. DaisySP, TinySoundFont and PortAudio are MIT, SDL2 is zlib, and JetBrains Mono (baked in as
+This project is MIT. DaisySP, TinySoundFont and PortAudio are MIT, SDL2 is zlib, and Barlow Semi Condensed (baked in as
 bitmaps) is under the SIL Open Font License in `third_party/`. DaisySP's separate LGPL part is not
 used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as
 documentation, and do not copy their code into this project.
