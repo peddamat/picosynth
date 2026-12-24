@@ -1052,7 +1052,8 @@ static void TestProjectFiles() {
     const std::string one = WriteProject(RandomProject(random)), two = WriteProject(RandomProject(random));
     SamplePool pool;
     {
-        SampleLoader loader(pool);
+        const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+        SampleLoader& loader = *loaderMemory;
         loader.SetFolder(folder.u8string());
         loader.SetProjectFolder(projects.u8string());
         loader.Start();
@@ -1119,7 +1120,8 @@ static void TestProjectFiles() {
         CHECK(FileText(projects / "PROJECT_001.monad") == two && FileText(projects / "PROJECT_045.monad") == one);
     }
     WriteFile(folder / "in the way", "x");
-    SampleLoader blocked(pool);
+    const auto blockedMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& blocked = *blockedMemory;
     blocked.SetProjectFolder((folder / "in the way").u8string());
     blocked.Start();
     blocked.RequestSaveProject("", one);
@@ -1136,7 +1138,8 @@ static void TestPreviewLoading() {
     WriteFile(folder / "long.wav", MakeWav(spec, std::vector<float>(size_t(spec.rate) * 6, 0.25f)));
     WriteFile(folder / "font.sf2", SoundFontMaker::Make());
     SamplePool pool;
-    SampleLoader loader(pool);
+    const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& loader = *loaderMemory;
     loader.SetFolder(folder.u8string());
     loader.Start();
 
@@ -1215,7 +1218,8 @@ static void TestMovedFiles() {
     WriteFile(folder / "breaks" / "amen.wav", a);
     WriteFile(folder / ".hidden" / "no.wav", a);
     SamplePool pool;
-    SampleLoader loader(pool);
+    const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& loader = *loaderMemory;
     loader.SetFolder(folder.u8string() + "/");
     loader.Start();
     loader.RequestList();
@@ -1280,7 +1284,8 @@ static void TestLoader() {
 
     SamplePool pool(20000);
     {
-        SampleLoader loader(pool);
+        const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+        SampleLoader& loader = *loaderMemory;
         loader.SetFolder(folder.u8string());
         CHECK(loader.Files().revision == 0);
         loader.Start();
@@ -1329,7 +1334,8 @@ static void TestLoader() {
 
         // A SoundFont is kept once too. There is no mono version of it.
         SamplePool roomy;
-        SampleLoader fonts(roomy);
+        const auto fontsMemory = std::make_unique<SampleLoader>(roomy);  // too large for the stack on Windows
+        SampleLoader& fonts = *fontsMemory;
         fonts.SetFolder(folder.u8string());
         fonts.Start();
         fonts.RequestLoad(1, 1, "d.SF2", false);
@@ -1347,7 +1353,8 @@ static void TestLoader() {
     }
     CHECK(pool.Used() == 0, "Stop must free results nobody took");
 
-    SampleLoader missing(pool);
+    const auto missingMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& missing = *missingMemory;
     missing.SetFolder((folder / "no such folder").u8string());
     missing.Start();
     missing.RequestList();
