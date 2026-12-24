@@ -126,12 +126,34 @@ does not know everything in it, and saves a new file.
    sat about 14 dB below the snare. Reproduce it first, and find out whether our wrapper or DaisySP causes it.
 5. **10e.** End Plaits `CHIPTUNE` notes. In a trial rendering all 24 settings tried still sounded 3 s after release.
    From reading the code, the wrapper leaves the envelope amount at 0. Reproduce it first.
-6. **10f.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
+6. **10f.** Upgrade `DAISY VA` (below).
+7. **10g.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
    them to WAV files. Claude writes and measures them, but cannot hear them. **The owner listens and rejects.** Comes
-   after 10d and 10e, which change what the sounds can do.
-7. **10g. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
+   after 10d to 10f, which change what the sounds can do.
+8. **10h. Later:** `SHIFT` + push saves the track's sound to `SOUNDS/` with an automatic name.
 
-10d and 10e change how existing projects and demo songs sound.
+10d and 10e change how existing projects and demo songs sound. 10f must not.
+
+## `DAISY VA` upgrade (10f)
+
+Today it has no filter envelope or glide, and velocity changes only loudness. It gets four more knobs, on a second page
+of `SOUND`:
+
+| Knob | Does |
+|---|---|
+| `ENV AMT` | How far an envelope opens the track's filter at each note |
+| `ENV DECAY` | How fast that envelope falls |
+| `GLIDE` | Slide time between notes |
+| `VEL` | How much velocity adds to `ENV AMT` |
+
+- **All four are off when absent or at zero**, and existing projects and demo songs then sound as before.
+- Pressing `CHANNEL` / `PLUG-IN` again on `SOUND` flips the page. The arrows stay free for Milestone 9's plan. Only the
+  left screen's knobs change. The right screen keeps `CUTOFF`, `RESO`, `DECAY` and `FX SEND`.
+- The filter is in `TrackStrip`, so the envelope goes there. Other engines could use it later.
+- The knobs can be locked to steps and moved by macros like the others, and are part of a sound and of a project. This
+  is the larger part of the task: eight knobs per track is built into locks, macros, the project format and the views.
+- A Moog-style ladder filter (DaisySP's MIT `LadderFilter`) is **not** included. Its CPU cost has to be measured on the
+  board first.
 
 ## Open for the owner
 
@@ -140,3 +162,4 @@ does not know everything in it, and saves a new file.
 | 1 | Does a sound leave `FX SEND` alone? | Yes |
 | 2 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 3), as `ENGINE` keeps them today |
 | 3 | The 96 `6-OP` patches: names on the knob only, or also entries in the sound list? | Knob only. Listed, they would outnumber our own sounds |
+| 4 | Where the new `DAISY VA` knobs go | A second page of `SOUND`, as above. Mockups before the code |
