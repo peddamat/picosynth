@@ -16,7 +16,8 @@ plan changes.
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **In progress** (5a to 5d done) |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
-| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | Proposed |
+| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | Approved, not started |
+| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
 
 ## Milestone 1: what exists
 
@@ -191,7 +192,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
 ### Milestone 8: Project format 2 and demo songs (one PR per task)
 
-Proposed in `docs/PROJECT_FORMAT.md`, not approved. No code yet. 8a is best done before 5e,
+Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026. No code yet. 8a comes before 5e,
 so that `MACRO` does not add more positional values. Milestone number 7 is left for the tracker synth
 engines.
 
@@ -202,6 +203,11 @@ engines.
 3. **8c. Bundles:** a project and its files in one folder, made from the `FILE` screen.
 4. **8d. Demo songs:** several bundles that together use every feature, and a test that loads and renders them.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
+
+### Milestone 9: Longer patterns and notes
+
+Patterns of more than 16 steps, and notes that last longer than one step. Comes after 8a, whose file syntax
+leaves room for both. Needs a plan for the sequencer, the `SEQ` view and the pads before any code.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 

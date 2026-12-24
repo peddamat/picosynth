@@ -1,6 +1,6 @@
-# Project file format, version 2 (proposal)
+# Project file format, version 2
 
-Status: **proposed, not approved, no code yet.** Written 23 December 2026 against `main` after Milestone 5d.
+Status: **approved by the owner on 23 December 2026, no code yet.** Written 23 December 2026 against `main` after Milestone 5d.
 
 ## Recommendation
 
@@ -129,12 +129,14 @@ Demos are ordinary bundles, so they need no format of their own.
 For use in a DAW, export standard MIDI files and WAV stems later. That works with far more software than any
 project format.
 
-## Decisions needed
+## Decisions
 
-- Version 2 as named fields on lines, rather than JSON?
-- Bundles as folders, not ZIP files?
-- Keep 5 old versions per project, or another number?
-- Put longer patterns and longer notes on the roadmap as a separate task?
+Made by the owner on 23 December 2026:
+
+- Version 2 is a text file with named fields on lines, not JSON.
+- Bundles are folders, not ZIP files.
+- The last 5 versions of each project are kept.
+- Longer patterns and longer notes are a separate task on the roadmap (Milestone 9).
 
 Unmeasured: how long checksumming a full sample set takes on the Luckfox.
 
