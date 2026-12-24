@@ -44,8 +44,21 @@ void BuildOverview(Sample& sample);  // after the audio data is complete
 
 using SamplePtr = std::shared_ptr<const Sample>;
 
-// For the readers of sample files, WavReader.h and SoundFont.h.
-enum class LoadError { None, CannotOpen, NotWav, NotSoundFont, Unsupported, Empty, PoolFull, ReadFailed, Cancelled };
+// For everything that reads or writes files.
+enum class LoadError {
+    None,
+    CannotOpen,
+    NotWav,
+    NotSoundFont,
+    NotDx7Bank,
+    BadProject,
+    Unsupported,
+    Empty,
+    PoolFull,
+    ReadFailed,
+    WriteFailed,
+    Cancelled
+};
 const char* LoadErrorText(LoadError error);
 
 struct LoadOptions {

@@ -687,6 +687,215 @@ static void TestPreviewVoice() {
     CHECK(pool.Used() == 0);
 }
 
+// A 32-voice dump with random contents. valid = false also breaks every limit of the DX7.
+static std::string MakeBank(std::minstd_rand& random, bool valid) {
+    std::string file("\xF0\x43\x00\x09\x20\x00", 6);
+    for (int v = 0; v < kDx7BankVoices; ++v) {
+        Dx7Patch patch;
+        for (uint8_t& b : patch.bytes) b = uint8_t(random() >> 8);
+        if (valid) LimitDx7Patch(patch);
+        std::string voice(reinterpret_cast<const char*>(patch.bytes), sizeof patch.bytes);
+        char name[11];
+        std::snprintf(name, sizeof name, "VOICE %-4d", v + 1);
+        file += voice.replace(118, 10, name);
+    }
+    return file + "\x55\xF7";
+}
+
+static bool ReadBankText(const std::string& file, Dx7Bank& bank) {
+    std::istringstream in(file, std::ios::binary);
+    return ReadDx7Bank(in, bank);
+}
+
+static void TestDx7Banks() {
+    std::minstd_rand random(5);
+    Dx7Bank bank;
+    const std::string file = MakeBank(random, true);
+    CHECK(file.size() == 4104 && ReadBankText(file, bank));
+    CHECK(std::memcmp(bank.voices, file.data() + 6, 4096) == 0, "a valid voice must stay as it is");
+    char name[11];
+    Dx7PatchName(bank.voices[31], name);
+    CHECK(std::string(name) == "VOICE 32");
+    CHECK(ReadBankText(file.substr(6, 4096), bank), "a bank without header");
+    CHECK(ReadBankText("other data" + file, bank), "a dump with something before it");
+    for (size_t size : {size_t(0), size_t(5), size_t(6), size_t(4095), size_t(4101)})
+        CHECK(!ReadBankText(file.substr(0, size), bank), "%d bytes", int(size));
+    CHECK(!ReadBankText(std::string(5000, 'x'), bank));
+
+    // ALGO and FEEDBACK at the voice's own positions must give the voice's own values.
+    for (int i = 0; i < 32; ++i) {
+        Dx7Patch patch;
+        patch.bytes[110] = uint8_t(i), patch.bytes[111] = uint8_t(i & 7);
+        CHECK(Dx7AlgoIndex(Dx7PatchParam(patch, 0)) == i && Dx7FeedbackIndex(Dx7PatchParam(patch, 3)) == (i & 7));
+    }
+
+    // Whatever a file contains, the engine must survive it.
+    for (int round = 0; round < 12; ++round) {
+        CHECK(ReadBankText(MakeBank(random, false), bank));
+        for (const Dx7Patch& patch : bank.voices) {
+            auto voice = std::make_unique<Dx7Voice>(patch);
+            voice->Init(48000.0f);
+            for (int p = 0; p < 4; ++p) voice->SetParam(p, float(random() % 101) * 0.01f);
+            float block[kControlFrames];
+            for (int note : {0, 60, 127}) voice->NoteOn(uint8_t(note), 1.0f);
+            for (int i = 0; i < 40; ++i) {
+                voice->Process(block, kControlFrames);
+                for (float v : block) CHECK(std::isfinite(v));
+            }
+        }
+    }
+}
+
+static ProjectData RandomProject(std::minstd_rand& random) {
+    const auto pick = [&](int n) { return int((random() >> 8) % unsigned(n)); };
+    const auto part = [&] { return float(pick(100001)) / 100000.0f; };
+    ProjectData p;
+    p.bpm = kSeqMinBpm + part() * (kSeqMaxBpm - kSeqMinBpm);
+    p.swing = part() * kSeqMaxSwing;
+    p.repeatRate = RepeatRate(pick(int(RepeatRate::Count)));
+    p.repeatGate = part(), p.repeatVelocity = part();
+    p.brain = {uint8_t(pick(12)), ScaleId(pick(int(ScaleId::Count))), ChordType(pick(int(ChordType::Count))), uint8_t(pick(256))};
+    p.muted = uint8_t(pick(256));
+    p.activeScene = uint8_t(pick(kNumScenes));
+    p.quantize = QuantizeMode(pick(int(QuantizeMode::Count)));
+    p.songChain = pick(2) != 0;
+    for (SceneSlot& s : p.scenes) {
+        s.mutedMask = uint8_t(pick(256)), s.bars = uint8_t(1 + pick(255)), s.inChain = pick(2) != 0;
+        for (uint8_t& slot : s.patternIdx) slot = uint8_t(pick(kPatternSlots));
+    }
+    for (ProjectTrack& t : p.tracks) {
+        t.engine = EngineId(pick(kNumEngines));
+        for (float& v : t.params) v = part();
+        if (pick(2)) std::snprintf(t.file, sizeof t.file, "a file %d \xC3\xBC.wav", pick(100));
+        if (t.file[0]) t.downmix = pick(2) != 0;
+        t.hasPatch = pick(2) != 0;
+        if (t.hasPatch)
+            for (uint8_t& b : t.patch.bytes) b = uint8_t(pick(256));
+        LimitDx7Patch(t.patch);
+        t.activePattern = uint8_t(pick(kPatternSlots));
+        for (SeqTrackPattern& pattern : t.patterns) {
+            pattern.length = uint8_t(1 + pick(16)), pattern.euclidK = uint8_t(pick(17)), pattern.euclidRotate = uint8_t(pick(16));
+            for (SeqStep& s : pattern.steps) {
+                if (pick(2)) continue;
+                s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint8_t(1 + pick(16)), uint8_t(1 + pick(4)),
+                     uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), int8_t(pick(9) - 1), uint8_t(pick(256)), pick(2) != 0};
+            }
+        }
+    }
+    return p;
+}
+
+static void TestProjectFormat() {
+    std::minstd_rand random(9);
+    auto p = std::make_unique<ProjectData>(), back = std::make_unique<ProjectData>();
+    std::string text;
+    for (int i = 0; i < 100; ++i) {
+        *p = RandomProject(random);
+        text = WriteProject(*p);
+        *back = {};
+        CHECK(ReadProject(text, *back) == LoadError::None);
+        CHECK(WriteProject(*back) == text);
+        // The text itself must not leave anything out.
+        CHECK(back->bpm == p->bpm && back->tracks[7].params[7] == p->tracks[7].params[7]);
+        CHECK(std::memcmp(back->tracks[3].patterns, p->tracks[3].patterns, sizeof p->tracks[3].patterns) == 0);
+        CHECK(std::strcmp(back->tracks[5].file, p->tracks[5].file) == 0);
+        CHECK(back->tracks[2].hasPatch == p->tracks[2].hasPatch &&
+              std::memcmp(back->tracks[2].patch.bytes, p->tracks[2].patch.bytes, kDx7PatchBytes) == 0);
+        CHECK(std::memcmp(back->scenes, p->scenes, sizeof p->scenes) == 0);
+    }
+
+    // Cut off anywhere, it is refused, and the project in memory stays as it was.
+    const std::string before = WriteProject(*back);
+    for (size_t size = 0; size < text.size(); size += size < 200 || size + 200 > text.size() ? 1 : 37) {
+        CHECK(ReadProject(text.substr(0, size), *back) == LoadError::BadProject, "%d bytes", int(size));
+        CHECK(size % 5 != 0 || WriteProject(*back) == before);
+    }
+    // Damaged anywhere, it is refused or still holds only allowed values.
+    for (int i = 0; i < 3000; ++i) {
+        std::string damaged = text;
+        for (int k = 0; k < 1 + i % 4; ++k) damaged[random() % damaged.size()] = char(random() >> 8);
+        auto read = std::make_unique<ProjectData>();
+        if (ReadProject(damaged, *read) != LoadError::None) continue;
+        const std::string again = WriteProject(*read);
+        CHECK(ReadProject(again, *read) == LoadError::None && WriteProject(*read) == again);
+    }
+
+    const std::string head = "monad-project 1\n";
+    const auto read = [&](const std::string& lines) { return ReadProject(lines, *back); };
+    CHECK(read(head + "end\n") == LoadError::None);
+    CHECK(read("monad-project 1\r\nbpm 90\r\nend\r\n") == LoadError::None && back->bpm == 90.0f, "edited on Windows");
+    CHECK(read(head + "colour 1 2 3\nend\n") == LoadError::None, "a later version may add keys");
+    CHECK(read("monad-project 2\nend\n") == LoadError::Unsupported);
+    for (const char* bad : {"bpm nan", "bpm 1e9", "bpm", "track 9 dx7 1 0 0 0 0 0 0 0 0", "track 1 organ 1 0 0 0 0 0 0 0 0",
+                            "track 1 dx7 1 0 0 0", "step 1 1 17 1 48 1 1 1 1 1 1 0 0", "file 1 0 ../secret.wav", "file 1 0 ",
+                            "file 1 0 C:x.wav", "file 1 0 a\\b.wav", "file 1 0 ..", "patch 1 00ff"})
+        CHECK(read(head + bad + "\nend\n") == LoadError::BadProject, "%s", bad);
+}
+
+static ProjectResult NextProject(SampleLoader& loader) {
+    ProjectResult result{};
+    WaitFor([&] { return loader.PopProject(result); }, "project");
+    return result;
+}
+
+static std::string FileText(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+static void TestProjectFiles() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_project_test_" + std::to_string(std::random_device()()));
+    const fs::path projects = folder / "sub" / "projects";
+    std::minstd_rand random(3);
+    const std::string one = WriteProject(RandomProject(random)), two = WriteProject(RandomProject(random));
+    SamplePool pool;
+    {
+        SampleLoader loader(pool);
+        loader.SetFolder(folder.u8string());
+        loader.SetProjectFolder(projects.u8string());
+        loader.Start();
+        loader.RequestProjectList();
+        WaitFor([&] { return loader.Projects().revision == 1; }, "project list");
+        CHECK(!loader.Projects().folderFound && loader.Projects().count == 0);
+
+        CHECK(loader.RequestSaveProject("", one));  // also makes the folder
+        ProjectResult saved = NextProject(loader);
+        CHECK(saved.saved && saved.error == LoadError::None && std::string(saved.name) == "PROJECT_001.monad");
+        CHECK(loader.Projects().count == 1 && FileText(projects / saved.name) == one);
+        WriteFile(projects / "project_041.MONAD", two);
+        loader.RequestSaveProject("", two);
+        CHECK(std::string(NextProject(loader).name) == "PROJECT_042.monad", "never the name of an old one");
+        loader.RequestSaveProject("PROJECT_001.monad", two);
+        CHECK(NextProject(loader).error == LoadError::None && FileText(projects / "PROJECT_001.monad") == two);
+
+        loader.RequestLoadProject("PROJECT_001.monad");
+        const ProjectResult loaded = NextProject(loader);
+        CHECK(!loaded.saved && loaded.project && WriteProject(*loaded.project) == two);
+        delete loaded.project;
+        WriteFile(projects / "bad.monad", two.substr(0, 500));
+        loader.RequestLoadProject("bad.monad");
+        const ProjectResult bad = NextProject(loader);
+        CHECK(!bad.project && bad.error == LoadError::BadProject);
+        loader.RequestLoadProject("gone.monad");
+        CHECK(NextProject(loader).error == LoadError::CannotOpen);
+        for (const auto& entry : fs::directory_iterator(projects)) CHECK(entry.path().extension() != ".tmp");
+
+        // A save that still waits when the program ends is done, and does not take an old name.
+        for (int i = 0; i < 3; ++i) loader.RequestSaveProject("", one);
+        loader.Stop();
+        CHECK(FileText(projects / "PROJECT_001.monad") == two && FileText(projects / "PROJECT_045.monad") == one);
+    }
+    WriteFile(folder / "in the way", "x");
+    SampleLoader blocked(pool);
+    blocked.SetProjectFolder((folder / "in the way").u8string());
+    blocked.Start();
+    blocked.RequestSaveProject("", one);
+    CHECK(NextProject(blocked).error == LoadError::WriteFailed);
+    blocked.Stop();
+    fs::remove_all(folder);
+}
+
 static void TestPreviewLoading() {
     const fs::path folder =
         fs::temp_directory_path() / ("monad_preview_test_" + std::to_string(std::random_device()()));
@@ -845,6 +1054,9 @@ int main() {
     TestFontMalformed();
     TestFontPlaying();
     TestOverview();
+    TestDx7Banks();
+    TestProjectFormat();
+    TestProjectFiles();
     TestPreviewVoice();
     TestPreviewLoading();
     TestLoader();

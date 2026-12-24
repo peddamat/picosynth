@@ -128,3 +128,16 @@ changed, and the owner approved the plan with them on 20 December 2026.
   to be read completely, so a track that loads the same font next takes over that copy.
 - **A preview never stands in the way of a load.** It leaves RAM first, and one that is still being read is
   cancelled. If a preview does not fit, the browser says so and nothing is unloaded for it.
+- **A project is a text file** with one `key values` line per item. It can be compared and repaired by hand,
+  and an older program skips keys it does not know. `ReadProject` checks every value and needs the `end`
+  line, so a damaged or cut-off file is refused as a whole and the current project stays.
+- **Projects name their samples and do not contain them.** If a file is missing, the track stays silent, the
+  `FILE` screen says so, and saving again keeps the name. Only plain names are accepted, no paths.
+- **Saving writes a new file and then renames it**, with a `sync` before and after on the Luckfox, so losing
+  power leaves the old project or the new one, never half of one.
+- **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two
+  projects together may not fit into 28 MB. Master volume is not saved, so that loading never gets loud.
+- **A track copies the 128 bytes of its DX7 voice**, and a project contains them. The bank is not needed again.
+  The voice sets `ALGO` and `FEEDBACK`. At their middle position, `RATIO` and `INDEX` leave it unchanged.
+- **A wrong checksum in a `.syx` bank is ignored**, because such banks are common. Every value is limited to
+  the DX7's range instead, since MSFA uses some of them as indexes.

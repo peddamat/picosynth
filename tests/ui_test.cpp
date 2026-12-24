@@ -69,7 +69,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(35)) {
+            switch (random(36)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -118,7 +118,7 @@ static void TestRandom() {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0) s.overlay = Overlay(random(5));
+                    if (random(3) == 0) s.overlay = Overlay(random(6));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -196,14 +196,36 @@ static void TestRandom() {
                     break;
                 case 28: {
                     BrowserState& b = g_sampler.browser;
-                    b.fonts = random(2) == 1;
-                    b.count[0] = random(300), b.count[1] = random(20);
+                    b.type = uint8_t(random(BrowserState::kTypes));
+                    for (int& count : b.count) count = random(3) * random(100);
+                    std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
+                    std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
                     b.selected = random(300);
                     b.rowCount = random(kBrowserRows + 1);
                     b.selectedRow = random(kBrowserRows);
                     for (FileRow& row : b.rows) {
                         std::snprintf(row.name, sizeof row.name, "FILE_%d.sf2", random(1000));
                         row.bytes = uint32_t(random(30000)) * 1000u;
+                    }
+                    break;
+                }
+                case 30: {
+                    ProjectState& p = g_sampler.project;
+                    p.status = ProjectState::Status(random(7));
+                    std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
+                    std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
+                    std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
+                    p.listRead = random(4) != 0;
+                    p.count = random(100), p.selected = random(100);
+                    p.rowCount = random(kBrowserRows + 1), p.selectedRow = random(kBrowserRows);
+                    for (FileRow& row : p.rows) {
+                        std::snprintf(row.name, sizeof row.name, "PROJECT_%d.monad", random(1000));
+                        row.bytes = uint32_t(random(30000));
+                    }
+                    for (ProjectState::Track& track : p.tracks) {
+                        track.engine = EngineId(random(kNumEngines));
+                        std::snprintf(track.file, sizeof track.file, "FILE_%d.wav", random(100));
+                        track.load = ProjectState::Load(random(4));
                     }
                     break;
                 }
@@ -330,7 +352,7 @@ static void WritePictures(const std::string& folder) {
 
     s.overlay = Overlay::Browser;
     BrowserState& b = g_sampler.browser;
-    b.count[0] = 14, b.count[1] = 3, b.selected = 5, b.rowCount = kBrowserRows, b.selectedRow = 3;
+    b.count[0] = 14, b.count[1] = 3, b.count[2] = 2, b.selected = 5, b.rowCount = kBrowserRows, b.selectedRow = 3;
     for (int i = 0; i < kBrowserRows; ++i) {
         std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);
         b.rows[i].bytes = uint32_t(i + 1) * 700000u;
@@ -340,6 +362,24 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sbrowser_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sbrowser_right.ppm", panel.screens[1]);
+    ProjectState& project = g_sampler.project;
+    std::snprintf(project.name, sizeof project.name, "PROJECT_002.monad");
+    std::snprintf(project.folder, sizeof project.folder, "/mnt/sd/PROJECTS");
+    project.count = project.rowCount = 3, project.selected = project.selectedRow = 1;
+    for (int i = 0; i < 3; ++i) {
+        std::snprintf(project.rows[i].name, sizeof project.rows[i].name, "PROJECT_00%d.monad", i + 1);
+        project.rows[i].bytes = uint32_t(5000 + i * 900);
+    }
+    for (int t = 0; t < 8; ++t) project.tracks[t].engine = EngineId(t % kNumEngines);
+    std::snprintf(project.tracks[3].file, 32, "BASS    1");
+    std::snprintf(project.tracks[4].file, 32, "Amen_Break_165.wav");
+    std::snprintf(project.tracks[5].file, 32, "General_User.sf2");
+    project.tracks[4].load = ProjectState::Load::Waiting, project.tracks[5].load = ProjectState::Load::Missing;
+    project.status = ProjectState::Status::Confirm;
+    s.overlay = Overlay::File;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
     s.overlay = Overlay::None;
 
     s.engine = EngineId::SoundFont;

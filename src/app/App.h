@@ -7,9 +7,11 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <string>
 #include <thread>
 
+#include "app/Project.h"
 #include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
@@ -29,6 +31,8 @@ public:
 
     // Before Start only. The loader's setup function runs on its own thread.
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
+    void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
+    void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
@@ -91,7 +95,9 @@ private:
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
     EngineId NextEngine(int track, EngineId current) const;
-    void AssignFile(int track, LoadedFile file);
+    void AssignFile(int track, LoadedFile file, const char* name, bool downmix);
+    void SetTrackEngine(int track, EngineId engine);
+    float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
     void LoadSelectedFile(const char* name, bool downmix);
     void HandleBrowserEncoder(int slot, float change);
@@ -103,6 +109,16 @@ private:
     bool RefreshFileList();
     void UpdateBrowserLists();
     const char* BrowserFile() const;
+    void SelectVoice(int direction);
+    bool BankReady() const;
+    void ServiceBank();
+    ProjectData CollectProject() const;
+    void ApplyProject(const ProjectData& project);
+    void SelectProject(int direction);
+    void SaveProject(bool asNew);
+    void LoadSelectedProject();
+    void ServiceProjects();
+    void PublishProject();
     void ServiceLoader();
     void HandleLoadResult(const LoadResult& result);
     void PublishSampler();
@@ -115,11 +131,19 @@ private:
     SamplePool samplePool_;
     SampleLoader loader_{samplePool_};
     LoadedFile trackFile_[kNumTracks];  // input thread
+    struct TrackSource {  // what a project has to remember. The file may be missing
+        char file[kMaxFileName] = {};
+        bool downmix = false;
+        bool hasPatch = false;
+        Dx7Patch patch;
+    };
+    TrackSource sources_[kNumTracks];
     struct TrackLoad {
         uint32_t serial = 0;       // of the newest request. Results of older ones are thrown away
         bool wanted = false;       // not sent to the loader yet
         bool unloadFirst = false;  // waiting for the old file to leave RAM
         bool downmix = false;
+        bool keepEngine = false;  // for a project, where the track may play something else
         char name[kMaxFileName] = {};
     };
     TrackLoad loads_[kNumTracks];
@@ -128,12 +152,24 @@ private:
     char selectedName_[kMaxFileName] = {};
     uint32_t seenList_ = 0;
     struct BrowserList {
-        uint16_t files[kMaxFiles];  // indexes into the loader's list
+        uint16_t files[kMaxFiles];  // indexes into the loader's list for this type
         int count = 0;
         int selected = 0;
         char name[kMaxFileName] = {};  // of the selected file
     };
-    BrowserList browserLists_[2];  // WAV, SF2
+    BrowserList browserLists_[BrowserState::kTypes];
+    std::unique_ptr<Dx7Bank> dx7Bank_;     // the selected one, null if it could not be read
+    char bankName_[kMaxFileName] = {};  // which file dx7Bank_ came from, empty if none was read
+    char bankAsked_[kMaxFileName] = {};
+    bool bankPending_ = false;
+    int voice_ = 0;
+    uint32_t seenProjects_ = 0;
+    int selectedProject_ = 0;
+    char selectedProjectName_[kMaxFileName] = {};
+    char projectName_[kMaxFileName] = {};  // where SHIFT + FILE saves, empty for a new project
+    std::string savedProject_;             // as it was last saved or loaded, to notice changes
+    std::string savingProject_;
+    bool projectBusy_ = false;
     float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
     int browserTurnSlot_ = -1;
     struct PreviewRequest {

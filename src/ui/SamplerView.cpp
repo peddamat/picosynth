@@ -55,7 +55,12 @@ void Header(Framebuffer& fb, const char* left, const char* right, Color accent) 
 
 void FileRow(Framebuffer& fb, int row, bool selected, const SamplerState::Row& file, Color accent) {
     char size[16];
-    std::snprintf(size, sizeof size, "%.1f MB", Megabytes(file.bytes));
+    if (file.bytes >= 100000)
+        std::snprintf(size, sizeof size, "%.1f MB", Megabytes(file.bytes));
+    else if (file.bytes > 0)
+        std::snprintf(size, sizeof size, "%d KB", int((file.bytes + 1023) / 1024));
+    else
+        size[0] = 0;
     ListRow(fb, row, selected, file.name, size, accent);
 }
 
@@ -163,7 +168,7 @@ void DrawFiles(Framebuffer& fb, const UiState& s, int) {
 void DrawPool(Framebuffer& fb, const UiState& s, int browser) {
     const SamplerState& sampler = StateOf(s);
     const BrowserState& b = sampler.browser;
-    const int files = browser ? b.count[b.fonts] : sampler.fileCount;
+    const int files = browser ? b.count[b.type] : sampler.fileCount;
     fb.Fill(kPool, 0x090A0F);
     char text[64];
     std::snprintf(text, sizeof text, "SAMPLE RAM: %.1f / %.1f MB", Megabytes(sampler.poolUsed),

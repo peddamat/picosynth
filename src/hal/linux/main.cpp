@@ -1,4 +1,5 @@
 #include <sys/resource.h>
+#include <unistd.h>
 
 #include <chrono>
 #include <csignal>
@@ -77,6 +78,7 @@ int Usage(FILE* out) {
                  "  --port N      web UI port (default 8080)\n"
                  "  --card N      ALSA card index (default auto)\n"
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
+                 "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -94,6 +96,7 @@ int main(int argc, char** argv) {
     bool noAudio = false, downmix = false;
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
+    std::string projects = "/mnt/sd/PROJECTS";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -123,6 +126,8 @@ int main(int argc, char** argv) {
             if (card < 0) return Usage(stderr);
         } else if (is("--samples") && i + 1 < argc) {
             samples = argv[++i];
+        } else if (is("--projects") && i + 1 < argc) {
+            projects = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--downmix")) {
@@ -171,8 +176,10 @@ int main(int argc, char** argv) {
 
     auto app = std::make_unique<App>(*backend);
     app->SetSampleFolder(samples);
+    app->SetProjectFolder(projects);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
+    app->SetLoaderFlush([] { sync(); });
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());

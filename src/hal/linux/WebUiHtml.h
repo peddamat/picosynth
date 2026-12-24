@@ -369,7 +369,7 @@ h1 span{color:#64748b}
           <button class="hw-btn h40" data-btn="2" data-view-mark="2"><span class="btn-t">SAMPLING</span></button>
           <button class="hw-btn h28" data-btn="21" title="Previous Track"><span class="btn-t">&lt;</span></button>
           <button class="hw-btn h28" data-btn="22" title="Next Track"><span class="btn-t">&gt;</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
+          <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">AUTO</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">MACRO</span><span class="btn-s">Set</span></button>
@@ -930,6 +930,7 @@ function renderPanel() {
   document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
   document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
   document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
+  document.getElementById('b-file').classList.toggle('active', panel.overlay === 5);
   document.getElementById('c-sel').classList.toggle('lit-green', !!panel.songChain);
   document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
   document.getElementById('c-mute').classList.toggle('lit-red', isMuted);
@@ -982,6 +983,7 @@ window.addEventListener('keydown', e => {
   if (k === 'l') { send('b:15:1'); return; }
   if (k === 'n') { send('b:5:1'); return; }
   if (k === 'b') { send('b:48:1'); return; }
+  if (k === 'p') { send('b:49:1'); return; }
   if (k === 'z') { send('b:23:1'); return; }
   if (k === 'x') { send('b:24:1'); return; }
   const semi = KEYS.indexOf(k);

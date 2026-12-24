@@ -94,7 +94,14 @@ void Dx7Voice::Init(float sampleRate) {
     }
     impl_ = new (implStorage_) Impl();
 
-    UnpackPatch(epiano, impl_->basePatch);
+    char packed[kDx7PatchBytes];
+    if (custom_) {
+        LimitDx7Patch(patch_);
+        std::memcpy(packed, patch_.bytes, sizeof packed);
+    } else {
+        std::memcpy(packed, epiano, sizeof packed);
+    }
+    UnpackPatch(packed, impl_->basePatch);
     std::memset(&impl_->controllers, 0, sizeof(impl_->controllers));
     impl_->controllers.values_[kControllerPitch] = 0x2000;
     impl_->lfo.reset(impl_->basePatch + 137);

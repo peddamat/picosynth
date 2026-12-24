@@ -63,7 +63,8 @@ enum class Button : uint8_t {
     Duplicate = 45,
     Select = 46,
     Lock = 47,
-    Browser = 48  // the last one: WebMk3 accepts numbers up to here
+    Browser = 48,
+    File = 49  // the last one: WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.

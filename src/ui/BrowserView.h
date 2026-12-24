@@ -1,4 +1,4 @@
-// The BROWSER overlay: the WAV or the SF2 files of the sample folder, with a preview before loading.
+// The BROWSER overlay: the WAV files, SF2 files or DX7 banks of the sample folder, with a preview before loading.
 #pragma once
 #include <cstddef>
 
@@ -24,6 +24,9 @@ void DrawHeaderRight(Framebuffer&, const UiState&, int);
 void DrawList(Framebuffer&, const UiState&, int);
 void DrawDetails(Framebuffer&, const UiState&, int);
 void DrawEncoder(Framebuffer&, const UiState&, int slot);
+
+// Shared with the FILE overlay. An unused knob has a name only.
+void DrawKnob(Framebuffer&, const UiState&, int slot, bool used, float value, const char* text, const char* name);
 
 }  // namespace browser
 }  // namespace monad
