@@ -262,3 +262,10 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
 - **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
   another pattern into the slot drops it.
+
+## 808 kick (24 December 2026)
+
+- **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the
+  knob to a negative number, where the original takes 0 to 1, and it multiplies both FM amounts by 50. The kick was a
+  click that fell 40 dB in 0.08 s. Now `DECAY` runs from 0.17 s to 1.9 s, and the default is 0.49 s. Existing
+  projects and demo songs have a longer and louder kick. Because it rings, the engine now has a `Panic`.
