@@ -48,8 +48,8 @@ somewhere else, such as a macro, uses `SetKnob`. It updates `Model` and sends th
 `UiState` (`src/ui/UiState.h`) holds everything the screens depend on. **The same `UiState` must always give the same
 pixels.** Views never read a clock, `App` or any static state. This is what makes the UI testable.
 
-`UiLoop` fills a new `UiState` for each frame from the `Model` atomics and the snapshots, calls `Ui::Render`, and
-then fills a `PanelState` for the lights.
+For each frame, `UiLoop` fills a new `UiState` from the `Model` atomics and the snapshots (`App::ReadUi`), calls
+`Ui::Render`, and then makes a `PanelState` for the lights from it (`App::PanelFor`).
 
 What is shown is decided in `PageFor` in `Ui.cpp`, in this order:
 
@@ -105,7 +105,7 @@ Two traps with keys:
 | Four knobs | `KnobOf` of the view, drawn by `theme::DrawKnob` |
 
 `TitleOf` and `KnobOf` only return *what* to show. The drawing and the key are both made from that result, so they
-cannot disagree. `Ui::KnobOf` returns the same knobs to `UiLoop`, for the values and names that the simulator and web
+cannot disagree. `Ui::KnobOf` returns the same knobs to `PanelFor`, for the values and names that the simulator and web
 page show.
 
 `src/ui/Theme.h` has the colours, the grid of four columns of 120 pixels, and parts such as panels, lists and
@@ -116,6 +116,13 @@ segments. Use these instead of new ones.
 `PanelState` (`src/hal/Mk3Backend.h`) is the same idea for the lights: everything the controller shows besides the
 screens. The simulator and the web page also draw their knobs from it. `ShowPanel` is called for each frame, and the
 backend sends only what changed.
+
+`LightsFor` (`src/hal/Lights.cpp`) turns a `PanelState` into the colour and level (off, dim or bright) of each button,
+pad and strip light. **All light rules are there.** The three backends only translate its result, so they always agree.
+What a light means is in the table in [UI_PLAN.md](UI_PLAN.md).
+
+`TestLights` in `app_test` presses every button and pad on many pages and compares what happens with the lights.
+A lit button that does nothing fails, and so does a button that works but is off.
 
 ## Controller backends
 
@@ -144,11 +151,6 @@ sent in chunks of 16 KB.
 > first test with a real MK3, and `boardtest mk3` checks every control and light (part 3 of
 > [boardtest/README.md](../boardtest/README.md)).
 
-> `Mk3Usb::ShowPanel` returns early if the pad lights did not change. A change of only the button lights, such as
-> `MUTE` or `AUTO`, is then sent later, together with the next change of a pad light.
->
-> Task 11a in [UI_PLAN.md](UI_PLAN.md) will replace the light rules of all three backends with one function.
-
 ### Web protocol
 
 The page is in `WebUiHtml.h`, and `WebMk3` serves it on `/` and the WebSocket on `/ws`. There is no login, so use it only
@@ -159,7 +161,7 @@ From the server:
 | Message | Contents |
 |---|---|
 | Binary | `1`, screen, then x, y, w, h as 16-bit little endian, then the RGB565 pixels, little endian |
-| Text | `PanelState` as JSON, with audio load and status |
+| Text | `PanelState` and the lights as JSON, with audio load and status. A light is two digits: colour and level |
 
 To the server, as text:
 
@@ -185,7 +187,7 @@ sends the full screens again.
 3. Add both to a page in `PageFor`, with `MakePage`. A new view or overlay also needs a value in `View` or `Overlay`, a
    line at the end of `PageFor` and one in `KnobsOf`. Something else that selects a page has to be part of
    `newView` in `Ui::Render`, as `fxPage` and `perform` are.
-4. If it needs new state, add it to `UiState`, and to `Model` or a snapshot, and copy it in `UiLoop`.
+4. If it needs new state, add it to `UiState`, and to `Model` or a snapshot, and copy it in `App::ReadUi`.
 5. Set all new state at random in `TestRandom` in `ui_test`. It compares partial updates with a full redraw, pixel by
    pixel, and so finds a value that is missing in a key. It can only find it if the test changes that value.
 6. Look at the result: `ui_test FOLDER` writes pictures, and `tools/ui.py` takes screenshots from a running program.
@@ -196,6 +198,8 @@ sends the full screens again.
 2. Handle it in `App::Handle`.
 3. Add it to all three controllers: `Mk3Protocol.cpp` (`DecodeControls`), `WebUiHtml.h` (`data-btn`) and `SdlMk3.cpp`.
 4. Add its name to `BUTTONS` in `tools/ui.py`.
-5. If it has a light, add the state to `PanelState`, fill it in `UiLoop`, and use it in `BuildMk3ButtonLedReport`. In
-   `WebMk3.cpp`, add it to the JSON **and** to the comparison with `lastSentPanel_`. Otherwise it is not sent.
-6. Test it in `app_test`, which plays a whole `App` through a scripted controller, and in `mk3_test`.
+5. If it has a light, add it to `LightButtons` in `Lights.cpp`, also to `LightHeld` if it works together with a held
+   button, and to `kButtonLights` in `Mk3Protocol.cpp`. State that the light needs goes into `PanelState` and is filled
+   in `App::PanelFor`.
+6. If what it changes is new state, add that to `AppProbe::State` in `app_test`. `TestLights` then checks the light.
+7. Test what it does in `app_test`, which plays a whole `App` through a scripted controller, and in `mk3_test`.

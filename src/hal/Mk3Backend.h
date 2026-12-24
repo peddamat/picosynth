@@ -15,7 +15,7 @@
 
 namespace monad {
 
-// What the lights on the controller show. The simulator also uses it to turn its knobs.
+// What the lights on the controller depend on, see hal/Lights.h. The simulators also use it to turn their knobs.
 struct PanelState {
     int view = 0;
     int track = 0;
@@ -31,6 +31,7 @@ struct PanelState {
     bool playing = false;
     bool rec = false;
     bool follow = true;
+    bool shiftHeld = false;
     bool eraseHeld = false;
     bool noteRepeat = false;
     RepeatRate repeatRate = RepeatRate::Sixteenth;
@@ -38,7 +39,8 @@ struct PanelState {
     float repeatVel = 0.88f;
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
-    bool perform = false;  // the pads play effects, see engine/Throws.h
+    bool perform = false;      // the pads play effects, see engine/Throws.h
+    bool performHeld = false;  // the button is down, SHIFT + PERFORM works without
     uint16_t throwHeld = 0;
     float throwAmount = 0.0f;
     float masterVolume = 1.0f;
@@ -48,11 +50,22 @@ struct PanelState {
     bool automation = false;
     bool macroAssign = false;
     bool dupHeld = false;
+    uint16_t padsHeld = 0;    // that play a note
+    bool tapped = false;      // for a moment after each TAP
+    bool beat = true;         // the first half of a beat, for lights that blink
+    bool canUndo = false;
+    bool canPreview = false;  // the browser has a file to play
+    uint8_t patternFocus = 0;  // PATTERN or SCENE opened the page
     uint8_t activePat = 0;
+    int8_t queuedPat = -1;
+    uint8_t filledPats = 0;  // bit per slot
     uint8_t activeScene = 0;
+    int8_t queuedScene = -1;
+    uint8_t filledScenes = 0;  // bit per scene
     bool songChain = false;
     uint8_t seqPage = 0, seqPages = 1;  // the pads show the steps of one page
     uint16_t seqActiveMask = 0;         // of that page
+    uint16_t seqLockMask = 0;           // its steps that lock knobs
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;

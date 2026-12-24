@@ -12,7 +12,7 @@ SESSION = "monad"
 CHROME = os.environ.get("CHROME", r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 
 # MK3 names for the numbers of Button in src/core/Events.h.
-BUTTONS = {"channel": 0, "plug-in": 0, "arranger": 1, "sampling": 2, "mixer": 3, "mute": 4, "engine": 5,
+BUTTONS = {"channel": 0, "plug-in": 5, "arranger": 1, "sampling": 2, "mixer": 3, "mute": 4, "engine": 5,
            **{f"track{i + 1}": 6 + i for i in range(8)},
            **{name: 14 + i for i, name in enumerate(
                "play solo pad-mode keyboard chords step fixed-vel prev next octave-down octave-up nav-push shift "
@@ -124,8 +124,11 @@ def main():
     sub.add_parser("page", help="save the whole page, which shows the lights").add_argument("file")
     c = sub.add_parser("press", help="press buttons one after another, by MK3 name")
     c.add_argument("buttons", nargs="+", choices=sorted(BUTTONS), metavar="BUTTON")
-    held = dict(dest="held", choices=["shift", "erase", "duplicate", "perform"], help="hold this meanwhile")
+    holdable = ["shift", "erase", "duplicate", "perform"]
+    held = dict(dest="held", choices=holdable, help="hold this meanwhile")
     c.add_argument("--with", **held)
+    for name, text in (("hold", "press a button and keep it down, to see what the lights do"), ("release", "let it go")):
+        sub.add_parser(name, help=text).add_argument("button", choices=holdable)
     c = sub.add_parser("turn", help="turn a knob under the screens")
     c.add_argument("knob", type=int, choices=range(1, 9))
     c.add_argument("amount", type=float, help="change as a share of the range, -1 to 1")
@@ -155,6 +158,8 @@ def main():
     elif a.command == "press":
         for name in a.buttons:
             send(f"b:{BUTTONS[name]}:1", f"b:{BUTTONS[name]}:0")
+    elif a.command in ("hold", "release"):
+        send(f"b:{BUTTONS[a.button]}:{int(a.command == 'hold')}")
     elif a.command == "turn":
         k = a.knob - 1
         send(f"ec:{k}:1", f"et:{k}:{a.amount:.4f}", f"ec:{k}:0")

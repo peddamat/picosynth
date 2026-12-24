@@ -23,13 +23,13 @@ Each task should keep all tests passing and add tests of its own.
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | Approved, 13 tasks in `UI_PLAN.md`. 11a is next |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a is done, 11b is next |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
-3. **11a, 11b**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
+3. **11b**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
 4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 

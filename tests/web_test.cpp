@@ -213,6 +213,9 @@ int main() {
                 json.find("\"engineName\"") != std::string::npos &&
                 json.find("\"PLAITS\"") != std::string::npos && json.find("\"seqPage\":1,\"seqPages\":4") != std::string::npos &&
                 json.find("\"padLabels\":[\"S17\",\"S18\"") != std::string::npos &&
+                // View 1 is open, so of the first four buttons the second is bright white.
+                json.find("\"lights\":{\"buttons\":\"81828181") != std::string::npos &&
+                json.find("\",\"pads\":\"20202020") != std::string::npos &&
                 json.find("\"paramNames\":[\"\",\"\",\"\",\"\",\"\",\"SWING\",\"\",\"\"]") != std::string::npos) {
                 gotPanel = true;
             }

@@ -479,10 +479,11 @@ void WebMk3::ShowPanel(const PanelState& state) {
     {
         std::lock_guard<std::mutex> lock(screenMutex_);
         panel_ = state;
+        lights_ = LightsFor(state);
         const auto now = std::chrono::steady_clock::now();
         const bool elapsed250 = (now - lastPanelSend_) >= std::chrono::milliseconds(250);
 
-        bool changed = !hasSentPanel_ ||
+        bool changed = !hasSentPanel_ || lights_ != lastSentLights_ ||
                        state.view != lastSentPanel_.view ||
                        state.track != lastSentPanel_.track ||
                        state.engine != lastSentPanel_.engine ||
@@ -539,6 +540,7 @@ void WebMk3::ShowPanel(const PanelState& state) {
         if (!changed && !elapsed250) return;
 
         lastSentPanel_ = state;
+        lastSentLights_ = lights_;
         lastSentLoad_ = audioLoad_;
         lastSentKbPerSec_ = kbPerSec_;
         lastSentDesc_ = audioDesc_;
@@ -1180,7 +1182,18 @@ std::string WebMk3::BuildPanelJsonLocked() const {
         AppendJsonEscaped(out, lbl);
         out.push_back('"');
     }
-    out += "],\"encoders\":[";
+    // Two digits for each light: colour and level.
+    const auto lights = [&out](const char* name, const Light* first, int count) {
+        out += name;
+        for (int i = 0; i < count; ++i) {
+            out.push_back(char('0' + first[i].color));
+            out.push_back(char('0' + first[i].level));
+        }
+    };
+    lights("],\"lights\":{\"buttons\":\"", lights_.buttons, int(Button::Last) + 1);
+    lights("\",\"pads\":\"", lights_.pads, 16);
+    lights("\",\"strip\":\"", lights_.strip, kStripLights);
+    out += "\"},\"encoders\":[";
 
     for (int i = 0; i < kNumEncoders; ++i) {
         const float v = std::isfinite(panel_.encoders[i]) ? panel_.encoders[i] : 0.0f;

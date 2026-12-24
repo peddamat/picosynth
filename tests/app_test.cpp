@@ -16,6 +16,7 @@
 #include "MakeSoundFont.h"
 #include "app/App.h"
 #include "check.h"
+#include "hal/Lights.h"
 
 using namespace monad;
 
@@ -1626,9 +1627,246 @@ static void TestPerform() {
     audio.join();
 }
 
+// An App whose threads do not run, so a press has its whole effect at once.
+namespace monad {
+struct AppProbe {
+    QueueMk3 mk3;
+    std::unique_ptr<App> app = std::make_unique<App>(mk3);
+
+    void Send(InputEvent::Type type, int index, float value) {
+        app->Handle({type, uint8_t(index), value});
+        app->ServicePerform();
+        app->ServicePatternQueue();
+        app->ServicePage();
+    }
+    void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
+    void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
+
+    PanelState Panel() {
+        UiState s;
+        app->ReadUi(s);
+        PanelState panel = app->PanelFor(s);
+        panel.beat = true;  // in a blink, the lit half
+        return panel;
+    }
+
+    // One of the pages, and what the lights depend on besides it.
+    struct Setup {
+        View view = View::Sound;
+        Overlay overlay = Overlay::None;
+        uint8_t focus = 0;
+        PadMode padMode = PadMode::Pad;
+        int variant = 0;
+    };
+    // folder: for SHIFT + FILE. An App still saves what is waiting when it ends.
+    AppProbe(const Setup& s, const std::string& folder) {
+        app->SetProjectFolder(folder);
+        app->SetBundleFolder(folder);
+        const auto relaxed = std::memory_order_relaxed;
+        App::Model& m = app->model_;
+        m.view.store(int(s.view), relaxed);
+        m.overlay.store(uint8_t(s.overlay), relaxed);
+        m.patternFocus.store(s.focus, relaxed);
+        m.transportFocus.store(s.focus, relaxed);
+        m.padMode.store(uint8_t(s.padMode), relaxed);
+        if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
+            app->pattern_.tracks[0].length = 64;
+            app->pattern_.tracks[0].steps[18].active = true;
+            SetLock(app->pattern_.tracks[0].steps[20], kCutoff, 0.5f);
+            app->pattern_.playing = true;
+            m.follow.store(false, relaxed);
+            m.octave.store(7, relaxed);
+            m.stripMode.store(uint8_t(StripMode::Notes), relaxed);
+            app->SelectStep(0, 17);
+            app->KeepForUndo(0, app->pattern_.tracks[0]);
+        } else if (s.variant == 2) {
+            m.track.store(2, relaxed);
+            m.octave.store(0, relaxed);
+            m.rec.store(true, relaxed);
+            m.muted.store(0x05, relaxed);
+            app->macros_.assigning = s.overlay == Overlay::None && s.view != View::Seq;
+            app->bank_.songChain = true;
+            app->bank_.activeScene = app->bank_.editScene = 1;
+            app->scenes_[6].patternIdx[3] = 2;
+        }
+        app->PublishPattern();
+        app->PublishMacros();
+        app->PublishSampler();
+        // As if the loader had looked, and in one variant found a file.
+        app->sampler_.listRead = true;
+        app->browserLists_[0].count = app->sampler_.browser.count[0] = s.variant == 1;
+        app->uiSampler_.Back() = app->sampler_;
+        app->uiSampler_.Publish();
+    }
+
+    // Everything a button or a pad can change, except which button is held.
+    static constexpr size_t kDupHeld = 0;  // its place in State
+    std::vector<int> State() const {
+        const App& a = *app;
+        const App::Model& m = a.model_;
+        std::vector<int> s = {
+            m.dupHeld, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
+            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.automation, m.patternFocus,
+            m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
+            a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
+            a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
+            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted};
+        for (int t = 0; t < kNumTracks; ++t) {
+            const SeqTrackPattern& pattern = a.pattern_.tracks[t];
+            s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
+                               a.hasUndo_[t], pattern.length});
+            for (const SeqStep& step : pattern.steps) s.push_back(step.active ? step.note : -1);
+        }
+        return s;
+    }
+};
+}  // namespace monad
+
+// The lights promise what a button does, so ask the buttons. Dim: a press changes something. Off: it does not.
+// Bright is also what is on already. While a button is held: lit is what does something else than without it.
+static std::atomic<int> g_presses{0};
+constexpr int kButtons = int(Button::Last) + 1;
+constexpr Button kNone = Button(255);
+struct Seen {
+    bool lit[kButtons] = {}, works[kButtons] = {};
+};
+
+// input: a Button, or a pad after them.
+static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder, Seen& seen) {
+    struct Result {
+        PanelLights lights;
+        std::vector<int> before, after[kButtons + 16];
+    };
+    // Each press needs an App of its own, unless the one before it changed nothing.
+    const auto pressAll = [&](Button held, bool onlyLit) {
+        auto result = std::make_unique<Result>();
+        std::unique_ptr<AppProbe> probe;
+        for (int input = 0; input < kButtons + 16; ++input) {
+            if (!probe) {
+                probe = std::make_unique<AppProbe>(setup, folder);
+                if (held != kNone) probe->Press(held);
+                result->lights = LightsFor(probe->Panel());
+                result->before = probe->State();
+            }
+            const Light& light = input < kButtons ? result->lights.buttons[input] : result->lights.pads[input - kButtons];
+            result->after[input] = result->before;
+            if (input == int(held) || (onlyLit && light.level == Light::Off)) continue;
+            if (input < kButtons)
+                probe->Press(Button(input));
+            else
+                probe->Hit(input - kButtons);
+            ++g_presses;
+            result->after[input] = probe->State();
+            // SHIFT changes what the next press does, which State leaves out.
+            if (result->after[input] != result->before || input == int(Button::Shift)) probe.reset();
+        }
+        return result;
+    };
+    const auto lightOf = [](const Result& result, int input) {
+        return input < kButtons ? result.lights.buttons[input] : result.lights.pads[input - kButtons];
+    };
+    const auto isGroup = [](int input) { return input >= int(Button::Track1) && input < int(Button::Play); };
+    char text[128];
+    const auto where = [&](const char* what, int input) {
+        std::snprintf(text, sizeof text, "%s: %s %d, view %d, page %d.%d, pad mode %d, variant %d", what,
+                      input < kButtons ? "button" : "pad", input < kButtons ? input : input - kButtons, int(setup.view),
+                      int(setup.overlay), setup.focus, int(setup.padMode), setup.variant);
+        return text;
+    };
+
+    const auto alone = pressAll(kNone, false);
+    for (int input = 0; input < kButtons + 16; ++input) {
+        if (input == int(Button::NavPush) || input == int(Button::Shift)) continue;  // no light, no effect of its own
+        const bool changes = alone->after[input] != alone->before;
+        const bool stepPad = input >= kButtons && setup.padMode == PadMode::Step && setup.overlay != Overlay::Pattern;
+        const int level = lightOf(*alone, input).level;
+        if (level == Light::Dim) CHECK(changes, "%s", where("dim, but does nothing", input));
+        if (level == Light::Off && !isGroup(input) && !stepPad) CHECK(!changes, "%s", where("off, but does something", input));
+        if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
+    }
+    for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
+        if (held == Button::Duplicate && setup.overlay == Overlay::File) continue;  // makes a bundle there
+        const auto together = pressAll(held, held == Button::Erase);
+        for (int input = 0; input < kButtons + 16; ++input) {
+            if (input == int(Button::NavPush) || input == int(Button::Shift) || input == int(held)) continue;
+            const Light light = lightOf(*together, input);
+            const bool on = light.level != Light::Off, selected = isGroup(input) && light.level == Light::Bright;
+            const bool changes = together->after[input] != together->before;
+            if (on && !selected) CHECK(changes, "%s, held %d", where("lit, but does nothing", input), int(held));
+            // Another page or track is useful while ERASE or DUPLICATE is held, but it is not special.
+            if (held == Button::Erase || isGroup(input)) continue;
+            std::vector<int> without = alone->after[input];
+            without[AppProbe::kDupHeld] = together->after[input][AppProbe::kDupHeld];
+            CHECK(on == (changes && together->after[input] != without), "%s, held %d",
+                  where(on ? "lit, but nothing special" : "special, but off", input), int(held));
+        }
+    }
+}
+
+// Which scenes are stored. A press does something on an empty one too, so the test above cannot tell them apart.
+static void TestSceneLights(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::Pattern, 1, PadMode::Pad, 2}, folder);
+    const auto pads = [&] {
+        const PanelLights l = LightsFor(probe.Panel());
+        std::string text;
+        for (const Light& pad : l.pads)
+            text += pad.level == Light::Off ? '.' : pad.color == Light::kRed ? 'R' : pad.color == Light::kWhite ? 'W'
+                    : pad.level == Light::Bright ? 'S' : 'e';
+        return text;
+    };
+    const auto check = [&](const char* expected) { CHECK(pads() == expected, "%s", pads().c_str()); };
+    check("SWSSeeSeeeeeeeee");  // the pads after the scenes play notes
+    probe.Press(Button::Erase);
+    check("RRRR..R.........");
+    probe.Hit(6);
+    check("RRRR............");
+    probe.Press(Button::Erase, false);
+    probe.Press(Button::Duplicate);
+    check("SWSSeeee........");
+    probe.Hit(4);  // stores what plays, so it is the active scene
+    check("SSSSWeee........");
+}
+
+static void TestLights() {
+    std::vector<AppProbe::Setup> setups;
+    for (int variant = 0; variant < 3; ++variant) {
+        for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, 0, PadMode((v + variant) % 4), variant});
+        for (int o = 1; o <= int(Overlay::Macro); ++o)
+            for (int focus = 0; focus < (Overlay(o) == Overlay::Pattern ? 2 : 1); ++focus)
+                setups.push_back({View((o + variant) % 4), Overlay(o), uint8_t(focus), PadMode((o + variant + focus) % 4),
+                                  variant});
+        setups.push_back({View::Seq, Overlay::None, 0, PadMode::Step, variant});
+        setups.push_back({View::Sound, Overlay::Pattern, 0, PadMode::Step, variant});
+    }
+    size_t every = 1;
+#ifdef __SANITIZE_THREAD__
+    every = 12;  // an App takes 50 ms there, and none of these share anything
+#endif
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_lights_" + std::to_string(std::random_device()()));
+    constexpr size_t kThreads = 4;
+    std::thread threads[kThreads];
+    Seen seen[kThreads];
+    for (size_t i = 0; i < kThreads; ++i)
+        threads[i] = std::thread([&, i] {
+            const std::string own = (folder / std::to_string(i)).u8string();
+            for (size_t n = i; n * every < setups.size(); n += kThreads) TestLightsOf(setups[n * every], own, seen[i]);
+        });
+    for (std::thread& thread : threads) thread.join();
+    TestSceneLights(folder.u8string());
+    std::filesystem::remove_all(folder);
+    // What is bright because it is on does not have to change anything, but has to do so somewhere.
+    for (int b = 0; b < kButtons && every == 1; ++b) {
+        bool lit = false, works = false;
+        for (const Seen& s : seen) lit |= s.lit[b], works |= s.works[b];
+        CHECK(lit == works, "button %d", b);
+    }
+    std::printf("  %d presses\n", g_presses.load());
+}
+
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
-        {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
+        {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},

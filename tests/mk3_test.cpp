@@ -165,7 +165,7 @@ void TestControlReports() {
         }
     }
 
-    // 3. Arrows emit PagePrev/PageNext (Shift -> OctaveDown/OctaveUp), plus 4D nav encoder and new buttons.
+    // 3. Arrows emit PagePrev/PageNext (with SHIFT too, the app makes octaves of them), plus 4D nav encoder and new buttons.
     {
         dec.Reset();
         auto r = MakeControlReport();
@@ -194,13 +194,13 @@ void TestControlReports() {
         CHECK(ev[0].type == monad::InputEvent::Type::Button &&
               ev[0].index == uint8_t(monad::Button::Shift) && Near(ev[0].value, 1.0f));
         CHECK(ev[1].type == monad::InputEvent::Type::Button &&
-              ev[1].index == uint8_t(monad::Button::OctaveDown));
+              ev[1].index == uint8_t(monad::Button::PagePrev));
         r[8] = 0x00;
         r[7] = 0x04;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 1 && ev[0].type == monad::InputEvent::Type::Button &&
-              ev[0].index == uint8_t(monad::Button::OctaveUp));
+              ev[0].index == uint8_t(monad::Button::PageNext));
         r[1] = 0x00;
         r[7] = 0x00;
         ev.clear();
@@ -574,146 +574,222 @@ void TestScreenEncoder() {
     }
 }
 
-void TestPerformLeds() {
-    monad::PanelState st{};
-    st.perform = true;
-    st.throwHeld = 1u << monad::kStutter4;  // bottom left
-    st.throwAmount = 0.5f;
-    uint8_t out[63];
-    monad::BuildMk3PadLedReport(st, out);
-    for (int pad = 0; pad < 16; ++pad) CHECK((out[26 + pad] & 3) == (pad == 12 ? 3 : 1));
-    for (int i = 0; i < 25; ++i) CHECK((out[1 + i] & 3) == (i <= 12 ? 3 : 0));  // without a finger on the strip
-    monad::BuildMk3ButtonLedReport(st, out);
-    CHECK(out[28] == 127);
+constexpr int kWhite = 17, kRed = 1;
+constexpr int kTracks[8] = {10, 2, 13, 7, 5, 15, 11, 8};
+constexpr uint8_t Bright(int palette) { return uint8_t(palette << 2 | 3); }
+constexpr uint8_t Dim(int palette) { return uint8_t(palette << 2 | 1); }
+// Pad 0 is bottom left. The MK3 counts from the top left.
+constexpr int PadByte(int pad) { return 26 + (3 - pad / 4) * 4 + pad % 4; }
+
+struct Reports {
+    uint8_t pads[42], buttons[63];
+    explicit Reports(const monad::PanelState& s) {
+        const monad::PanelLights lights = monad::LightsFor(s);
+        monad::BuildMk3PadLedReport(lights, pads);
+        monad::BuildMk3ButtonLedReport(lights, buttons);
+        CHECK(pads[0] == 0x81 && buttons[0] == 0x80);
+        for (int i = 1; i < 42; ++i) CHECK(pads[i] == 0 || (pads[i] >= 4 && pads[i] <= Bright(17)), "off is a plain 0");
+        for (int i = 1; i < 63; ++i) {
+            if (i == 6 || (i >= 30 && i <= 37) || i >= 59)
+                CHECK(buttons[i] == 0 || (buttons[i] >= 4 && buttons[i] <= Bright(17)));
+            else
+                CHECK(buttons[i] == 0 || buttons[i] == 16 || buttons[i] == 127);
+        }
+        CHECK(buttons[10] == 0 && buttons[20] == 0, "SETTINGS and the eighth display key do nothing");
+    }
+    int Pad(int pad) const { return pads[PadByte(pad)]; }
+    int Strip(int i) const { return pads[1 + i]; }
+};
+
+void TestPadLights() {
+    using namespace monad;
+    {
+        PanelState s;
+        s.track = 2;
+        for (int pad = 0; pad < 16; ++pad) CHECK(Reports(s).Pad(pad) == Dim(kTracks[2]));
+        s.padsHeld = 1u << 5;
+        CHECK(Reports(s).Pad(5) == Bright(kWhite) && Reports(s).Pad(4) == Dim(kTracks[2]));
+        s.rec = true;
+        CHECK(Reports(s).Pad(5) == Bright(kRed), "it is recorded");
+    }
+    {  // steps
+        PanelState s;
+        s.padMode = PadMode::Step;
+        s.playing = true;
+        s.seqStep = 16 + 12;
+        s.seqActiveMask = 1u << 0 | 1u << 12;
+        s.seqSelectedStep = 3;
+        const Reports r(s);
+        CHECK(s.view == 0 && r.Pad(12) == Bright(kWhite), "the playing step shows in every view");
+        CHECK(r.Pad(0) == Bright(kTracks[0]) && r.Pad(3) == Dim(kTracks[0]));
+        CHECK(r.Pad(5) == 0, "an empty step is really off");
+
+        s.seqLength = 40;  // the third page has 8 steps
+        s.seqPage = 2, s.seqPages = 3;
+        s.seqActiveMask = 0xFFFF;
+        s.seqSelectedStep = 32 + 3;
+        s.seqStep = 40 + 32 + 7;
+        const Reports third(s);
+        CHECK(third.Pad(7) == Bright(kWhite) && third.Pad(3) == Bright(kTracks[0]) && third.Pad(8) == 0);
+        s.seqStep = 7;
+        CHECK(Reports(s).Pad(7) == Bright(kTracks[0]), "it plays on another page");
+    }
+    {  // patterns and scenes
+        PanelState s;
+        s.track = 1;
+        s.overlay = Overlay::Pattern;
+        s.filledPats = 0x3;
+        s.queuedPat = 3;
+        Reports r(s);
+        CHECK(r.Pad(0) == Bright(kWhite) && r.Pad(1) == Bright(kTracks[1]) && r.Pad(2) == Dim(kTracks[1]));
+        CHECK(r.Pad(3) == Bright(kTracks[1]) && r.Pad(4) == Dim(kTracks[1]), "the others play notes");
+        s.beat = false;
+        s.padMode = PadMode::Step;
+        r = Reports(s);
+        CHECK(r.Pad(3) == 0 && r.Pad(0) == Bright(kWhite) && r.Pad(4) == 0, "it waits for the next bar");
+        s.patternFocus = 1;
+        s.activeScene = 2;
+        s.queuedScene = 7;
+        s.filledScenes = 0x7;
+        r = Reports(s);
+        CHECK(r.Pad(2) == Bright(kWhite) && r.Pad(1) == Bright(kTracks[1]) && r.Pad(3) == Dim(kTracks[1]));
+        CHECK(r.Pad(7) == 0 && r.Pad(8) == 0);
+    }
+    {  // while a button is held
+        PanelState s;
+        s.seqActiveMask = 1u << 4;
+        s.seqLockMask = 1u << 6;
+        s.eraseHeld = true;
+        Reports r(s);
+        for (int pad = 0; pad < 16; ++pad) CHECK(r.Pad(pad) == (pad == 4 || pad == 6 ? Bright(kRed) : 0));
+        s.eraseHeld = false;
+        s.dupHeld = true;
+        s.filledPats = 0x5;
+        r = Reports(s);
+        CHECK(r.Pad(0) == Bright(kWhite) && r.Pad(1) == Dim(kTracks[0]) && r.Pad(2) == Bright(kTracks[0]) && r.Pad(4) == 0);
+    }
 }
 
-void TestPadLedReport() {
-    auto checkValidPalette = [](const uint8_t report[42]) {
-        CHECK(report[0] == 0x81);
-        for (int i = 1; i <= 25; ++i) {
-            const uint8_t col = uint8_t(report[i] >> 2);
-            const uint8_t intensity = uint8_t(report[i] & 3u);
-            CHECK(col >= 1 && col <= 17);
-            CHECK(intensity <= 3);
-        }
-        for (int pad = 0; pad < 16; ++pad) {
-            const uint8_t b = report[26 + pad];
-            const uint8_t col = uint8_t(b >> 2);
-            const uint8_t intensity = uint8_t(b & 3u);
-            CHECK(col >= 1 && col <= 17);
-            CHECK(intensity <= 3);
-        }
+void TestStripLights() {
+    using namespace monad;
+    PanelState s;
+    const auto lit = [&s](int intensity) {
+        const Reports r(s);
+        uint32_t mask = 0;
+        for (int i = 0; i < 25; ++i) mask |= uint32_t((r.Strip(i) & 3) == intensity) << i;
+        return mask;
     };
-
-    // SOUND view: all pads dimly lit (intensity == 1) in track palette colour; pitch strip idle center LED lit.
-    {
-        monad::PanelState st{};
-        st.view = 0;
-        st.track = 2;  // purple -> palette 13
-        uint8_t report[42];
-        monad::BuildMk3PadLedReport(st, report);
-        checkValidPalette(report);
-        CHECK((report[1 + 12] & 3u) == 1u);
-        for (int pad = 0; pad < 16; ++pad) {
-            CHECK(report[26 + pad] == uint8_t((13 << 2) | 1));
-        }
+    CHECK(lit(1) == 1u << 12 && lit(3) == 0);
+    s.stripPos = 0.75f;
+    for (StripMode mode : {StripMode::Pitch, StripMode::Mod, StripMode::Perform}) {
+        s.stripMode = mode;
+        CHECK(lit(3) == 0x7Fu << 12 && lit(1) == 0, "from the middle, where it does nothing");
     }
+    // One field for each note it plays, with a gap between them.
+    s.stripMode = StripMode::Notes;
+    s.brain.chord = ChordType(0);
+    uint8_t notes[4];
+    const int count = PadChordNotes(0, s.octave, s.brain.root, s.brain.scale, s.brain.chord, notes);
+    s.stripPos = -1.0f;
+    uint32_t mask = lit(1);
+    int fields = 0;
+    for (int i = 0; i < 25; ++i) fields += (mask >> i & 1) != 0 && (i == 0 || (mask >> (i - 1) & 1) == 0);
+    CHECK(fields == count, "%d fields for %d notes", fields, count);
+    s.stripPos = 0.0f;
+    CHECK(lit(3) == 0x3Fu);
 
-    // Smart Strip touched in MOD mode lights LEDs 0..pos.
-    {
-        monad::PanelState st{};
-        st.track = 0;
-        st.stripMode = monad::StripMode::Mod;
-        st.stripPos = 0.5f;
-        uint8_t report[42];
-        monad::BuildMk3PadLedReport(st, report);
-        checkValidPalette(report);
-        CHECK((report[1 + 0] & 3u) == 3u && (report[1 + 12] & 3u) == 3u && (report[1 + 24] & 3u) == 0u);
-    }
+    s = {};
+    s.perform = true;
+    s.throwHeld = 1u << kStutter4;
+    s.throwAmount = 0.5f;
+    const Reports r(s);
+    for (int pad = 0; pad < 16; ++pad) CHECK(r.Pad(pad) == (pad == kStutter4 ? Bright(kWhite) : Dim(kTracks[0])));
+    CHECK(lit(3) == 0x1FFFu, "without a finger on the strip");
+    CHECK(r.buttons[28] == 127);
+}
 
-    // SEQ / STEP pad mode: playhead white flash (17, 3), active steps (trackCol, 2), selected step (trackCol, 1), others (trackCol, 0).
-    {
-        monad::PanelState st{};
-        st.view = 1;
-        st.padMode = monad::PadMode::Step;
-        st.track = 0;  // blue -> palette 10
-        st.playing = true;
-        st.seqLength = 16;
-        st.seqStep = 12;          // musical pad 12 -> hardware pad 0
-        st.seqActiveMask = 0x0001u | (1u << 12);  // musical pad 0 (hw 12) and musical pad 12 (hw 0)
-        st.seqSelectedStep = 3;   // musical pad 3 -> hardware pad 15
-        uint8_t report[42];
-        monad::BuildMk3PadLedReport(st, report);
-        checkValidPalette(report);
-
-        CHECK(report[26 + 0] == uint8_t((17 << 2) | 3));   // playhead wins over active
-        CHECK(report[26 + 12] == uint8_t((10 << 2) | 2));  // active step
-        CHECK(report[26 + 15] == uint8_t((10 << 2) | 1));  // selected step
-        CHECK(report[26 + 5] == uint8_t((10 << 2) | 0));   // inactive unselected
-
-        // The second page: its mask, but the playhead and the selected step are counted from the first one.
-        st.seqLength = 64;
-        st.seqPage = 1;
-        st.seqPages = 4;
-        monad::BuildMk3PadLedReport(st, report);
-        CHECK(report[26 + 0] == uint8_t((10 << 2) | 2) && report[26 + 15] == uint8_t((10 << 2) | 0), "both are on page 1");
-        st.seqStep = 64 + 16 + 12;
-        st.seqSelectedStep = 16 + 3;
-        monad::BuildMk3PadLedReport(st, report);
-        CHECK(report[26 + 0] == uint8_t((17 << 2) | 3) && report[26 + 15] == uint8_t((10 << 2) | 1));
-
-        uint8_t buttons[63];
-        const auto arrows = [&](int page, int pages) {
-            st.seqPage = uint8_t(page), st.seqPages = uint8_t(pages);
-            monad::BuildMk3ButtonLedReport(st, buttons);
-            return (buttons[7] > 16 ? 10 : 0) + (buttons[8] > 16 ? 1 : 0);
+void TestButtonLights() {
+    using namespace monad;
+    // Byte numbers from docs/HARDWARE.md.
+    const auto check = [](const PanelState& s, std::initializer_list<int> bright, std::initializer_list<int> dim,
+                          std::initializer_list<int> off) {
+        const Reports r(s);
+        const auto level = [&r](int i) {
+            const bool color = i == 6 || (i >= 30 && i <= 37) || i >= 59;
+            return color ? r.buttons[i] & 3 : r.buttons[i] == 127 ? 3 : r.buttons[i] == 16 ? 1 : 0;
         };
-        CHECK(arrows(0, 1) == 0 && arrows(0, 4) == 1 && arrows(2, 4) == 11 && arrows(3, 4) == 10);
-    }
+        for (int i : bright) CHECK(level(i) == 3, "light %d is %d", i, r.buttons[i]);
+        for (int i : dim) CHECK(level(i) == 1, "light %d is %d", i, r.buttons[i]);
+        for (int i : off) CHECK(r.buttons[i] == 0, "light %d is %d", i, r.buttons[i]);
+    };
+    PanelState s;
+    s.view = 1;
+    s.playing = true;
+    s.soloTracks = 0x01;
+    s.padMode = PadMode::Chords;
+    s.fixedVel = s.lockActive = s.eventsMode = s.automation = true;
+    // Arranger, display keys 2 and 5, play, solo, chords, fixed velocity, lock, events, auto, pitch, follow.
+    // Dim: channel, display key 1, rec, pad mode, mute, tap, shift, erase, around the 4D encoder. No other page.
+    check(s, {3, 14, 17, 42, 57, 49, 46, 25, 53, 11, 26, 41}, {1, 13, 43, 47, 58, 40, 45, 39, 59, 60, 61, 62}, {7, 8});
+    s.tapped = true;
+    check(s, {40}, {}, {});
+    s.octave = 7;
+    check(s, {}, {60, 61, 62}, {59});
+    s.octave = 0;
+    check(s, {}, {59}, {62});
 
-    // Button LED report 0x80.
-    {
-        monad::PanelState st{};
-        st.view = 1;
-        st.track = 0;
-        st.playing = true;
-        st.soloTracks = 0x01;
-        st.padMode = monad::PadMode::Chords;
-        st.fixedVel = true;
-        st.overlay = monad::Overlay::Pattern;
-        st.lockActive = true;
-        st.eventsMode = true;
-        st.automation = true;
-        st.dupHeld = true;
-        uint8_t btn[63];
-        monad::BuildMk3ButtonLedReport(st, btn);
-        CHECK(btn[0] == 0x80);
-        // Byte numbers from docs/HARDWARE.md: arranger, display 2, play, solo, chords, fixed vel, scene,
-        // pattern, duplicate, lock, events, auto.
-        for (int lit : {11, 3, 14, 17, 20, 42, 57, 49, 46, 51, 52, 55, 25, 53})
-            CHECK(btn[lit] == 127, "LED %d", lit);
-        // Channel, mixer, browser, file, macro, display 1, rec, pad mode, mute.
-        for (int dim : {1, 4, 5, 9, 12, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
-        // Settings and the 4D encoder's lights have no function.
-        for (int off : {10, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
-        CHECK(btn[30] == uint8_t((10 << 2) | 3));  // group A is selected, in blue
-        CHECK(btn[6] == 68);                       // sampling: dim white
+    // One light for the page that is open.
+    s.overlay = Overlay::Pattern;
+    check(s, {52}, {51, 3, 14}, {});
+    s.patternFocus = 1;
+    check(s, {51}, {52, 3, 14}, {});
+    s.overlay = Overlay::Browser;
+    check(s, {5}, {51, 52, 9, 12}, {});
+    s.overlay = Overlay::File;
+    check(s, {9}, {5, 12}, {});
+    s.overlay = Overlay::Macro;
+    check(s, {12}, {9}, {});
+    s.overlay = Overlay::None;
+    s.macroAssign = true;
+    check(s, {12}, {}, {});
+    s.beat = false;
+    check(s, {}, {}, {12});  // waits for a knob
 
-        st.overlay = monad::Overlay::Browser;
-        st.view = 2;
-        monad::BuildMk3ButtonLedReport(st, btn);
-        CHECK(btn[5] == 127 && btn[52] == 16 && btn[6] == 71);
-        st.overlay = monad::Overlay::File;
-        monad::BuildMk3ButtonLedReport(st, btn);
-        CHECK(btn[9] == 127 && btn[5] == 16);
-        st.overlay = monad::Overlay::Macro;
-        monad::BuildMk3ButtonLedReport(st, btn);
-        CHECK(btn[12] == 127 && btn[9] == 16);
-        st.overlay = monad::Overlay::None;
-        st.macroAssign = true;
-        monad::BuildMk3ButtonLedReport(st, btn);
-        CHECK(btn[12] == 127, "a macro waits for a knob");
-    }
+    s = {};
+    s.seqPages = 4;
+    check(s, {}, {8}, {7});
+    s.seqPage = 2;
+    check(s, {}, {7, 8}, {});
+    s.seqPage = 3;
+    check(s, {}, {7}, {8});
+
+    // Groups in their colours. What cannot be heard is off.
+    s = {};
+    s.track = 1;
+    s.mutedTracks = 0x06;
+    Reports r(s);
+    CHECK(r.buttons[31] == Bright(kTracks[1]) && r.buttons[30] == Dim(kTracks[0]) && r.buttons[32] == 0);
+    s.soloTracks = 0x08;
+    r = Reports(s);
+    CHECK(r.buttons[31] == Bright(kTracks[1]) && r.buttons[30] == 0 && r.buttons[33] == Dim(kTracks[3]));
+
+    // While a button is held.
+    s = {};
+    s.playing = true;
+    s.eraseHeld = true;
+    s.seqPages = 2;
+    check(s, {39, 8, 30}, {31}, {7, 42, 17, 47, 45, 1});
+    s.eraseHeld = false;
+    s.shiftHeld = true;
+    check(s, {45, 39, 55, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 30, 31, 59});
+    s.canUndo = true;
+    check(s, {54}, {}, {});
+    s.shiftHeld = false;
+    s.dupHeld = true;
+    s.seqLength = 32;
+    check(s, {55, 54, 8, 30}, {31}, {7, 42, 39});
+    s.seqLength = 33;
+    check(s, {55, 54}, {}, {8});  // too long to be doubled
 }
 
 }  // namespace
@@ -722,8 +798,9 @@ int main() {
     TestControlReports();
     TestPadReports();
     TestScreenEncoder();
-    TestPadLedReport();
-    TestPerformLeds();
+    TestPadLights();
+    TestStripLights();
+    TestButtonLights();
     std::printf("mk3_test ok\n");
     return 0;
 }

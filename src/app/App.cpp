@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -16,6 +17,7 @@ using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
 constexpr auto kPerformShow = std::chrono::milliseconds(200);
+constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
 constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
@@ -335,6 +337,7 @@ void App::HandlePadHit(int pad, float velocity) {
             SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
         }
         padHeldCount_[pad] = 0;
+        model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) & ~(1u << pad)), relaxed);
         if (pattern_.repeat.enabled && pattern_.repeat.noteCount > 0) {
             pattern_.repeat.noteCount = 0;
             PublishPattern();
@@ -365,7 +368,8 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 
     if (dupHeld_) {
-        const int targetSlot = pad & 3;
+        if (pad >= kPatternSlots) return;
+        const int targetSlot = pad;
         patternBank_[track][targetSlot] = pattern_.tracks[track];
         SlotOverwritten(track, targetSlot);
         if (TrackPatternHasSteps(patternBank_[track][targetSlot]))
@@ -387,6 +391,7 @@ void App::HandlePadHit(int pad, float velocity) {
             RequestScene(pad);
             return;
         }
+        if (mode == PadMode::Step) return;  // the page does not show the steps
     }
 
     if (mode == PadMode::Step) {
@@ -434,6 +439,7 @@ void App::HandlePadHit(int pad, float velocity) {
 
     padHeldTrack_[pad] = uint8_t(track);
     padHeldCount_[pad] = uint8_t(count);
+    model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) | 1u << pad), relaxed);
     for (int i = 0; i < count; ++i) {
         padHeldNotes_[pad][i] = notes[i];
     }
@@ -478,6 +484,7 @@ void App::HandlePerform(bool down) {
 void App::ServicePerform() {
     const bool shown = performLatched_ || (performHeld_ && (performUsed_ || Clock::now() - performDown_ > kPerformShow));
     model_.perform.store(shown, std::memory_order_relaxed);
+    model_.performHeld.store(shown && performHeld_, std::memory_order_relaxed);
 }
 
 void App::SetThrowAmount(float amount) {
@@ -567,8 +574,7 @@ void App::HandleStripTouch(float pos) {
         uint8_t notes[4] = {};
         const int oct = model_.octave.load(relaxed);
         const int count = PadChordNotes(0, oct, brain_.root, brain_.scale, brain_.chord, notes);
-        const int zone = std::min(count - 1, std::max(0, int(p * 3.99f)));
-        const int note = notes[zone];
+        const int note = notes[StripZone(p, count)];
         if (note != stripStrumNote_) {
             if (stripStrumNote_ >= 0) {
                 SendToAudio({AudioEvent::Type::NoteOff, stripStrumTrack_, uint8_t(stripStrumNote_), 0.0f});
@@ -583,6 +589,7 @@ void App::HandleStripTouch(float pos) {
 
 void App::HandleTapTempo() {
     const auto now = Clock::now();
+    model_.taps.fetch_add(1, std::memory_order_relaxed);
     if (tapCount_ > 0) {
         const float gapMs = std::chrono::duration<float, std::milli>(now - tapTimes_[tapCount_ - 1]).count();
         if (gapMs > 2000.0f) tapCount_ = 0;
@@ -2088,6 +2095,7 @@ void App::Handle(const InputEvent& e) {
         case InputEvent::Type::Button:
             if (e.index == uint8_t(Button::Shift)) {
                 shiftHeld_ = e.value >= 0.5f;
+                model_.shiftHeld.store(shiftHeld_, relaxed);
                 break;
             }
             if (e.index == uint8_t(Button::Duplicate)) {
@@ -2156,6 +2164,7 @@ void App::Handle(const InputEvent& e) {
                 model_.rec.store(false, relaxed);
                 if (doubleTap) {
                     for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
+                    model_.padsHeld.store(0, relaxed);
                     throwPads_ = 0;
                     model_.throwHeld.store(0, relaxed);
                     pattern_.repeat.noteCount = 0;
@@ -2316,7 +2325,10 @@ void App::Handle(const InputEvent& e) {
                 model_.track.store(next, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
             } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
-                if (dupHeld_ && e.index == uint8_t(Button::PageNext)) {
+                if (shiftHeld_ && !dupHeld_ && !eraseHeld_) {
+                    const bool up = e.index == uint8_t(Button::PageNext);
+                    Handle({InputEvent::Type::Button, uint8_t(up ? Button::OctaveUp : Button::OctaveDown), 1.0f});
+                } else if (dupHeld_ && e.index == uint8_t(Button::PageNext)) {
                     const SeqTrackPattern before = pattern_.tracks[track];
                     if (DoublePattern(pattern_.tracks[track])) {
                         KeepForUndo(track, before);
@@ -2392,123 +2404,153 @@ void App::Handle(const InputEvent& e) {
     }
 }
 
-void App::UiLoop() {
+void App::ReadUi(UiState& s) {
     const auto relaxed = std::memory_order_relaxed;
+    s.view = View(model_.view.load(relaxed));
+    s.track = model_.track.load(relaxed);
+    s.engine = EngineId(model_.engine[s.track].load(relaxed));
+    s.touchedEncoder = model_.touched.load(relaxed);
+    const uint8_t muted = model_.muted.load(relaxed);
+    const uint8_t solo = model_.solo.load(relaxed);
+    s.muted = muted >> s.track & 1;
+    s.mutedTracks = muted;
+    s.soloTracks = solo;
+    for (int t = 0; t < kNumTracks; ++t) {
+        s.level[t] = model_.level[t].load(relaxed);
+        s.pan[t] = model_.pan[t].load(relaxed);
+        s.sendB[t] = model_.sendB[t].load(relaxed);
+        s.pump[t] = model_.pump[t].load(relaxed);
+    }
+    for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = model_.fx[i].load(relaxed);
+    s.fxPage = model_.fxPage.load(relaxed);
+    s.perform = model_.perform.load(relaxed);
+    s.throwHeld = model_.throwHeld.load(relaxed);
+    s.throwAmount = model_.throwAmount.load(relaxed);
+    s.padMode = PadMode(model_.padMode.load(relaxed));
+    s.overlay = Overlay(model_.overlay.load(relaxed));
+    s.fixedVel = model_.fixedVel.load(relaxed);
+    s.fixedVelocity = model_.fixedVelocity.load(relaxed);
+    s.octave = model_.octave.load(relaxed);
+    s.rec = model_.rec.load(relaxed);
+    s.follow = model_.follow.load(relaxed);
+    s.eraseHeld = model_.eraseHeld.load(relaxed);
+    s.noteRepeat = model_.noteRepeat.load(relaxed);
+    s.repeatRate = RepeatRate(model_.repeatRate.load(relaxed));
+    s.repeatGate = model_.repeatGate.load(relaxed);
+    s.repeatVel = model_.repeatVel.load(relaxed);
+    s.stripMode = StripMode(model_.stripMode.load(relaxed));
+    s.stripPos = model_.stripPos.load(relaxed);
+    s.masterVolume = model_.masterVolume.load(relaxed);
+    s.transportFocus = model_.transportFocus.load(relaxed);
+    s.lockActive = model_.lockActive.load(relaxed);
+    s.eventsMode = model_.eventsMode.load(relaxed);
+    s.automation = model_.automation.load(relaxed);
+    s.stepFull = model_.stepFull.load(relaxed);
+    s.dupHeld = model_.dupHeld.load(relaxed);
+    s.patternFocus = model_.patternFocus.load(relaxed);
+    s.macros = uiMacros_.Read();
+    for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
+    const Macro& macro = s.macros.macros[s.macros.selected];
+    for (int i = 0; i < macro.count; ++i)
+        s.macroKnobs[i] = Knob(macro.targets[i].track, macro.targets[i].slot);
+    s.bank = uiBank_.Read();
+    s.brain = uiBrain_.Read();
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
+    const PatternState& pat = uiPattern_.Read();
+    s.pattern = &pat;
+    s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+    s.seqPage = model_.seqPage.load(relaxed);
+    s.sampler = &uiSampler_.Read();
+    s.audio = &core_.ReadSnapshot();
+    if (s.eventsMode && s.view == View::Sound)
+        for (int p = 0; p < kNumParams; ++p)
+            if (const StepLock* lock = FindLock(pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)], p))
+                s.params[p] = lock->Value01();
+}
+
+PanelState App::PanelFor(const UiState& s) {
+    const auto relaxed = std::memory_order_relaxed;
+    const PatternState& pat = *s.pattern;
+    PanelState panel;
+    panel.view = int(s.view);
+    panel.track = s.track;
+    panel.engine = s.engine;
+    panel.touchedEncoder = s.touchedEncoder;
+    panel.mutedTracks = s.mutedTracks;
+    panel.soloTracks = s.soloTracks;
+    panel.padMode = s.padMode;
+    panel.overlay = s.overlay;
+    panel.fixedVel = s.fixedVel;
+    panel.octave = uint8_t(s.octave);
+    panel.rec = s.rec;
+    panel.follow = s.follow;
+    panel.eraseHeld = s.eraseHeld;
+    panel.noteRepeat = s.noteRepeat;
+    panel.repeatRate = s.repeatRate;
+    panel.repeatGate = s.repeatGate;
+    panel.repeatVel = s.repeatVel;
+    panel.stripMode = s.stripMode;
+    panel.stripPos = s.stripPos;
+    panel.perform = s.perform;
+    panel.throwHeld = s.throwHeld;
+    panel.throwAmount = s.throwAmount;
+    panel.masterVolume = s.masterVolume;
+    panel.transportFocus = s.transportFocus;
+    panel.lockActive = s.lockActive;
+    panel.eventsMode = s.eventsMode;
+    panel.automation = s.automation;
+    panel.macroAssign = s.macros.assigning;
+    panel.dupHeld = s.dupHeld;
+    panel.shiftHeld = model_.shiftHeld.load(relaxed);
+    panel.performHeld = model_.performHeld.load(relaxed);
+    panel.padsHeld = model_.padsHeld.load(relaxed);
+    panel.canUndo = s.bank.hasUndo;
+    panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count[s.sampler->browser.type] > 0;
+    panel.patternFocus = s.patternFocus;
+    panel.activePat = s.bank.activePat[s.track];
+    panel.queuedPat = s.bank.queuedPat[s.track];
+    panel.filledPats = s.bank.filledMask[s.track];
+    panel.activeScene = s.bank.activeScene;
+    panel.queuedScene = s.bank.queuedScene;
+    panel.filledScenes = s.bank.sceneFilledMask;
+    panel.songChain = s.bank.songChain;
+    panel.brain = s.brain;
+    panel.playing = pat.playing;
+    panel.seqStep = s.audio->seqStep;
+    panel.seqLength = pat.tracks[s.track].length;
+    panel.seqSelectedStep = uint8_t(s.selectedStep);
+    panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+    panel.seqPage = uint8_t(s.seqPage);
+    panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
+    for (int i = 0; i < kPageSteps; ++i) {
+        const SeqStep& step = pat.tracks[s.track].steps[s.seqPage * kPageSteps + i];
+        if (step.active) panel.seqActiveMask |= uint16_t(1u << i);
+        if (LockCount(step) > 0) panel.seqLockMask |= uint16_t(1u << i);
+    }
+    for (int i = 0; i < kNumEncoders; ++i) {
+        const theme::Knob knob = Ui::KnobOf(s, i);
+        panel.encoders[i] = knob.value;
+        std::snprintf(panel.knobNames[i], sizeof panel.knobNames[i], "%s", knob.name);
+    }
+
+    const auto now = Clock::now();
+    const uint32_t taps = model_.taps.load(relaxed);
+    if (taps != shownTaps_) tapShownUntil_ = now + kTapShown;
+    shownTaps_ = taps;
+    panel.tapped = now < tapShownUntil_;
+    // Without the sequencer the lights blink at its tempo too.
+    const double beats = std::chrono::duration<double>(now.time_since_epoch()).count() * double(pat.bpm) / 60.0;
+    panel.beat = pat.playing ? panel.seqStep % 4 < 2 : beats - std::floor(beats) < 0.5;
+    return panel;
+}
+
+void App::UiLoop() {
     auto next = Clock::now();
     while (running_) {
         UiState s;
-        s.view = View(model_.view.load(relaxed));
-        s.track = model_.track.load(relaxed);
-        s.engine = EngineId(model_.engine[s.track].load(relaxed));
-        s.touchedEncoder = model_.touched.load(relaxed);
-        const uint8_t muted = model_.muted.load(relaxed);
-        const uint8_t solo = model_.solo.load(relaxed);
-        s.muted = muted >> s.track & 1;
-        s.mutedTracks = muted;
-        s.soloTracks = solo;
-        for (int t = 0; t < kNumTracks; ++t) {
-            s.level[t] = model_.level[t].load(relaxed);
-            s.pan[t] = model_.pan[t].load(relaxed);
-            s.sendB[t] = model_.sendB[t].load(relaxed);
-            s.pump[t] = model_.pump[t].load(relaxed);
-        }
-        for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = model_.fx[i].load(relaxed);
-        s.fxPage = model_.fxPage.load(relaxed);
-        s.perform = model_.perform.load(relaxed);
-        s.throwHeld = model_.throwHeld.load(relaxed);
-        s.throwAmount = model_.throwAmount.load(relaxed);
-        s.padMode = PadMode(model_.padMode.load(relaxed));
-        s.overlay = Overlay(model_.overlay.load(relaxed));
-        s.fixedVel = model_.fixedVel.load(relaxed);
-        s.fixedVelocity = model_.fixedVelocity.load(relaxed);
-        s.octave = model_.octave.load(relaxed);
-        s.rec = model_.rec.load(relaxed);
-        s.follow = model_.follow.load(relaxed);
-        s.eraseHeld = model_.eraseHeld.load(relaxed);
-        s.noteRepeat = model_.noteRepeat.load(relaxed);
-        s.repeatRate = RepeatRate(model_.repeatRate.load(relaxed));
-        s.repeatGate = model_.repeatGate.load(relaxed);
-        s.repeatVel = model_.repeatVel.load(relaxed);
-        s.stripMode = StripMode(model_.stripMode.load(relaxed));
-        s.stripPos = model_.stripPos.load(relaxed);
-        s.masterVolume = model_.masterVolume.load(relaxed);
-        s.transportFocus = model_.transportFocus.load(relaxed);
-        s.lockActive = model_.lockActive.load(relaxed);
-        s.eventsMode = model_.eventsMode.load(relaxed);
-        s.automation = model_.automation.load(relaxed);
-        s.stepFull = model_.stepFull.load(relaxed);
-        s.dupHeld = model_.dupHeld.load(relaxed);
-        s.patternFocus = model_.patternFocus.load(relaxed);
-        s.macros = uiMacros_.Read();
-        for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
-        const Macro& macro = s.macros.macros[s.macros.selected];
-        for (int i = 0; i < macro.count; ++i)
-            s.macroKnobs[i] = Knob(macro.targets[i].track, macro.targets[i].slot);
-        s.bank = uiBank_.Read();
-        s.brain = uiBrain_.Read();
-        for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
-        const PatternState& pat = uiPattern_.Read();
-        s.pattern = &pat;
-        s.selectedStep = model_.selectedStep[s.track].load(relaxed);
-        s.seqPage = model_.seqPage.load(relaxed);
-        s.sampler = &uiSampler_.Read();
-        s.audio = &core_.ReadSnapshot();
-        if (s.eventsMode && s.view == View::Sound)
-            for (int p = 0; p < kNumParams; ++p)
-                if (const StepLock* lock = FindLock(pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)], p))
-                    s.params[p] = lock->Value01();
+        ReadUi(s);
         ui_.Render(s, mk3_);
-
-        PanelState panel;
-        panel.view = int(s.view);
-        panel.track = s.track;
-        panel.engine = s.engine;
-        panel.touchedEncoder = s.touchedEncoder;
-        panel.mutedTracks = muted;
-        panel.soloTracks = solo;
-        panel.padMode = s.padMode;
-        panel.overlay = s.overlay;
-        panel.fixedVel = s.fixedVel;
-        panel.octave = uint8_t(s.octave);
-        panel.rec = s.rec;
-        panel.follow = s.follow;
-        panel.eraseHeld = s.eraseHeld;
-        panel.noteRepeat = s.noteRepeat;
-        panel.repeatRate = s.repeatRate;
-        panel.repeatGate = s.repeatGate;
-        panel.repeatVel = s.repeatVel;
-        panel.stripMode = s.stripMode;
-        panel.stripPos = s.stripPos;
-        panel.perform = s.perform;
-        panel.throwHeld = s.throwHeld;
-        panel.throwAmount = s.throwAmount;
-        panel.masterVolume = s.masterVolume;
-        panel.transportFocus = s.transportFocus;
-        panel.lockActive = s.lockActive;
-        panel.eventsMode = s.eventsMode;
-        panel.automation = s.automation;
-        panel.macroAssign = s.macros.assigning;
-        panel.dupHeld = s.dupHeld;
-        panel.activePat = s.bank.activePat[s.track];
-        panel.activeScene = s.bank.activeScene;
-        panel.songChain = s.bank.songChain;
-        panel.brain = s.brain;
-        panel.playing = pat.playing;
-        panel.seqStep = s.audio->seqStep;
-        panel.seqLength = pat.tracks[s.track].length;
-        panel.seqSelectedStep = uint8_t(s.selectedStep);
-        panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
-        panel.seqPage = uint8_t(s.seqPage);
-        panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
-        panel.seqActiveMask = 0;
-        for (int i = 0; i < kPageSteps; ++i)
-            if (pat.tracks[s.track].steps[s.seqPage * kPageSteps + i].active) panel.seqActiveMask |= uint16_t(1u << i);
-        for (int i = 0; i < kNumEncoders; ++i) {
-            const theme::Knob knob = Ui::KnobOf(s, i);
-            panel.encoders[i] = knob.value;
-            std::snprintf(panel.knobNames[i], sizeof panel.knobNames[i], "%s", knob.name);
-        }
-        mk3_.ShowPanel(panel);
+        mk3_.ShowPanel(PanelFor(s));
 
         next = std::max(next + kFrameTime, Clock::now());
         std::this_thread::sleep_until(next);

@@ -38,7 +38,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Control | What it does |
 |---|---|
 | `A W S E D F T G Y H U J K` | Play notes, like a piano |
-| `Z` / `X` | Octave down / up |
+| `Z` / `X` | Octave down / up (hold `SHIFT` and press `<` or `>` on the controller and the web page) |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
 | `Space` | Start or stop the sequencer |

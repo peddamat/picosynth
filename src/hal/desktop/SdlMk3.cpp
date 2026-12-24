@@ -10,6 +10,7 @@
 
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "hal/Lights.h"
 #include "ui/PerformView.h"
 #include "ui/SeqView.h"
 #include "ui/UiState.h"
@@ -367,29 +368,27 @@ void SdlMk3::Draw() {
 
     const Color accent = kTrackColors[panel.track];
     static const char* const names[8] = {"1 SOUND", "2 SEQ", "3 SAMPLER", "4 MIX / FX", "PLAY", "ENGINE", "MUTE TRK", "DIRTY RECT"};
+    static constexpr Button keys[7] = {Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix,
+                                       Button::Play, Button::Engine, Button::Mute};
+    const PanelLights lights = LightsFor(panel);
     for (int i = 0; i < kNumButtons; ++i) {
         const Rect r = ButtonRect(i);
-        const bool track = i >= 8;
-        const bool muted = track ? panel.mutedTracks >> (i - 8) & 1 : panel.mutedTracks >> panel.track & 1;
-        const bool available = true;
-        bool lit = false;
-        Color light = accent;
-        if (i < 4) lit = i == panel.view;
-        if (i == 4) lit = panel.playing, light = 0x38E070;
-        if (i == 5) lit = true;
-        if (i == 6) lit = muted, light = 0xF8F8F8;
-        if (i == 7) lit = showDirty_, light = 0xFBBF24;
-        if (track) lit = i - 8 == panel.track, light = kTrackColors[i - 8];
+        const bool track = i >= 8, muted = track && (panel.mutedTracks >> (i - 8) & 1) != 0;
+        Light light = i < 7 ? lights[keys[i]] : lights[Button(int(Button::Track1) + (i & 7))];
+        if (i == 7) light = {Light::kWhite, showDirty_ ? Light::Bright : Light::Dim};  // the simulator's own
+        const Color color = LightRgb(light.color);
         c.Fill(r, 0x22252E);
-        c.Outline(r, track && lit ? light : 0x0A0B0E);
+        c.Outline(r, track && light.level == Light::Bright ? color : 0x0A0B0E);
         if (track) {
             char text[16];
             std::snprintf(text, sizeof text, "T%d%s", i - 7, muted ? " MUTED" : "");
-            c.Disc(float(r.x + 14), float(r.y + 15), 4.0f, muted ? 0x475569 : light);
-            c.Text(kFontBodyBold, r.x + 26, r.y + 19, text, muted ? 0x64748B : 0xE2E8F0);
+            c.Disc(float(r.x + 14), float(r.y + 15), 4.0f, light.level == Light::Off ? 0x475569 : color);
+            c.Text(kFontBodyBold, r.x + 26, r.y + 19, text, light.level == Light::Off ? 0x64748B : 0xE2E8F0);
         } else {
-            c.Fill({r.x + 34, r.y + 7, 44, 3}, lit ? light : 0x2C313C);
-            c.TextCentered(kFontBodyBold, r.x + r.w / 2, r.y + 26, names[i], available ? 0xE2E8F0 : 0x4B5261);
+            const Rect bar{r.x + 34, r.y + 7, 44, 3};
+            c.Fill(bar, 0x2C313C);
+            if (light.level != Light::Off) c.Fill(bar, color, light.level == Light::Bright ? 255 : 90);
+            c.TextCentered(kFontBodyBold, r.x + r.w / 2, r.y + 26, names[i], light.level == Light::Off ? 0x4B5261 : 0xE2E8F0);
         }
     }
 

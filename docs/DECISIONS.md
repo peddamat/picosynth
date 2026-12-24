@@ -250,6 +250,26 @@ each view contains. `docs/design/screens/` has pictures of the four views, writt
 - **Black background without frames.** Filled panels separate things, so there are fewer lines to look at. The
   amount of data for the MK3 stays about the same.
 
+## Lights (Milestone 11a, 24 December 2026)
+
+What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp` applies it.
+
+- **One light per function, not per button.** `CHANNEL` and the first key above the screens both open `SOUND`, so they
+  look the same. The MK3 code only has a list that says which light belongs to which function.
+- **Three levels.** The MK3 has four, but off and dim are already hard to tell apart in daylight.
+- **Off is sent as 0.** `(colour << 2) | 0` is dim in two open drivers for NI devices.
+- **An empty step is off, although a hit sets it.** Otherwise the pattern would not stand out.
+- **Scenes look like patterns**: white plays, coloured is stored, dim is empty. Dim for stored and off for empty would
+  have been white like the playing one, but nothing may depend on the difference between off and dim.
+- **The group of a track that cannot be heard is off**, whether through its own `MUTE` or the `SOLO` of another track.
+- **One light says which page is open.** A view under another page is dim, because pressing it goes back there.
+- **While a button is held, what works with it is bright, not dim.** The difference to off has to be seen at once.
+- **The strip lights up from the middle** for `PITCH`, `MOD` and `PERFORM`, because all three do nothing there. For
+  `NOTES` it shows one field per note.
+- **A pad that lights up does what the page shows.** With `PATTERN` open and step pads, pads 5 to 16 changed steps that
+  were not on the screen. With `DUPLICATE` held, they copied to the pattern of the pad below. Now they do nothing.
+- **`SHIFT` + `<` or `>` is made an octave in `App`**, not in the MK3 decoder, so the web page does the same.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is

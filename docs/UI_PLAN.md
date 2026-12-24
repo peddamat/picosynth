@@ -1,6 +1,6 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. Task 11a is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a is done, 11b is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -24,12 +24,12 @@ is printed on it, or its light stays off.
 
 | Light | Meaning |
 |---|---|
-| Off | Does nothing here |
+| Off | Does nothing here. Two exceptions: an empty step, and the group of a track that cannot be heard |
 | Dim | Can be pressed here |
 | Bright | On, chosen, or holds something |
-| Blinking on the beat | Waits: for the next bar, for sound, or for a second press |
-| Colour | A track. White is the playing step, or what is held. Red is recording or erasing |
-| While a button is held | Only what works together with it stays lit |
+| Blinking on the beat | Waits: for the next bar, for sound, for a knob, or for a second press |
+| Colour | A track. White is what plays now (step, pattern, scene), or what is held. Red is recording or erasing |
+| While a button is held | Only what works together with it stays lit, and bright |
 
 Unlit pads are pale grey plastic, so off and dim look alike in daylight. Nothing important may depend on that difference.
 
@@ -61,8 +61,8 @@ table.
 
 | Task | Result | Needs | Size | Status |
 |---|---|---|---|---|
-| 11a | One function decides all lights | | L | Next |
-| 11b | Action keys | | M | |
+| 11a | One function decides all lights | | L | Done |
+| 11b | Action keys | | M | Next |
 | 11c | Step page | 11b | L | |
 | 11d | The printed `SHIFT` words | 11b, 11c | L | |
 | 11e | Song page | 11b | L | |
@@ -75,21 +75,13 @@ table.
 | 11l | Snapshot page | 11b | S | |
 | 11m | Shift page | 11d | S | |
 
-### 11a. One function decides all lights
+### 11a. One function decides all lights (done)
 
-Today `Mk3Protocol.cpp`, `SdlMk3.cpp` and the web page each have rules of their own. A new portable file gives colour and
-brightness for each pad, button, group, display key, and for the strip. The three backends only translate the result.
+`LightsFor` in `src/hal/Lights.cpp` gives colour and brightness for each function, each pad and the strip. The MK3, the
+simulator and the web page only translate the result. The reasons are under "Lights" in `docs/DECISIONS.md`.
 
-Also fixes:
-
-- An empty step and a muted group are sent as `(colour << 2) | 0`. In two open drivers for NI devices that is dim, and
-  off is a plain 0.
-- The light of the eighth display key follows `SOLO`, but the key has no function.
-- `SCENE` and `PATTERN` light up together. `TAP`, `SHIFT` and the lights of the 4D encoder never do.
-- Pads do not react to hits, and the playing step shows only while `SEQ` is open.
-
-**Done when:** `mk3_test` checks that an empty step sends 0, a test goes through every view and overlay and finds no lit
-button without a function, and all three backends use the new file.
+`TestLights` in `app_test` presses every button and pad on every page and compares what happens with the light. A new
+page or function has to be added to its setups and to `LightsFor`, or the test fails.
 
 ### 11b. Action keys
 
@@ -128,8 +120,8 @@ The web page prints the words of the MK3. It has other ones on 14 buttons now, a
 ### 11e. Song page (`song.png`)
 
 `SCENE` opens it, `PATTERN` keeps its own page. It shows the scenes in the order they play, and the pattern and mute of
-each track in the chosen scene. New: `STORE NOW`, `COPY`, `CLEAR`, and changing the bars and the place in the song. The
-data and its place in the project file exist.
+each track in the chosen scene. New: `COPY`, and changing the place in the song. Storing, emptying and changing the bars
+exist since 3d, with `DUPLICATE` or `ERASE` + pad and the knobs. They get action keys, `STORE NOW` and `CLEAR`.
 
 **Done when:** `app_test` stores three scenes, plays them as a song and gets the same after saving and loading.
 
