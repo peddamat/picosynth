@@ -63,7 +63,8 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     }
     for (int i = 0; i < kNumFxParams; ++i) model_.fx[i] = DefaultFxParam(i);
     bank_.sceneFilledMask = 0x0Fu;
-    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
+    seqGlobalEnc_[1] = SeqEncoderValue(5, pattern_, 0, 0);
     PublishPattern();
     PublishBrain();
     PublishBank();
@@ -111,6 +112,7 @@ void App::TakePatternSlot(int track, int slot) {
     track &= 7;
     slot &= 3;
     patternBank_[track][bank_.activePat[track] & 3u] = pattern_.tracks[track];
+    if (slot != (bank_.activePat[track] & 3)) ++pattern_.source[track];
     bank_.activePat[track] = uint8_t(slot);
     bank_.queuedPat[track] = -1;
     pattern_.tracks[track] = patternBank_[track][slot];
@@ -193,6 +195,7 @@ void App::SendSwitch(const PlannedSwitch& plan) {
         if (slot < 0 || slot == (bank_.activePat[t] & 3)) continue;  // it plays already, with the latest edits
         next.trackMask |= uint8_t(1u << t);
         next.tracks[t] = patternBank_[t][slot];
+        next.source[t] = uint8_t(pattern_.source[t] + 1);  // what TakePatternSlot will make of it
     }
     next.setMutes = plan.scene >= 0;
     next.muted = plan.solo != 0 ? uint8_t(~plan.solo) : plan.scene >= 0 ? scenes_[plan.scene].mutedMask : uint8_t(0);
@@ -513,7 +516,7 @@ void App::HandleTapTempo() {
         const float avgMs = totalMs / float(tapCount_ - 1);
         if (avgMs > 1.0f) {
             pattern_.bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, 60000.0f / avgMs));
-            seqGlobalEnc_[0] = SeqEncoderValue(4, pattern_, 0, 0);
+            seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
             PublishPattern();
         }
     }
@@ -1150,6 +1153,7 @@ void App::ApplyProject(const ProjectData& p) {
         for (int slot = 0; slot < kPatternSlots; ++slot)
             if (TrackPatternHasSteps(patternBank_[t][slot])) bank_.filledMask[t] |= uint8_t(1u << slot);
         pattern_.tracks[t] = patternBank_[t][track.activePattern];
+        ++pattern_.source[t];
         hasUndo_[t] = false;
         model_.selectedStep[t].store(0, relaxed);
 
@@ -1191,7 +1195,8 @@ void App::ApplyProject(const ProjectData& p) {
     PublishPattern();
     for (int t = 0; t < kNumTracks; ++t)
         for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
-    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
+    seqGlobalEnc_[1] = SeqEncoderValue(5, pattern_, 0, 0);
     if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
 }
 
@@ -1759,8 +1764,12 @@ void App::Handle(const InputEvent& e) {
                 } else {
                     const int g = slot - 4;
                     if (g == 0) {
-                        seqGlobalEnc_[0] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[0] + e.value));
-                        pattern_.bpm = kSeqMinBpm + seqGlobalEnc_[0] * (kSeqMaxBpm - kSeqMinBpm);
+                        // The knob remembers movements that are smaller than one position, for this note only.
+                        const auto at = [](float knob) { return int(knob * float(kGatePositions - 1) + 0.5f); };
+                        SeqStep& st = trk.steps[sel];
+                        if (at(noteKnob_) != GatePosition(st.gate)) noteKnob_ = SeqEncoderValue(4, pattern_, track, sel);
+                        noteKnob_ = std::min(1.0f, std::max(0.0f, noteKnob_ + e.value));
+                        st.gate = uint16_t(GateAt(at(noteKnob_)));
                     } else if (g == 1) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
@@ -1830,7 +1839,7 @@ void App::Handle(const InputEvent& e) {
                 const int focus = model_.transportFocus.load(relaxed) & 3;
                 if (focus == 0) {
                     pattern_.bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern_.bpm + float(dir)));
-                    seqGlobalEnc_[0] = SeqEncoderValue(4, pattern_, 0, 0);
+                    seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
                     PublishPattern();
                 } else if (focus == 1) {
                     pattern_.swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern_.swing + float(dir) * 0.02f));

@@ -541,6 +541,73 @@ static void TestProjectSamples() {
     fs::remove_all(folder);
 }
 
+// NOTE on the SEQ view sets the length of the selected step's note, and leaves the tempo alone.
+static void TestNoteLength() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_length_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    std::ofstream(folder / "a.monad", std::ios::binary)
+        << "monad-project 2\ntempo bpm=97\ntrack 1 engine=drum\nstep 1 1 1 note=42 gate=0.25\nstep 1 1 2 note=43 gate=8\nend\n";
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(folder.u8string());
+    app->SetProjectFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto shows = [&](int gate) {
+        return [&mk3, gate] { return std::fabs(mk3.knob[4] - float(GatePosition(gate)) / float(kGatePositions - 1)) < 0.001f; };
+    };
+    const auto turn = [&](float positions) {
+        mk3.Push(InputEvent::Type::EncoderTurn, 4, positions / float(kGatePositions - 1));
+    };
+    mk3.Press(Button::File);
+    waitFor("the project", [&] {
+        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
+    mk3.Press(Button::ViewSeq);
+    waitFor("the first step", [&] { return mk3.view == int(View::Seq) && shows(4)(); });
+    turn(12.0f);
+    waitFor("one step", shows(kGateUnits));
+    for (int i = 0; i < 10; ++i) turn(0.2f);  // slowly
+    waitFor("a step and a half", shows(kGateUnits * 3 / 2));
+    mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f / float(kSeqSteps - 1));  // STEP
+    waitFor("the second step", shows(8 * kGateUnits));
+    turn(200.0f);
+    waitFor("the longest", shows(kMaxGate));
+    mk3.Press(Button::File);
+    waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
+    mk3.Press(Button::Shift);
+    mk3.Press(Button::NavPush);
+    mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    const std::filesystem::path saved = folder / "PROJECT_001.monad";
+    waitFor("saved", [&] { return std::filesystem::exists(saved); });
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    std::ifstream in(saved, std::ios::binary);
+    auto p = std::make_unique<ProjectData>();
+    CHECK(ReadProject(std::string(std::istreambuf_iterator<char>(in), {}), *p) == LoadError::None && !p->fromNewer);
+    const SeqStep* steps = p->tracks[0].patterns[0].steps;
+    CHECK(steps[0].gate == 24 && steps[1].gate == kMaxGate && p->bpm == 97.0f, "%d %d", int(steps[0].gate), int(steps[1].gate));
+    in.close();
+    std::filesystem::remove_all(folder);
+}
+
 // Two scenes of one bar each, the first with a note in the middle, the second with one on its first step. If the switch
 // comes after that step has started, the note is a whole bar late.
 static void TestSceneChain() {
@@ -1050,7 +1117,8 @@ int main() {
         {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject},
-        {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain}};
+        {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
+        {"note length", TestNoteLength}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

@@ -31,7 +31,7 @@ track 1 SAMPLER pattern 1, START 0%, END 100%, SLICES 8 SL, PITCH +0st, CUTOFF 9
   level 1.4dB pan C send b 0.000 pump 0.000 file 'amen.wav' mono 0 bytes 1058444 crc 8c1f02aa patch 0 00000000
   pattern 1 length 16 euclid 0 0
     1: note 48 100% gate 16 cond 1:1 x1 vel 108
-    5: note 48 100% gate 16 cond 1:1 x1 vel 108 CUTOFF=324Hz DECAY=1100ms
+    5: note 48 100% gate 56 cond 1:1 x1 vel 108 CUTOFF=324Hz DECAY=1100ms
     9: note 48 75% gate 8 cond 1:2 x1 vel 108
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0

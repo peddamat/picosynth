@@ -224,3 +224,13 @@ changed, and the owner approved the plan with them on 20 December 2026.
   the same turn move something else. While it waits, knobs only assign. A new target starts at +50 %.
 - **Macros move the knobs that steps can lock.** Those belong to a track. The effects and `PUMP` are left out.
 - **Macros are not recorded by `AUTO`**, which writes one track at a time. A step lock wins over a macro.
+
+## Long notes (Milestone 9a)
+
+- **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is
+  replaced by another pattern. Otherwise a drone could go on for several bars with nothing on the screen to stop it.
+  A step that does not play, because of its probability or condition, does not end the note before it.
+- **`PatternState::source` tells an edit from another pattern.** Both arrive as a new `PatternState`, and only the
+  second one ends notes. A planned switch carries the value that the pattern will have after it.
+- **The rest of a note is counted in steps, not frames**, so it keeps its place when the tempo changes.
+- **`NOTE` took the knob of `BPM`** on the `SEQ` view. The tempo has its own button, and note length had no control.

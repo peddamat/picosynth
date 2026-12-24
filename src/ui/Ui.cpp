@@ -110,6 +110,7 @@ uint64_t SeqStepGridKey(const UiState& s, int) {
     for (int i = 0; i < kSeqSteps; ++i)
         k.Add(trk.steps[i].active)
             .Add(trk.steps[i].velocity)
+            .Add(trk.steps[i].gate)
             .Add(trk.steps[i].prob)
             .Add(trk.steps[i].condB)
             .Add(trk.steps[i].ratchet)
@@ -159,7 +160,7 @@ uint64_t SeqEncoderKey(const UiState& s, int slot) {
     else if (slot == 1) k.Add(trk.steps[sel].velocity);
     else if (slot == 2) k.Add(trk.steps[sel].prob);
     else if (slot == 3) k.Add(trk.length);
-    else if (slot == 4) k.Add(p.bpm);
+    else if (slot == 4) k.Add(trk.steps[sel].gate);
     else if (slot == 5) k.Add(p.swing);
     else if (slot == 6) k.Add(trk.euclidK).Add(trk.length);
     else k.Add(trk.euclidRotate);

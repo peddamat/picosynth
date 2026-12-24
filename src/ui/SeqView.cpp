@@ -137,6 +137,19 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
         const Color numColor = isPlayhead ? 0xFFFFFF : (inLen ? kDim : 0x282E3E);
         fb.TextCentered(kFontSmall, x + 14, 172, num, numColor);
     }
+    // How long each note sounds: a line under the bars, up to the next note that is sure to come. A note that goes on
+    // past the last step comes back in on the left.
+    for (int i = 0; i < len; ++i) {
+        if (!trk.steps[i].active) continue;
+        int left = trk.steps[i].ratchet > 1 ? kGateUnits : int(trk.steps[i].gate);
+        for (int k = 0; k < len && left > 0; ++k, left -= kGateUnits) {
+            const int at = (i + k) % len;
+            const auto& there = trk.steps[at];
+            if (k > 0 && there.active && there.prob >= 100 && there.condB <= 1) break;
+            const int width = std::max(2, std::min(left, kGateUnits) * kStepColW / kGateUnits);
+            fb.Fill({kStepColX + at * kStepColW, 158, width, 3}, k == 0 ? 0xFFFFFF : accent);
+        }
+    }
 }
 
 void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {

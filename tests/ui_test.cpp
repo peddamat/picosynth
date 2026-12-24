@@ -98,7 +98,8 @@ static void TestRandom() {
                     SeqStep& st = trk.steps[random(kSeqSteps)];
                     st.active = !st.active;
                     st.velocity = uint8_t(1 + random(127));
-                    st.prob = uint8_t(random(101));
+                    st.prob = uint8_t(random(3) ? 100 : random(101));
+                    st.gate = uint16_t(1 + random(random(2) ? kGateUnits : kMaxGate));
                     st.note = uint8_t(36 + random(36));
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));

@@ -282,7 +282,8 @@ private:
     PlannedSwitch planned_;     // what it does. Empty once it is done
     uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};
-    float seqGlobalEnc_[4] = {};
+    float seqGlobalEnc_[2] = {};  // BPM and swing
+    float noteKnob_ = 0.0f;
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
