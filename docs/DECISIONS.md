@@ -234,3 +234,12 @@ changed, and the owner approved the plan with them on 20 December 2026.
   second one ends notes. A planned switch carries the value that the pattern will have after it.
 - **The rest of a note is counted in steps, not frames**, so it keeps its place when the tempo changes.
 - **`NOTE` took the knob of `BPM`** on the `SEQ` view. The tempo has its own button, and note length had no control.
+
+## Pages of steps (Milestone 9b)
+
+- **The selected step is on the page that was chosen last.** Turning the page moves the selection along, and selecting
+  a step turns the page, so the knobs change something that can be seen. Only `FOLLOW` shows another page.
+- **Choosing a page turns `FOLLOW` off** while the sequencer plays. Otherwise it would turn back with the next step.
+- **Only pages that the pattern reaches can be chosen.** A 16-step pattern works as if there were no pages, and
+  `STEP` keeps its fine range there.
+- **The arrows are for pages in every view**, not only in `SEQ`, because the pads can show steps in all of them.

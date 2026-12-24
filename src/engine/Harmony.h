@@ -36,7 +36,7 @@ uint8_t PadScaleNote(int pad0to15, int octave, uint8_t root, ScaleId scale);
 int PadChordNotes(int pad0to15, int octave, uint8_t root, ScaleId scale, ChordType chord, uint8_t outNotes[4]);
 uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale);
 void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, const BrainState& brain, char* out,
-                    size_t size);
+                    size_t size, int page = 0);  // the page counts for the steps only
 
 const char* PadOverlayParamName(int slot);
 float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int octave, bool fixedVel,

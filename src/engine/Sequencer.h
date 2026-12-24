@@ -11,6 +11,7 @@
 namespace monad {
 
 constexpr int kSeqSteps = 16;
+constexpr int kPageSteps = 16;  // what the pads and the step grid show at a time
 constexpr int kPatternSlots = 4;
 constexpr int kNumScenes = 8;
 constexpr float kSeqMinBpm = 60.0f;
@@ -132,6 +133,12 @@ struct PatternSwitch {
     SeqTrackPattern tracks[kNumTracks];
     uint8_t source[kNumTracks] = {};  // as PatternState has it once the switch is part of it
 };
+
+// Pages of a pattern. Its last page may be partly beyond its length. Steps on later pages cannot be selected.
+inline int PageCount(const SeqTrackPattern& track) {
+    return (std::max(1, std::min(kSeqSteps, int(track.length))) + kPageSteps - 1) / kPageSteps;
+}
+inline int SelectableSteps(const SeqTrackPattern& track) { return PageCount(track) * kPageSteps; }
 
 const StepLock* FindLock(const SeqStep& step, int slot);  // null if there is none
 bool SetLock(SeqStep& step, int slot, float value01);     // false if the step already has 4 other locks

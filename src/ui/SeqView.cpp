@@ -16,6 +16,10 @@ constexpr float kPi = 3.14159265f;
 
 int ClampTrack(int track) { return std::max(0, std::min(kNumTracks - 1, track)); }
 int ClampStep(int step) { return std::max(0, std::min(kSeqSteps - 1, step)); }
+// A track with fewer pages than the selected one shows its last.
+int FirstStep(const UiState& s, const SeqTrackPattern& trk) {
+    return std::max(0, std::min(PageCount(trk) - 1, s.seqPage)) * kPageSteps;
+}
 int ClampLen(int len) { return std::max(1, std::min(kSeqSteps, len)); }
 
 Color Accent(const UiState& s) { return kTrackColors[ClampTrack(s.track)]; }
@@ -71,7 +75,11 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     const auto& step = trk.steps[sel];
 
     char title[48];
-    std::snprintf(title, sizeof title, "SEQ " MONAD_BULLET " TRK %d (%d STP)", track + 1, len);
+    if (PageCount(trk) > 1)
+        std::snprintf(title, sizeof title, "SEQ " MONAD_BULLET " TRK %d (%d STP) PAGE %d/%d", track + 1, len,
+                      FirstStep(s, trk) / kPageSteps + 1, PageCount(trk));
+    else
+        std::snprintf(title, sizeof title, "SEQ " MONAD_BULLET " TRK %d (%d STP)", track + 1, len);
 
     char note[16];
     FormatNoteName(step.note, s.engine, note, sizeof note);
@@ -107,9 +115,12 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
     const Color accent = Accent(s);
     const int playhead = Playing(s) ? int(SeqStep(s) % unsigned(len)) : -1;
 
-    for (int i = 0; i < kSeqSteps; ++i) {
+    const int first = FirstStep(s, trk);
+
+    for (int column = 0; column < kPageSteps; ++column) {
+        const int i = first + column;
         const auto& step = trk.steps[i];
-        const int x = kStepColX + i * kStepColW;
+        const int x = kStepColX + column * kStepColW;
         const Rect colRect{x + 1, 40, 26, 140};
         const bool inLen = i < len;
         const bool isPlayhead = i == playhead;
@@ -146,8 +157,9 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
             const int at = (i + k) % len;
             const auto& there = trk.steps[at];
             if (k > 0 && there.active && there.prob >= 100 && there.condB <= 1) break;
+            if (at < first || at >= first + kPageSteps) continue;
             const int width = std::max(2, std::min(left, kGateUnits) * kStepColW / kGateUnits);
-            fb.Fill({kStepColX + at * kStepColW, 158, width, 3}, k == 0 ? 0xFFFFFF : accent);
+            fb.Fill({kStepColX + (at - first) * kStepColW, 158, width, 3}, k == 0 ? 0xFFFFFF : accent);
         }
     }
 }
@@ -178,9 +190,10 @@ void DrawMatrix(Framebuffer& fb, const UiState& s, int) {
         std::snprintf(label, sizeof label, "T%d", r + 1);
         fb.Text(kFontSmall, 18, y + 10, label, r == activeTrack ? kTrackColors[r] : kDim);
 
-        for (int c = 0; c < kSeqSteps; ++c) {
-            const bool active = tRow.steps[c].active && c < len;
-            const bool isPh = c == rowPh;
+        const int first = FirstStep(s, tRow);
+        for (int c = 0; c < kPageSteps; ++c) {
+            const bool active = tRow.steps[first + c].active && first + c < len;
+            const bool isPh = first + c == rowPh;
             const Color color =
                 active ? (isPh ? 0xFFFFFF : kTrackColors[r]) : (isPh ? 0x272D3F : 0x141824);
             fb.Fill({42 + c * 16, y, 15, 13}, color);

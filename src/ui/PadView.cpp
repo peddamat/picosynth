@@ -108,7 +108,7 @@ void DrawPadGrid(Framebuffer& fb, const UiState& s, int) {
             fb.Outline(cell, isRoot ? accent : 0x232838);
 
             char label[16];
-            FormatPadLabel(s.padMode, padIdx, s.octave, s.engine, s.brain, label, sizeof label);
+            FormatPadLabel(s.padMode, padIdx, s.octave, s.engine, s.brain, label, sizeof label, s.seqPage);
             fb.TextCentered(kFontSmall, cell.x + cell.w / 2, cell.y + 18, label, 0xE2E8F0);
         }
     }

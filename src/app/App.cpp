@@ -277,7 +277,7 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 
     if (eraseHeld_) {
-        SeqStep& st = pattern_.tracks[track].steps[pad];
+        SeqStep& st = pattern_.tracks[track].steps[model_.seqPage.load(relaxed) * kPageSteps + pad];
         st.active = false;
         st.condA = 1;
         st.condB = 1;
@@ -1351,6 +1351,55 @@ void App::RequestEngineSwap(int track, EngineId engine) {
     if (!StartEngineSwap(track, engine)) pendingEngine_[track] = int(engine);
 }
 
+void App::ReadStepKnobs(int track, int step) {
+    for (int i = 0; i < 3; ++i) seqEnc_[track][i] = SeqEncoderValue(i, pattern_, track, step);
+}
+
+// Its page is shown too, so that what the knobs change is always in sight.
+void App::SelectStep(int track, int step) {
+    const auto relaxed = std::memory_order_relaxed;
+    step = std::max(0, std::min(SelectableSteps(pattern_.tracks[track]) - 1, step));
+    model_.selectedStep[track].store(step, relaxed);
+    ReadStepKnobs(track, step);
+    const int page = step / kPageSteps;
+    if (page == model_.seqPage.load(relaxed)) return;
+    model_.seqPage.store(page, relaxed);
+    if (pattern_.playing) model_.follow.store(false, relaxed);  // it would turn the page back at once
+}
+
+void App::ToggleStep(int track, int step) {
+    SeqStep& st = pattern_.tracks[track].steps[step];
+    st.active = !st.active;
+    SelectStep(track, step);
+    PublishPattern();
+}
+
+// The selected step moves along, to the same place on the other page.
+void App::TurnPage(int direction) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    const int page = model_.seqPage.load(relaxed) + direction;
+    if (page < 0 || page >= PageCount(pattern_.tracks[track])) return;
+    model_.follow.store(false, relaxed);
+    SelectStep(track, page * kPageSteps + model_.selectedStep[track].load(relaxed) % kPageSteps);
+}
+
+// FOLLOW turns the page with the playhead. Without it, the page stays unless the track or its length change.
+void App::ServicePage() {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    const SeqTrackPattern& trk = pattern_.tracks[track];
+    int page = std::min(model_.seqPage.load(relaxed), PageCount(trk) - 1);
+    if (model_.follow.load(relaxed) && pattern_.playing)
+        page = int(core_.SeqStep() % uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))))) / kPageSteps;
+    model_.seqPage.store(page, relaxed);
+    const int last = SelectableSteps(trk) - 1;
+    if (model_.selectedStep[track].load(relaxed) > last) {
+        model_.selectedStep[track].store(last, relaxed);
+        ReadStepKnobs(track, last);
+    }
+}
+
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
@@ -1358,6 +1407,7 @@ void App::InputLoop() {
         ServicePerform();
         ServicePatternQueue();
         ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
+        ServicePage();
         ServiceEngineSwaps();
         ServiceLoader();
         ServiceProjects();
@@ -1720,13 +1770,14 @@ void App::Handle(const InputEvent& e) {
                 SeqTrackPattern& trk = pattern_.tracks[track];
                 int sel = model_.selectedStep[track].load(relaxed);
                 if (slot < 4) {
+                    // The range of STEP depends on the number of pages, which may have changed.
+                    if (slot == 0 && int(seqEnc_[track][0] * float(SelectableSteps(trk) - 1) + 0.5f) != sel) ReadStepKnobs(track, sel);
                     seqEnc_[track][slot] = std::min(1.0f, std::max(0.0f, seqEnc_[track][slot] + e.value));
                     const float v = seqEnc_[track][slot];
                     if (slot == 0) {
-                        sel = std::min(kSeqSteps - 1, std::max(0, int(v * float(kSeqSteps - 1) + 0.5f)));
-                        model_.selectedStep[track].store(sel, relaxed);
-                        seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, sel);
-                        seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, sel);
+                        sel = int(v * float(SelectableSteps(trk) - 1) + 0.5f);
+                        SelectStep(track, sel);
+                        seqEnc_[track][0] = v;  // also movements that are smaller than one step
                     } else if (slot == 1) {
                         trk.steps[sel].velocity = uint8_t(std::min(127, std::max(1, int(v * 127.0f + 0.5f))));
                     } else if (slot == 2) {
@@ -1810,17 +1861,9 @@ void App::Handle(const InputEvent& e) {
         case InputEvent::Type::NoteOff:
             SendToAudio({AudioEvent::Type::NoteOff, noteTrack_[e.index & 127], uint8_t(e.index & 127), 0.0f});
             break;
-        case InputEvent::Type::StepToggle: {
-            const int step = e.index & (kSeqSteps - 1);
-            SeqStep& st = pattern_.tracks[track].steps[step];
-            st.active = !st.active;
-            model_.selectedStep[track].store(step, relaxed);
-            seqEnc_[track][0] = float(step) / float(kSeqSteps - 1);
-            seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, step);
-            seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, step);
-            PublishPattern();
+        case InputEvent::Type::StepToggle:  // a step of the page that is shown
+            ToggleStep(track, model_.seqPage.load(relaxed) * kPageSteps + (e.index & (kPageSteps - 1)));
             break;
-        }
         case InputEvent::Type::PadHit:
             HandlePadHit(e.index, e.value);
             break;
@@ -1871,9 +1914,8 @@ void App::Handle(const InputEvent& e) {
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                 SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                const int next = (model_.selectedStep[track].load(relaxed) + dir + kSeqSteps) % kSeqSteps;
-                model_.selectedStep[track].store(next, relaxed);
-                seqEnc_[track][0] = float(next) / float(kSeqSteps - 1);
+                const int steps = SelectableSteps(pattern_.tracks[track]);
+                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
             } else {
                 model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
             }
@@ -2111,6 +2153,8 @@ void App::Handle(const InputEvent& e) {
                 const int next = (track + 1) % kNumTracks;
                 model_.track.store(next, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+            } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
+                TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
             } else if (e.index == uint8_t(Button::OctaveDown)) {
                 model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
             } else if (e.index == uint8_t(Button::OctaveUp)) {
@@ -2139,8 +2183,7 @@ void App::Handle(const InputEvent& e) {
                     if (const char* name = BrowserFile())
                         LoadSelectedFile(name, shiftHeld_ || sampler_.browser.mono);
                 } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                    const int sel = model_.selectedStep[track].load(relaxed);
-                    Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
+                    ToggleStep(track, model_.selectedStep[track].load(relaxed));
                 } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                     if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
                 } else if (model_.view.load(relaxed) == int(View::Mix)) {
@@ -2230,6 +2273,7 @@ void App::UiLoop() {
         const PatternState& pat = uiPattern_.Read();
         s.pattern = &pat;
         s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+        s.seqPage = model_.seqPage.load(relaxed);
         s.sampler = &uiSampler_.Read();
         s.audio = &core_.ReadSnapshot();
         ui_.Render(s, mk3_);
@@ -2273,9 +2317,11 @@ void App::UiLoop() {
         panel.seqLength = pat.tracks[s.track].length;
         panel.seqSelectedStep = uint8_t(s.selectedStep);
         panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+        panel.seqPage = uint8_t(s.seqPage);
+        panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
         panel.seqActiveMask = 0;
-        for (int i = 0; i < kSeqSteps; ++i)
-            if (pat.tracks[s.track].steps[i].active) panel.seqActiveMask |= uint16_t(1u << i);
+        for (int i = 0; i < kPageSteps; ++i)
+            if (pat.tracks[s.track].steps[s.seqPage * kPageSteps + i].active) panel.seqActiveMask |= uint16_t(1u << i);
         if (s.overlay == Overlay::Pad) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = PadOverlayEncoderValue(i, s.brain, s.track, s.octave, s.fixedVel,

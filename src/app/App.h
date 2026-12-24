@@ -53,6 +53,7 @@ private:
         std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<int> seqPage{0};
         std::atomic<uint8_t> padMode{0};
         std::atomic<uint8_t> overlay{0};
         std::atomic<bool> fixedVel{false};
@@ -122,6 +123,11 @@ private:
     PlannedSwitch PlanSwitch() const;
     void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
+    void ReadStepKnobs(int track, int step);
+    void SelectStep(int track, int step);
+    void ToggleStep(int track, int step);
+    void TurnPage(int direction);
+    void ServicePage();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
