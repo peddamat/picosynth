@@ -1,6 +1,6 @@
 # Milestone 9: longer patterns and notes
 
-Status: proposed. Based on `origin/main` at `2ba3256`.
+Status: approved by the owner on 24 December 2026, with every recommendation in section 7. Written against `2ba3256`.
 
 **Proposal:** patterns of 1 to 64 steps, shown in pages of 16. A note lasts 1/16 of a step to 64 steps. One note per
 step and one sequencer note per track, as now.
@@ -144,9 +144,11 @@ Needs the owner's board (no MK3): after 9a, listen to long notes per engine thro
 8 tracks of 64 steps while turning knobs with `AUTO`: audio load, dropouts, input lag, save and load time.
 Arrow buttons and pad LEDs wait for the MK3 (2b).
 
-## 7. Decisions for Sam
+## 7. Decisions
 
-| # | Question | Recommendation |
+All made by the owner on 24 December 2026.
+
+| # | Question | Decision |
 |---|---|---|
 | 1 | Maximum length | 64 |
 | 2 | Note length range and storage | Up to 64 steps, `uint16_t` (+2 bytes per step, about 2 KB of each copy) |
