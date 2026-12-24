@@ -33,7 +33,7 @@ Title TouchedTitle(const UiState& s) {
     for (int i = 0; i < kSeqSteps && i < track.length; ++i) steps += FindLock(track.steps[i], s.touchedEncoder) != nullptr;
     for (int i = 0; i < kNumMacros; ++i)
         if (FindTarget(s.macros.macros[i], s.track, s.touchedEncoder) >= 0) ++macros, macro = i + 1;
-    char byMacro[16] = "";
+    char byMacro[24] = "";
     if (macros == 1) std::snprintf(byMacro, sizeof byMacro, "macro %d", macro);
     if (macros > 1) std::snprintf(byMacro, sizeof byMacro, "%d macros", macros);
 

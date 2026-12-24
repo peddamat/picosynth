@@ -132,9 +132,19 @@ changed, and the owner approved the plan with them on 20 December 2026.
   repaired by hand. A program loads what it knows of a newer file and never saves over it. `ReadProject` checks every value and needs the `end`
   line, so a damaged or cut-off file is refused as a whole and the current project stays.
 - **Projects name their samples and do not contain them.** If a file is missing, the track stays silent, the
-  `FILE` screen says so, and saving again keeps the name. Only plain names are accepted, no paths.
+  `FILE` screen says so, and saving again keeps the name. Paths must stay below the sample folder.
+- **A sample is checksummed while it is read**, not in a second pass, because the card is the slow part. The
+  checksum covers the whole file, so any computer can confirm it.
+- **A sample that does not match is still loaded**, with a warning, because a slightly edited file is better than
+  silence. The project keeps asking for the original, so putting that back is enough.
+- **The history is a copy, not a rename**, so there is a project under its own name whenever the power fails. If the
+  copy cannot be written, the save goes ahead without it.
 - **Saving writes a new file and then renames it**, with a `sync` before and after on the Luckfox, so losing
   power leaves the old project or the new one, never half of one.
+- **A bundle plays without being unpacked.** Its files are found like moved ones, by path and checksum. Copying them to
+  `SAMPLES` would take twice the space, and could collide with other files of the same name.
+- **Only a saved project becomes a bundle**, so the two never differ under one name. `DUPLICATE` makes it, because that
+  button already means copying and had no use in the `FILE` screen.
 - **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two
   projects together may not fit into 28 MB. Master volume is not saved, so that loading never gets loud.
 - **A track copies the 128 bytes of its DX7 voice**, and a project contains them. The bank is not needed again.

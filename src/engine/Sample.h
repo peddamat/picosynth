@@ -57,6 +57,7 @@ enum class LoadError {
     PoolFull,
     ReadFailed,
     WriteFailed,
+    FileMissing,
     Cancelled
 };
 const char* LoadErrorText(LoadError error);

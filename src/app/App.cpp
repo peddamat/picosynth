@@ -205,7 +205,7 @@ void App::ServicePatternQueue() {
         if (step >= sceneStartStep_ && (step - sceneStartStep_) >= sceneLen) {
             int next = (int(bank_.activeScene) + 1) % kNumScenes;
             for (int i = 0; i < kNumScenes; ++i) {
-                if (scenes_[next].inChain && ((bank_.sceneFilledMask >> next) & 1u) != 0) break;
+                if (scenes_[next].inChain) break;
                 next = (next + 1) % kNumScenes;
             }
             ApplyScene(next);
@@ -573,15 +573,16 @@ bool App::LoadFile(int track, const std::string& path, bool downmix, std::string
     options.name = path.substr(path.find_last_of("/\\") + 1);
     std::ifstream in(path, std::ios::binary);
     LoadedFile file;
+    FileCheck check;
     if (in)
-        file = ReadSampleFile(in, samplePool_, options, result);
+        file = ReadSampleFile(in, samplePool_, options, result, check);
     else
         result = LoadError::CannotOpen;
     if (!file) {
         error = LoadErrorText(result);
         return false;
     }
-    AssignFile(track, std::move(file), options.name.c_str(), downmix);
+    AssignFile(track, std::move(file), options.name.c_str(), downmix, check);
     return true;
 }
 
@@ -602,7 +603,9 @@ void App::SetTrackEngine(int track, EngineId engine) {
     PublishMacros();
 }
 
-void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix) {
+void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix, const FileCheck& check) {
+    sources_[track].check = check;
+    sources_[track].changed = false;
     std::snprintf(sources_[track].file, sizeof sources_[track].file, "%s", name);
     sources_[track].downmix = downmix;
     const EngineId engine = file.font ? EngineId::SoundFont : EngineId::Sampler;
@@ -635,6 +638,7 @@ void App::LoadSelectedFile(const char* name, bool downmix) {
     ++load.serial;
     load.downmix = downmix;
     load.unloadFirst = load.keepEngine = false;
+    load.check = {};
     std::snprintf(load.name, sizeof load.name, "%s", name);
     load.wanted = true;  // ServiceLoader sends it
 }
@@ -845,7 +849,13 @@ void App::HandleLoadResult(const LoadResult& result) {
     if (result.serial != load.serial) return;  // another file was picked since
 
     if (file) {
-        AssignFile(track, std::move(file), load.name, load.downmix);
+        // The files of a project bring their checksums, and maybe a new path. That is not a change by the user,
+        // so it must not lead to a question about unsaved changes.
+        const bool unchanged = load.keepEngine && WriteProject(CollectProject()) == savedProject_;
+        // With another file in its place, the project goes on asking for the one it was made with.
+        AssignFile(track, std::move(file), result.name, load.downmix, result.changed ? load.check : result.check);
+        sources_[track].changed = result.changed;
+        if (unchanged) savedProject_ = WriteProject(CollectProject());
         sampler_.status = SamplerState::Status::Idle;
         return;
     }
@@ -898,7 +908,7 @@ void App::ServiceLoader() {
         TrackLoad& load = loads_[t];
         if (!load.wanted) continue;
         if (!PreviewInTheWay(load.name) && loadingTrack_ < 0 && (!load.unloadFirst || unloaded) &&
-            loader_.RequestLoad(t, load.serial, load.name, load.downmix)) {
+            loader_.RequestLoad(t, load.serial, load.name, load.downmix, load.check)) {
             load.wanted = load.unloadFirst = false;
             loadingTrack_ = t;
         } else {
@@ -927,7 +937,7 @@ void App::ServiceLoader() {
 }
 
 template <size_t Size>
-static void ShowFolder(char (&to)[Size], const std::string& folder) {
+static void ShowPath(char (&to)[Size], const std::string& folder) {
     // The end of a long path says more than its start.
     std::snprintf(to, Size, "%s", folder.c_str() + (folder.size() >= Size ? folder.size() - (Size - 1) : 0));
 }
@@ -960,7 +970,7 @@ void App::PublishSampler() {
         s.patch[0] = 0;
 
     const FileList& list = loader_.Files();
-    ShowFolder(s.folder, loader_.Folder());
+    ShowPath(s.folder, loader_.Folder());
     s.listRead = list.revision != 0;
     s.folderFound = list.folderFound;
     s.fileCount = list.count;
@@ -970,7 +980,7 @@ void App::PublishSampler() {
     s.selectedRow = selectedFile_ - first;
     for (int i = 0; i < s.rowCount; ++i) {
         s.rows[i] = {};
-        std::strncpy(s.rows[i].name, list.files[first + i].name, sizeof s.rows[i].name - 1);
+        ShowPath(s.rows[i].name, list.files[first + i].name);
         s.rows[i].bytes = list.files[first + i].bytes;
     }
     BrowserState& b = s.browser;
@@ -983,7 +993,7 @@ void App::PublishSampler() {
     const int top = std::max(0, std::min(chosen - kBrowserRows / 2, entries - kBrowserRows));
     b.rowCount = std::min(kBrowserRows, entries - top);
     b.selectedRow = chosen - top;
-    std::snprintf(b.bank, sizeof b.bank, "%.39s", voices && shown.count > 0 ? shown.name : "");
+    std::snprintf(b.bank, sizeof b.bank, "%.39s", voices && shown.count > 0 ? FileNameOf(shown.name) : "");
     for (int i = 0; i < b.rowCount; ++i) {
         if (voices) {
             char voice[11];
@@ -994,7 +1004,7 @@ void App::PublishSampler() {
         }
         const SampleFile& listed = list.files[shown.files[top + i]];
         b.rows[i] = {};
-        std::strncpy(b.rows[i].name, listed.name, sizeof b.rows[i].name - 1);
+        ShowPath(b.rows[i].name, listed.name);
         b.rows[i].bytes = listed.bytes;
     }
     s.poolUsed = uint32_t(samplePool_.Used());
@@ -1033,6 +1043,7 @@ ProjectData App::CollectProject() const {
         track.sendB = model_.sendB[t].load(relaxed);
         track.pump = model_.pump[t].load(relaxed);
         std::memcpy(track.file, source.file, sizeof track.file);
+        track.check = source.check;
         track.downmix = source.downmix;
         track.hasPatch = source.hasPatch;
         track.patch = source.patch;
@@ -1085,6 +1096,12 @@ void App::ApplyProject(const ProjectData& p) {
     bank_.songChain = p.songChain;
     sceneStartStep_ = 0;
     std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
+    bank_.sceneFilledMask = 0;
+    for (int i = 0; i < kNumScenes; ++i) {
+        bool used = scenes_[i].inChain || scenes_[i].mutedMask != 0;
+        for (uint8_t slot : scenes_[i].patternIdx) used = used || slot != 0;
+        if (used) bank_.sceneFilledMask |= uint8_t(1u << i);
+    }
     model_.muted.store(p.muted, relaxed);
     model_.solo.store(0, relaxed);
     SyncTrackMutes();
@@ -1103,6 +1120,8 @@ void App::ApplyProject(const ProjectData& p) {
 
         TrackSource& source = sources_[t];
         std::memcpy(source.file, track.file, sizeof source.file);
+        source.check = track.check;
+        source.changed = false;
         source.downmix = track.downmix;
         source.hasPatch = track.hasPatch;
         source.patch = track.patch;
@@ -1111,6 +1130,7 @@ void App::ApplyProject(const ProjectData& p) {
         ++load.serial;  // whatever is still on its way belongs to the old project
         load.wanted = load.unloadFirst = load.keepEngine = track.file[0] != 0;
         load.downmix = track.downmix;
+        load.check = track.check;
         std::memcpy(load.name, track.file, sizeof load.name);
 
         // SAMPLER and SOUNDFONT are silent until their file has arrived.
@@ -1153,8 +1173,25 @@ void App::SelectProject(int direction) {
 void App::SaveProject(bool asNew) {
     if (projectBusy_) return;
     savingProject_ = WriteProject(CollectProject());
-    projectBusy_ = loader_.RequestSaveProject(asNew || projectFromNewer_ ? "" : projectName_, savingProject_);
+    // A bundle stays as it was made. Changes to it go into a project of their own.
+    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_);
+    projectBusy_ = loader_.RequestSaveProject(newFile ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
+    PublishSampler();
+}
+
+// Only of a saved project, so that a bundle never differs from the project it is named after.
+void App::MakeBundle() {
+    if (projectBusy_) return;
+    ProjectState& state = sampler_.project;
+    const std::string text = WriteProject(CollectProject());
+    if (projectName_[0] == 0 || IsBundleName(projectName_) || projectFromNewer_ || text != savedProject_) {
+        state.status = ProjectState::Status::Error;
+        std::snprintf(state.message, sizeof state.message, "SAVE THE PROJECT FIRST");
+    } else {
+        projectBusy_ = loader_.RequestBundle(projectName_, text);
+        if (projectBusy_) state.status = ProjectState::Status::Bundling;
+    }
     PublishSampler();
 }
 
@@ -1188,6 +1225,10 @@ void App::ServiceProjects() {
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
             continue;
         }
+        if (result.bundled) {
+            state.status = ProjectState::Status::Bundled;
+            continue;
+        }
         if (result.saved) {
             savedProject_ = savingProject_;
             projectFromNewer_ = false;  // that went into a file of its own
@@ -1218,11 +1259,20 @@ void App::ServiceProjects() {
     if (changed) PublishSampler();
 }
 
+template <size_t Size>
+static void ShowProjectName(char (&to)[Size], const char* name) {
+    const int length = int(std::strlen(name));
+    if (IsBundleName(name))
+        std::snprintf(to, Size, "BUNDLE " MONAD_BULLET " %.*s", std::min(length - 1, int(Size) - 12), name);
+    else
+        std::snprintf(to, Size, "%.*s", int(Size) - 1, name);
+}
+
 void App::PublishProject() {
     ProjectState& p = sampler_.project;
     const FileList& list = loader_.Projects();
-    std::snprintf(p.name, sizeof p.name, "%.39s", projectName_);
-    ShowFolder(p.folder, loader_.ProjectFolder());
+    ShowProjectName(p.name, projectName_);
+    ShowPath(p.folder, loader_.ProjectFolder());
     p.listRead = list.revision != 0;
     p.count = list.count;
     p.selected = std::min(selectedProject_, std::max(0, list.count - 1));
@@ -1231,7 +1281,7 @@ void App::PublishProject() {
     p.selectedRow = p.selected - top;
     for (int i = 0; i < p.rowCount; ++i) {
         p.rows[i] = {};
-        std::snprintf(p.rows[i].name, sizeof p.rows[i].name, "%.63s", list.files[top + i].name);
+        ShowProjectName(p.rows[i].name, list.files[top + i].name);
         p.rows[i].bytes = list.files[top + i].bytes;
     }
     for (int t = 0; t < kNumTracks; ++t) {
@@ -1243,8 +1293,9 @@ void App::PublishProject() {
             Dx7PatchName(sources_[t].patch, voice);
             std::snprintf(track.file, sizeof track.file, "%s", voice);
         } else if (sources_[t].file[0]) {
-            std::snprintf(track.file, sizeof track.file, "%.31s", sources_[t].file);
+            std::snprintf(track.file, sizeof track.file, "%.31s", FileNameOf(sources_[t].file));
             track.load = loads_[t].wanted || loadingTrack_ == t ? ProjectState::Load::Waiting
+                         : trackFile_[t] && sources_[t].changed ? ProjectState::Load::Changed
                          : trackFile_[t]                        ? ProjectState::Load::Done
                                                                 : ProjectState::Load::Missing;
         }
@@ -1801,6 +1852,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.index == uint8_t(Button::Duplicate)) {
                 const bool down = e.value >= 0.5f;
+                if (down && Overlay(model_.overlay.load(relaxed)) == Overlay::File) {
+                    MakeBundle();
+                    break;
+                }
                 dupHeld_ = down;
                 model_.dupHeld.store(down, relaxed);
                 if (down && shiftHeld_) {

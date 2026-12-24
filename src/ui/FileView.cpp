@@ -32,6 +32,8 @@ Title TitleOf(const UiState& s, int screen) {
         case ProjectState::Status::LoadedPart: status = "Partly loaded. Saves as a new project.", t.color = kNotice; break;
         case ProjectState::Status::Saved: status = "Saved", t.color = kPlay; break;
         case ProjectState::Status::Confirm: status = "Changes are not saved! Push again to load.", t.color = kNotice; break;
+        case ProjectState::Status::Bundling: status = "Making a bundle", t.color = kNotice; break;
+        case ProjectState::Status::Bundled: status = "Bundle made", t.color = kPlay; break;
         case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
     std::snprintf(t.detail, sizeof t.detail, "%s", status);
@@ -68,11 +70,13 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
         fb.RoundFill({kLeft, base - 12, 14, 14}, 3, kTrackColors[t]);
         fb.TextCentered(kFontLabel, kLeft + 7, base, number, kBlack);
         fb.Text(kFontBodyBold, kLeft + 26, base, EngineTitle(track.engine), kText);
-        fb.TextFit(kFontBody, ColumnX(1), base, 2 * kColumnW, track.file, kDim);
+        fb.TextFit(kFontBody, ColumnX(1), base, 2 * kColumnW - 12, track.file, kDim);
         if (track.load == ProjectState::Load::Waiting)
             fb.TextRight(kFontBody, kRight, base, "loading", kNotice);
         else if (track.load == ProjectState::Load::Missing)
             fb.TextRight(kFontBody, kRight, base, "not found", kRecord);
+        else if (track.load == ProjectState::Load::Changed)
+            fb.TextRight(kFontBody, kRight, base, "not the same file", kNotice);
     }
 }
 
@@ -80,10 +84,11 @@ void DrawHelp(Framebuffer& fb, const UiState&, int) {
     fb.Fill(kHelp, kBlack);
     fb.Fill({kLeft, kHelp.y + 8, kWidth, 1}, kRaised);
     constexpr int kHalf = kLeft + 2 * kColumnW;
-    Hint(fb, kLeft, kHelp.y + 34, "PUSH 4D", "load the project");
-    Hint(fb, kHalf, kHelp.y + 34, "SHIFT + FILE", "save");
-    Hint(fb, kLeft, kHelp.y + 58, "FILE", "close");
-    Hint(fb, kHalf, kHelp.y + 58, "SHIFT + PUSH 4D", "save as new");
+    Hint(fb, kLeft, kHelp.y + 28, "PUSH 4D", "load the project");
+    Hint(fb, kHalf, kHelp.y + 28, "SHIFT + FILE", "save");
+    Hint(fb, kLeft, kHelp.y + 49, "DUPLICATE", "make a bundle");
+    Hint(fb, kHalf, kHelp.y + 49, "SHIFT + PUSH 4D", "save as new");
+    Hint(fb, kLeft, kHelp.y + 70, "FILE", "close");
 }
 
 }  // namespace file

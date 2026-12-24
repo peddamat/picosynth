@@ -223,7 +223,7 @@ static void TestRandom() {
                 }
                 case 30: {
                     ProjectState& p = g_sampler.project;
-                    p.status = ProjectState::Status(random(8));
+                    p.status = ProjectState::Status(random(10));
                     std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
                     std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
                     std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
@@ -237,7 +237,7 @@ static void TestRandom() {
                     for (ProjectState::Track& track : p.tracks) {
                         track.engine = EngineId(random(kNumEngines));
                         std::snprintf(track.file, sizeof track.file, "FILE_%d.wav", random(100));
-                        track.load = ProjectState::Load(random(4));
+                        track.load = ProjectState::Load(random(5));
                     }
                     break;
                 }
@@ -470,6 +470,7 @@ static void WritePictures(const std::string& folder) {
     std::snprintf(project.tracks[3].file, 32, "BASS    1");
     std::snprintf(project.tracks[4].file, 32, "Amen_Break_165.wav");
     std::snprintf(project.tracks[5].file, 32, "General_User.sf2");
+    std::snprintf(project.rows[2].name, sizeof project.rows[2].name, "BUNDLE " MONAD_BULLET " Night Bus");
     project.tracks[4].load = ProjectState::Load::Waiting, project.tracks[5].load = ProjectState::Load::Missing;
     project.status = ProjectState::Status::Confirm;
     s.overlay = Overlay::File;

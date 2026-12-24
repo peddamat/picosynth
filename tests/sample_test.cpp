@@ -772,6 +772,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
         t.level = part(), t.pan = part(), t.sendB = part(), t.pump = part();
         if (pick(2)) std::snprintf(t.file, sizeof t.file, "a \"file\" = %d \xC3\xBC.wav", pick(100));
         if (t.file[0]) t.downmix = pick(2) != 0;
+        if (t.file[0] && pick(2)) t.check = {uint64_t(random()) * 3u, uint32_t(random()) << pick(9), true};
         t.hasPatch = pick(2) != 0;
         if (t.hasPatch)
             for (uint8_t& b : t.patch.bytes) b = uint8_t(pick(256));
@@ -832,6 +833,7 @@ static std::string DescribeProject(const ProjectData& p) {
         FormatPan(track.pan, text, sizeof text);
         add(" pan %s send b %.3f pump %.3f file '%s' mono %d", text, double(track.sendB), double(track.pump), track.file,
             int(track.downmix));
+        if (track.check.known) add(" bytes %llu crc %08x", (unsigned long long)(track.check.bytes), unsigned(track.check.crc));
         unsigned sum = 0;
         for (uint8_t b : track.patch.bytes) sum = sum * 31u + b;
         add(" patch %d %08x\n", int(track.hasPatch), track.hasPatch ? sum : 0u);
@@ -946,14 +948,22 @@ static void TestProjectFormat() {
     const SeqStep& step = back->tracks[0].patterns[0].steps[3];
     CHECK(step.active && step.note == 40 && step.gate == 16 && step.condA == 2 && step.condB == 3 && FindLock(step, kLockPan));
 
+    CHECK(read(head2 + "file 1 path=\"breaks/../amen.wav\"\nend\n") == LoadError::BadProject);
+    CHECK(read(head2 + "file 1 path=\"breaks/a..b/amen.wav\" bytes=5000000000 crc32=0000000a\nend\n") == LoadError::None &&
+          !back->fromNewer);
+    CHECK(std::string(back->tracks[0].file) == "breaks/a..b/amen.wav" && back->tracks[0].check == (FileCheck{5000000000u, 10, true}));
+    CHECK(read(head2 + "file 1 path=\"a.wav\" crc32=8c1f02aa\nend\n") == LoadError::None && !back->tracks[0].check.known,
+          "half a check is none");
+
     // What a later version may write is left out, and reported.
+    const std::string tooLong = "file 1 path=\"" + std::string(100, 'a') + "/" + std::string(100, 'b') + "\"";
     for (const char* newer : {"colour 1 2 3", "colour a=\"", "tempo groove=3", "track 9 engine=dx7", "track 1 engine=organ",
                               "param 1 warmth=0.5", "track 1 engine=plaits\nparam 1 model=vowel", "step 1 1 17 note=48",
                               "step 1 5 1 note=48", "step 1 1 1 note=48,51,55", "step 1 1 1 gate=3.5", "step 1 1 1 nudge=-0.08",
                               "step 1 1 1 ratchet=8", "step 1 1 1 cond=first", "step 1 1 1 lock.warmth=1", "pattern 1 1 length=32",
                               "step 1 1 1 lock.pan=0 lock.level=0 lock.sendb=0 lock.reso=0 lock.cutoff=0", "scene 9 bars=1",
                               "scene 1 patterns=1,1,1,1,1,1,1,1,1", "scene 1 patterns=5", "song muted=1,9", "fx clouds.mode=spectral",
-                              "fx pump.source=9", "file 1 path=\"breaks/amen.wav\"", "file 1 path=\"a.wav\" crc32=8c1f02aa",
+                              "fx pump.source=9", "file 1 path=\"a.wav\" sha256=00", tooLong.c_str(),
                               "key scale=phrygian", "patch 1 dx9=00", "macro 5 value=1", "macro 1 curve=2",
                               "macro 1 cutoff=9:0.5", "macro 1 cutoff=1", "macro 1 cutoff=1:0.5:0.2:log", "macro 1 timbre=1:0.5",
                               "macro 1 cutoff=1:0.5 reso=1:0.5 decay=1:0.5 level=1:0.5 pan=1:0.5"})
@@ -967,6 +977,9 @@ static void TestProjectFormat() {
                             "pattern 1 1 length=0", "scene 1 patterns=1,,1", "scene 1 bars=0", "song muted=0", "meta title=\"open",
                             "meta title=\"a\"b", "meta title=\"a\\", "file 1 path=\"../secret.wav\"", "file 1 path=\"/etc/passwd\"",
                             "file 1 path=\"a/../../b.wav\"", "file 1 path=\"C:x.wav\"", "file 1 path=\"a\\\\b.wav\"", "file 1 path=\"\"",
+                            "file 1 path=\"a//b.wav\"", "file 1 path=\"a/\"", "file 1 path=\"./a.wav\"", "file 1 path=\"..\"",
+                            "file 1 bytes=-1", "file 1 bytes=1e9", "file 1 bytes=9999999999999999999", "file 1 crc32=8C1F02AA",
+                            "file 1 crc32=1", "file 1 crc32=0x1f02aa",
                             "patch 1 dx7=00ff", "macro value=1", "macro 0 value=1", "macro 1 value=2", "macro 1 cutoff=0:0.5",
                             "macro 1 cutoff=1:1.5", "macro 1 cutoff=1:", "macro 1 cutoff=1:0.5:", "macro 1 cutoff=1:0.5:9",
                             "macro 1 cutoff=1:nan"})
@@ -1017,7 +1030,7 @@ static void TestSavedProjects() {
         CHECK(p->fromNewer == (name.find("newer") != std::string::npos), "%s", name.c_str());
         CHECK(ReadProject(WriteProject(*p), *again) == LoadError::None && DescribeProject(*again) == expected, "%s", name.c_str());
     }
-    CHECK(count >= 7);
+    CHECK(count >= 9);
 }
 
 static ProjectResult NextProject(SampleLoader& loader) {
@@ -1039,7 +1052,8 @@ static void TestProjectFiles() {
     const std::string one = WriteProject(RandomProject(random)), two = WriteProject(RandomProject(random));
     SamplePool pool;
     {
-        SampleLoader loader(pool);
+        const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+        SampleLoader& loader = *loaderMemory;
         loader.SetFolder(folder.u8string());
         loader.SetProjectFolder(projects.u8string());
         loader.Start();
@@ -1069,13 +1083,45 @@ static void TestProjectFiles() {
         CHECK(NextProject(loader).error == LoadError::CannotOpen);
         for (const auto& entry : fs::directory_iterator(projects)) CHECK(entry.path().extension() != ".tmp");
 
+        // Saving over a project keeps the five before it. Saving the same again keeps the old ones too.
+        const fs::path history = projects / ".history";
+        CHECK(FileText(history / "PROJECT_001.1.monad") == one && !fs::exists(history / "PROJECT_001.2.monad"));
+        std::vector<std::string> texts;
+        for (int i = 0; i < 7; ++i) {
+            texts.push_back(WriteProject(RandomProject(random)));
+            for (int twice = 0; twice < 2; ++twice) {
+                loader.RequestSaveProject("PROJECT_001.monad", texts.back());
+                CHECK(NextProject(loader).error == LoadError::None);
+            }
+        }
+        CHECK(FileText(projects / "PROJECT_001.monad") == texts[6]);
+        for (int n = 1; n <= kProjectVersions; ++n)
+            CHECK(FileText(history / ("PROJECT_001." + std::to_string(n) + ".monad")) == texts[size_t(6 - n)], "version %d", n);
+        CHECK(std::distance(fs::directory_iterator(history), fs::directory_iterator()) == kProjectVersions);
+        const FileList& list = loader.Projects();
+        for (int i = 0; i < list.count; ++i) CHECK(std::strchr(list.files[i].name, '/') == nullptr);
+        // The power failed while they were moved up: only the ones before the gap move.
+        fs::remove(history / "PROJECT_001.2.monad");
+        loader.RequestSaveProject("PROJECT_001.monad", two);
+        CHECK(NextProject(loader).error == LoadError::None);
+        CHECK(FileText(history / "PROJECT_001.1.monad") == texts[6] && FileText(history / "PROJECT_001.2.monad") == texts[5] &&
+              FileText(history / "PROJECT_001.3.monad") == texts[3]);
+        // Without room for the old version, the new one is still saved.
+        fs::remove_all(history);
+        WriteFile(history, "in the way");
+        loader.RequestSaveProject("PROJECT_001.monad", one);
+        CHECK(NextProject(loader).error == LoadError::None && FileText(projects / "PROJECT_001.monad") == one);
+        loader.RequestSaveProject("PROJECT_001.monad", two);
+        CHECK(NextProject(loader).error == LoadError::None);
+
         // A save that still waits when the program ends is done, and does not take an old name.
         for (int i = 0; i < 3; ++i) loader.RequestSaveProject("", one);
         loader.Stop();
         CHECK(FileText(projects / "PROJECT_001.monad") == two && FileText(projects / "PROJECT_045.monad") == one);
     }
     WriteFile(folder / "in the way", "x");
-    SampleLoader blocked(pool);
+    const auto blockedMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& blocked = *blockedMemory;
     blocked.SetProjectFolder((folder / "in the way").u8string());
     blocked.Start();
     blocked.RequestSaveProject("", one);
@@ -1092,7 +1138,8 @@ static void TestPreviewLoading() {
     WriteFile(folder / "long.wav", MakeWav(spec, std::vector<float>(size_t(spec.rate) * 6, 0.25f)));
     WriteFile(folder / "font.sf2", SoundFontMaker::Make());
     SamplePool pool;
-    SampleLoader loader(pool);
+    const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& loader = *loaderMemory;
     loader.SetFolder(folder.u8string());
     loader.Start();
 
@@ -1130,6 +1177,213 @@ static void TestPreviewLoading() {
     fs::remove_all(folder);
 }
 
+static FileCheck CheckOf(const std::string& bytes) { return {bytes.size(), Crc32(0, bytes.data(), bytes.size()), true}; }
+
+// The checksum of a file that is read once, in the order its reader likes, is that of the whole file.
+static void TestChecksum() {
+    CHECK(Crc32(0, "123456789", 9) == 0xCBF43926u && Crc32(Crc32(0, "1234", 4), "56789", 5) == 0xCBF43926u);
+    WavSpec spec;
+    const std::string wav = MakeWav(spec, std::vector<float>(30000, 0.1f)), font = SoundFontMaker::Make();
+    const auto insert = [&](size_t size) {  // a chunk before the first one, and something after the last
+        std::string chunk = "junk";
+        for (int i = 0; i < 4; ++i) chunk += char(uint8_t(size >> (8 * i)));
+        for (size_t i = 0; i < size; ++i) chunk += char(uint8_t(i * 7));
+        return wav.substr(0, 12) + chunk + wav.substr(12) + "tail";
+    };
+    for (const auto& file : {wav, insert(100), insert(65536), insert(300000), font}) {
+        std::istringstream in(file);
+        SamplePool pool;
+        LoadOptions options;
+        options.name = file == font ? "a.sf2" : "a.wav";
+        LoadError error = LoadError::None;
+        FileCheck check;
+        const LoadedFile loaded = ReadSampleFile(in, pool, options, error, check);
+        CHECK(loaded && check == CheckOf(file), "%d bytes, %d checked", int(file.size()), int(check.bytes));
+        std::istringstream plain(file);
+        const LoadedFile same = ReadSampleFile(plain, pool, options, error);
+        CHECK(same.Bytes() == loaded.Bytes());
+        if (same.sample) CHECK(std::memcmp(same.sample->Data(), loaded.sample->Data(), same.sample->frames * 2) == 0);
+    }
+}
+
+// Files in subfolders, and what happens to those of a project that were moved or replaced.
+static void TestMovedFiles() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_moved_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "breaks" / "old");
+    fs::create_directories(folder / ".hidden");
+    WavSpec spec;
+    const std::string a = MakeWav(spec, std::vector<float>(1000, 0.1f)), b = MakeWav(spec, std::vector<float>(1000, 0.2f)),
+                      longer = MakeWav(spec, std::vector<float>(1500, 0.1f));
+    WriteFile(folder / "breaks" / "amen.wav", a);
+    WriteFile(folder / ".hidden" / "no.wav", a);
+    SamplePool pool;
+    const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& loader = *loaderMemory;
+    loader.SetFolder(folder.u8string() + "/");
+    loader.Start();
+    loader.RequestList();
+    WaitFor([&] { return loader.Files().revision == 1; }, "file list");
+    CHECK(loader.Files().count == 1 && std::string(loader.Files().files[0].name) == "breaks/amen.wav");
+
+    // Says which file came, and whether it is the right one.
+    const auto load = [&](const char* name, const FileCheck& check, const char* found, bool changed) {
+        loader.RequestLoad(0, 1, name, false, check);
+        const LoadResult result = NextResult(loader);
+        const std::unique_ptr<LoadedFile> file(result.file);
+        CHECK(file && result.error == LoadError::None && std::string(result.name) == found, "%s", result.name);
+        CHECK(result.changed == changed && file->sample->name == FileNameOf(found));
+        CHECK(result.check == CheckOf(FileText(folder / fs::u8path(found))));
+    };
+    load("breaks/amen.wav", {}, "breaks/amen.wav", false);
+    load("breaks/amen.wav", CheckOf(a), "breaks/amen.wav", false);
+    load("breaks/amen.wav", CheckOf(b), "breaks/amen.wav", true);
+    load("breaks/amen.wav", CheckOf(longer), "breaks/amen.wav", true);
+    // Moved, with other files of its name around.
+    fs::rename(folder / "breaks" / "amen.wav", folder / "breaks" / "old" / "Amen.WAV");
+    fs::create_directories(folder / "a");
+    WriteFile(folder / "a" / "amen.wav", b);
+    load("breaks/amen.wav", CheckOf(a), "breaks/old/Amen.WAV", false);
+    // Another one of the same size, a larger one, or a broken one in its old place.
+    WriteFile(folder / "breaks" / "amen.wav", b);
+    load("breaks/amen.wav", CheckOf(a), "breaks/old/Amen.WAV", false);
+    WriteFile(folder / "breaks" / "amen.wav", longer);
+    load("breaks/amen.wav", CheckOf(a), "breaks/old/Amen.WAV", false);
+    WriteFile(folder / "breaks" / "amen.wav", std::string(a.size(), 'x'));
+    load("breaks/amen.wav", CheckOf(a), "breaks/old/Amen.WAV", false);
+
+    // Without a checksum, or with a wrong one, no other file is taken.
+    fs::remove(folder / "breaks" / "amen.wav");
+    for (const FileCheck& check : {FileCheck(), CheckOf(longer)}) {
+        loader.RequestLoad(0, 1, "breaks/amen.wav", false, check);
+        const LoadResult result = NextResult(loader);
+        CHECK(!result.file && result.error == LoadError::CannotOpen && !result.changed);
+    }
+    CHECK(pool.Used() == 0);
+    loader.Stop();
+    fs::remove_all(folder);
+}
+
+// Makes bundles, and plays them on a card that has nothing else.
+static void TestBundles() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_bundle_test_" + std::to_string(std::random_device()()));
+    const fs::path samples = folder / "SAMPLES", bundles = folder / "BUNDLES", bundle = bundles / "Night Bus";
+    fs::create_directories(samples / "breaks");
+    WavSpec spec;
+    const std::string a = MakeWav(spec, std::vector<float>(100000, 0.1f)), b = MakeWav(spec, std::vector<float>(100000, 0.2f)),
+                      font = SoundFontMaker::Make();
+    WriteFile(samples / "breaks" / "amen.wav", a);
+    WriteFile(samples / "font.sf2", font);
+    const auto project = std::make_unique<ProjectData>();
+    const auto assign = [&](int track, const char* name, const FileCheck& check) {
+        std::snprintf(project->tracks[track].file, sizeof project->tracks[track].file, "%s", name);
+        project->tracks[track].check = check;
+    };
+    assign(0, "breaks/amen.wav", CheckOf(a));
+    assign(3, "font.sf2", CheckOf(font));
+    assign(5, "breaks/amen.wav", CheckOf(a));  // the same on two tracks
+
+    SamplePool pool;
+    const auto with = [&](const fs::path& sampleFolder, const fs::path& bundleFolder, auto use) {
+        const auto loader = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+        loader->SetFolder(sampleFolder.u8string());
+        loader->SetProjectFolder((folder / "PROJECTS").u8string());
+        loader->SetBundleFolder(bundleFolder.u8string());
+        loader->Start();
+        use(*loader);
+        loader->Stop();
+    };
+    const auto make = [&](SampleLoader& loader, LoadError expected) {
+        CHECK(loader.RequestBundle("Night Bus.monad", WriteProject(*project)));
+        const ProjectResult made = NextProject(loader);
+        CHECK(made.bundled && !made.saved && !made.project && std::string(made.name) == "Night Bus/");
+        CHECK(made.error == expected, "%s", LoadErrorText(made.error));
+        int entries = 0;  // nothing unfinished stays
+        if (fs::exists(bundles))
+            for (const auto& entry : fs::directory_iterator(bundles)) entries += entry.path().filename() != "Night Bus" ? 100 : 1;
+        CHECK(entries <= 1, "%d", entries);
+    };
+    const auto isWhole = [&](const std::string& text) {
+        return FileText(bundle / "Night Bus.monad") == text && FileText(bundle / "samples" / "breaks" / "amen.wav") == a &&
+               FileText(bundle / "samples" / "font.sf2") == font;
+    };
+    with(samples, bundles, [&](SampleLoader& loader) {
+        make(loader, LoadError::None);
+        const std::string first = WriteProject(*project);
+        CHECK(isWhole(first));
+        // Listed after the projects, with the size of everything in it. Unfinished ones and other folders are not.
+        fs::create_directories(bundles / ".Half.new");
+        WriteFile(bundles / ".Half.new" / ".Half.new.monad", first);
+        fs::create_directories(bundles / "Other");
+        loader.RequestSaveProject("Zebra.monad", first);
+        CHECK(NextProject(loader).saved);
+        const FileList& list = loader.Projects();
+        CHECK(list.count == 2 && std::string(list.files[0].name) == "Zebra.monad" && std::string(list.files[1].name) == "Night Bus/");
+        CHECK(list.files[1].bytes == first.size() + a.size() + font.size());
+        fs::remove_all(bundles / ".Half.new");
+        fs::remove_all(bundles / "Other");
+
+        // If a file is missing, was replaced or was never read, the bundle from before stays.
+        project->bpm = 99.0f;
+        assign(6, "gone.wav", CheckOf(b));
+        make(loader, LoadError::FileMissing);
+        assign(6, "font.sf2", {});
+        make(loader, LoadError::FileMissing);
+        assign(6, "breaks/amen.wav", CheckOf(b));
+        make(loader, LoadError::FileMissing);
+        assign(6, "", {});
+        CHECK(isWhole(first));
+        // One that has moved is found, and goes where the project looks for it.
+        fs::create_directories(samples / "new");
+        fs::rename(samples / "breaks" / "amen.wav", samples / "new" / "amen.wav");
+        WriteFile(samples / "breaks" / "amen.wav", b);
+        make(loader, LoadError::None);
+        CHECK(isWhole(WriteProject(*project)));
+        // The power failed after the old one was put aside.
+        fs::rename(bundle, bundles / ".Night Bus.old");
+        fs::remove_all(samples / "new");
+        make(loader, LoadError::None);
+        CHECK(isWhole(WriteProject(*project)));
+    });
+
+    // On another card. Its own file of that name is not taken, and the project keeps its names.
+    const fs::path other = folder / "other card";
+    fs::create_directories(other / "SAMPLES" / "breaks");
+    fs::create_directories(other / "BUNDLES");
+    WriteFile(other / "SAMPLES" / "breaks" / "amen.wav", b);
+    fs::rename(bundle, other / "BUNDLES" / "Night Bus");
+    with(other / "SAMPLES", other / "BUNDLES", [&](SampleLoader& loader) {
+        loader.RequestLoadProject("Night Bus/");
+        const ProjectResult opened = NextProject(loader);
+        const std::unique_ptr<ProjectData> loaded(opened.project);
+        CHECK(loaded && !opened.bundled && WriteProject(*loaded) == WriteProject(*project));
+        for (const int t : {0, 3}) {
+            const ProjectTrack& track = project->tracks[t];
+            loader.RequestLoad(t, 1, track.file, false, track.check);
+            const LoadResult result = NextResult(loader);
+            const std::unique_ptr<LoadedFile> file(result.file);
+            CHECK(file && !result.changed && result.check == track.check && std::string(result.name) == track.file);
+        }
+        loader.RequestLoad(0, 1, "breaks/amen.wav", false);
+        const LoadResult own = NextResult(loader);
+        const std::unique_ptr<LoadedFile> file(own.file);
+        CHECK(file && own.check == CheckOf(b), "without a checksum it is the one in the sample folder");
+        loader.RequestLoadProject("gone/");
+        CHECK(NextProject(loader).error == LoadError::CannotOpen);
+    });
+    WriteFile(folder / "in the way", "x");
+    WriteFile(samples / "breaks" / "amen.wav", a);
+    with(samples, folder / "in the way", [&](SampleLoader& loader) {
+        loader.RequestBundle("Night Bus.monad", WriteProject(*project));
+        CHECK(NextProject(loader).error == LoadError::WriteFailed);
+        // Still waiting, or being copied, when the program ends.
+        for (int i = 0; i < 3; ++i) loader.RequestBundle("Night Bus.monad", WriteProject(*project));
+    });
+    CHECK(pool.Used() == 0);
+    fs::remove_all(folder);
+}
+
 static void TestLoader() {
     // Several builds may run their tests at the same time, so each run needs its own folder.
     const std::string unique = std::to_string(std::random_device()());
@@ -1150,7 +1404,8 @@ static void TestLoader() {
 
     SamplePool pool(20000);
     {
-        SampleLoader loader(pool);
+        const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+        SampleLoader& loader = *loaderMemory;
         loader.SetFolder(folder.u8string());
         CHECK(loader.Files().revision == 0);
         loader.Start();
@@ -1199,7 +1454,8 @@ static void TestLoader() {
 
         // A SoundFont is kept once too. There is no mono version of it.
         SamplePool roomy;
-        SampleLoader fonts(roomy);
+        const auto fontsMemory = std::make_unique<SampleLoader>(roomy);  // too large for the stack on Windows
+        SampleLoader& fonts = *fontsMemory;
         fonts.SetFolder(folder.u8string());
         fonts.Start();
         fonts.RequestLoad(1, 1, "d.SF2", false);
@@ -1217,7 +1473,8 @@ static void TestLoader() {
     }
     CHECK(pool.Used() == 0, "Stop must free results nobody took");
 
-    SampleLoader missing(pool);
+    const auto missingMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& missing = *missingMemory;
     missing.SetFolder((folder / "no such folder").u8string());
     missing.Start();
     missing.RequestList();
@@ -1254,6 +1511,9 @@ int main(int argc, char** argv) {
     TestProjectFiles();
     TestPreviewVoice();
     TestPreviewLoading();
+    TestChecksum();
+    TestMovedFiles();
+    TestBundles();
     TestLoader();
     std::puts("sample_test ok");
 }

@@ -109,8 +109,8 @@ void DrawTarget(Framebuffer& fb, const UiState& s, int target) {
         char text[24];
         std::snprintf(text, sizeof text, "%d%%", Percent(v));
         const int base = std::max(top + 9, std::min(top + height, y(v) + 4));
-        fb.Text(kFontBody, x + 27, base, name, kFaint);
-        fb.TextRight(kFontBodyBold, x + 84, base, text, kText);
+        fb.Text(kFontBody, x + 23, base, name, kFaint);
+        fb.TextRight(kFontBodyBold, x + 91, base, text, kText);
     };
     if (std::abs(low - high) >= 24) label(range.from, "from");
     label(range.to, "to");

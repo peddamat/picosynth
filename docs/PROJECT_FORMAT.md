@@ -1,7 +1,7 @@
 # Project file format, version 2
 
-Status: approved by the owner on 23 December 2026. **The format itself is done (8a).** Samples with a checksum, save
-history (8b), bundles (8c) and demo songs (8d) are not.
+Status: approved by the owner on 23 December 2026. **The format itself (8a), samples with a checksum and
+save history (8b), and bundles (8c) are done.** Demo songs (8d) exist, but the owner has not listened to them yet.
 
 ## Why a version 2
 
@@ -76,7 +76,7 @@ fx pump.source=1 pump.release=0.5
 macro 1 value=0.6 cutoff=1:0.5:0.6 level=3:-0.25:0.75
 track 1 engine=sampler pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
 param 1 start=0 end=1 slices=8 pitch=0 cutoff=0.9 reso=0 decay=1 fxsend=0
-file 1 path="amen.wav" mono=off
+file 1 path="breaks/amen.wav" mono=off bytes=1058444 crc32=8c1f02aa
 pattern 1 1 length=12 euclid=5 rotate=0
 step 1 1 1 note=48 vel=108 gate=1
 step 1 1 5 note=48 vel=108 lock.cutoff=0.3 lock.decay=0.6
@@ -113,12 +113,15 @@ from those. The names of the first four knobs depend on the engine, as on the sc
   `sample_test` compares them, which catches a changed range, default or name. After adding something to the
   format, add a project there: `sample_test describe FILE` prints the values.
 
-Planned for 8b:
-
-- **Samples carry a path, size and checksum:** `file 1 path="breaks/amen.wav" bytes=1058444 crc32=8c1f02aa`.
-  Subfolders are allowed, `..` is not. A missing file is searched for by name and accepted if the checksum matches.
-  A mismatch is shown on screen.
-- **Saves keep history.** The last 5 versions of each project stay on the card.
+- **Samples carry a path, size and checksum.** The path starts at the sample folder and uses `/`. Subfolders are
+  allowed, `..` is not. `crc32` is the one of ZIP files, over the whole file. Both numbers are optional, and
+  projects without them get them with the next save.
+- **A moved sample is found again.** If the file is not at its path, or is another one, all subfolders are searched
+  for the same name with the same size and checksum. A renamed file is not found.
+- **A replaced sample is loaded, and reported.** The `FILE` screen says `NOT THE SAME FILE`. The project keeps the
+  checksum of the original until a file is loaded on that track by hand.
+- **Saves keep history.** Before a project is replaced, it is copied to `.history` as number 1, and the older ones
+  move up to 5. Saving without a change adds none. To go back, copy one into `PROJECTS` on a computer.
 
 ### Files on the card
 
@@ -130,16 +133,27 @@ BUNDLES/Night Bus/Night Bus.monad
 BUNDLES/Night Bus/samples/breaks/amen.wav
 ```
 
-A bundle is a plain folder holding the project and every file it uses.
+A bundle is a plain folder holding the project and every file it uses. In the `FILE` screen, `DUPLICATE` makes one from
+the current project, which has to be saved first.
+
+- Each file has the same path below `samples` as in the project, and is checked against its checksum while copying. If
+  one is missing or different, no bundle is made, and an older one of that name stays.
+- It is written to a hidden folder first and then renamed, so a bundle in the list is complete.
+- Bundles are in the project list, after the projects. Opening one copies nothing: a file that is not in `SAMPLES` with
+  the right checksum is read from the bundle. This works for any project, so one saved from a bundle needs that bundle,
+  or its files in `SAMPLES`.
+- Saving after opening a bundle makes a new project. The bundle does not change.
 
 ## Demo songs
 
 Demos are ordinary bundles, so they need no format of their own.
 
-- Several short songs in different styles, which together use every engine, slicing, step locks, conditions,
+- Three short songs in different styles are in `demos/`: `Tidal Shelf` (house), `Solder and Salt` (electro) and
+  `Paper Weather` (slow and swung). They together use every engine, slicing, step locks, conditions,
   ratchets, swing, scene chaining, the Clouds modes, the delay and `Pump`.
-- A test loads every demo, fails on a missing sample or a bad line, renders it and checks that it is not silent.
-- Samples are rendered by us or CC0. Sample RAM is about 28 MB.
+- `demo_test` loads every demo, fails on a missing sample or a bad line, renders it and checks that every scene of the
+  chain plays, that no bar is silent and that all features above are used.
+- `tools/make_demos.py` writes the songs and computes their samples, so nothing is copied from anywhere.
 - On the device they are part of the image (Milestone 6b), copied to the card when missing.
 - Someone has to listen: a demo is done when the owner likes how it sounds.
 
@@ -166,6 +180,6 @@ Made by the owner on 23 December 2026:
 - The last 5 versions of each project are kept.
 - Longer patterns and longer notes are a separate task on the roadmap (Milestone 9).
 
-Unmeasured: how long checksumming a full sample set takes on the Luckfox.
+Unmeasured: how long checksumming a full sample set takes on the Luckfox (`boardtest files`).
 
 The tasks are Milestone 8 in `docs/ROADMAP.md`.

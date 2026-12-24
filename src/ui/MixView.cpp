@@ -235,7 +235,7 @@ void DrawBar(Framebuffer& fb, const UiState& s, int bar) {
         fb.Fill({x, y, 1, kBarH}, kBlack);
         char text[8];
         std::snprintf(text, sizeof text, "%d", (i - 4) * (bar == 2 ? 6 : 12));
-        if (bar > 0) fb.TextCentered(kFontSmall, x, y + kBarH + 10, text, kFaint);
+        if (bar > 0) fb.TextCentered(kFontSmall, x, y + kBarH + 13, text, kFaint);
     }
 }
 

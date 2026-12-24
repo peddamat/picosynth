@@ -20,6 +20,15 @@ ssh root@172.32.0.93 "chmod +x /tmp/boardtest && /tmp/boardtest"
 
 If SSH refuses the connection, use ADB (Google's platform-tools): `adb push boardtest /tmp/`, then `adb shell "chmod +x /tmp/boardtest && /tmp/boardtest"`.
 
+### How long samples take to load
+
+With the card in the board, this loads every WAV and SoundFont file twice, with and without its checksum. It changes
+nothing on the card. Another folder can follow the command.
+
+```
+/tmp/boardtest files
+```
+
 ## Part 2: the Luckfox as USB host
 
 ### Know this first

@@ -220,7 +220,10 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::NavTurn, 0, -1.0f);
     else if (key == SDL_SCANCODE_DOWN)
         Push(InputEvent::Type::NavTurn, 0, 1.0f);
-    else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
+    else if (key == SDL_SCANCODE_O) {
+        press(Button::Duplicate);
+        Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+    } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
              key == SDL_SCANCODE_V) {
         const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
         if (shift) press(Button::Shift);

@@ -450,6 +450,174 @@ static void TestNewerProject() {
     std::filesystem::remove_all(folder);
 }
 
+// A project whose samples were moved or replaced: what it plays, what it saves, and that this alone is no
+// reason to ask about unsaved changes.
+static void TestProjectSamples() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_samples_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "new");
+    const auto textOf = [&](const std::string& name) {
+        std::ifstream in(folder / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto check = [&](const std::string& bytes) {
+        char text[64];
+        std::snprintf(text, sizeof text, "bytes=%d crc32=%08x", int(bytes.size()), unsigned(Crc32(0, bytes.data(), bytes.size())));
+        return std::string(text);
+    };
+    WriteLevelWav(folder / "new" / "moved.wav", 1000, 2000);
+    WriteLevelWav(folder / "replaced.wav", 2000, 2000);
+    WriteLevelWav(folder / "old.wav", 3000, 2000);
+    const std::string moved = check(textOf("new/moved.wav")), old = check(textOf("old.wav")), other = check("something else");
+    // The first in the list is the one that a push loads.
+    std::ofstream(folder / "a.monad", std::ios::binary)
+        << "monad-project 2\ntrack 1 engine=sampler\nfile 1 path=\"moved.wav\" " << moved
+        << "\ntrack 2 engine=sampler\nfile 2 path=\"replaced.wav\" " << other
+        << "\ntrack 3 engine=sampler\nfile 3 path=\"old.wav\"\ntrack 4 engine=sampler\nfile 4 path=\"gone.wav\" " << other << "\nend\n";
+    std::ofstream(folder / "b.monad", std::ios::binary) << "monad-project 2\ntrack 1 engine=plaits\nend\n";
+
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto withProject = [&](auto use) {
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder(folder.u8string());
+        app->SetProjectFolder(folder.u8string());
+        std::atomic<bool> running{true};
+        std::thread audio([&] {
+            float out[kAudioFrames * 2];
+            while (running) {
+                App::AudioCallback(app.get(), out, kAudioFrames);
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
+        });
+        app->Start();
+        mk3.Press(Button::File);
+        waitFor("the project", [&] {
+            if (mk3.engine == int(EngineId::Sampler)) return true;
+            mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return false;
+        });
+        use(mk3);
+        app->Stop();
+        running = false;
+        audio.join();
+    };
+
+    // A single push loads another project, although the first one knows more about its files now.
+    withProject([&](QueueMk3& mk3) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));  // all files have arrived, or failed to
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        mk3.Press(Button::NavPush);
+        waitFor("the other project, without a question", [&] { return mk3.engine == int(EngineId::Plaits); });
+    });
+
+    const std::string wanted[] = {"file 1 path=\"new/moved.wav\" mono=off " + moved + "\n",
+                                  "file 2 path=\"replaced.wav\" mono=off " + other + "\n",  // still asks for the original
+                                  "file 3 path=\"old.wav\" mono=off " + old + "\n",
+                                  "file 4 path=\"gone.wav\" mono=off " + other + "\n"};
+    withProject([&](QueueMk3& mk3) {
+        int files = 0;
+        waitFor("a save with all files", [&] {
+            char name[32];
+            std::snprintf(name, sizeof name, "PROJECT_%03d.monad", ++files);
+            waitFor(name, [&] {
+                if (fs::exists(folder / name)) return true;
+                mk3.Press(Button::Shift);  // SHIFT + push saves as new
+                mk3.Press(Button::NavPush);
+                mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                return false;
+            });
+            const std::string saved = textOf(name);
+            for (const std::string& line : wanted)
+                if (saved.find(line) == std::string::npos) return false;
+            return true;
+        });
+    });
+    fs::remove_all(folder);
+}
+
+// Makes a bundle with DUPLICATE in the FILE screen, and opens it where neither the project nor its sample exists.
+static void TestBundle() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_bundle_app_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "samples" / "low");
+    fs::create_directories(folder / "projects");
+    const auto textOf = [&](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    WriteLevelWav(folder / "samples" / "low" / "down.wav", -12000, 480000);
+    const std::string wav = textOf(folder / "samples" / "low" / "down.wav");
+    char file[128];
+    std::snprintf(file, sizeof file, "file 1 path=\"low/down.wav\" mono=off bytes=%d crc32=%08x\n", int(wav.size()),
+                  unsigned(Crc32(0, wav.data(), wav.size())));
+    std::ofstream(folder / "projects" / "Night Bus.monad", std::ios::binary)
+        << "monad-project 2\ntrack 1 engine=sampler\n" << file << "end\n";
+    const fs::path bundle = folder / "bundles" / "Night Bus";
+
+    for (int round = 0; round < 2; ++round) {
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "round %d, timed out: %s", round, what);
+        };
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder((folder / (round == 0 ? "samples" : "no samples")).u8string());
+        app->SetProjectFolder((folder / (round == 0 ? "projects" : "no projects")).u8string());
+        app->SetBundleFolder((folder / "bundles").u8string());
+        std::atomic<bool> running{true};
+        std::atomic<float> last{0.0f};
+        std::thread audio([&] {
+            float out[kAudioFrames * 2];
+            while (running) {
+                App::AudioCallback(app.get(), out, kAudioFrames);
+                last = out[0];
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
+        });
+        app->Start();
+        mk3.Press(Button::File);
+        if (round == 0) {
+            mk3.Press(Button::Duplicate);  // nothing was saved yet
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            CHECK(!fs::exists(folder / "bundles"));
+        }
+        waitFor("the project", [&] {
+            if (mk3.engine == int(EngineId::Sampler)) return true;
+            mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return false;
+        });
+        waitFor("its sample", [&] {
+            mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
+            return last < -0.1f;
+        });
+        if (round == 0) {
+            mk3.Press(Button::Duplicate);
+            waitFor("the bundle", [&] { return fs::exists(bundle / "Night Bus.monad"); });
+            CHECK(textOf(bundle / "samples" / "low" / "down.wav") == wav);
+        } else {
+            // Saving leaves the bundle alone, and the new project still knows its sample by the same name.
+            const std::string before = textOf(bundle / "Night Bus.monad");
+            mk3.Press(Button::Shift);
+            mk3.Press(Button::File);
+            mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+            waitFor("a new project", [&] { return fs::exists(folder / "no projects" / "PROJECT_001.monad"); });
+            CHECK(textOf(folder / "no projects" / "PROJECT_001.monad").find(file) != std::string::npos);
+            CHECK(textOf(bundle / "Night Bus.monad") == before);
+        }
+        app->Stop();
+        running = false;
+        audio.join();
+    }
+    fs::remove_all(folder);
+}
+
 // Records knobs into the steps, erases them, and looks at the result in saved projects.
 static void TestAutomation() {
     const std::filesystem::path folder =
@@ -687,7 +855,9 @@ static void TestMacros() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     CHECK(near(0, kDefaultLevel) && mk3.macroAssign);
     overlay(Button::Macro, Overlay::Macro);
-    CHECK(!mk3.macroAssign && near(0, 0.0f) && near(4, 0.75f) && near(5, 0.75f) && near(6, 0.0f), "two targets at +50 %%");
+    waitFor("two targets at +50 %", [&] {  // the panel shows the overlay a moment before its knobs
+        return !mk3.macroAssign && near(0, 0.0f) && near(4, 0.75f) && near(5, 0.75f) && near(6, 0.0f);
+    });
 
     // Depths, then the macro. LEVEL runs into its end and comes back.
     turn(5, 0.25f);
@@ -820,7 +990,8 @@ int main() {
     const std::pair<const char*, void (*)()> tests[] = {
         {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
-        {"newer project", TestNewerProject}};
+        {"newer project", TestNewerProject},
+        {"project samples", TestProjectSamples}, {"bundle", TestBundle}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

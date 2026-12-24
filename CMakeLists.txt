@@ -45,7 +45,7 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
                 src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
-    src/app/App.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/SampleLoader.cpp
+    src/app/App.cpp src/app/Checksum.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/SampleLoader.cpp
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
     src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/PadView.cpp
@@ -101,13 +101,14 @@ endif()
 
 if(MONAD_TESTS)
     enable_testing()
-    foreach(name ring_test audio_test sample_test ui_test app_test)
+    foreach(name ring_test audio_test sample_test ui_test app_test demo_test)
         add_executable(${name} tests/${name}.cpp)
         target_link_libraries(${name} PRIVATE monad_core)
         add_test(NAME ${name} COMMAND ${name})
         set_tests_properties(${name} PROPERTIES TIMEOUT 300)
     endforeach()
     target_compile_definitions(sample_test PRIVATE MONAD_TEST_PROJECTS="${CMAKE_CURRENT_SOURCE_DIR}/tests/projects")
+    target_compile_definitions(demo_test PRIVATE MONAD_DEMOS="${CMAKE_CURRENT_SOURCE_DIR}/demos")
     # Replacing malloc works with a shared glibc only.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
         include(CheckSymbolExists)

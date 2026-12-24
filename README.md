@@ -41,6 +41,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `O` | In the project list: put the saved project and its samples into a bundle |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
@@ -48,9 +49,9 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
-The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` (default:
-`samples`, on the Luckfox `/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a
-sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
+The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
+(default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
+playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
 The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV files,
 SoundFonts and DX7 voices separately and plays each one you stop at before you load it: the first 4 seconds of
 a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`
@@ -74,10 +75,16 @@ knobs that the pattern moves. `ERASE` + a knob removes its recording from the pa
 tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how
 far each target moves, up or down, and `ERASE` + a knob removes a target, or all targets of a macro.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
-tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
-folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next
-free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
+tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
+another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the
+project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
 `/mnt/sd/PROJECTS`). To give one another name, rename its file.
+The last 5 versions before the current one stay in `.history` in that folder. To go back to one, copy it out of there.
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `O` in the project list
+(`DUPLICATE` on the controller) makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
+Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
+there, so keep it as long as a project saved from it needs them.
+Three demo songs are in `demos`. Start with `--bundles demos` from the main folder of the source, then `P` lists them.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.

@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -13,6 +14,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -20,6 +23,7 @@
 
 #include "Load.h"
 #include "Report.h"
+#include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
 #include "hal/Mk3Backend.h"
 #include "ui/Ui.h"
@@ -261,6 +265,55 @@ void TestRealTime(int heaviest, int seconds) {
     SayTiming((std::string("worst case: 8 x ") + PlaitsEngineName(heaviest) + " + Clouds + screens").c_str(), worst, seconds, true);
 }
 
+// How much longer loading samples takes because of their checksums. Reads every file twice, both times from the
+// card and not from the system's cache, and keeps none.
+int TestFiles(const std::string& folder) {
+    Say("\n== SAMPLE FILES in %s\n", folder.c_str());
+    double seconds[2] = {}, cpu[2] = {}, megabytes = 0;
+    int files = 0;
+    bool cold = true;
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+        const std::string path = it->path().string(), name = it->path().filename().string();
+        const bool wav = path.size() > 4 && strcasecmp(path.c_str() + path.size() - 4, ".wav") == 0;
+        if (name[0] == '.' || (!wav && !IsSoundFontName(name))) continue;
+        LoadOptions options;
+        options.name = name;
+        FileCheck check;
+        LoadError result = LoadError::None;
+        double wall[2] = {}, busy[2] = {};
+        for (int with = 0; with < 2 && result == LoadError::None; ++with) {
+            sync();
+            std::ofstream drop("/proc/sys/vm/drop_caches");
+            cold = (drop << 3 << std::flush) && cold;
+            const int64_t start = Now(CLOCK_MONOTONIC), startCpu = Now(CLOCK_THREAD_CPUTIME_ID);
+            std::ifstream in(path, std::ios::binary);
+            SamplePool pool;
+            if (with) ReadSampleFile(in, pool, options, result, check);
+            else ReadSampleFile(in, pool, options, result);
+            wall[with] = double(Now(CLOCK_MONOTONIC) - start) / 1e9;
+            busy[with] = double(Now(CLOCK_THREAD_CPUTIME_ID) - startCpu) / 1e9;
+        }
+        if (result != LoadError::None) {
+            Say("  skipped %s: %s\n", name.c_str(), LoadErrorText(result));
+            continue;
+        }
+        for (int with = 0; with < 2; ++with) seconds[with] += wall[with], cpu[with] += busy[with];
+        megabytes += double(check.bytes) / 1048576.0;
+        ++files;
+    }
+    if (files == 0) {
+        Say("  no WAV or SF2 files that can be loaded\n");
+        return 1;
+    }
+    Say("  %d files, %.1f MB\n", files, megabytes);
+    for (int with = 0; with < 2; ++with)
+        Say("  %-18s %6.2f s   %5.1f MB/s   %5.2f s of CPU time\n", with ? "with checksum" : "without checksum", seconds[with],
+            megabytes / seconds[with], cpu[with]);
+    if (!cold) Say("  NOT from the card: run as root to empty the cache\n");
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -273,6 +326,11 @@ int main(int argc, char** argv) {
         FullSpeed speed;
         ShowUsb();
         const int result = PlaySound(seconds);
+        Say("\nReport saved in /tmp/boardtest.txt\n");
+        return result;
+    } else if (command == "files") {
+        FullSpeed speed;
+        const int result = TestFiles(argc > 2 ? argv[2] : "/mnt/sd/SAMPLES");
         Say("\nReport saved in /tmp/boardtest.txt\n");
         return result;
     } else if (command == "all" || command == "quick") {
@@ -288,7 +346,8 @@ int main(int argc, char** argv) {
         std::printf("boardtest           measure CPU, memory and timing\n"
                     "boardtest quick     the same, shorter and less exact\n"
                     "boardtest usb       show what is on the USB port\n"
-                    "boardtest sound [s] play quiet notes on a USB sound card and count dropouts\n");
+                    "boardtest sound [s] play quiet notes on a USB sound card and count dropouts\n"
+                    "boardtest files [f] time loading the samples in a folder, with and without checksums\n");
         return 1;
     }
     Say("\nReport saved in /tmp/boardtest.txt\n");

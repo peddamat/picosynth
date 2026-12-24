@@ -1,0 +1,9 @@
+monad-project 2
+meta title="Moved around"
+track 1 engine=sampler pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
+file 1 path="breaks/amen.wav" mono=off bytes=1058444 crc32=8c1f02aa
+track 2 engine=soundfont pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
+file 2 path="keys/old/Grand Piano.sf2" mono=off bytes=5000000000 crc32=0000000a
+track 3 engine=sampler pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
+file 3 path="kick.wav" mono=on
+end

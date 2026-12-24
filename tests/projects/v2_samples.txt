@@ -1,0 +1,77 @@
+bpm 124.00 swing 0.000 repeat 1/16 0.650 0.880
+key C MINOR 7TH follow ff
+scene 1 quantize 1 BAR chain 0 muted 00
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+  muted 00 bars 4 chain 1 patterns 1 1 1 1 1 1 1 1
+fx POSITION 30%
+fx SIZE 50%
+fx DENSITY 78%
+fx TEXTURE 60%
+fx MODE GRANULAR
+fx PITCH +0st
+fx FEEDBACK 20%
+fx REVERB 40%
+fx TIME 1/8D
+fx FEEDBACK 40%
+fx TONE LP20
+fx WIDTH 100%
+fx CLOUDS 0.0dB
+fx DELAY 0.0dB
+fx DLY>CLDS 0%
+fx FREEZE OFF
+fx SOURCE TRK 1
+fx RELEASE 224ms
+track 1 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file 'breaks/amen.wav' mono 0 bytes 1058444 crc 8c1f02aa patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 2 SOUNDFONT pattern 1, BANK 0%, PRESET 0%, DETUNE +0ct, STEREO 100%, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file 'keys/old/Grand Piano.sf2' mono 0 bytes 5000000000 crc 0000000a patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 3 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file 'kick.wav' mono 1 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 4 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 1.4kHz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 5 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 1.1kHz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 6 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 876Hz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 7 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 701Hz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0
+track 8 DAISY VA pattern 1, SHAPE SQR, DETUNE 6.1ct, FOLD 12%, SUB 30%, CUTOFF 560Hz, RESO 28%, DECAY 1010ms, FX SEND 0%
+  level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
+  pattern 1 length 16 euclid 0 0
+  pattern 2 length 16 euclid 0 0
+  pattern 3 length 16 euclid 0 0
+  pattern 4 length 16 euclid 0 0

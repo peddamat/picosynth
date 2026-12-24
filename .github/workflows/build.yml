@@ -42,7 +42,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y g++-arm-linux-gnueabihf qemu-user
       - run: cmake -S . -B build -DMONAD_DESKTOP=OFF -DCMAKE_TOOLCHAIN_FILE=cmake/arm-cortex-a7.cmake
       - run: cmake --build build --parallel
-      - run: for t in ring_test audio_test sample_test ui_test app_test; do QEMU_CPU=cortex-a7 qemu-arm build/$t; done
+      - run: for t in ring_test audio_test sample_test ui_test app_test demo_test; do QEMU_CPU=cortex-a7 qemu-arm build/$t; done
       - run: cmake -S . -B build -DMONAD_BOARDTEST=ON && cmake --build build --parallel
       - run: QEMU_CPU=cortex-a7 qemu-arm build/boardtest/boardtest quick
       - uses: actions/upload-artifact@v7
