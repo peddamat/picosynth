@@ -49,7 +49,6 @@ struct PanelState {
     bool dupHeld = false;
     uint8_t activePat = 0;
     uint8_t activeScene = 0;
-    uint8_t patternFocus = 0;  // 1: the knobs and pads of the PATTERN screen are for scenes
     bool songChain = false;
     uint8_t seqPage = 0, seqPages = 1;  // the pads show the steps of one page
     uint16_t seqActiveMask = 0;         // of that page
@@ -58,6 +57,7 @@ struct PanelState {
     uint8_t seqStepNote = 48;
     uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
+    char knobNames[kNumEncoders][16] = {};  // as on the screens, empty without a function. For the simulators
 };
 
 class Mk3Backend {

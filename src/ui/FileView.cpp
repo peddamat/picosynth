@@ -2,104 +2,93 @@
 
 #include <cstdio>
 
-#include "ui/BrowserView.h"
 #include "ui/SamplerView.h"
 
 namespace monad {
 namespace file {
 
-namespace {
-constexpr Color kPanel = 0x0C0E15, kPanelEdge = 0x1B2030, kText = 0xF1F5F9, kDim = 0x64748B, kGrey = 0x94A3B8;
-constexpr Color kBusy = 0xFBBF24, kError = 0xFB7185, kGood = 0x34D399;
+using namespace theme;
 
-const ProjectState& StateOf(const UiState& s) {
-    static const ProjectState none;
-    return s.sampler ? s.sampler->project : none;
-}
+namespace {
+const ProjectState& ProjectOf(const UiState& s) { return sampler::StateOf(s).project; }
 }  // namespace
 
 const char* ParamName(int slot) { return slot == 0 ? "PROJECT" : "-"; }
 
-float EncoderValue(int slot, const ProjectState& p) {
-    return slot == 0 && p.count > 1 ? float(p.selected) / float(p.count - 1) : 0.0f;
-}
-
-void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
-    const ProjectState& p = StateOf(s);
-    Color color = kTrackColors[s.track];
-    char count[24];
-    std::snprintf(count, sizeof count, "%d PROJECT%s", p.count, p.count == 1 ? "" : "S");
-    const char* right = count;
+Title TitleOf(const UiState& s, int screen) {
+    const ProjectState& p = ProjectOf(s);
+    Title t;
+    if (screen == 1) {
+        std::snprintf(t.text, sizeof t.text, "%s", p.name[0] ? p.name : "NEW PROJECT");
+        return t;
+    }
+    std::snprintf(t.text, sizeof t.text, "PROJECTS");
+    const char* status = p.folder;
     switch (p.status) {
         case ProjectState::Status::Idle: break;
-        case ProjectState::Status::Loading: right = "LOADING", color = kBusy; break;
-        case ProjectState::Status::Saving: right = "SAVING", color = kBusy; break;
-        case ProjectState::Status::Loaded: right = "LOADED", color = kGood; break;
-        case ProjectState::Status::LoadedPart: right = "PARTLY LOADED. SAVES AS NEW", color = kBusy; break;
-        case ProjectState::Status::Saved: right = "SAVED", color = kGood; break;
-        case ProjectState::Status::Confirm: right = "NOT SAVED! PUSH AGAIN TO LOAD", color = kBusy; break;
-        case ProjectState::Status::Bundling: right = "MAKING A BUNDLE", color = kBusy; break;
-        case ProjectState::Status::Bundled: right = "BUNDLE MADE", color = kGood; break;
-        case ProjectState::Status::Error: right = p.message, color = kError; break;
+        case ProjectState::Status::Loading: status = "Loading", t.color = kNotice; break;
+        case ProjectState::Status::Saving: status = "Saving", t.color = kNotice; break;
+        case ProjectState::Status::Loaded: status = "Loaded", t.color = kPlay; break;
+        case ProjectState::Status::LoadedPart: status = "Partly loaded. Saves as a new project.", t.color = kNotice; break;
+        case ProjectState::Status::Saved: status = "Saved", t.color = kPlay; break;
+        case ProjectState::Status::Confirm: status = "Changes are not saved! Push again to load.", t.color = kNotice; break;
+        case ProjectState::Status::Bundling: status = "Making a bundle", t.color = kNotice; break;
+        case ProjectState::Status::Bundled: status = "Bundle made", t.color = kPlay; break;
+        case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
-    sampler::Header(fb, "FILE " MONAD_BULLET " PROJECTS", right, color);
+    std::snprintf(t.detail, sizeof t.detail, "%s", status);
+    return t;
 }
 
-void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
-    const ProjectState& p = StateOf(s);
-    sampler::Header(fb, p.name[0] ? p.name : "NEW PROJECT", p.folder, kTrackColors[s.track]);
+Knob KnobOf(const UiState& s, int slot) {
+    if (slot != 0) return {};
+    const ProjectState& p = ProjectOf(s);
+    Knob k = MakeKnob(ParamName(0), p.count > 1 ? float(p.selected) / float(p.count - 1) : 0.0f);
+    std::snprintf(k.text, sizeof k.text, "%d/%d", p.count > 0 ? p.selected + 1 : 0, p.count);
+    return k;
 }
 
 void DrawList(Framebuffer& fb, const UiState& s, int) {
-    const ProjectState& p = StateOf(s);
-    fb.Fill(kList, 0x090A0F);
+    const ProjectState& p = ProjectOf(s);
+    fb.Fill(kList, kBlack);
     if (p.rowCount == 0) {
-        fb.TextCentered(kFontBody, kScreenW / 2, 112, p.listRead ? "NO PROJECTS YET" : "READING FOLDER", kDim);
+        if (p.listRead)
+            sampler::Empty(fb, kList, "NO PROJECTS YET", "SHIFT + FILE saves this one.");
+        else
+            sampler::Empty(fb, kList, "READING THE FOLDER");
         return;
     }
-    for (int i = 0; i < p.rowCount; ++i)
-        sampler::FileRow(fb, i, i == p.selectedRow, p.rows[i], kTrackColors[s.track]);
+    for (int i = 0; i < p.rowCount; ++i) sampler::FileRow(fb, i, i == p.selectedRow, p.rows[i], Accent(s));
 }
 
 void DrawTracks(Framebuffer& fb, const UiState& s, int) {
-    fb.Fill(kTracks, kPanel);
-    fb.Outline(kTracks, kPanelEdge);
+    fb.Fill(kTracks, kBlack);
     for (int t = 0; t < kNumTracks; ++t) {
-        const ProjectState::Track& track = StateOf(s).tracks[t];
-        const int y = 54 + t * 17;
-        char number[8];
-        std::snprintf(number, sizeof number, "T%d", t + 1);
-        fb.Text(kFontBodyBold, 20, y, number, kTrackColors[t]);
-        fb.Text(kFontBody, 48, y, EngineName(track.engine), kText);
-        fb.Text(kFontBody, 170, y, track.file, kGrey);
+        const ProjectState::Track& track = ProjectOf(s).tracks[t];
+        const int base = kTracks.y + 14 + t * 16;
+        const char number[2] = {char('1' + t), 0};
+        fb.RoundFill({kLeft, base - 12, 14, 14}, 3, kTrackColors[t]);
+        fb.TextCentered(kFontLabel, kLeft + 7, base, number, kBlack);
+        fb.Text(kFontBodyBold, kLeft + 26, base, EngineTitle(track.engine), kText);
+        fb.TextFit(kFontBody, ColumnX(1), base, 2 * kColumnW - 12, track.file, kDim);
         if (track.load == ProjectState::Load::Waiting)
-            fb.TextRight(kFontSmall, 460, y, "LOADING", kBusy);
+            fb.TextRight(kFontBody, kRight, base, "loading", kNotice);
         else if (track.load == ProjectState::Load::Missing)
-            fb.TextRight(kFontSmall, 460, y, "NOT LOADED", kError);
+            fb.TextRight(kFontBody, kRight, base, "not found", kRecord);
         else if (track.load == ProjectState::Load::Changed)
-            fb.TextRight(kFontSmall, 460, y, "NOT THE SAME FILE", kBusy);
+            fb.TextRight(kFontBody, kRight, base, "not the same file", kNotice);
     }
-}
-
-void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
-    const ProjectState& p = StateOf(s);
-    char text[16];
-    std::snprintf(text, sizeof text, "%d/%d", p.count > 0 ? p.selected + 1 : 0, p.count);
-    browser::DrawKnob(fb, s, slot, slot == 0, EncoderValue(slot, p), text, ParamName(slot));
 }
 
 void DrawHelp(Framebuffer& fb, const UiState&, int) {
-    fb.Fill(kHelp, 0x0D0F16);
-    fb.Fill({0, kHelp.y, kScreenW, 1}, 0x1D2230);
-    static constexpr const char* const kLines[5][2] = {{"SHIFT + FILE", "SAVE"},
-                                                      {"SHIFT + PUSH 4D", "SAVE AS A NEW PROJECT"},
-                                                      {"PUSH 4D", "LOAD THE SELECTED PROJECT"},
-                                                      {"DUPLICATE", "PUT PROJECT AND SAMPLES INTO A BUNDLE"},
-                                                      {"FILE", "CLOSE"}};
-    for (int i = 0; i < 5; ++i) {
-        fb.Text(kFontBodyBold, 20, 208 + i * 15, kLines[i][0], kText);
-        fb.Text(kFontBody, 170, 208 + i * 15, kLines[i][1], kGrey);
-    }
+    fb.Fill(kHelp, kBlack);
+    fb.Fill({kLeft, kHelp.y + 8, kWidth, 1}, kRaised);
+    constexpr int kHalf = kLeft + 2 * kColumnW;
+    Hint(fb, kLeft, kHelp.y + 28, "PUSH 4D", "load the project");
+    Hint(fb, kHalf, kHelp.y + 28, "SHIFT + FILE", "save");
+    Hint(fb, kLeft, kHelp.y + 49, "DUPLICATE", "make a bundle");
+    Hint(fb, kHalf, kHelp.y + 49, "SHIFT + PUSH 4D", "save as new");
+    Hint(fb, kLeft, kHelp.y + 70, "FILE", "close");
 }
 
 }  // namespace file

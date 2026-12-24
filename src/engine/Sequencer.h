@@ -50,9 +50,11 @@ struct PatternBankSummary {
     uint8_t sceneFilledMask = 0x0F;
     uint8_t sceneInSong = 0x0F;  // one bit per scene
     uint8_t editScene = 0;       // the one that the knobs of the SCENE screen change
-    uint8_t sceneMuted[kNumScenes] = {};
-    uint8_t scenePattern[kNumScenes][kNumTracks] = {};
     uint8_t sceneBars[kNumScenes] = {4, 4, 4, 4, 4, 4, 4, 4};
+    uint8_t sceneMuted[kNumScenes] = {};  // bit per track
+    uint8_t scenePattern[kNumScenes][kNumTracks] = {};
+    uint64_t stepMask[kNumTracks][kPatternSlots] = {};  // the active steps of every pattern
+    uint8_t pages[kNumTracks][kPatternSlots] = {};      // how many pages of steps it has
 };
 
 enum class RepeatRate : uint8_t {

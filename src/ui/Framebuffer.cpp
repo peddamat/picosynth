@@ -52,21 +52,76 @@ void Framebuffer::Outline(const Rect& r, Color color, int alpha) {
     Fill({r.x + r.w - 1, r.y + 1, 1, r.h - 2}, color, alpha);
 }
 
-int TextWidth(const Font& font, const char* text) { return int(std::strlen(text)) * font.width; }
+// Calls dot(pixel, coverage) for the pixels in the four corners.
+template <typename Fn>
+void Framebuffer::EachCorner(const Rect& r, int radius, Fn&& dot) {
+    const auto at = [&](int x, int y, int cover) {
+        if (clip_.Contains(x, y)) dot(Row(y)[x], cover);
+    };
+    for (int y = 0; y < radius; ++y)
+        for (int x = 0; x < radius; ++x) {
+            const float d = std::hypot(float(radius - x) - 0.5f, float(radius - y) - 0.5f);
+            const int cover = Coverage(float(radius) - d + 0.5f);
+            const int right = r.x + r.w - 1 - x, bottom = r.y + r.h - 1 - y;
+            at(r.x + x, r.y + y, cover);
+            at(right, r.y + y, cover);
+            at(r.x + x, bottom, cover);
+            at(right, bottom, cover);
+        }
+}
+
+void Framebuffer::RoundFill(const Rect& r, int radius, Color color, int alpha) {
+    if (r.Empty()) return;
+    radius = std::min(radius, std::min(r.w, r.h) / 2);
+    Fill({r.x, r.y + radius, r.w, r.h - 2 * radius}, color, alpha);
+    Fill({r.x + radius, r.y, r.w - 2 * radius, radius}, color, alpha);
+    Fill({r.x + radius, r.y + r.h - radius, r.w - 2 * radius, radius}, color, alpha);
+    EachCorner(r, radius, [&](uint16_t& pixel, int cover) { Blend(pixel, color, cover * alpha / 255); });
+}
+
+void Framebuffer::RoundCorners(const Rect& r, int radius, Color outside) {
+    EachCorner(r, radius, [&](uint16_t& pixel, int cover) { Blend(pixel, outside, 255 - cover); });
+}
+
+static const Glyph& GlyphOf(const Font& font, char c) {
+    int i = int(uint8_t(c)) - int(font.first);
+    if (i < 0 || i >= int(font.count)) i = font.first == ' ' ? '?' - ' ' : 0;
+    return font.glyphs[i];
+}
+
+int TextWidth(const Font& font, const char* text) {
+    int width = 0;
+    for (; *text; ++text) width += GlyphOf(font, *text).advance;
+    return width;
+}
 
 void Framebuffer::Text(const Font& font, int x, int baselineY, const char* text, Color color) {
-    const int top = baselineY - font.baseline;
-    for (; *text; ++text, x += font.width) {
-        int glyph = uint8_t(*text) - 32;
-        if (glyph < 0 || glyph > 95) glyph = '?' - 32;
-        const uint8_t* bits = font.bits + glyph * font.width * font.height;
-        const Rect c = Intersect({x, top, font.width, font.height}, clip_);
+    for (; *text; ++text) {
+        const Glyph& g = GlyphOf(font, *text);
+        const int left = x + g.x, top = baselineY - g.y;
+        const Rect c = Intersect({left, top, g.w, g.h}, clip_);
         for (int py = c.y; py < c.y + c.h; ++py) {
             uint16_t* row = Row(py);
-            const uint8_t* src = bits + (py - top) * font.width;
-            for (int px = c.x; px < c.x + c.w; ++px) Blend(row[px], color, src[px - x]);
+            const uint8_t* src = font.bits + g.offset + (py - top) * int(g.w);
+            for (int px = c.x; px < c.x + c.w; ++px) Blend(row[px], color, src[px - left]);
         }
+        x += g.advance;
     }
+}
+
+void Framebuffer::TextFit(const Font& font, int x, int baselineY, int width, const char* text, Color color) {
+    if (TextWidth(font, text) <= width) return Text(font, x, baselineY, text, color);
+    char part[64];
+    const int dots = TextWidth(font, "...");
+    int used = 0, n = 0;
+    for (; text[n] && n < int(sizeof part) - 4; ++n) {
+        const int advance = GlyphOf(font, text[n]).advance;
+        if (used + advance + dots > width) break;
+        used += advance;
+        part[n] = text[n];
+    }
+    std::strcpy(part + n, "...");
+    Text(font, x, baselineY, part, color);
 }
 
 void Framebuffer::TextCentered(const Font& f, int cx, int y, const char* t, Color c) {
@@ -104,12 +159,12 @@ void Framebuffer::Arc(float cx, float cy, float radius, float start, float end, 
     }
 }
 
-void Framebuffer::Disc(float cx, float cy, float radius, Color color) {
+void Framebuffer::Disc(float cx, float cy, float radius, Color color, int alpha) {
     const Rect box = Intersect({int(cx - radius - 1), int(cy - radius - 1), int(2 * radius) + 4, int(2 * radius) + 4}, clip_);
     for (int y = box.y; y < box.y + box.h; ++y)
         for (int x = box.x; x < box.x + box.w; ++x) {
             const float d = std::hypot(float(x) + 0.5f - cx, float(y) + 0.5f - cy);
-            Blend(Row(y)[x], color, Coverage(radius - d + 0.5f));
+            Blend(Row(y)[x], color, Coverage(radius - d + 0.5f) * alpha / 255);
         }
 }
 
@@ -144,6 +199,22 @@ void Framebuffer::Polyline(const Point* p, int count, float width, Color color) 
             Blend(row[x], color, cover[x]);
             cover[x] = 0;
         }
+    }
+}
+
+void Framebuffer::Area(const Point* p, int count, float y, Color color, int alpha) {
+    if (count < 2) return;
+    const int first = std::max(clip_.x, int(std::floor(p[0].x)));
+    const int last = std::min(clip_.x + clip_.w - 1, int(std::ceil(p[count - 1].x)) - 1);
+    int i = 0;
+    for (int x = first; x <= last; ++x) {
+        const float at = float(x) + 0.5f;
+        while (i + 2 < count && p[i + 1].x < at) ++i;
+        const float dx = p[i + 1].x - p[i].x;
+        const float t = dx > 1e-6f ? std::min(1.0f, std::max(0.0f, (at - p[i].x) / dx)) : 1.0f;
+        const float curve = p[i].y + t * (p[i + 1].y - p[i].y);
+        const int top = int(std::min(curve, y) + 0.5f), bottom = int(std::max(curve, y) + 0.5f);
+        Fill({x, top, 1, bottom - top}, color, alpha);
     }
 }
 

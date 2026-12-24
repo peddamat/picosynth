@@ -10,10 +10,10 @@ inline constexpr const char kWebUiHtml[] = R"HTML(<!DOCTYPE html>
 <title>MONAD-PICO // Maschine MK3</title>
 <style>
 :root{
-  --active-accent:#38BDF8;
+  --active-accent:#38B8FF;
   --active-glow:rgba(56,189,248,.48);
-  --active-pad-hi:#38BDF888;
-  --active-pad-lo:#38BDF844;
+  --active-pad-hi:#38B8FF88;
+  --active-pad-lo:#38B8FF44;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{
@@ -251,17 +251,17 @@ h1 span{color:#64748b}
 .grp-btn:active{transform:translateY(1px)}
 .grp-btn.active{
   border-color:#ffffff;
-  box-shadow:0 0 0 1px #ffffff,0 0 12px var(--grp-col,#38BDF8);
+  box-shadow:0 0 0 1px #ffffff,0 0 12px var(--grp-col,#38B8FF);
 }
 .grp-btn.muted{opacity:.58}
 .grp-bar{
   position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:0 0 3px 3px;
-  background-color:var(--grp-col,#38BDF8);
+  background-color:var(--grp-col,#38B8FF);
 }
 .grp-l{display:flex;align-items:center;gap:5px}
 .grp-dot{
-  width:7px;height:7px;border-radius:50%;background-color:var(--grp-col,#38BDF8);
-  box-shadow:0 0 6px var(--grp-col,#38BDF8);flex-shrink:0;
+  width:7px;height:7px;border-radius:50%;background-color:var(--grp-col,#38B8FF);
+  box-shadow:0 0 6px var(--grp-col,#38B8FF);flex-shrink:0;
 }
 .grp-name{font-size:10px;font-weight:700}
 .grp-badges{display:flex;gap:3px}
@@ -529,7 +529,7 @@ body.learning .chassis{cursor:crosshair}
 <script>
 (() => {
 const W = 480, H = 272;
-const COLORS = ['#38BDF8','#FB7185','#A78BFA','#34D399','#FBBF24','#F472B6','#60A5FA','#2DD4BF'];
+const COLORS = ['#38B8FF','#FF8838','#A888FF','#38E090','#FFD038','#FF68B0','#5878FF','#30E0D0'];
 const GROUPS = ['A','B','C','D','E','F','G','H'];
 const KEYS = 'awsedftgyhujk';
 
@@ -635,8 +635,10 @@ lcds[0].addEventListener('pointerdown', e => {
   const r = lcds[0].getBoundingClientRect();
   const x = (e.clientX - r.left) * W / r.width;
   const y = (e.clientY - r.top) * H / r.height;
-  if (x >= 16 && x < 464 && y >= 36 && y <= 184) {
-    send('st:' + Math.min(15, Math.max(0, Math.floor((x - 16) / 28))));
+  // Like seq::StepAt in SeqView.cpp: four groups of four steps, 24 pixels each.
+  if (x >= 0 && x < W && y >= 56 && y < 186) {
+    const inGroup = Math.min(3, Math.max(0, Math.floor((x % 120 - 11) / 24)));
+    send('st:' + (Math.floor(x / 120) * 4 + inGroup));
   }
 });
 
@@ -875,7 +877,7 @@ function renderEncoders() {
     const e = encEls[i];
     e.ndl.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 24 24)');
     e.arc.setAttribute('stroke-dasharray', (v * 89.5).toFixed(1) + ' 120');
-    e.lbl.textContent = (panel.paramNames && panel.paramNames[i]) || ('P' + (i + 1));
+    e.lbl.textContent = (panel.paramNames && panel.paramNames[i]) || '';
     const active = panel.touched === i || dragEnc === i || hoverEnc === i;
     e.well.classList.toggle('touched', active);
     e.lbl.style.color = active ? accent : '#94a3b8';
@@ -937,9 +939,9 @@ function renderPanel() {
   const isMuted = ((panel.muted >> panel.track) & 1) === 1;
   const isSolo = ((panel.solo >> panel.track) & 1) === 1;
 
-  setSoftLed(document.getElementById('btn-play'), !!panel.playing, '#34D399');
+  setSoftLed(document.getElementById('btn-play'), !!panel.playing, '#38E070');
   setSoftLed(document.getElementById('btn-engine'), true, accent);
-  setSoftLed(document.getElementById('btn-mute'), isMuted, '#FB7185');
+  setSoftLed(document.getElementById('btn-mute'), isMuted, '#F8F8F8');
   setSoftLed(document.getElementById('btn-dirty'), dirtyOn, '#FBBF24');
 
   document.getElementById('t-play').classList.toggle('play-on', !!panel.playing);

@@ -195,7 +195,7 @@ bool DoublePattern(SeqTrackPattern& track) {
 
 const char* SeqParamName(int slot) {
     static const char* const names[kNumEncoders] = {
-        "STEP", "VELOCITY", "PROB %", "LENGTH", "NOTE", "SWING", "EUCLID K", "ROTATE",
+        "STEP", "VELOCITY", "CHANCE", "LENGTH", "NOTE LENGTH", "SWING", "EUCLID", "ROTATE",
     };
     return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
 }
@@ -362,7 +362,7 @@ const char* StripModeName(StripMode mode) {
 
 const char* TransportOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "BPM", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "RPT VEL", "STRIP",
+        "TEMPO", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "VELOCITY", "STRIP",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
@@ -538,7 +538,7 @@ void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char*
     const int scene = bank.editScene & (kNumScenes - 1);
     switch (slot) {
         case kSceneSelect:
-            std::snprintf(text, size, "S%d", scene + 1);
+            std::snprintf(text, size, "%d", scene + 1);
             break;
         case kSceneBars:
             std::snprintf(text, size, "%d", int(bank.sceneBars[scene]));
@@ -550,10 +550,10 @@ void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char*
             std::snprintf(text, size, "%s", QuantizeModeName(bank.quantize));
             break;
         case kSceneTrack:
-            std::snprintf(text, size, "T%d", t + 1);
+            std::snprintf(text, size, "%d", t + 1);
             break;
         case kScenePattern:
-            std::snprintf(text, size, "P%d", int(bank.scenePattern[scene][t] & 3) + 1);
+            std::snprintf(text, size, "%d", int(bank.scenePattern[scene][t] & 3) + 1);
             break;
         case kSceneMuted:
             std::snprintf(text, size, "%s", (bank.sceneMuted[scene] >> t & 1) ? "YES" : "NO");
@@ -566,7 +566,7 @@ void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char*
 
 const char* PatternOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "DUP TO", "P-LOCK",
+        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "COPY TO", "CUTOFF LOCK",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }

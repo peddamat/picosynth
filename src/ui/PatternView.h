@@ -1,22 +1,19 @@
+// The PATTERN and SCENE overlay. Left: the four patterns of each track. Right: the scenes, and the locks of a step.
 #pragma once
-#include "ui/Framebuffer.h"
-#include "ui/UiState.h"
+#include "ui/Theme.h"
 
 namespace monad {
 namespace pat {
 
-constexpr Rect kHeader{0, 0, kScreenW, 28};
-constexpr Rect kPatternGrid{12, 34, 456, 152};
-constexpr Rect kSceneGrid{12, 34, 456, 114};
-constexpr Rect kEventsBar{14, 154, 452, 28};
-constexpr int kEncoderTop = 192, kEncoderW = 120, kEncoderH = 80;
+constexpr Rect kPatterns{0, 54, kScreenW, 134};
+constexpr Rect kScenes{0, 54, kScreenW, 108};
+constexpr Rect kLocks{theme::kLeft, 166, theme::kWidth, 20};
 
-void DrawHeaderLeft(Framebuffer&, const UiState&, int);
-void DrawPatternGrid(Framebuffer&, const UiState&, int);
-void DrawHeaderRight(Framebuffer&, const UiState&, int);
-void DrawSceneGrid(Framebuffer&, const UiState&, int);
-void DrawEventsBar(Framebuffer&, const UiState&, int);
-void DrawEncoder(Framebuffer&, const UiState&, int slot);
+theme::Title TitleOf(const UiState&, int screen);
+theme::Knob KnobOf(const UiState&, int slot);
+void DrawPatterns(Framebuffer&, const UiState&, int);
+void DrawScenes(Framebuffer&, const UiState&, int);
+void DrawLocks(Framebuffer&, const UiState&, int);
 
 }  // namespace pat
 }  // namespace monad

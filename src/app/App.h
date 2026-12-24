@@ -273,6 +273,8 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     SeqTrackPattern undoPattern_[kNumTracks];
+    float engineKnobs_[kNumTracks][kNumEngines][4] = {};
+    bool engineKept_[kNumTracks][kNumEngines] = {};
     bool hasUndo_[kNumTracks] = {};
     uint8_t undoSlot_[kNumTracks] = {};  // the pattern slot that undoPattern_ belongs to
     SceneSlot scenes_[kNumScenes];

@@ -188,6 +188,7 @@ int main() {
     panel.seqPage = 1;
     panel.seqPages = 4;
     panel.encoders[0] = 0.75f;
+    std::strcpy(panel.knobNames[5], "SWING");
     mk3.ShowPanel(panel);
 
     bool gotRect = false;
@@ -211,7 +212,8 @@ int main() {
             if (json.find("\"type\":\"panel\"") != std::string::npos &&
                 json.find("\"engineName\"") != std::string::npos &&
                 json.find("\"PLAITS\"") != std::string::npos && json.find("\"seqPage\":1,\"seqPages\":4") != std::string::npos &&
-                json.find("\"padLabels\":[\"S17\",\"S18\"") != std::string::npos) {
+                json.find("\"padLabels\":[\"S17\",\"S18\"") != std::string::npos &&
+                json.find("\"paramNames\":[\"\",\"\",\"\",\"\",\"\",\"SWING\",\"\",\"\"]") != std::string::npos) {
                 gotPanel = true;
             }
         }
