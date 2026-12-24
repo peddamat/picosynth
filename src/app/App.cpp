@@ -88,7 +88,7 @@ void App::PublishBrain() {
 
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
-    bank_.hasUndo = hasUndo_[track];
+    bank_.hasUndo = CanUndo(track);
     model_.activePat.store(bank_.activePat[track], std::memory_order_relaxed);
     model_.activeScene.store(bank_.activeScene, std::memory_order_relaxed);
     model_.songChain.store(bank_.songChain, std::memory_order_relaxed);
@@ -105,6 +105,24 @@ void App::SyncActiveTrackToBank(int track) {
         bank_.filledMask[track] |= bit;
     else
         bank_.filledMask[track] &= uint8_t(~bit);
+}
+
+void App::KeepForUndo(int track, const SeqTrackPattern& before) {
+    undoPattern_[track] = before;
+    undoSlot_[track] = bank_.activePat[track] & 3u;
+    hasUndo_[track] = true;
+}
+
+void App::Undo(int track) {
+    if (!CanUndo(track)) return;
+    pattern_.tracks[track] = undoPattern_[track];
+    hasUndo_[track] = false;
+    PublishPattern();
+}
+
+// Another pattern was put into a slot. What was undoable there is gone. The active slot keeps its pattern.
+void App::SlotOverwritten(int track, int slot) {
+    if (slot == undoSlot_[track] && slot != (bank_.activePat[track] & 3)) hasUndo_[track] = false;
 }
 
 // Without PublishPattern, so that several tracks can change together.
@@ -291,6 +309,7 @@ void App::HandlePadHit(int pad, float velocity) {
     if (dupHeld_) {
         const int targetSlot = pad & 3;
         patternBank_[track][targetSlot] = pattern_.tracks[track];
+        SlotOverwritten(track, targetSlot);
         if (TrackPatternHasSteps(patternBank_[track][targetSlot]))
             bank_.filledMask[track] |= uint8_t(1u << targetSlot);
         else
@@ -1414,6 +1433,7 @@ void App::ServicePage() {
     int step = std::min(selected, SelectableSteps(trk) - 1);
     // Another track shows the same page, and its selected step comes to it.
     if (track != pageTrack_ && !following) step = page * kPageSteps + step % kPageSteps;
+    if (track != pageTrack_) PublishBank();  // UNDO is about this track
     pageTrack_ = track;
     if (step == selected) return;
     model_.selectedStep[track].store(step, relaxed);
@@ -1744,11 +1764,7 @@ void App::Handle(const InputEvent& e) {
                     bank_.mutateAmount = std::min(1.0f, std::max(0.0f, bank_.mutateAmount + e.value));
                     PublishBank();
                 } else if (slot == 3 && dir != 0) {
-                    if (hasUndo_[track]) {
-                        pattern_.tracks[track] = undoPattern_[track];
-                        hasUndo_[track] = false;
-                        PublishPattern();
-                    }
+                    Undo(track);
                 } else if (slot == 4 && dir != 0) {
                     const int next = (int(bank_.activeScene) + dir + kNumScenes) % kNumScenes;
                     RequestScene(next);
@@ -1962,6 +1978,7 @@ void App::Handle(const InputEvent& e) {
                     const int nextSlot = (int(bank_.activePat[track]) + 1) % kPatternSlots;
                     const int dst = int(bank_.dupTarget) & 3;
                     WeavePatterns(pattern_.tracks[track], patternBank_[track][nextSlot], patternBank_[track][dst]);
+                    SlotOverwritten(track, dst);
                     if (TrackPatternHasSteps(patternBank_[track][dst]))
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
@@ -2090,18 +2107,14 @@ void App::Handle(const InputEvent& e) {
                 if (dupHeld_) {
                     const int dst = int(bank_.dupTarget) & 3;
                     WeavePatterns(pattern_.tracks[track], patternBank_[track][dst], patternBank_[track][dst]);
+                    SlotOverwritten(track, dst);
                     if (TrackPatternHasSteps(patternBank_[track][dst]))
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
                 } else if (shiftHeld_) {
-                    if (hasUndo_[track]) {
-                        pattern_.tracks[track] = undoPattern_[track];
-                        hasUndo_[track] = false;
-                        PublishPattern();
-                    }
+                    Undo(track);
                 } else {
-                    undoPattern_[track] = pattern_.tracks[track];
-                    hasUndo_[track] = true;
+                    KeepForUndo(track, pattern_.tracks[track]);
                     MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
                     PublishPattern();
                 }
@@ -2181,8 +2194,7 @@ void App::Handle(const InputEvent& e) {
                 if (dupHeld_ && e.index == uint8_t(Button::PageNext)) {
                     const SeqTrackPattern before = pattern_.tracks[track];
                     if (DoublePattern(pattern_.tracks[track])) {
-                        undoPattern_[track] = before;
-                        hasUndo_[track] = true;
+                        KeepForUndo(track, before);
                         PublishPattern();
                     }
                 } else {

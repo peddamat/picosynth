@@ -260,3 +260,5 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
   buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
+- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
+  another pattern into the slot drops it.
