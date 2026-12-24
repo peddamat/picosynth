@@ -254,3 +254,9 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **The version 1 reader keeps its own limit of 16 steps.** Files of that version can hold no more, so more is damage.
 - **Knobs with steps remember small turns** (`TurnStepped`), unless the value changed elsewhere. `LENGTH` would
   otherwise jump after a change of pattern, and `EUCLID K` would never move with slow turns.
+
+## Recording lengths and doubling (Milestone 9d)
+
+- **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
+  buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
+- **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.

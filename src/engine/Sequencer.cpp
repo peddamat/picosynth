@@ -183,6 +183,16 @@ void ApplyEuclidean(SeqTrackPattern& track) {
     }
 }
 
+bool DoublePattern(SeqTrackPattern& track) {
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    if (len * 2 > kSeqSteps) return false;
+    std::copy(track.steps, track.steps + len, track.steps + len);
+    track.length = uint8_t(len * 2);
+    track.euclidK = uint8_t(ClampInt(int(track.euclidK), 0, len) * 2);  // the same steps again
+    track.euclidRotate = uint8_t(track.euclidRotate % len);
+    return true;
+}
+
 const char* SeqParamName(int slot) {
     static const char* const names[kNumEncoders] = {
         "STEP", "VELOCITY", "PROB %", "LENGTH", "NOTE", "SWING", "EUCLID K", "ROTATE",

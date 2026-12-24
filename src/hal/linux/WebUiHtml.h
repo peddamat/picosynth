@@ -1009,7 +1009,7 @@ window.addEventListener('keydown', e => {
     if (!e.repeat) send('b:' + (Number(e.key[1]) - 1) + ':1');
     return;
   }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); send('b:' + (e.key === 'ArrowLeft' ? 52 : 53) + ':1'); return; }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); if (!e.repeat) send('b:' + (e.key === 'ArrowLeft' ? 52 : 53) + ':1'); return; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); send('nt:' + (e.key === 'ArrowDown' ? 1 : -1)); return; }
   if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) send('b:25:1'); return; }
   if (e.repeat) return;

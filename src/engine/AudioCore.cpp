@@ -523,6 +523,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.muted >> t & 1 ? 1.0f : 0.0f});
                 switchedId_.store(seq_.SwitchedId(), std::memory_order_release);
             }
+            seqPosition_.store(uint32_t(seq_.Position() * double(kGateUnits)), std::memory_order_relaxed);
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
