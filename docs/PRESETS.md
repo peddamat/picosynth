@@ -180,14 +180,19 @@ falls.
 
 ![ANALOG knobs 2, off](design/presets/9-analog-knobs-2-off.png)
 
+## Decided by the owner
+
+On 24 December 2026.
+
+1. On the `PLAITS` tab our sounds stand above the 24 models (mockups 1 to 3).
+2. There is no list across engines and no category filter. The category is shown beside each name.
+3. `LOAD KNOBS` = `NO` changes the engine, model or voice and keeps the knobs that still mean the same.
+4. The `SAMPLER` and `DX7` tabs take over everything `BROWSER` does today, in 10c.
+
 ## Open for the owner
 
 | # | Question | Recommendation |
 |---|---|---|
-| 1 | Where do sounds go on the `PLAITS` tab, which your drawing fills with the models? | Above the models (mockups 1 to 3) |
-| 2 | The page has no list across engines, and no category filter | Leave both out. The category is shown beside each name |
-| 3 | What does `LOAD KNOBS` = `NO` keep? | As in the table above: my reading of your drawing |
-| 4 | Do the `SAMPLER` and `DX7` tabs take over everything `BROWSER` does today? | Yes, in 10c |
 | 5 | Does a sound leave `FX SEND` alone? | Yes |
 | 6 | Step locks on a track whose engine changes: they then move other knobs | Keep them and warn (mockup 4), as `ENGINE` keeps them today |
 | 7 | The 96 `6-OP` patches: also entries in the sound list? | No, names on the knob only |
