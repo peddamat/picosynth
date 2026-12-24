@@ -1045,7 +1045,8 @@ window.addEventListener('blur', releaseAll);
 // The browser reads the keyboard and sends the same commands as the mouse, so the server needs nothing new.
 // A binding maps a source ('cc:channel:number', 'note:channel:number' or 'pb:channel') to a target.
 const MIDI_STORE = 'monad-midi-map';
-const HOLD_BUTTONS = [26, 30, 45];  // SHIFT, ERASE and DUPLICATE act while held
+// Buttons that act while held: SHIFT and every hold button on the page.
+const HOLD_BUTTONS = [26, ...[...document.querySelectorAll('[data-hold-btn]')].map(b => Number(b.dataset.holdBtn))];
 let bindings = {};
 try { bindings = JSON.parse(localStorage.getItem(MIDI_STORE)) || {}; } catch (_) {}
 
