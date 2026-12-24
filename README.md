@@ -48,6 +48,9 @@ SoundFonts and DX7 voices separately and plays each one you stop at before you l
 a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`
 banks in the same folder. Up / Down goes through the voices, and the `FILE` knob through the banks. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
 preview on or off, its level, the track, and stereo or mono.
+The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. Up / Down selects the track, `Enter`
+mutes it and `Shift`+`Enter` solos it. The right screen shows the output and how much the limiter takes away.
+The effects follow in the next task, so `SEND A` is still silent and `SEND B` has no knob yet.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
 folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next

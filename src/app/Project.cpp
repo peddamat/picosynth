@@ -129,6 +129,10 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p) {
         track.engine = EngineId(found);
         track.activePattern = uint8_t(f.Index(kPatternSlots));
         for (float& v : track.params) f.Float(v, 0.0f, 1.0f);
+    } else if (key == "mix") {
+        ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
+        f.Float(track.level, 0.0f, 1.0f);
+        f.Float(track.pan, 0.0f, 1.0f);
     } else if (key == "file") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Int(track.downmix, 0, 1);
@@ -196,6 +200,7 @@ std::string WriteProject(const ProjectData& p) {
             params += number;
         }
         Line(out, "track %d %s %d%s", t + 1, kEngineKeys[int(track.engine)], track.activePattern + 1, params.c_str());
+        Line(out, "mix %d %.9g %.9g", t + 1, double(track.level), double(track.pan));
         if (track.file[0]) Line(out, "file %d %d %s", t + 1, int(track.downmix), track.file);
         if (track.hasPatch) {
             std::string hex;

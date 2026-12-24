@@ -141,3 +141,15 @@ changed, and the owner approved the plan with them on 20 December 2026.
   The voice sets `ALGO` and `FEEDBACK`. At their middle position, `RATIO` and `INDEX` leave it unchanged.
 - **A wrong checksum in a `.syx` bank is ignored**, because such banks are common. Every value is limited to
   the DX7's range instead, since MSFA uses some of them as indexes.
+
+## Milestone 5 choices (23 December 2026)
+
+- **The master limiter is our own.** DaisySP's has no look-ahead and guarantees no ceiling. Ours is 48 samples
+  (1 ms) late, never exceeds -0.3 dBFS, and passes everything below that unchanged. The soft clipper it
+  replaced bent every signal above half of full scale.
+- **`PAN` only makes one side quieter.** The middle is exactly the old sound, so projects from before the
+  mixer keep their balance.
+- **Level and pan come after the scope**, which shows the track itself. The meters come after both.
+- **Meters do not count as a new scope picture** (`AudioSnapshot::sequence`). Otherwise the scope would be
+  redrawn 30 times a second for nothing.
+- **`SEND A` in the mixer is the `FX SEND` knob of the `SOUND` page**, not a second value.

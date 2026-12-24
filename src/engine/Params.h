@@ -58,6 +58,15 @@ float Dx7RatioMult(float value01);    // 0.25 .. 4.0 (0.5 -> 1.0x)
 int SampleSlices(float value01);            // 1 .. 16
 float SamplePitchSemitones(float value01);  // -12 .. +12, whole semitones
 
+// The mixer of each track.
+constexpr float kDefaultLevel = 0.75f;  // 0 dB
+constexpr float kDefaultPan = 0.5f;
+float LevelGain(float value01);  // silent .. +6 dB
+// One side gets quieter and the other never louder, so the middle leaves the sound as it is.
+void PanGains(float value01, float& left, float& right);
+void FormatLevel(float value01, char* text, size_t size);
+void FormatPan(float value01, char* text, size_t size);
+
 float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 
 constexpr float kAttackSeconds = 0.002f;

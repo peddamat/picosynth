@@ -84,6 +84,39 @@ void FormatFontParam(const FontPresets& font, int slot, const float params[kNumP
     std::snprintf(text, size, slot == 0 ? "BK %d" : "%03d", int(slot == 0 ? entry.bank : entry.number));
 }
 
+float LevelGain(float v) {
+    if (v <= 0.0f) return 0.0f;
+    if (std::fabs(v - kDefaultLevel) < 0.002f) return 1.0f;  // a knob rarely stops exactly at 0 dB
+    return 2.0f * std::pow(v, 2.4094208f);                   // 1 at kDefaultLevel
+}
+
+void PanGains(float v, float& left, float& right) {
+    left = right = 1.0f;
+    if (std::fabs(v - kDefaultPan) < 0.005f) return;
+    if (v > 0.5f)
+        left = std::fmax(0.0f, 2.0f - 2.0f * v);
+    else
+        right = std::fmax(0.0f, 2.0f * v);
+}
+
+void FormatLevel(float v, char* text, size_t size) {
+    const float gain = LevelGain(v);
+    if (gain < 1e-4f) {
+        std::snprintf(text, size, "OFF");
+        return;
+    }
+    const float db = 20.0f * std::log10(gain);
+    std::snprintf(text, size, "%.1fdB", double(std::fabs(db) < 0.05f ? 0.0f : db));
+}
+
+void FormatPan(float v, char* text, size_t size) {
+    const int percent = int(std::floor((v - 0.5f) * 100.0f + 0.5f));
+    if (percent == 0)
+        std::snprintf(text, size, "C");
+    else
+        std::snprintf(text, size, "%c%d", percent < 0 ? 'L' : 'R', percent < 0 ? -percent : percent);
+}
+
 float SamplePitchSemitones(float v) { return std::floor((v - 0.5f) * 24.0f + 0.5f); }
 
 float Dx7RatioMult(float v) { return std::exp2((v - 0.5f) * 4.0f); }

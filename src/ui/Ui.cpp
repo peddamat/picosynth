@@ -5,6 +5,7 @@
 #include "hal/Mk3Backend.h"
 #include "ui/BrowserView.h"
 #include "ui/FileView.h"
+#include "ui/MixView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
 #include "ui/SamplerView.h"
@@ -59,19 +60,6 @@ uint64_t EncoderKey(const UiState& s, int slot) {
     }
     return k;
 }
-
-void DrawPlaceholder(Framebuffer& fb, const UiState& s, int screen) {
-    static const char* const names[4] = {"SOUND", "SEQ", "SAMPLER", "MIX / FX"};
-    static const char* const when[4] = {"", "", "", "MILESTONE 5"};
-    fb.Fill(kFullScreen, kBackground);
-    fb.Fill({0, 0, kScreenW, 28}, 0x11131B);
-    fb.Fill({0, 27, kScreenW, 1}, kTrackColors[s.track]);
-    if (screen == 0) {
-        fb.Text(kFontHeader, 12, 18, names[int(s.view)], 0xF1F5F9);
-        fb.TextCentered(kFontBody, kScreenW / 2, 140, when[int(s.view)], 0x64748B);
-    }
-}
-uint64_t PlaceholderKey(const UiState& s, int) { return Key().Add(s.view).Add(s.track); }
 
 Rect EncoderRect(int column) {
     return {column * sound::kEncoderW, sound::kEncoderTop, sound::kEncoderW, sound::kEncoderH};
@@ -382,6 +370,16 @@ uint64_t FileEncoderKey(const UiState& s, int slot) {
     const ProjectState& p = SamplerOf(s).project;
     return Key().Add(s.track).Add(slot == 0 && s.touchedEncoder == 0).Add(p.selected).Add(p.count);
 }
+uint64_t MixChannelKey(const UiState& s, int track) {
+    const mix::Channel c = mix::ChannelOf(s, track);
+    return Key().Add(c.meter).Add(c.level).Add(c.pan).Add(c.selected).Add(c.silent).Add(c.solo);
+}
+uint64_t MixBarKey(const UiState& s, int bar) { return Key().Add(s.track).Add(mix::BarLength(s, bar)); }
+uint64_t MixEncoderKey(const UiState& s, int slot) {
+    char text[16] = {};
+    mix::FormatParam(slot, s, text, sizeof text);
+    return Key().Add(s.track).Add(mix::KnobUsed(slot) && s.touchedEncoder == slot).Add(mix::EncoderValue(slot, s)).Add(text);
+}
 uint64_t FileHelpKey(const UiState&, int) { return Key(); }
 uint64_t BrowserEncoderKey(const UiState& s, int slot) {
     const BrowserState& b = SamplerOf(s).browser;
@@ -527,9 +525,30 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
           {file::kHelp, file::DrawHelp, FileHelpKey, 0}},
          3},
     };
-    static const Page placeholders[2] = {
-        {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 0}}, 1},
-        {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 1}}, 1},
+    static const Page mixPages[2] = {
+        {{{mix::kHeader, mix::DrawHeaderLeft, TrackKey, 0},
+          {mix::ChannelRect(0), mix::DrawChannel, MixChannelKey, 0},
+          {mix::ChannelRect(1), mix::DrawChannel, MixChannelKey, 1},
+          {mix::ChannelRect(2), mix::DrawChannel, MixChannelKey, 2},
+          {mix::ChannelRect(3), mix::DrawChannel, MixChannelKey, 3},
+          {mix::ChannelRect(4), mix::DrawChannel, MixChannelKey, 4},
+          {mix::ChannelRect(5), mix::DrawChannel, MixChannelKey, 5},
+          {mix::ChannelRect(6), mix::DrawChannel, MixChannelKey, 6},
+          {mix::ChannelRect(7), mix::DrawChannel, MixChannelKey, 7},
+          {EncoderRect(0), mix::DrawEncoder, MixEncoderKey, 0},
+          {EncoderRect(1), mix::DrawEncoder, MixEncoderKey, 1},
+          {EncoderRect(2), mix::DrawEncoder, MixEncoderKey, 2},
+          {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 3}},
+         13},
+        {{{mix::kHeader, mix::DrawHeaderRight, TrackKey, 0},
+          {mix::BarRect(0), mix::DrawBar, MixBarKey, 0},
+          {mix::BarRect(1), mix::DrawBar, MixBarKey, 1},
+          {mix::BarRect(2), mix::DrawBar, MixBarKey, 2},
+          {EncoderRect(0), mix::DrawEncoder, MixEncoderKey, 4},
+          {EncoderRect(1), mix::DrawEncoder, MixEncoderKey, 5},
+          {EncoderRect(2), mix::DrawEncoder, MixEncoderKey, 6},
+          {EncoderRect(3), mix::DrawEncoder, MixEncoderKey, 7}},
+         8},
     };
     if (overlay == Overlay::Pad) return padPages[screen];
     if (overlay == Overlay::Transport) return transportPages[screen];
@@ -539,7 +558,7 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     if (view == View::Sampler) return samplerPages[screen];
-    return placeholders[screen];
+    return mixPages[screen];
 }
 
 Ui::Ui()

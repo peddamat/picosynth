@@ -21,7 +21,9 @@ struct UiState {
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
+    uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
+    float level[kNumTracks] = {}, pan[kNumTracks] = {};
     PadMode padMode = PadMode::Pad;
     Overlay overlay = Overlay::None;
     bool fixedVel = false;

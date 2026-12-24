@@ -11,6 +11,7 @@
 
 #include "MakeSoundFont.h"
 #include "check.h"
+#include "engine/Limiter.h"
 #include "engine/AudioCore.h"
 #include "engine/Harmony.h"
 #include "engine/Params.h"
@@ -374,6 +375,8 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::Param, uint8_t(t), uint8_t(i & 7), float(i % 100) / 99.0f});
             c->Send({i & 1 ? AudioEvent::Type::NoteOff : AudioEvent::Type::NoteOn, uint8_t(t), uint8_t(30 + i % 60), 1.0f});
             c->Send({AudioEvent::Type::ScopeTrack, uint8_t(i >> 4 & 7), 0, 0});
+            c->Send({AudioEvent::Type::TrackLevel, uint8_t(t), 0, float(i % 41) / 40.0f});
+            c->Send({AudioEvent::Type::TrackPan, uint8_t(t), 0, float(i % 37) / 36.0f});
             c->Send({AudioEvent::Type::Mute, uint8_t(t), 0, float(i >> 6 & 1)});
         }
         guard = true;
@@ -814,6 +817,7 @@ static void TestTransportAndStrip() {
         Note(*c, 0, 45, true, 0.9f);
         CHECK(Peak(Render(*c, 2400)) > 0.1f);
         CHECK(c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f}));
+        Render(*c, Limiter::kLatency);  // sound that was already on its way out
         CHECK(Peak(Render(*c, 2400)) == 0.0f, "Panic must silence all tracks");
     }
 
@@ -1001,6 +1005,136 @@ static void TestPatternsAndPlocks() {
     }
 }
 
+static std::vector<float> RenderStereo(AudioCore& c, size_t frames, size_t period = kAudioFrames) {
+    std::vector<float> stereo(frames * 2);
+    for (size_t at = 0; at < frames; at += period) c.Process(&stereo[at * 2], std::min(period, frames - at));
+    return stereo;
+}
+
+static void TestLimiter() {
+    unsigned seed = 5;
+    const auto random = [&] { return float((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) / 32767.0f; };
+    const size_t blocks = 6000, count = blocks * kControlFrames;
+    std::vector<float> in[2], out[2];
+    float loudness = 0.5f;
+    for (size_t i = 0; i < count; ++i) {
+        if (i % 700 == 0) loudness = random() < 0.4f ? 0.5f : 12.0f * random();  // single samples and long bursts
+        in[0].push_back((random() * 2.0f - 1.0f) * (random() < 0.01f ? loudness : 0.5f));
+        in[1].push_back((random() * 2.0f - 1.0f) * loudness);
+    }
+    in[0][70001] = 1000.0f;
+    out[0] = in[0], out[1] = in[1];
+    Limiter limiter;
+    float lowest = 1.0f;
+    for (size_t b = 0; b < blocks; ++b) {
+        limiter.Process(&out[0][b * kControlFrames], &out[1][b * kControlFrames]);
+        lowest = std::min(lowest, limiter.Gain());
+    }
+    CHECK(lowest < 0.01f);
+    float loudest = 0.0f, largestStep = 0.0f, previous = 1.0f;
+    for (size_t i = Limiter::kLatency; i < count; ++i) {
+        const float a = in[0][i - Limiter::kLatency], b = in[1][i - Limiter::kLatency];
+        loudest = std::max(loudest, std::max(std::fabs(out[0][i]), std::fabs(out[1][i])));
+        // One gain for both sides, or the sound would move sideways.
+        CHECK(std::fabs(out[0][i] * b - out[1][i] * a) <= 2e-5f * (1.0f + std::fabs(a)) * (1.0f + std::fabs(b)));
+        if (std::fabs(b) < 0.1f) continue;
+        const float gain = out[1][i] / b;
+        if (i > 1000) largestStep = std::max(largestStep, std::fabs(gain - previous));
+        previous = gain;
+    }
+    CHECK(loudest <= kLimiterCeiling && loudest > 0.9f, "loudest %f", double(loudest));
+    CHECK(largestStep < 0.25f, "gain jumps by %f", double(largestStep));
+
+    // Afterwards quiet sound must be exact again.
+    float left[kControlFrames], right[kControlFrames];
+    for (int b = 0; b < 12000; ++b) {
+        for (size_t n = 0; n < kControlFrames; ++n) left[n] = right[n] = 0.96f;
+        limiter.Process(left, right);
+    }
+    CHECK(left[3] == 0.96f && limiter.Gain() == 1.0f);
+}
+
+static void TestMixer() {
+    // DaisyVoice is mono, so the two sides differ only through PAN.
+    const auto render = [](float level, float pan, float velocity = 0.3f) {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kDecay, 1.0f);
+        c->Send({AudioEvent::Type::TrackLevel, 0, 0, level});
+        c->Send({AudioEvent::Type::TrackPan, 0, 0, pan});
+        Note(*c, 0, 45, true, velocity);
+        const auto x = RenderStereo(*c, 9600);
+        std::vector<float> side[2];
+        for (size_t i = 0; i < x.size(); ++i) side[i & 1].push_back(x[i]);
+        return std::make_pair(side[0], side[1]);
+    };
+    Core plain = std::make_unique<AudioCore>();
+    Param(*plain, 0, kDecay, 1.0f);
+    Note(*plain, 0, 45, true, 0.3f);
+    const auto reference = Render(*plain, 9600);
+    const auto middle = render(kDefaultLevel, kDefaultPan);
+    CHECK(middle.first == reference && middle.second == reference, "the defaults must not change anything");
+    const auto left = render(kDefaultLevel, 0.0f), right = render(kDefaultLevel, 1.0f);
+    CHECK(left.first == reference && Peak(left.second) == 0.0f);
+    CHECK(right.second == reference && Peak(right.first) == 0.0f);
+    CHECK(Peak(render(0.0f, 0.5f).first) == 0.0f, "LEVEL down is silent");
+    CHECK(std::fabs(Rms(render(1.0f, 0.5f).first) / Rms(reference) - 2.0) < 0.01, "LEVEL up is +6 dB");
+
+    char text[16];
+    FormatLevel(kDefaultLevel, text, sizeof text);
+    CHECK(std::strcmp(text, "0.0dB") == 0, "%s", text);
+    FormatLevel(1.0f, text, sizeof text);
+    CHECK(std::strcmp(text, "6.0dB") == 0, "%s", text);
+    FormatLevel(0.0f, text, sizeof text);
+    CHECK(std::strcmp(text, "OFF") == 0, "%s", text);
+    FormatPan(0.5f, text, sizeof text);
+    CHECK(std::strcmp(text, "C") == 0, "%s", text);
+    FormatPan(0.0f, text, sizeof text);
+    CHECK(std::strcmp(text, "L50") == 0, "%s", text);
+
+    // Eight loud tracks stay below the ceiling, whatever the card's buffer size is.
+    Core a = std::make_unique<AudioCore>(), b = std::make_unique<AudioCore>();
+    for (AudioCore* c : {a.get(), b.get()})
+        for (int t = 0; t < kNumTracks; ++t) {
+            c->Send({AudioEvent::Type::TrackLevel, uint8_t(t), 0, 1.0f});
+            c->Send({AudioEvent::Type::TrackPan, uint8_t(t), 0, float(t) / 7.0f});
+            Note(*c, t, 40 + t * 5, true, 1.0f);
+        }
+    const auto loud = RenderStereo(*a, 9600);
+    CHECK(loud == RenderStereo(*b, 9600, 37));
+    CHECK(Peak(loud) <= kLimiterCeiling && Peak(loud) > 0.9f, "peak %f", double(Peak(loud)));
+
+    // Meters, and their way back to zero. The scope's picture number must not move with them.
+    AudioSnapshot s = a->ReadSnapshot();
+    CHECK(s.limiterGain < 1.0f && s.output[0] > 0.5f && s.output[1] > 0.5f);
+    for (float m : s.meter) CHECK(m > 0.05f);
+    a->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+    Render(*a, 480);
+    const uint32_t picture = a->ReadSnapshot().sequence;
+    Render(*a, 48000 * 4);
+    s = a->ReadSnapshot();
+    for (float m : s.meter) CHECK(m == 0.0f);
+    CHECK(s.output[0] == 0.0f && s.output[1] == 0.0f && s.limiterGain == 1.0f && s.sequence == picture);
+
+    // Moving a fader while a note sounds must not click.
+    Core c = std::make_unique<AudioCore>();
+    const float smooth[kNumParams] = {0.0f, 0.0f, 0.0f, 0.0f, 0.45f, 0.0f, 1.0f, 0.0f};
+    for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, smooth[p]);
+    Note(*c, 0, 33, true);
+    const auto step = [](const std::vector<float>& x) {
+        float largest = 0;
+        for (size_t i = 1; i < x.size(); ++i) largest = std::max(largest, std::fabs(x[i] - x[i - 1]));
+        return largest;
+    };
+    Render(*c, 9600);
+    const float steady = step(Render(*c, 4800));
+    c->Send({AudioEvent::Type::TrackLevel, 0, 0, 0.0f});
+    CHECK(step(Render(*c, 2400)) < steady * 1.5f + 0.005f);
+    c->Send({AudioEvent::Type::TrackLevel, 0, 0, kDefaultLevel});
+    CHECK(step(Render(*c, 2400)) < steady * 1.5f + 0.005f);
+    c->Send({AudioEvent::Type::TrackPan, 0, 0, 1.0f});
+    CHECK(step(Render(*c, 2400)) < steady * 1.5f + 0.005f);
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -1018,6 +1152,8 @@ int main() {
     TestHarmony();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
+    TestLimiter();
+    TestMixer();
     TestNoHeap();
     std::puts("audio_test ok");
 }

@@ -27,12 +27,15 @@ void EnableFlushToZero() {
 }
 
 namespace {
-// Straight line up to 0.5, then bends towards 1.0 and never reaches it.
-float SoftClip(float x) {
-    const float a = std::fabs(x);
-    if (a <= 0.5f) return x;
-    const float y = 1.0f - 0.25f / a;
-    return x < 0.0f ? -y : y;
+constexpr float kMixGain = 0.7f;
+constexpr float kMeterFall = 0.99900f;  // per control block, 26 dB per second
+constexpr float kMeterFloor = 1e-3f;    // -60 dB
+constexpr int kMeterBlocks = kSampleRate / int(kControlFrames) / 30;  // between two publishes
+
+void Fall(float& meter, float peak) {
+    meter *= kMeterFall;
+    if (meter < kMeterFloor) meter = 0.0f;
+    if (peak > meter) meter = peak;
 }
 constexpr float kPreviewVelocity = 0.8f;
 }  // namespace
@@ -40,9 +43,9 @@ constexpr float kPreviewVelocity = 0.8f;
 AudioCore::AudioCore() {
     masterGain_.Reset(1.0f);
     preview_.gain.Reset(0.7f);
-    masterGainCur_ = 1.0f;
     for (int t = 0; t < kNumTracks; ++t) {
         tracks_[t].activeBank = 0;
+        for (Smoother& gain : tracks_[t].mixGain) gain.Reset(1.0f);
         spareBank_[t] = 1;
         swapInFlight_[t] = false;
         VoiceEngine* voice = new (tracks_[t].storage[0].data) DaisyVoice();
@@ -74,6 +77,36 @@ AudioCore::~AudioCore() {
 void AudioCore::SetPattern(const PatternState& pattern) {
     pattern_.Back() = pattern;
     pattern_.Publish();
+}
+
+void AudioCore::SetMixGains(Track& tr) {
+    const float level = LevelGain(tr.level);
+    float side[2];
+    PanGains(tr.pan, side[0], side[1]);
+    for (int c = 0; c < 2; ++c) {
+        tr.mixGain[c].Set(level * side[c]);
+        if (!TrackActive(tr)) {  // nothing to smooth, and the next note must start at the new level
+            tr.mixGain[c].Snap();
+            tr.mixGainCur[c] = level * side[c];
+        }
+    }
+}
+
+void AudioCore::MixTrack(Track& tr, const float* left, const float* right, float* mixLeft, float* mixRight) {
+    const float* const in[2] = {left, right};
+    float* const out[2] = {mixLeft, mixRight};
+    float peak = 0.0f;
+    for (int c = 0; c < 2; ++c) {
+        const float from = tr.mixGainCur[c], to = tr.mixGain[c].Step();
+        const float step = (to - from) / float(kControlFrames);
+        for (size_t n = 0; n < kControlFrames; ++n) {
+            const float x = in[c][n] * (from + step * float(n + 1));
+            out[c][n] += x;
+            peak = std::max(peak, std::fabs(x));
+        }
+        tr.mixGainCur[c] = to;
+    }
+    if (peak * kMixGain > tr.meter) tr.meter = peak * kMixGain;
 }
 
 bool AudioCore::TrackActive(const Track& tr) {
@@ -229,6 +262,14 @@ void AudioCore::Apply(const AudioEvent& e) {
             t.strip.SetMuted(e.value > 0.5f);
             if (!TrackActive(t)) t.strip.SnapTargets();
             break;
+        case AudioEvent::Type::TrackLevel:
+            t.level = e.value;
+            SetMixGains(t);
+            break;
+        case AudioEvent::Type::TrackPan:
+            t.pan = e.value;
+            SetMixGains(t);
+            break;
         case AudioEvent::Type::ScopeTrack:
             scopeTrack_ = ti;
             scopeFill_ = -1;
@@ -337,10 +378,9 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
                 seqStep_.store(lastSeqStep_, std::memory_order_relaxed);
-                PublishScope();
+                Publish();
             }
 
-            masterGainCur_ = masterGain_.Step();
             std::memset(mix_, 0, sizeof mix_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];
@@ -349,7 +389,9 @@ void AudioCore::Process(float* stereo, size_t frames) {
 
                 float block[kControlFrames] = {}, right[kControlFrames];
                 bool stereoTrack = false;
-                if (TrackActive(tr)) {
+                Fall(tr.meter, 0.0f);
+                const bool sounding = TrackActive(tr);
+                if (sounding) {
                     VoiceEngine* engine = tr.slotPtr[tr.activeBank];
                     stereoTrack = engine->IsStereo();
                     if (stereoTrack)
@@ -371,20 +413,32 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 } else if (tr.pendingBank >= 0) {
                     CompleteSwap(t);
                 }
-                const float* second = stereoTrack ? right : block;
-                for (size_t n = 0; n < kControlFrames; ++n) {
-                    mix_[0][n] += block[n];
-                    mix_[1][n] += second[n];
-                }
+                if (sounding) MixTrack(tr, block, stereoTrack ? right : block, mix_[0], mix_[1]);
                 if (stereoTrack && t == scopeTrack_)  // the scope shows both channels as one
                     for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
             RenderPreview();
+            const float master = kMixGain * masterGain_.Step();
+            for (auto& channel : mix_)
+                for (float& x : channel) x *= master;
+            limiter_.Process(mix_[0], mix_[1]);
+            for (int c = 0; c < 2; ++c) {
+                float peak = 0.0f;
+                for (float x : mix_[c]) peak = std::max(peak, std::fabs(x));
+                Fall(outputMeter_[c], peak);
+            }
+            if (++meterClock_ >= kMeterBlocks) {
+                meterClock_ = 0;
+                bool any = limiter_.Gain() < 1.0f || outputMeter_[0] > 0.0f || outputMeter_[1] > 0.0f;
+                for (const Track& tr : tracks_) any |= tr.meter > 0.0f;
+                if (any || metersShown_) Publish();
+                metersShown_ = any;
+            }
             mixRead_ = 0;
         }
-        stereo[2 * i] = SoftClip(mix_[0][mixRead_] * 0.7f * masterGainCur_);
-        stereo[2 * i + 1] = SoftClip(mix_[1][mixRead_] * 0.7f * masterGainCur_);
+        stereo[2 * i] = mix_[0][mixRead_];
+        stereo[2 * i + 1] = mix_[1][mixRead_];
         ++mixRead_;
     }
 }
@@ -436,15 +490,25 @@ void AudioCore::CaptureScope(const float* block, size_t frames) {
 }
 
 void AudioCore::PublishScope() {
+    ++sequence_;
+    std::memcpy(scopeShown_, scopeBuffer_, sizeof scopeShown_);
+    Publish();
+}
+
+void AudioCore::Publish() {
     AudioSnapshot& s = snapshot_.Back();
-    s.sequence = ++sequence_;
+    s.sequence = sequence_;
     s.seqStep = seq_.StepCount();
     s.seqPlaying = seq_.Playing();
     s.scopeTrack = uint8_t(scopeTrack_);
     s.activeVoices = 0;
     for (int t = 0; t < kNumTracks; ++t)
         if (TrackActive(tracks_[t])) s.activeVoices |= uint8_t(1u << t);
-    std::memcpy(s.scope, scopeBuffer_, sizeof scopeBuffer_);
+    std::memcpy(s.scope, scopeShown_, sizeof scopeShown_);
+    for (int t = 0; t < kNumTracks; ++t) s.meter[t] = tracks_[t].meter;
+    s.output[0] = outputMeter_[0];
+    s.output[1] = outputMeter_[1];
+    s.limiterGain = limiter_.Gain();
     snapshot_.Publish();
 }
 

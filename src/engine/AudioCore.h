@@ -12,6 +12,7 @@
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
 #include "engine/EngineSlot.h"
+#include "engine/Limiter.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "engine/TrackStrip.h"
@@ -27,12 +28,16 @@ constexpr int kPreviewTrack = kNumTracks;  // stands for the preview voice where
 
 // What the UI may know about the audio thread.
 struct AudioSnapshot {
-    uint32_t sequence = 0;         // changes with every publish
+    uint32_t sequence = 0;         // changes with every new scope picture
     uint32_t seqStep = 0;          // monotonic step index from sequencer clock
     bool seqPlaying = false;
     uint8_t activeVoices = 0;      // bit per track
     uint8_t scopeTrack = 0;
     float scope[kScopePoints] = {};
+    // Peak meters, 1 = full scale. They fall slowly, so the UI misses nothing between two frames.
+    float meter[kNumTracks] = {};  // after level and mute, before the master volume
+    float output[2] = {};          // what goes to the sound card
+    float limiterGain = 1.0f;      // 1 = not limiting
 };
 
 class AudioCore {
@@ -121,12 +126,17 @@ private:
     void CompleteSwap(int trackIndex);
     void RenderPreview();
     void CaptureScope(const float* block, size_t frames);
+    void Publish();
     void PublishScope();
 
     struct Track {
         EngineStorage storage[2];
         VoiceEngine* slotPtr[2] = {};
         TrackStrip strip;
+        float level = kDefaultLevel, pan = kDefaultPan;
+        Smoother mixGain[2];              // left, right
+        float mixGainCur[2] = {1.0f, 1.0f};
+        float meter = 0.0f;
         uint8_t activeBank = 0;
         int8_t pendingBank = -1;     // >= 0 while fading out old engine before switching
         int swapFadeRemaining = 0;   // samples left in linear fade-out
@@ -141,6 +151,8 @@ private:
     };
 
     static bool TrackActive(const Track& tr);
+    static void SetMixGains(Track& tr);
+    static void MixTrack(Track& tr, const float* left, const float* right, float* mixLeft, float* mixRight);
 
     struct Preview {
         EngineStorage storage;
@@ -176,7 +188,10 @@ private:
     float mix_[2][kControlFrames] = {};  // left, right
     size_t mixRead_ = kControlFrames;
     Smoother masterGain_;
-    float masterGainCur_ = 1.0f;
+    Limiter limiter_;
+    float outputMeter_[2] = {};
+    int meterClock_ = 0;
+    bool metersShown_ = false;  // the snapshot holds a meter that is not zero
     std::atomic<uint32_t> seqStep_{0};
 
     int scopeTrack_ = 0;
@@ -190,6 +205,7 @@ private:
     uint32_t lastSeqStep_ = 0;
     bool lastSeqPlaying_ = false;
     float scopeBuffer_[kScopePoints] = {};
+    float scopeShown_[kScopePoints] = {};  // the last complete picture
 };
 
 // Call once at the start of the audio thread. Very small floats are slow on many CPUs.

@@ -14,6 +14,7 @@ constexpr int kMaxFileName = 128;  // bytes of UTF-8 with the closing zero
 struct ProjectTrack {
     EngineId engine = EngineId::DaisyVa;
     float params[kNumParams] = {};
+    float level = kDefaultLevel, pan = kDefaultPan;
     char file[kMaxFileName] = {};  // in the sample folder, empty if none
     bool downmix = false;
     bool hasPatch = false;
