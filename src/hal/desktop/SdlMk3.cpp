@@ -164,6 +164,16 @@ void SdlMk3::HandleKey(int key, bool down) {
         octave_ = std::max(0, octave_ - 1);
     else if (key == SDL_SCANCODE_X)
         octave_ = std::min(7, octave_ + 1);
+    else if (key == SDL_SCANCODE_UP)
+        Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    else if (key == SDL_SCANCODE_DOWN)
+        Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    else if (key == SDL_SCANCODE_RETURN) {
+        const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
+        if (shift) press(Button::Shift);
+        press(Button::NavPush);
+        if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    }
 }
 
 void SdlMk3::HandleEvent(const SDL_Event& e) {

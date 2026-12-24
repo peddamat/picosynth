@@ -1,6 +1,6 @@
 // Plays a WAV sample: up to 4 notes, mono or stereo, whole or cut into 2 to 16 slices.
 //
-// One slice:   notes play the sample chromatically around C4 (60) and stop on release.
+// One slice:   notes play the sample chromatically around note 48 and stop on release.
 // More slices: each note plays one slice at the original pitch, and always to its end. The 16 pads
 //              at the default octave start at note 36, so pad 1 is slice 1.
 #pragma once
@@ -14,7 +14,7 @@
 namespace monad {
 
 constexpr int kSampleVoices = 4;
-constexpr int kSampleRootNote = 60;
+constexpr int kSampleRootNote = 48;  // also the sequencer's default note
 constexpr int kFirstSliceNote = 36;
 
 class SampleVoice final : public VoiceEngine {

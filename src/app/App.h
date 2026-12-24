@@ -1,14 +1,16 @@
-// Wires the three threads together.
+// Wires the threads together.
 //
 //   input thread --(AudioEvent ring)--> audio thread
 //   audio thread --(AudioSnapshot)----> UI thread
 //   input thread --(Model atomics)----> UI thread
+//   input thread <--(rings, FileList)-> sample loader thread (see SampleLoader.h)
 #pragma once
 #include <atomic>
 #include <chrono>
 #include <string>
 #include <thread>
 
+#include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
@@ -19,11 +21,15 @@ namespace monad {
 
 class App {
 public:
-    explicit App(Mk3Backend& mk3);
+    explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
     ~App() { Stop(); }
 
-    void Start();  // input and UI threads
+    void Start();  // input, UI and loader threads
     void Stop();
+
+    // Before Start only. The loader's setup function runs on its own thread.
+    void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
+    void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
     // Before Start only: reads a WAV file and puts it on a track. On failure error says why.
     bool LoadWav(int track, const std::string& path, bool downmix, std::string& error);
@@ -85,6 +91,12 @@ private:
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
     EngineId NextEngine(int track, EngineId current) const;
+    void AssignSample(int track, SamplePtr sample);
+    void SelectFile(int direction);
+    void LoadSelectedFile(bool downmix);
+    void ServiceLoader();
+    void HandleLoadResult(const LoadResult& result);
+    void PublishSampler();
     void HandlePadHit(int pad, float velocity);
     void HandleStripTouch(float pos);
     void ReleaseStripState();
@@ -92,7 +104,24 @@ private:
 
     Mk3Backend& mk3_;
     SamplePool samplePool_;
+    SampleLoader loader_{samplePool_};
     SamplePtr trackSample_[kNumTracks];  // input thread, null = no sample
+    struct TrackLoad {
+        uint32_t serial = 0;       // of the newest request. Results of older ones are thrown away
+        bool wanted = false;       // not sent to the loader yet
+        bool unloadFirst = false;  // waiting for the old sample to leave RAM
+        bool downmix = false;
+        char name[kMaxFileName] = {};
+    };
+    TrackLoad loads_[kNumTracks];
+    int loadingTrack_ = -1;  // one file at a time, so that a newer pick replaces one that still waits
+    int selectedFile_ = 0;
+    char selectedName_[kMaxFileName] = {};
+    uint32_t seenList_ = 0;
+    SamplerState sampler_;
+    Snapshot<SamplerState> uiSampler_;
+    int samplerTrack_ = -1;      // what sampler_ was last filled for
+    const Sample* samplerShown_ = nullptr;
     AudioCore core_;
     Ui ui_;
     Model model_;

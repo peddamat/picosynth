@@ -48,6 +48,7 @@ static void WritePpm(const std::string& path, const Framebuffer& fb) {
 
 static AudioSnapshot g_audio;
 static PatternState g_pattern;
+static SamplerState g_sampler;
 
 static UiState Default(int track) {
     UiState s;
@@ -56,6 +57,7 @@ static UiState Default(int track) {
     InitDefaultPatterns(g_pattern);
     s.pattern = &g_pattern;
     s.audio = &g_audio;
+    s.sampler = &g_sampler;
     return s;
 }
 
@@ -67,7 +69,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(29)) {
+            switch (random(32)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -172,6 +174,36 @@ static void TestRandom() {
                     s.bank.hasUndo = !s.bank.hasUndo;
                     s.bank.sceneFilledMask = uint8_t(random(256));
                     break;
+                case 24:
+                    g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
+                    g_sampler.channels = uint8_t(1 + random(2));
+                    std::snprintf(g_sampler.name, sizeof g_sampler.name, "SAMPLE_%d.wav", random(1000));
+                    for (int c = 0; c < kOverviewColumns; ++c) {
+                        g_sampler.overview.high[c] = int8_t(random(128));
+                        g_sampler.overview.low[c] = int8_t(-random(128));
+                    }
+                    break;
+                case 25:
+                    g_sampler.listRead = random(4) != 0;
+                    g_sampler.folderFound = random(4) != 0;
+                    g_sampler.rowCount = random(kFileRows + 1);
+                    g_sampler.selectedRow = random(kFileRows);
+                    for (SamplerState::Row& row : g_sampler.rows) {
+                        std::snprintf(row.name, sizeof row.name, "FILE_%d.wav", random(1000));
+                        row.bytes = uint32_t(random(30000)) * 1000u;
+                    }
+                    std::snprintf(g_sampler.folder, sizeof g_sampler.folder, "/mnt/sd/%d", random(100));
+                    break;
+                case 26:
+                    g_sampler.poolLimit = 28u << 20;
+                    g_sampler.poolUsed = uint32_t(random(29)) << 20;
+                    g_sampler.status = SamplerState::Status(random(3));
+                    g_sampler.loadTrack = uint8_t(random(8));
+                    g_sampler.percent = uint8_t(random(101));
+                    g_sampler.fileCount = random(300);
+                    g_sampler.selectedFile = random(300);
+                    std::snprintf(g_sampler.message, sizeof g_sampler.message, "ERROR %d", random(10));
+                    break;
                 default: {
                     float& v = s.params[random(kNumParams)];
                     v = random(5) == 0 ? float(random(2)) : std::min(1.0f, std::max(0.0f, v + float(random(21) - 10) * 0.01f));
@@ -239,6 +271,30 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sound_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sound_right.ppm", panel.screens[1]);
+
+    s.view = View::Sampler;
+    s.engine = EngineId::Sampler;
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::Sampler, 0, p);
+    s.params[0] = 0.08f, s.params[1] = 0.88f, s.params[2] = 7.0f / 15.0f;
+    g_sampler = SamplerState();
+    std::snprintf(g_sampler.name, sizeof g_sampler.name, "Amen_Break_165.wav");
+    g_sampler.frames = 480000, g_sampler.sampleRate = 48000, g_sampler.channels = 2;
+    for (int c = 0; c < kOverviewColumns; ++c) {
+        const float hit = std::exp(-float(c % 56) * 0.06f) * (0.6f + 0.4f * std::sin(float(c * c)));
+        g_sampler.overview.high[c] = int8_t(120.0f * hit), g_sampler.overview.low[c] = int8_t(-110.0f * hit);
+    }
+    std::snprintf(g_sampler.folder, sizeof g_sampler.folder, "/mnt/sd/SAMPLES");
+    g_sampler.listRead = g_sampler.folderFound = true;
+    g_sampler.rowCount = kFileRows, g_sampler.fileCount = 14, g_sampler.selectedRow = 2, g_sampler.selectedFile = 5;
+    for (int i = 0; i < kFileRows; ++i) {
+        std::snprintf(g_sampler.rows[i].name, sizeof g_sampler.rows[i].name, "Kick_Long_%d.wav", i + 3);
+        g_sampler.rows[i].bytes = uint32_t(i + 1) * 700000u;
+    }
+    g_sampler.poolUsed = 15u << 20, g_sampler.poolLimit = 28u << 20;
+    g_sampler.status = SamplerState::Status::Loading, g_sampler.loadTrack = 2, g_sampler.percent = 43;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sampler_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sampler_right.ppm", panel.screens[1]);
 }
 
 static void TestAlignment() {

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstring>
 
 #include "engine/WavReader.h"
 
@@ -10,7 +12,7 @@ namespace monad {
 using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 
-App::App(Mk3Backend& mk3) : mk3_(mk3) {
+App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(samplePoolBytes) {
     InitDefaultPatterns(pattern_);
     brain_ = {};
     bank_ = {};
@@ -396,6 +398,8 @@ void App::PublishPattern() {
 
 void App::Start() {
     if (running_.exchange(true)) return;
+    loader_.Start();
+    loader_.RequestList();
     inputThread_ = std::thread([this] { InputLoop(); });
     uiThread_ = std::thread([this] { UiLoop(); });
 }
@@ -404,6 +408,7 @@ void App::Stop() {
     running_ = false;
     if (inputThread_.joinable()) inputThread_.join();
     if (uiThread_.joinable()) uiThread_.join();
+    loader_.Stop();
 }
 
 void App::AudioCallback(void* user, float* stereo, size_t frames) {
@@ -462,14 +467,168 @@ bool App::LoadWav(int track, const std::string& path, bool downmix, std::string&
         error = WavErrorText(result);
         return false;
     }
+    AssignSample(track, std::move(sample));
+    return true;
+}
+
+void App::AssignSample(int track, SamplePtr sample) {
     trackSample_[track] = std::move(sample);
+    // A track that already plays samples keeps its knobs, so files can be tried in the same slices.
+    if (model_.engine[track] == uint8_t(EngineId::Sampler)) {
+        RequestEngineSwap(track, EngineId::Sampler);
+        return;
+    }
     model_.engine[track] = uint8_t(EngineId::Sampler);
     for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = DefaultParam(EngineId::Sampler, track, p);
     RequestEngineSwap(track, EngineId::Sampler);
     // A swap sets up the engine only. The filter after it belongs to the track.
     for (int p = 0; p < kNumParams; ++p)
         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
-    return true;
+}
+
+void App::SelectFile(int direction) {
+    const FileList& list = loader_.Files();
+    if (list.count == 0) return;
+    selectedFile_ = std::min(list.count - 1, std::max(0, selectedFile_ + direction));
+    std::memcpy(selectedName_, list.files[selectedFile_].name, sizeof selectedName_);
+    if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
+    PublishSampler();
+}
+
+void App::LoadSelectedFile(bool downmix) {
+    const FileList& list = loader_.Files();
+    if (selectedFile_ >= list.count) return;
+    const int track = model_.track.load(std::memory_order_relaxed);
+    TrackLoad& load = loads_[track];
+    // Pushing again while this very file is on its way must not start it over.
+    if ((load.wanted || loadingTrack_ == track) && load.downmix == downmix &&
+        std::strcmp(load.name, list.files[selectedFile_].name) == 0)
+        return;
+    ++load.serial;
+    load.downmix = downmix;
+    load.unloadFirst = false;
+    std::memcpy(load.name, list.files[selectedFile_].name, sizeof load.name);
+    load.wanted = true;  // ServiceLoader sends it
+}
+
+void App::HandleLoadResult(const LoadResult& result) {
+    SamplePtr sample;
+    if (result.sample) {
+        sample = std::move(*result.sample);
+        delete result.sample;
+    }
+    const int track = result.track & 7;
+    TrackLoad& load = loads_[track];
+    loadingTrack_ = -1;
+    if (result.serial != load.serial) return;  // another file was picked since
+
+    if (sample) {
+        AssignSample(track, std::move(sample));
+        sampler_.status = SamplerState::Status::Idle;
+        return;
+    }
+    // If only the old sample is in the way, it has to go first. The track is silent until then.
+    const SamplePtr& old = trackSample_[track];
+    if (result.error == WavError::PoolFull && old && result.bytesNeeded > 0) {
+        bool shared = false;
+        for (int t = 0; t < kNumTracks; ++t) shared = shared || (t != track && trackSample_[t] == old);
+        if (!shared && samplePool_.Used() - old->bytes + result.bytesNeeded <= samplePool_.Limit()) {
+            load.wanted = load.unloadFirst = true;
+            trackSample_[track].reset();
+            if (model_.engine[track] == uint8_t(EngineId::Sampler)) RequestEngineSwap(track, EngineId::Sampler);
+            return;
+        }
+    }
+    sampler_.status = SamplerState::Status::Error;
+    std::snprintf(sampler_.message, sizeof sampler_.message, "%s", WavErrorText(result.error));
+}
+
+// Input thread, every 20 ms or sooner.
+void App::ServiceLoader() {
+    bool changed = false;
+    LoadResult result{};
+    while (loader_.PopResult(result)) {
+        HandleLoadResult(result);
+        changed = true;
+    }
+    int shown = -1;
+    for (int t = 0; t < kNumTracks; ++t) {
+        TrackLoad& load = loads_[t];
+        if (!load.wanted) continue;
+        const bool unloaded = pendingEngine_[t] < 0 && !core_.SwapInFlight(t);
+        if (loadingTrack_ < 0 && (!load.unloadFirst || unloaded) &&
+            loader_.RequestLoad(t, load.serial, load.name, load.downmix)) {
+            load.wanted = load.unloadFirst = false;
+            loadingTrack_ = t;
+        } else {
+            shown = t;
+        }
+    }
+    if (loadingTrack_ >= 0) shown = loadingTrack_;
+    if (shown >= 0) {
+        const uint8_t percent = uint8_t(loader_.Percent());
+        changed = changed || percent != sampler_.percent || shown != sampler_.loadTrack ||
+                  sampler_.status != SamplerState::Status::Loading;
+        sampler_.loadTrack = uint8_t(shown);
+        sampler_.percent = percent;
+        sampler_.status = SamplerState::Status::Loading;
+    }
+    const FileList& list = loader_.Files();
+    if (list.revision != seenList_) {
+        seenList_ = list.revision;
+        // Stay on the same file when others have come or gone.
+        int found = std::min(selectedFile_, std::max(0, list.count - 1));
+        for (int i = 0; i < list.count; ++i)
+            if (std::strcmp(list.files[i].name, selectedName_) == 0) found = i;
+        selectedFile_ = found;
+        if (list.count > 0) std::memcpy(selectedName_, list.files[found].name, sizeof selectedName_);
+        changed = true;
+    }
+    const int track = model_.track.load(std::memory_order_relaxed);
+    if (changed || track != samplerTrack_ || trackSample_[track].get() != samplerShown_ ||
+        sampler_.poolUsed != uint32_t(samplePool_.Used()))
+        PublishSampler();
+}
+
+void App::PublishSampler() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    const Sample* sample = trackSample_[track].get();
+    SamplerState& s = sampler_;
+    samplerTrack_ = track;
+    samplerShown_ = sample;
+    std::memset(s.name, 0, sizeof s.name);
+    s.frames = sample ? sample->frames : 0;
+    s.sampleRate = sample ? sample->sampleRate : 0;
+    s.channels = sample ? sample->channels : uint8_t(0);
+    if (sample) {
+        std::strncpy(s.name, sample->name.c_str(), sizeof s.name - 1);
+        s.overview = sample->overview;
+    } else {
+        s.overview = {};
+    }
+
+    const FileList& list = loader_.Files();
+    // The end of a long path says more than its start.
+    const std::string& folder = loader_.Folder();
+    std::memset(s.folder, 0, sizeof s.folder);
+    const size_t room = sizeof s.folder - 1;
+    std::strncpy(s.folder, folder.c_str() + (folder.size() > room ? folder.size() - room : 0), room);
+    s.listRead = list.revision != 0;
+    s.folderFound = list.folderFound;
+    s.fileCount = list.count;
+    s.selectedFile = selectedFile_;
+    const int first = std::max(0, std::min(selectedFile_ - kFileRows / 2, list.count - kFileRows));
+    s.rowCount = std::min(kFileRows, list.count - first);
+    s.selectedRow = selectedFile_ - first;
+    for (int i = 0; i < s.rowCount; ++i) {
+        s.rows[i] = {};
+        std::strncpy(s.rows[i].name, list.files[first + i].name, sizeof s.rows[i].name - 1);
+        s.rows[i].bytes = list.files[first + i].bytes;
+    }
+    s.poolUsed = uint32_t(samplePool_.Used());
+    s.poolLimit = uint32_t(samplePool_.Limit());
+    uiSampler_.Back() = s;
+    uiSampler_.Publish();
 }
 
 void App::RequestEngineSwap(int track, EngineId engine) {
@@ -487,6 +646,7 @@ void App::InputLoop() {
         if (mk3_.ReadInput(event, 20)) Handle(event);
         ServicePatternQueue();
         ServiceEngineSwaps();
+        ServiceLoader();
     }
 }
 
@@ -615,7 +775,7 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
-            if (view == int(View::Sound)) {
+            if (view == int(View::Sound) || view == int(View::Sampler)) {
                 if (model_.eventsMode.load(relaxed)) {
                     const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
                     SeqStep& st = pattern_.tracks[track].steps[sel];
@@ -763,6 +923,8 @@ void App::Handle(const InputEvent& e) {
                 }
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
                 Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
+            } else if (model_.view.load(relaxed) == int(View::Sampler)) {
+                SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
                 const int next = (model_.selectedStep[track].load(relaxed) + dir + kSeqSteps) % kSeqSteps;
                 model_.selectedStep[track].store(next, relaxed);
@@ -810,6 +972,7 @@ void App::Handle(const InputEvent& e) {
             if (e.index <= uint8_t(Button::ViewMix)) {
                 model_.view.store(e.index, relaxed);
                 model_.overlay.store(uint8_t(Overlay::None), relaxed);
+                if (e.index == uint8_t(Button::ViewSampler)) loader_.RequestList();  // files may have changed
             } else if (e.index == uint8_t(Button::Play)) {
                 pattern_.playing = !pattern_.playing;
                 PublishPattern();
@@ -971,6 +1134,8 @@ void App::Handle(const InputEvent& e) {
                 } else if (model_.view.load(relaxed) == int(View::Seq)) {
                     const int sel = model_.selectedStep[track].load(relaxed);
                     Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
+                } else if (model_.view.load(relaxed) == int(View::Sampler)) {
+                    LoadSelectedFile(shiftHeld_);
                 } else {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
                 }
@@ -1030,6 +1195,7 @@ void App::UiLoop() {
         const PatternState& pat = uiPattern_.Read();
         s.pattern = &pat;
         s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+        s.sampler = &uiSampler_.Read();
         s.audio = &core_.ReadSnapshot();
         ui_.Render(s, mk3_);
 

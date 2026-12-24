@@ -18,6 +18,7 @@ static int Usage() {
         "  --list-audio      show sound outputs and their numbers\n"
         "  --audio N         use sound output N\n"
         "  --no-audio        run without a sound card\n"
+        "  --samples FOLDER  where the SAMPLER view looks for WAV files (default: samples)\n"
         "  --wav FILE        play a WAV file on the next track, up to 8 times\n"
         "  --downmix         turn stereo WAV files into mono, for half the RAM\n"
         "  --mk3-speed       send screens as slowly as the real controller (7.7 MB/s)\n"
@@ -30,6 +31,7 @@ int main(int argc, char** argv) {
     int device = -1;
     bool silent = false, downmix = false;
     std::vector<std::string> wavs;
+    std::string samples = "samples";
     for (int i = 1; i < argc; ++i) {
         const auto is = [&](const char* name) { return std::strcmp(argv[i], name) == 0; };
         if (is("--list-audio")) {
@@ -37,6 +39,8 @@ int main(int argc, char** argv) {
             return 0;
         } else if (is("--audio") && i + 1 < argc) {
             device = std::atoi(argv[++i]);
+        } else if (is("--samples") && i + 1 < argc) {
+            samples = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--downmix")) {
@@ -60,6 +64,7 @@ int main(int argc, char** argv) {
     }
 
     auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(samples);
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
         if (!app->LoadWav(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());

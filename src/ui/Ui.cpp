@@ -5,6 +5,7 @@
 #include "hal/Mk3Backend.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
+#include "ui/SamplerView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
 #include "ui/TransportView.h"
@@ -56,7 +57,7 @@ uint64_t EncoderKey(const UiState& s, int slot) {
 
 void DrawPlaceholder(Framebuffer& fb, const UiState& s, int screen) {
     static const char* const names[4] = {"SOUND", "SEQ", "SAMPLER", "MIX / FX"};
-    static const char* const when[4] = {"", "MILESTONE 3", "MILESTONE 4", "MILESTONE 5"};
+    static const char* const when[4] = {"", "", "", "MILESTONE 5"};
     fb.Fill(kFullScreen, kBackground);
     fb.Fill({0, 0, kScreenW, 28}, 0x11131B);
     fb.Fill({0, 27, kScreenW, 1}, kTrackColors[s.track]);
@@ -293,6 +294,33 @@ uint64_t PatternEncoderKey(const UiState& s, int slot) {
     return k;
 }
 
+const SamplerState& SamplerOf(const UiState& s) {
+    static const SamplerState none;
+    return s.sampler ? *s.sampler : none;
+}
+uint64_t SamplerHeaderLeftKey(const UiState& s, int) {
+    const SamplerState& p = SamplerOf(s);
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[2]).Add(p.name).Add(p.frames).Add(p.channels);
+}
+uint64_t SamplerHeaderRightKey(const UiState& s, int) { return Key().Add(s.track).Add(SamplerOf(s).folder); }
+uint64_t SamplerWaveKey(const UiState& s, int) {
+    const SamplerState& p = SamplerOf(s);
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[0]).Add(s.params[1]).Add(s.params[2])
+        .Add(p.frames).Add(p.overview);
+}
+uint64_t SamplerFilesKey(const UiState& s, int) {
+    const SamplerState& p = SamplerOf(s);
+    Key k;
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.rowCount).Add(p.selectedRow);
+    for (int i = 0; i < p.rowCount; ++i) k.Add(p.rows[i].name).Add(p.rows[i].bytes);
+    return k;
+}
+uint64_t SamplerPoolKey(const UiState& s, int) {
+    const SamplerState& p = SamplerOf(s);
+    return Key().Add(p.poolUsed).Add(p.poolLimit).Add(p.status).Add(p.loadTrack).Add(p.percent).Add(p.message)
+        .Add(p.selectedFile).Add(p.fileCount);
+}
+
 }  // namespace
 
 const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
@@ -383,6 +411,23 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
           {EncoderRect(3), seq::DrawEncoder, SeqEncoderKey, 7}},
          7},
     };
+    static const Page samplerPages[2] = {
+        {{{sampler::kHeader, sampler::DrawHeaderLeft, SamplerHeaderLeftKey, 0},
+          {sampler::kWave, sampler::DrawWave, SamplerWaveKey, 0},
+          {EncoderRect(0), sound::DrawEncoder, EncoderKey, 0},
+          {EncoderRect(1), sound::DrawEncoder, EncoderKey, 1},
+          {EncoderRect(2), sound::DrawEncoder, EncoderKey, 2},
+          {EncoderRect(3), sound::DrawEncoder, EncoderKey, 3}},
+         6},
+        {{{sampler::kHeader, sampler::DrawHeaderRight, SamplerHeaderRightKey, 0},
+          {sampler::kFiles, sampler::DrawFiles, SamplerFilesKey, 0},
+          {sampler::kPool, sampler::DrawPool, SamplerPoolKey, 0},
+          {EncoderRect(0), sound::DrawEncoder, EncoderKey, 4},
+          {EncoderRect(1), sound::DrawEncoder, EncoderKey, 5},
+          {EncoderRect(2), sound::DrawEncoder, EncoderKey, 6},
+          {EncoderRect(3), sound::DrawEncoder, EncoderKey, 7}},
+         7},
+    };
     static const Page placeholders[2] = {
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 0}}, 1},
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 1}}, 1},
@@ -392,6 +437,7 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
     if (overlay == Overlay::Pattern) return patternPages[screen];
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
+    if (view == View::Sampler) return samplerPages[screen];
     return placeholders[screen];
 }
 

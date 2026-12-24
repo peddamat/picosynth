@@ -103,3 +103,12 @@ changed, and the owner approved the plan with them on 20 December 2026.
   machine. Because of that `VoiceEngine` has `Panic()`, which has to silence everything.
 - **Sliced notes keep the `PITCH` they started with.** Otherwise a `PITCH` lock on one step would
   bend the tail of the step before it.
+- **One loader thread does all file access.** It talks to the input thread only, through two rings and
+  a `Snapshot` of the file list. Only one file is read at a time, and a newer pick on a track replaces
+  one that still waits. On the Luckfox the thread runs at `nice 10`.
+- **If only a track's own old sample is in the way, it is unloaded first**, so a 20 MB file can replace
+  another 20 MB file. The track is silent while the new one loads. Otherwise the old sample plays on.
+- **The same file is in RAM once**, however many tracks use it. Its mono version counts as another file.
+- **A new file keeps the knobs of a track that already plays samples**, so files can be compared in the
+  same slices.
+- **The original pitch is at note 48**, not 60. It is in reach at the default octave (`K` on the web page).
