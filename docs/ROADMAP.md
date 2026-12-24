@@ -1,38 +1,52 @@
 # Roadmap
 
-Status on 23 December 2026. Update this file in the same PR whenever a task is finished or the
+Status on 24 December 2026. Update this file in the same PR whenever a task is finished or the
 plan changes.
+
+Milestones are listed by number. **Open** tasks inside a finished milestone are marked in its section.
+Each task should keep all tests passing and add tests of its own.
 
 | Milestone | Result | Needs | Status |
 |---|---|---|---|
 | 1. Desktop scaffold | Playable test engine and `SOUND` view on Windows and Linux | Nothing | **Done** |
 | 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
-| 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | A Maschine MK3 | Waiting for hardware |
-| 3. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
-| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Done** |
-| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
-| 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done** (macros not yet tried on the board) |
-| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
-| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress** (8a done) |
+| 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
+| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: `Brain` follow, arpeggiator |
+| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Mostly done.** Open: `FOLLOW` has no effect yet |
+| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Mostly done.** Open: storing scenes, `DUPLICATE` for sounds |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
+| 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
+| 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
+| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a done, 8b is next |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
 
-## Milestone 1: what exists
+## What is next
+
+1. **8b, 8c, 8d** in that order. They need no hardware, except timing the checksums on the Luckfox.
+2. **9**, after the owner has approved a plan.
+3. **2b**, then **6b**, when the Maschine MK3 is here.
+4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
+
+## Milestone 1: Desktop scaffold (done)
 
 - Three threads (input, UI, audio) joined by a lock-free queue, a triple buffer and atomics.
 - `VoiceEngine` interface, and one engine: `DaisyVoice` (two detuned DaisySP oscillators, wavefolder,
   sub oscillator) with knobs `SHAPE`, `DETUNE`, `FOLD`, `SUB`.
 - `TrackStrip` after every engine: SVF low-pass, decay envelope (`HOLD` when fully up), mute, FX send
-  (stored only, silent until Milestone 5).
-- `SOUND` view on both screens with per-widget dirty rectangles. The other three views are placeholders.
+  (stored only at first, feeds Clouds since 5b).
+- `SOUND` view on both screens with per-widget dirty rectangles. The other three views were placeholders, and
+  came with 3a, 4 and 5.
 - Desktop simulator: knobs by mouse, notes from the keyboard, views and tracks by keys.
 - Tests: queue and snapshot under ThreadSanitizer, no heap use on the audio thread, pitch, every knob,
   clipping, clicks, mute, partial screen updates against full redraws, and the whole app with
   a scripted controller.
 
-## Milestone 2a: results on the stock Luckfox Pico Mini B
+## Milestone 2: Board and MK3 tests
+
+### 2a. Results on the stock Luckfox Pico Mini B (done)
 
 Measured on the owner's Luckfox Pico Mini B (`1104 MHz`, stock kernel `5.10.110`, `preempt no`).
 The full list is in `docs/measurements/2026-12-20-boardtest-part1.md`.
@@ -45,14 +59,17 @@ The full list is in `docs/measurements/2026-12-20-boardtest-part1.md`.
   - `CLOUDS`: `GRANULAR` `6.2 %` (`8.8 %`), `LOOPING DELAY` `4.0 %` (`5.9 %`), `STRETCH` `21.2 %` (`29.5 %`), **`SPECTRAL` `12.2 %` avg / `119.9 %` peak**
   - `screens`: `4.9 ms`/frame (`15 %` CPU at 30 fps, `106 KB` each)
   - Worst-case 8 heaviest Plaits + Clouds Granular + 30 fps screens is ~`34 %` audio + `15 %` UI ≈ `49 %` CPU. Clouds `SPECTRAL` misses the 2.67 ms deadline on its FFT bursts and will be omitted or offloaded to a buffered thread.
-- **Why Milestone 6a is brought forward now:**
-  - Stock memory is `32.8 MB` total / `14.2 MB` available (`24.0 MB` pinned to camera CMA, `0.0 MB` free, plus `12 MB` used by Samba `smbd`/`nmbd`). The real-time test was OOM-killed at `mlockall` (`anon-rss: 12992 kB`).
-  - Stock kernel has `preempt no` and `usb sound NO` (`snd-usb-audio` missing), so neither the real-time check nor Part 2 (`boardtest sound`) can run on stock.
-  - Building the minimal SPI NAND image (Milestone 6a) now frees ~35+ MB RAM, enables `PREEMPT` / `snd-usb-audio` / `hidraw` / `performance` governor, and lets us finish full `boardtest` Part 1 + Part 2 before writing Milestones 3–5.
 
-## Tasks that need no hardware
+### 2b. MK3 test (waiting for hardware)
 
-In recommended order. Each one should keep all tests passing and add tests of its own.
+Real audio format, screen speed, pads, encoders and LEDs. The backends of 3a and the lights of 3b and 4d are checked
+here. `docs/HARDWARE.md` says what to look at.
+
+## Milestone 3: Engines, sequencer and controls
+
+### 3a. Engines and sequencer (done)
+
+None of these needed hardware.
 
 1. **Align dirty rectangles to 4 x 2 pixels.** **Done.** `ChangedArea` in `src/ui/DirtyRects.cpp`
    aligns x and width to multiples of 4 and y and height to multiples of 2, clipped to 480x272,
@@ -80,18 +97,18 @@ In recommended order. Each one should keep all tests passing and add tests of it
    - `main.cpp` auto-selects `Mk3Usb` when `17cc:1600` is connected, else `WebMk3` (`--auto`,
      `--mk3`, `--web`, `--bgr565`, `--no-rle`, `--dump-hid`).
 
-Later milestones (3b-3d, 4 to 6b) build on the shared `Button` / `InputEvent` contract in
+Later milestones (3b to 3d, 4 to 6b) build on the shared `Button` / `InputEvent` contract in
 `src/core/Events.h` so every wired control works identically across `Mk3Usb`, `WebMk3`, and `SdlMk3`.
 Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
-### Milestone 3b: Core MK3 ergonomics & full Web UI
+### 3b. Core MK3 ergonomics & full Web UI (mostly done)
 
 - **Pad Mode row (`PAD MODE`, `KEYBOARD`, `CHORDS`, `STEP`):**
   - `PAD MODE`: chromatic / drum hits.
   - `KEYBOARD`: scale-quantized pads (root + scale).
-  - `CHORDS`: one-pad triads / 7ths (pairs with 4-voice DX7 and future SoundFont).
+  - `CHORDS`: one-pad triads / 7ths (pairs with 4-voice DX7 and SoundFont).
   - `STEP`: 16-step toggle mode in `SEQ` view.
-- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with `SHIFT`).
+- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with knob 4 on the pad mode page).
 - **`SOLO`:** per-track solo bitmask alongside `MUTE` in `App` / `AudioCore`.
 - **Left mode column shortcuts:** `CHANNEL`/`PLUGIN` -> `SOUND`, `MIXER` -> `MIX / FX`,
   `SAMPLING` -> `SAMPLER`, `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
@@ -104,41 +121,45 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   into `src/hal/linux/WebUiHtml.h` (zero CDN dependencies).
 - **`Brain` / Conductor base state (OP-XY / LOOM-8):** global `root`, `scale`, and opt-in
   `followBrain` flag per track (drums opt out) plus chord strum / basic arpeggiator pairing with
-  `KEYBOARD` and `CHORDS` modes.
+  `KEYBOARD` and `CHORDS` modes. **Partly done:** `root` and `scale` work. The follow flag is saved but changes no
+  notes, and there is no arpeggiator.
 
-### Milestone 3c: Live transport & Smart Strip
+### 3c. Live transport & Smart Strip (mostly done)
 
 - **`RESTART`:** reset `globalStep_` to `0` on next block.
 - **`STOP`:** dedicated stop; double-tap = panic all notes off.
 - **`REC`:** live step recording quantized to current playhead.
 - **`ERASE`:** hold `ERASE` + tap pad to clear step; `SHIFT + ERASE` clears track pattern.
 - **`TAP`:** 4-press average tap tempo updating `pattern_.bpm`.
-- **`FOLLOW`:** auto-follow playhead (ready for multi-bar patterns).
+- **`FOLLOW`:** auto-follow playhead (ready for multi-bar patterns). **Not done:** the button and light
+  work, but nothing uses them. It needs Milestone 9.
 - **`TEMPO` / `SWING` / `VOLUME`:** temporary overlay remapping 4D encoder (or knob 8) to global
   BPM, swing, or master volume without leaving the current view.
-- **`NOTE REPEAT`:** clock-synced ratchet (`1/4`..`1/32T`) while holding a pad.
+- **`NOTE REPEAT`:** clock-synced ratchet (`1/4`..`1/32`, with `1/8T` and `1/16T`) while holding a pad.
 - **Smart Strip (`PITCH`, `MOD`, `PERFORM`, `NOTES`):** pitch bend, filter/mod macro, chord strum,
-  and master FX macro (completed in Milestone 5).
+  and master FX macro (completed in 5c).
 - **Step conditions & ratchets (OP-XY / LOOM-8):** compact per-step modifier (`A:B` cycle
   conditions like `1:2` / `2:4` / `4:4`, and `×2`/`×3`/`×4` sub-step ratchets sharing the
   `NOTE REPEAT` clock math).
 
-### Milestone 3d: Pattern management & edit workflow
+### 3d. Pattern management & edit workflow (mostly done)
 
-- **Multi-pattern storage:** 4-8 pattern slots per track plus full-kit `SCENE` snapshots.
+- **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. **Partly done:**
+  scenes cannot be stored or edited on the device. They come from the defaults or a project file.
 - **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally.
-- **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track).
-- **`VARIATION`:** mutate active pattern (Euclidean or velocity/prob humanize); `SHIFT + VARIATION`
+- **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). **Partly done:** it
+  copies patterns, not sounds.
+- **`VARIATION`:** mutate active pattern (velocity, probability and ratchets, and it switches a few steps); `SHIFT + VARIATION`
   undoes the last mutation.
-- **`LOCK`:** snapshot active track params; toggle off to snap back.
-- **`EVENTS`:** step parameter-lock mode (hold step pad + turn knob to lock param for that step).
+- **`LOCK`:** snapshot the params of all tracks; toggle off to snap back.
+- **`EVENTS`:** step parameter-lock mode (select a step + turn knob to lock param for that step).
 - **`Weave` (LOOM-8):** cross-pollinate two patterns into a third (rhythm-swap: pattern A's
   triggers/velocities with pattern B's notes, triggered via `DUPLICATE` + `VARIATION` or `PATTERN`
   subscreen).
-- **Song chain of mute scenes (LOOM-8):** 16 lightweight scenes (`uint8_t mutedMask +
-  uint8_t patternIdx[8]`, ~144 bytes total) chainable into full song structures.
+- **Song chain of mute scenes (LOOM-8):** 8 lightweight scenes (`uint8_t mutedMask +
+  uint8_t patternIdx[8]` and a length in bars) chainable into full song structures.
 
-### Milestone 4: Sampler (one PR per task)
+## Milestone 4: Sampler (mostly done)
 
 1. **4a. WAV sampler engine:** **Done.** `SampleVoice` (4 voices, 1-16 slices), stereo track path,
    WAV reader (16-bit, stereo or mixed down to mono), and the 28 MB sample pool. `--wav FILE`
@@ -161,7 +182,10 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    `SHIFT` + push saves a new one. Loading over unsaved changes asks for a second push. DX7 `.syx` banks
    are the browser's third list. Files cannot be deleted or renamed on the device for now.
 
-### Milestone 5: Mix and FX (one PR per task, plan and details in PR #22)
+- **MK3 buttons (Sampler):** `BROWSER`, `SAMPLING`, `FILE` (load/save `.wav`, `.sf2`, `.syx`, projects).
+  **Not done:** `SAMPLING` only opens the `SAMPLER` view, it does not record.
+
+## Milestone 5: Mix and FX (done, plan and details in PR #22)
 
 1. **5a. Mixer:** **Done.** Level (up to +6 dB), pan and meter per track, look-ahead limiter at -0.3 dBFS.
    Projects store level and pan. Measured on the board
@@ -183,37 +207,53 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    knobs, adds them to the selected macro. `ERASE` + a knob in the overlay removes them. Projects store all of it.
    Not yet tried on the board.
 
-### Milestones 4, 5 & 6b (additional MK3 buttons)
-
-- **Milestone 4 (Sampler):** `BROWSER`, `SAMPLING`, `FILE` (load/save `.wav`, `.sf2`, `.syx`, projects).
-- **Milestone 5 (Mix & FX):** `MIXER`, `PERFORM` smart strip FX, `AUTO` (per-step automation), `MACRO`,
+- **MK3 buttons (Mix & FX):** `MIXER`, `PERFORM` smart strip FX, `AUTO` (per-step automation), `MACRO`,
   Punch-in `Throws` (OP-XY / LOOM-8 momentary FX on pads/strip: beat stutter, filter sweep, octave
   drop/lift, mute/solo break, delay throw, bitcrush), and zero-latency per-track `Pump` sidechain
-  ducker in `TrackStrip` triggered by the drum track.
-- **Milestone 6b (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
+  ducker in `TrackStrip` triggered by the drum track. **Done.**
+
+## Milestone 6: Device image
+
+### 6a. Minimal image (done)
+
+It was built before Milestone 3:
+
+- **Why Milestone 6a was brought forward:**
+  - Stock memory is `32.8 MB` total / `14.2 MB` available (`24.0 MB` pinned to camera CMA, `0.0 MB` free, plus `12 MB` used by Samba `smbd`/`nmbd`). The real-time test was OOM-killed at `mlockall` (`anon-rss: 12992 kB`).
+  - Stock kernel has `preempt no` and `usb sound NO` (`snd-usb-audio` missing), so neither the real-time check nor Part 2 (`boardtest sound`) can run on stock.
+  - Building the minimal SPI NAND image (Milestone 6a) now frees ~35+ MB RAM, enables `PREEMPT` / `snd-usb-audio` / `hidraw` / `performance` governor, and lets us finish full `boardtest` Part 1 + Part 2 before writing Milestones 3–5.
+
+### 6b. Auto-boot groovebox image (not started)
+
+Boots straight into `monad-pico`, with the final flash layout.
+
+- **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown).
 
-### Milestone 8: Project format 2 and demo songs (one PR per task)
+## Milestone 7: Tracker synth engines (not started)
 
-Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026. Milestone number 7 is left for the tracker synth
-engines.
+The number is kept free for them. Needs a plan.
+
+## Milestone 8: Project format 2 and demo songs (in progress, one PR per task)
+
+Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 
 1. **8a. Format version 2:** **Done.** Named fields, version 1 import, no silent loss of unknown fields, and saved
    test projects that catch changed ranges.
-2. **8b. Samples and history:** paths below `SAMPLES` with size and checksum, and the last 5 saves of each
+2. **8b. Samples and history:** **Next.** Paths below `SAMPLES` with size and checksum, and the last 5 saves of each
    project.
 3. **8c. Bundles:** a project and its files in one folder, made from the `FILE` screen.
 4. **8d. Demo songs:** several bundles that together use every feature, and a test that loads and renders them.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
-### Milestone 9: Longer patterns and notes
+## Milestone 9: Longer patterns and notes (not started)
 
 Patterns of more than 16 steps, and notes that last longer than one step. Comes after 8a, whose file syntax
 leaves room for both. Needs a plan for the sequencer, the `SEQ` view and the pads before any code.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 
-Saved here for later evaluation once Milestones 3b-5 are running on the MK3:
+Saved here for later evaluation once Milestones 3b to 5 are running on the MK3:
 
 - **Extra step components / Tricks:** random octave jump (±12 st), random in-scale note, velocity
   humanize spark, and step-level skip / jump / reverse playhead modifiers.
@@ -221,7 +261,7 @@ Saved here for later evaluation once Milestones 3b-5 are running on the MK3:
   cancellation.
 - **Live `Brain` progression cues:** next-bar quantized chord/key-change triggering from the
   `CHORDS` / `KEYBOARD` subscreen across all opted-in melodic tracks.
-- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze, tape stop pitch ramp, reverse
+- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze (**done** in 5c), tape stop pitch ramp, reverse
   gate chop, synth/drum split across top/bottom pad rows, and a dedicated recordable FX lane.
 
 ## Open questions (resolved)
