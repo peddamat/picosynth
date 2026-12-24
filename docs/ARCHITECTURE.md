@@ -169,11 +169,11 @@ These functions must return quickly. A slow one delays the next note.
 The board has 64 MB and no swap. With our own image, 36 to 39 MB are free after boot (Milestone 6a). The
 largest user is the sample pool with a limit of 28 MB, so everything else has to stay small and predictable.
 
-Sizes on the Cortex-A7, from `sizeof` at commit b33654e:
+Sizes on the Cortex-A7, from `sizeof` at commit 255335b:
 
 | Type | Bytes | Comment |
 |---|---|---|
-| `App` | 1,299,264 | One, allocated in `main`. Contains the next three |
+| `App` | 1,299,328 | One, allocated in `main`. Contains the next three |
 | `SampleLoader` | 615,104 | Mostly three triple-buffered `FileList`s of 67,596 bytes |
 | `AudioCore` | 512,000 | Contains 17 `EngineStorage`: 2 for each track, 1 for the preview |
 | `Ui` | 528 | Its four framebuffers of 255 KB are on the heap |
