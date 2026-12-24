@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Moves the WSL builds to ~/picosynth-build (Linux disk), with Ninja and ccache, then builds and tests.
-# Safe to run again. Old build* folders are left alone. Start it with tools/cutover.cmd.
+# Safe to run again. Old build* folders are left alone.
+# Run it from WSL, or from a Windows checkout with tools/cutover.cmd. Install the tools first:
+#   sudo bash tools/cutover.sh --install
 set -euo pipefail
 
 if [ "${1:-}" = "--install" ]; then  # needs root

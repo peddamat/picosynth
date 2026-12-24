@@ -1,6 +1,6 @@
 # Plan: faster builds
 
-Written 2026-12-23 from build logs and configuration. Steps 1-6 are implemented on `faster-builds`; `tools/cutover.cmd` has not been run yet.
+Written 2026-12-23 from build logs and configuration. Steps 1-3, 5 and 6 are in `main`. Step 4 was tried and dropped. See Results.
 
 ## What is slow, and why
 
@@ -41,10 +41,8 @@ current setup. Write the four numbers here. Use a new folder for the clean build
   `CMAKE_CXX_COMPILER_LAUNCHER`), with an option to turn it off, before `include(cmake/deps.cmake)`.
 - Set `base_dir=/home/me` and `hash_dir=false` so copies and worktrees share hits.
 
-### 4. Tests at `-O1`
-- Set `-O1` on the test targets only (not MSVC). `monad_core` and the DSP libraries stay at `-O3`.
-- Check `audio_test` passes, including `TestNoHeap`, and that test run time under QEMU and TSan does
-  not grow more than compile time shrinks. Drop this step if it does.
+### 4. Tests at `-O1` (dropped)
+- No net gain in the normal build. See Results.
 
 ### 5. Compile shared sources once
 - Make an object library for `WebMk3.cpp` and `Mk3Protocol.cpp`, used by the app and the tests.
@@ -55,11 +53,27 @@ current setup. Write the four numbers here. Use a new folder for the clean build
 ### 7. WSL limits
 - Declined by the owner on 2026-12-23. Leave `.wslconfig` as it is.
 
-## Done when
-- The step 0 measurements are repeated and recorded next to the baseline.
-- All three builds and tests pass, `boardtest` builds, and the ARMv8 instruction count is still 0.
-- The work is on a branch with a PR. `README.md` and `docs/ROADMAP.md` already had uncommitted
-  changes on 2026-12-23; keep them out of it.
+## Results (2026-12-23, clone on the Linux disk, 6 processors, 4 GB)
+
+First run of `tools/cutover.sh`, empty compiler cache, tests at `-O1`:
+
+| Preset | Clean build (configure not included) | Tests |
+|---|---|---|
+| `desktop` | 103 s | 19 s |
+| `arm` | 55 s | 204 s under QEMU |
+| `tsan` | 48 s | 188 s |
+
+All tests passed and `boardtest` had 0 ARMv8 instructions.
+
+`-O1` against `-O3` for the test targets, `ccache` off, without the SDL simulator:
+
+| Build | `-O1` compile + run | `-O3` compile + run |
+|---|---|---|
+| Normal | 13 s + 25 s | 19 s + 17 s |
+| TSan | 22 s + 242 s | not measured |
+
+The step 0 baseline, `ccache` hit times and `ctest -j4` were not measured. The owner stopped the
+benchmarking.
 
 ## Left out for now
 - **Sharing downloaded dependencies between folders.** It speeds up configure only, and `deps.cmake`

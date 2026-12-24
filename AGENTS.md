@@ -38,11 +38,22 @@ You cannot run that, so keep code portable (see the rules below) and check the C
 The simulator needs a display, so you cannot run it interactively. `tests/ui_test.cpp` can write
 both screens as PPM pictures (`build/ui_test <folder>`) if you need to look at a view.
 
-On the owner's PC (WSL, source on `/mnt/c`), do not use those folders. Use the presets in
-`CMakePresets.json`, which build in `~/picosynth-build/<checkout folder>/` on the Linux disk, with Ninja and ccache:
-`cmake --preset desktop && cmake --build --preset desktop && ctest --preset desktop`, the same for
-`tsan` (run its `ctest` under `setarch -R`), and `arm` (run the tests under `qemu-arm` from
-that folder's `arm`). `tools/cutover.cmd` installs the tools and does all of it.
+On the owner's PC the clone is on the Linux disk, in WSL (`~/source/picosynth`). Do not use the
+folders above there. Use the presets in `CMakePresets.json`, which build in
+`~/picosynth-build/<checkout folder>/{desktop,arm,tsan}` with Ninja and ccache:
+
+```bash
+cmake --preset desktop && cmake --build --preset desktop && ctest --preset desktop
+cmake --preset tsan && cmake --build --preset tsan && setarch -R ctest --preset tsan
+cmake --preset arm && cmake --build --preset arm
+for t in ring_test audio_test sample_test ui_test app_test; do
+    QEMU_CPU=cortex-a7 qemu-arm ~/picosynth-build/picosynth/arm/$t
+done
+```
+
+The ARM build includes `boardtest/boardtest`, and the check in rule 7 reads it from that folder.
+`tools/cutover.sh` does all of the above; `sudo bash tools/cutover.sh --install` installs the tools
+first. `tools/cutover.cmd` is for starting it from a Windows checkout.
 
 Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU numbers.
 
