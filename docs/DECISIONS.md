@@ -132,7 +132,13 @@ changed, and the owner approved the plan with them on 20 December 2026.
   repaired by hand. A program loads what it knows of a newer file and never saves over it. `ReadProject` checks every value and needs the `end`
   line, so a damaged or cut-off file is refused as a whole and the current project stays.
 - **Projects name their samples and do not contain them.** If a file is missing, the track stays silent, the
-  `FILE` screen says so, and saving again keeps the name. Only plain names are accepted, no paths.
+  `FILE` screen says so, and saving again keeps the name. Paths must stay below the sample folder.
+- **A sample is checksummed while it is read**, not in a second pass, because the card is the slow part. The
+  checksum covers the whole file, so any computer can confirm it.
+- **A sample that does not match is still loaded**, with a warning, because a slightly edited file is better than
+  silence. The project keeps asking for the original, so putting that back is enough.
+- **The history is a copy, not a rename**, so there is a project under its own name whenever the power fails. If the
+  copy cannot be written, the save goes ahead without it.
 - **Saving writes a new file and then renames it**, with a `sync` before and after on the Luckfox, so losing
   power leaves the old project or the new one, never half of one.
 - **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two

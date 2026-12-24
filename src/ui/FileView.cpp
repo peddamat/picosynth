@@ -74,6 +74,8 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
             fb.TextRight(kFontSmall, 460, y, "LOADING", kBusy);
         else if (track.load == ProjectState::Load::Missing)
             fb.TextRight(kFontSmall, 460, y, "NOT LOADED", kError);
+        else if (track.load == ProjectState::Load::Changed)
+            fb.TextRight(kFontSmall, 460, y, "NOT THE SAME FILE", kBusy);
     }
 }
 

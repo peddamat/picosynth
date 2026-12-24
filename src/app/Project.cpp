@@ -231,6 +231,19 @@ bool Split(const std::string& line, size_t at, Record& record) {
     return true;
 }
 
+// Whether every part of a path is a name, so that it cannot lead out of its folder.
+bool StaysBelow(const std::string& path) {
+    for (size_t at = 0; at <= path.size();) {
+        const size_t slash = std::min(path.find('/', at), path.size());
+        const std::string part = path.substr(at, slash - at);
+        if (part.empty() || part == "." || part == "..") return false;
+        for (char c : part)
+            if (uint8_t(c) < 32 || c == '\\' || c == ':') return false;
+        at = slash + 1;
+    }
+    return true;
+}
+
 // Each function sets the value only if the text is good. Two things can be wrong with it: it can be damaged,
 // which refuses the file, or it can be more than this version can do, which only sets project.fromNewer.
 class Reader {
@@ -356,16 +369,17 @@ void Reader::Track(const Field& f, ProjectTrack& track) {
 
 void Reader::File(const Field& f, ProjectTrack& track) {
     if (f.name == "path") {
-        if (IsPlainFileName(f.value)) return Text(f.value, track.file);
-        // Folders come later. A path that leads out of the sample folder never does.
-        if (f.value.empty() || f.value[0] == '/' || f.value.find_first_of("\\:") != std::string::npos ||
-            f.value.find("..") != std::string::npos)
-            return Damaged();
-        char any[1024];
-        Text(f.value, any);
-        Newer();
+        if (!StaysBelow(f.value)) return Damaged();
+        Text(f.value, track.file);
     } else if (f.name == "mono") {
         Name(f.value, track.downmix, kOffOn);
+    } else if (f.name == "bytes") {
+        if (f.value.empty() || f.value.size() > 18 || f.value.find_first_not_of("0123456789") != std::string::npos)
+            return Damaged();
+        track.check.bytes = std::strtoull(f.value.c_str(), nullptr, 10);
+    } else if (f.name == "crc32") {
+        if (f.value.size() != 8 || f.value.find_first_not_of("0123456789abcdef") != std::string::npos) return Damaged();
+        track.check.crc = uint32_t(std::strtoul(f.value.c_str(), nullptr, 16));
     } else {
         Newer();
     }
@@ -568,6 +582,12 @@ void Reader::ReadLine(const std::string& line) {
     } else {
         if (!Which(r, {kNumTracks})) return;
         ProjectTrack& track = p_.tracks[r.which[0] - 1];
+        if (key == "file") {
+            const auto has = [&](const char* name) {
+                return std::any_of(r.fields.begin(), r.fields.end(), [&](const Field& f) { return f.name == name; });
+            };
+            track.check.known = has("bytes") && has("crc32");
+        }
         for (const Field& f : r.fields) {
             if (key == "track") {
                 Track(f, track);
@@ -623,10 +643,14 @@ bool ReadPatchHex(const std::string& hex, ProjectTrack& track) {
 }
 
 bool IsPlainFileName(const std::string& name) {
-    if (name.empty() || name.size() >= size_t(kMaxFileName) || name == "." || name == "..") return false;
-    for (char c : name)
-        if (uint8_t(c) < 32 || c == '/' || c == '\\' || c == ':') return false;
-    return true;
+    return IsPathBelow(name) && name.find('/') == std::string::npos;
+}
+
+bool IsPathBelow(const std::string& path) { return path.size() < size_t(kMaxFileName) && StaysBelow(path); }
+
+const char* FileNameOf(const char* path) {
+    const char* slash = std::strrchr(path, '/');
+    return slash ? slash + 1 : path;
 }
 
 // Knobs are always written, even where they have their default. Steps and patterns leave defaults out, because
@@ -719,6 +743,12 @@ std::string WriteProject(const ProjectData& p) {
             LineWriter line(out, "file", {t + 1});
             line.Text("path", track.file);
             line.Add("mono", kOffOn[track.downmix]);
+            if (track.check.known) {
+                char crc[16];
+                std::snprintf(crc, sizeof crc, "%08x", unsigned(track.check.crc));
+                line.Add("bytes", std::to_string(track.check.bytes));
+                line.Add("crc32", crc);
+            }
         }
         if (track.hasPatch) {
             std::string hex;

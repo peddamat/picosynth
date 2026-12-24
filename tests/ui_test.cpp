@@ -231,7 +231,7 @@ static void TestRandom() {
                     for (ProjectState::Track& track : p.tracks) {
                         track.engine = EngineId(random(kNumEngines));
                         std::snprintf(track.file, sizeof track.file, "FILE_%d.wav", random(100));
-                        track.load = ProjectState::Load(random(4));
+                        track.load = ProjectState::Load(random(5));
                     }
                     break;
                 }

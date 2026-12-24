@@ -20,12 +20,12 @@ Each task should keep all tests passing and add tests of its own.
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
-| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a done, 8b is next |
+| 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a and 8b done, 8c is next |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
 
 ## What is next
 
-1. **8b, 8c, 8d** in that order. They need no hardware, except timing the checksums on the Luckfox.
+1. **8c, 8d** in that order. They need no hardware. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**, after the owner has approved a plan.
 3. **2b**, then **6b**, when the Maschine MK3 is here.
 4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
@@ -240,9 +240,10 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 
 1. **8a. Format version 2:** **Done.** Named fields, version 1 import, no silent loss of unknown fields, and saved
    test projects that catch changed ranges.
-2. **8b. Samples and history:** **Next.** Paths below `SAMPLES` with size and checksum, and the last 5 saves of each
-   project.
-3. **8c. Bundles:** a project and its files in one folder, made from the `FILE` screen.
+2. **8b. Samples and history:** **Done.** Paths below `SAMPLES` with size and checksum, and the last 5 saves of each
+   project. Moved samples are found again, and replaced ones are reported. The lists include subfolders.
+   Not yet timed on the board: `boardtest files`.
+3. **8c. Bundles:** **Next.** A project and its files in one folder, made from the `FILE` screen.
 4. **8d. Demo songs:** several bundles that together use every feature, and a test that loads and renders them.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 

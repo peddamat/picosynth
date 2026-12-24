@@ -103,7 +103,7 @@ private:
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
     EngineId NextEngine(int track, EngineId current) const;
-    void AssignFile(int track, LoadedFile file, const char* name, bool downmix);
+    void AssignFile(int track, LoadedFile file, const char* name, bool downmix, const FileCheck& check);
     void SetTrackEngine(int track, EngineId engine);
     float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
@@ -169,6 +169,8 @@ private:
     LoadedFile trackFile_[kNumTracks];  // input thread
     struct TrackSource {  // what a project has to remember. The file may be missing
         char file[kMaxFileName] = {};
+        FileCheck check;
+        bool changed = false;  // what is loaded is not the file that check belongs to
         bool downmix = false;
         bool hasPatch = false;
         Dx7Patch patch;
@@ -181,6 +183,7 @@ private:
         bool downmix = false;
         bool keepEngine = false;  // for a project, where the track may play something else
         char name[kMaxFileName] = {};
+        FileCheck check;  // of the file a project was made with
     };
     TrackLoad loads_[kNumTracks];
     int loadingTrack_ = -1;  // one file at a time, so that a newer pick replaces one that still waits

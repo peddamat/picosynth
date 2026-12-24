@@ -48,6 +48,16 @@ LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions&
     return {ReadWav(in, pool, options, error), nullptr};
 }
 
+LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error,
+                          FileCheck& check) {
+    ChecksumBuf buffer(*in.rdbuf());
+    std::istream checked(&buffer);
+    LoadedFile file = ReadSampleFile(checked, pool, options, error);
+    if (!file || buffer.Finish(options.keepGoing, check)) return file;
+    error = LoadError::Cancelled;
+    return {};
+}
+
 void SampleLoader::Start() {
     if (running_.exchange(true)) return;
     thread_ = std::thread([this] { Loop(); });
@@ -69,8 +79,9 @@ void SampleLoader::Stop() {
     }
 }
 
-bool SampleLoader::RequestLoad(int track, uint32_t serial, const char* name, bool downmix) {
+bool SampleLoader::RequestLoad(int track, uint32_t serial, const char* name, bool downmix, const FileCheck& check) {
     Request request = Make(Kind::Load, name);
+    request.check = check;
     request.downmix = downmix;
     request.track = uint8_t(track);
     request.serial = serial;
@@ -137,17 +148,22 @@ void PublishList(std::vector<SampleFile>& found, bool folderFound, uint32_t revi
     to.Publish();
 }
 
-// Calls add(name, file) for every plain file. Returns false if there is no such folder.
+// Calls add(name, file) for every plain file, also in subfolders if deep is set. Returns false if there is no
+// such folder.
 template <typename Add>
-bool ForEachFile(const std::string& folder, const std::atomic<bool>* keepGoing, Add add) {
+bool ForEachFile(const std::string& folder, bool deep, const std::atomic<bool>* keepGoing, Add add) {
     std::error_code error;
-    fs::directory_iterator it(fs::u8path(folder), error);
+    const fs::path top = fs::u8path(folder);
+    fs::recursive_directory_iterator it(top, fs::directory_options::skip_permission_denied, error);
     const bool folderFound = !error;
-    for (; !error && it != fs::directory_iterator() && (!keepGoing || *keepGoing); it.increment(error)) {
+    for (; !error && it != fs::recursive_directory_iterator() && (!keepGoing || *keepGoing); it.increment(error)) {
         std::error_code ignored;
-        const std::string name = it->path().filename().u8string();
         // macOS leaves "._name.wav" files behind
-        if (name[0] == '.' || !IsPlainFileName(name) || !it->is_regular_file(ignored)) continue;
+        const bool hidden = it->path().filename().u8string()[0] == '.';
+        if (!deep || hidden) it.disable_recursion_pending();
+        if (hidden || !it->is_regular_file(ignored)) continue;
+        const std::string name = it->path().lexically_relative(top).generic_u8string();
+        if (!IsPathBelow(name)) continue;
         SampleFile file{};
         std::memcpy(file.name, name.c_str(), name.size());
         const uint64_t bytes = uint64_t(it->file_size(ignored));
@@ -156,11 +172,19 @@ bool ForEachFile(const std::string& folder, const std::atomic<bool>* keepGoing, 
     }
     return folderFound;
 }
+
+bool ReadText(const fs::path& path, std::string& text) {
+    std::ifstream in(path, std::ios::binary);
+    char part[1024];
+    while (in && text.size() <= kMaxProjectBytes && (in.read(part, sizeof part), in.gcount() > 0))
+        text.append(part, size_t(in.gcount()));
+    return !text.empty() || in.eof();
+}
 }  // namespace
 
 void SampleLoader::ListFolder() {
     std::vector<SampleFile> samples, banks;
-    const bool found = ForEachFile(folder_, &running_, [&](const std::string& name, const SampleFile& file) {
+    const bool found = ForEachFile(folder_, true, &running_, [&](const std::string& name, const SampleFile& file) {
         if (IsSampleFile(name)) samples.push_back(file);
         if (IsBankFile(name)) banks.push_back(file);
     });
@@ -171,7 +195,7 @@ void SampleLoader::ListFolder() {
 
 void SampleLoader::ListProjects() {
     std::vector<SampleFile> projects;
-    const bool found = ForEachFile(projectFolder_, &running_, [&](const std::string& name, const SampleFile& file) {
+    const bool found = ForEachFile(projectFolder_, false, &running_, [&](const std::string& name, const SampleFile& file) {
         if (IsProjectFile(name)) projects.push_back(file);
     });
     PublishList(projects, found, ++projectRevision_, projects_);
@@ -193,13 +217,9 @@ void SampleLoader::ReadBank(const Request& request) {
 void SampleLoader::LoadProject(const Request& request) {
     ProjectResult result{false, LoadError::None, {}, nullptr};
     std::memcpy(result.name, request.name, sizeof result.name);
-    std::ifstream in(fs::u8path(projectFolder_) / fs::u8path(request.name), std::ios::binary);
     std::string text;
-    char part[1024];
-    while (in && text.size() <= kMaxProjectBytes && (in.read(part, sizeof part), in.gcount() > 0))
-        text.append(part, size_t(in.gcount()));
     auto project = std::make_unique<ProjectData>();
-    if (text.empty() && !in.eof())
+    if (!ReadText(fs::u8path(projectFolder_) / fs::u8path(request.name), text))
         result.error = LoadError::CannotOpen;
     else
         result.error = ReadProject(text, *project);
@@ -211,7 +231,7 @@ std::string SampleLoader::NextProjectName() const {
     long highest = 0;
     const std::string prefix = kProjectName;
     // To the end even while the program stops, or this would take the name of an old project.
-    ForEachFile(projectFolder_, nullptr, [&](const std::string& name, const SampleFile&) {
+    ForEachFile(projectFolder_, false, nullptr, [&](const std::string& name, const SampleFile&) {
         if (!IsProjectFile(name) || name.size() <= prefix.size()) return;
         for (size_t i = 0; i < prefix.size(); ++i)
             if (Lower(name[i]) != Lower(prefix[i])) return;
@@ -227,16 +247,13 @@ std::string SampleLoader::NextProjectName() const {
 }
 
 // Writes a new file next to the old one and then renames it. If the power fails or the card is pulled
-// out in between, the old project is still whole.
-void SampleLoader::SaveProject(const Request& request) {
-    const std::unique_ptr<std::string> text(request.text);
+// out in between, the old file is still whole.
+bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name, const std::string& text) {
+    const fs::path path = fs::u8path(folder) / fs::u8path(name), unfinished = fs::u8path(folder) / fs::u8path(name + ".tmp");
     std::error_code error;
-    const fs::path folder = fs::u8path(projectFolder_);
-    fs::create_directories(folder, error);
-    const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
-    const fs::path path = folder / fs::u8path(name), unfinished = folder / fs::u8path(name + ".tmp");
+    fs::create_directories(fs::u8path(folder), error);
     std::ofstream out(unfinished, std::ios::binary | std::ios::trunc);
-    out.write(text->data(), std::streamsize(text->size()));
+    out.write(text.data(), std::streamsize(text.size()));
     out.close();
     bool good = !out.fail();
     if (good) {
@@ -247,6 +264,32 @@ void SampleLoader::SaveProject(const Request& request) {
         if (flush_) flush_();
     }
     if (!good) fs::remove(unfinished, error);
+    return good;
+}
+
+// Copies the project that is about to be replaced into .history, as number 1 of 5. It is a copy, so that there
+// is a project under its own name at any time. A failure here must not stop the save itself.
+void SampleLoader::KeepVersion(const std::string& name, const std::string& next) {
+    std::string old;
+    if (!ReadText(fs::u8path(projectFolder_) / fs::u8path(name), old) || old.empty()) return;
+    if (old == next || old.size() > kMaxProjectBytes) return;  // saving twice must not push out an older version
+    const std::string history = projectFolder_ + "/.history";
+    const std::string stem = name.substr(0, name.size() - std::strlen(kProjectExtension));
+    const auto file = [&](int n) { return stem + "." + std::to_string(n) + kProjectExtension; };
+    const auto path = [&](int n) { return fs::u8path(history) / fs::u8path(file(n)); };
+    std::error_code error;
+    // Up to the first gap, which is there if the power failed in here.
+    int last = 1;
+    while (last < kProjectVersions && fs::exists(path(last), error)) ++last;
+    for (int n = last; n > 1; --n) fs::rename(path(n - 1), path(n), error);
+    WriteWhole(history, file(1), old);
+}
+
+void SampleLoader::SaveProject(const Request& request) {
+    const std::unique_ptr<std::string> text(request.text);
+    const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
+    if (request.name[0]) KeepVersion(name, *text);
+    const bool good = WriteWhole(projectFolder_, name, *text);
 
     ListProjects();
     ProjectResult result{true, good ? LoadError::None : LoadError::WriteFailed, {}, nullptr};
@@ -254,42 +297,88 @@ void SampleLoader::SaveProject(const Request& request) {
     Deliver(projectsDone_, result);
 }
 
-void SampleLoader::Load(const Request& request) {
-    LoadResult result{request.track, request.serial, LoadError::None, 0, nullptr};
-    const fs::path path = fs::u8path(folder_) / fs::u8path(request.name);
+// The file with the name and checksum that the request asks for, wherever it is now. Empty if there is none.
+std::string SampleLoader::FindMoved(const Request& request) {
+    std::string found;
+    const auto same = [](const char* a, const char* b) {
+        while (*a && Lower(*a) == Lower(*b)) ++a, ++b;
+        return *a == *b;
+    };
+    ForEachFile(folder_, true, &running_, [&](const std::string& name, const SampleFile& file) {
+        if (!found.empty() || file.bytes != request.check.bytes || name == request.name ||
+            !same(FileNameOf(name.c_str()), FileNameOf(request.name)))
+            return;
+        std::ifstream in(fs::u8path(folder_) / fs::u8path(name), std::ios::binary);
+        FileCheck check;
+        if (in && ChecksumBuf(*in.rdbuf()).Finish(&running_, check) && check == request.check) found = name;
+    });
+    return found;
+}
+
+LoadedFile SampleLoader::Read(const std::string& name, const Request& request, LoadResult& result) {
+    result.error = LoadError::None;
+    result.bytesNeeded = 0;
+    result.check = {};
+    std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
+    const fs::path path = fs::u8path(folder_) / fs::u8path(name);
     std::error_code error;
     const uint64_t size = uint64_t(fs::file_size(path, error));
     const int64_t modified = error ? 0 : int64_t(fs::last_write_time(path, error).time_since_epoch().count());
 
     const auto gone = [](const Known& k) { return k.sample.expired() && k.font.expired(); };
     known_.erase(std::remove_if(known_.begin(), known_.end(), gone), known_.end());
-    const bool font = IsSoundFontName(request.name);
+    const bool font = IsSoundFontName(name);
     const bool downmix = request.downmix && !font;
     const bool preview = request.track == kPreviewTrack;
-    LoadedFile file;
-    for (const Known& k : known_)
-        if (!error && k.name == request.name && k.downmix == downmix && k.size == size &&
-            k.modified == modified)
-            file = {k.sample.lock(), k.font.lock()};
+    for (const Known& k : known_) {
+        if (error || k.name != name || k.downmix != downmix || k.size != size || k.modified != modified) continue;
+        LoadedFile file{k.sample.lock(), k.font.lock()};
+        if (!file) continue;
+        result.check = k.check;
+        return file;
+    }
 
-    if (!file) {
-        if (!preview) percent_.store(0, std::memory_order_relaxed);
-        std::ifstream in(path, std::ios::binary);
-        if (!in) {
-            result.error = LoadError::CannotOpen;
-        } else {
-            LoadOptions options;
-            options.downmix = downmix;
-            options.name = request.name;
-            options.maxSeconds = preview ? kPreviewSeconds : 0;
-            options.keepGoing = preview ? &keepPreview_ : &running_;
-            options.percent = preview ? nullptr : &percent_;
-            options.bytesNeeded = &result.bytesNeeded;
-            file = ReadSampleFile(in, pool_, options, result.error);
-            const bool whole = font || !preview;
-            if (file && !error && whole) known_.push_back({file.sample, file.font, request.name, downmix, size, modified});
+    if (!preview) percent_.store(0, std::memory_order_relaxed);
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        result.error = LoadError::CannotOpen;
+        return {};
+    }
+    LoadOptions options;
+    options.downmix = downmix;
+    options.name = FileNameOf(name.c_str());
+    options.maxSeconds = preview ? kPreviewSeconds : 0;
+    options.keepGoing = preview ? &keepPreview_ : &running_;
+    options.percent = preview ? nullptr : &percent_;
+    options.bytesNeeded = &result.bytesNeeded;
+    if (preview && !font) return ReadSampleFile(in, pool_, options, result.error);
+    LoadedFile file = ReadSampleFile(in, pool_, options, result.error, result.check);
+    if (file && !error) known_.push_back({file.sample, file.font, name, downmix, size, modified, result.check});
+    return file;
+}
+
+void SampleLoader::Load(const Request& request) {
+    LoadResult result{};
+    result.track = request.track;
+    result.serial = request.serial;
+    const FileCheck& wanted = request.check;
+    LoadedFile file;
+    std::string moved;
+    std::error_code error;
+    const uint64_t size = uint64_t(fs::file_size(fs::u8path(folder_) / fs::u8path(request.name), error));
+    const bool wrong = wanted.known && (error || size != wanted.bytes);  // no need to read it to know that
+    if (wrong) moved = FindMoved(request);
+    file = Read(moved.empty() ? request.name : moved, request, result);
+    const bool fits = result.error != LoadError::PoolFull && result.error != LoadError::Cancelled;
+    if (wanted.known && !wrong && fits && result.check != wanted) {
+        // Another file of the same size has taken its place.
+        moved = FindMoved(request);
+        if (!moved.empty()) {
+            file = {};  // both together may not fit
+            file = Read(moved, request, result);
         }
     }
+    result.changed = file && wanted.known && result.check != wanted;
     if (file) result.file = new LoadedFile(std::move(file));
     if (!Deliver(results_, result)) delete result.file;
 }

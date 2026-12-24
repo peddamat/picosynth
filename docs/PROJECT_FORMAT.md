@@ -1,7 +1,7 @@
 # Project file format, version 2
 
-Status: approved by the owner on 23 December 2026. **The format itself is done (8a).** Samples with a checksum, save
-history (8b), bundles (8c) and demo songs (8d) are not.
+Status: approved by the owner on 23 December 2026. **The format itself (8a), samples with a checksum and
+save history (8b) are done.** Bundles (8c) and demo songs (8d) are not.
 
 ## Why a version 2
 
@@ -76,7 +76,7 @@ fx pump.source=1 pump.release=0.5
 macro 1 value=0.6 cutoff=1:0.5:0.6 level=3:-0.25:0.75
 track 1 engine=sampler pattern=1 level=0.75 pan=0.5 sendb=0 pump=0
 param 1 start=0 end=1 slices=8 pitch=0 cutoff=0.9 reso=0 decay=1 fxsend=0
-file 1 path="amen.wav" mono=off
+file 1 path="breaks/amen.wav" mono=off bytes=1058444 crc32=8c1f02aa
 pattern 1 1 length=12 euclid=5 rotate=0
 step 1 1 1 note=48 vel=108 gate=1
 step 1 1 5 note=48 vel=108 lock.cutoff=0.3 lock.decay=0.6
@@ -113,12 +113,15 @@ from those. The names of the first four knobs depend on the engine, as on the sc
   `sample_test` compares them, which catches a changed range, default or name. After adding something to the
   format, add a project there: `sample_test describe FILE` prints the values.
 
-Planned for 8b:
-
-- **Samples carry a path, size and checksum:** `file 1 path="breaks/amen.wav" bytes=1058444 crc32=8c1f02aa`.
-  Subfolders are allowed, `..` is not. A missing file is searched for by name and accepted if the checksum matches.
-  A mismatch is shown on screen.
-- **Saves keep history.** The last 5 versions of each project stay on the card.
+- **Samples carry a path, size and checksum.** The path starts at the sample folder and uses `/`. Subfolders are
+  allowed, `..` is not. `crc32` is the one of ZIP files, over the whole file. Both numbers are optional, and
+  projects without them get them with the next save.
+- **A moved sample is found again.** If the file is not at its path, or is another one, all subfolders are searched
+  for the same name with the same size and checksum. A renamed file is not found.
+- **A replaced sample is loaded, and reported.** The `FILE` screen says `NOT THE SAME FILE`. The project keeps the
+  checksum of the original until a file is loaded on that track by hand.
+- **Saves keep history.** Before a project is replaced, it is copied to `.history` as number 1, and the older ones
+  move up to 5. Saving without a change adds none. To go back, copy one into `PROJECTS` on a computer.
 
 ### Files on the card
 
@@ -166,6 +169,6 @@ Made by the owner on 23 December 2026:
 - The last 5 versions of each project are kept.
 - Longer patterns and longer notes are a separate task on the roadmap (Milestone 9).
 
-Unmeasured: how long checksumming a full sample set takes on the Luckfox.
+Unmeasured: how long checksumming a full sample set takes on the Luckfox (`boardtest files`).
 
 The tasks are Milestone 8 in `docs/ROADMAP.md`.
