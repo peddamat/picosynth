@@ -27,13 +27,51 @@ void Header(Framebuffer& fb, const char* left, const char* right, Color accent) 
     fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
 }
 
+void ListRow(Framebuffer& fb, int row, bool selected, const char* left, const char* right, Color accent) {
+    const Rect r{kFiles.x, 40 + row * 19, kFiles.w, 17};
+    fb.Fill(r, row % 2 == 0 ? 0x0E1018 : 0x0B0D14);
+    if (selected) {
+        fb.Fill(r, accent, 38);
+        fb.Fill({r.x, r.y, 3, r.h}, accent);
+    }
+    fb.Text(selected ? kFontBodyBold : kFontBody, 20, r.y + 12, left, selected ? 0xFFFFFF : kGrey);
+    fb.TextRight(kFontBody, r.x + r.w - 6, r.y + 12, right, selected ? accent : kDim);
+}
+
+void DrawPresets(Framebuffer& fb, const UiState& s) {
+    const FontPresets& font = StateOf(s).font;
+    const PresetRows rows = VisiblePresets(s);
+    const bool playing = s.engine == EngineId::SoundFont;
+    for (int i = rows.first; i < rows.end; ++i) {
+        char number[24];
+        std::snprintf(number, sizeof number, "%03d:%03d", int(font.entries[i].bank), int(font.entries[i].number));
+        ListRow(fb, i - rows.first, playing && i == rows.selected, font.entries[i].name, number,
+                s.muted ? kDim : Accent(s));
+    }
+}
+
 double Megabytes(uint32_t bytes) { return double(bytes) / (1024.0 * 1024.0); }
 }  // namespace
+
+PresetRows VisiblePresets(const UiState& s) {
+    constexpr int kRows = 7;
+    const FontPresets& font = StateOf(s).font;
+    const bool playing = s.engine == EngineId::SoundFont;  // another engine's knobs mean something else
+    const int selected = playing ? FontPresetIndex(font, s.params[0], s.params[1]) : 0;
+    const int first = std::max(0, std::min(selected - kRows / 2, font.count - kRows));
+    return {first, std::min(font.count, first + kRows), selected};
+}
 
 void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
     const SamplerState& sampler = StateOf(s);
     char left[64], right[40];
-    if (sampler.frames == 0) {
+    if (sampler.font.count > 0) {
+        std::snprintf(left, sizeof left, "TRK %d " MONAD_BULLET " %s", s.track + 1, sampler.name);
+        if (s.engine == EngineId::SoundFont)
+            std::snprintf(right, sizeof right, "%d PRESET%s", sampler.font.count, sampler.font.count == 1 ? "" : "S");
+        else
+            std::snprintf(right, sizeof right, "PRESS ENGINE TO PLAY");
+    } else if (sampler.frames == 0) {
         std::snprintf(left, sizeof left, "TRK %d " MONAD_BULLET " NO SAMPLE", s.track + 1);
         right[0] = 0;
     } else {
@@ -51,9 +89,14 @@ void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
 }
 
 void DrawWave(Framebuffer& fb, const UiState& s, int) {
+    const SamplerState& sampler = StateOf(s);
+    if (sampler.font.count > 0) {
+        fb.Fill(kWave, 0x090A0F);
+        DrawPresets(fb, s);
+        return;
+    }
     fb.Fill(kWave, kPanel);
     fb.Outline(kWave, kPanelEdge);
-    const SamplerState& sampler = StateOf(s);
     constexpr int kLeft = 16, kMiddle = 110, kHalf = 68;
     if (sampler.frames == 0) {
         fb.TextCentered(kFontBody, kScreenW / 2, 106, "PICK A FILE WITH THE 4D ENCODER", kDim);
@@ -104,23 +147,15 @@ void DrawFiles(Framebuffer& fb, const UiState& s, int) {
     if (sampler.rowCount == 0) {
         const char* text = !sampler.listRead      ? "READING FOLDER"
                            : !sampler.folderFound ? "FOLDER NOT FOUND"
-                                                  : "NO WAV FILES IN THIS FOLDER";
+                                                  : "NO WAV OR SF2 FILES IN THIS FOLDER";
         fb.TextCentered(kFontBody, kScreenW / 2, 98, text, kDim);
         return;
     }
     for (int i = 0; i < sampler.rowCount; ++i) {
         const SamplerState::Row& row = sampler.rows[i];
-        const bool selected = i == sampler.selectedRow;
-        const Rect r{kFiles.x, 40 + i * 19, kFiles.w, 17};
-        fb.Fill(r, i % 2 == 0 ? 0x0E1018 : 0x0B0D14);
-        if (selected) {
-            fb.Fill(r, Accent(s), 38);
-            fb.Fill({r.x, r.y, 3, r.h}, Accent(s));
-        }
-        fb.Text(selected ? kFontBodyBold : kFontBody, 20, r.y + 12, row.name, selected ? 0xFFFFFF : kGrey);
         char size[16];
         std::snprintf(size, sizeof size, "%.1f MB", Megabytes(row.bytes));
-        fb.TextRight(kFontBody, r.x + r.w - 6, r.y + 12, size, selected ? Accent(s) : kDim);
+        ListRow(fb, i, i == sampler.selectedRow, row.name, size, Accent(s));
     }
 }
 

@@ -14,10 +14,16 @@ namespace {
 
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
 
-bool IsWav(const std::string& name) {
-    if (name.size() < 5 || name[0] == '.') return false;  // macOS leaves "._name.wav" files behind
-    const char* end = name.c_str() + name.size() - 4;
-    return end[0] == '.' && Lower(end[1]) == 'w' && Lower(end[2]) == 'a' && Lower(end[3]) == 'v';
+bool EndsWith(const std::string& name, const char* extension) {  // 4 lower-case characters
+    if (name.size() < 5) return false;
+    for (size_t i = 0; i < 4; ++i)
+        if (Lower(name[name.size() - 4 + i]) != extension[i]) return false;
+    return true;
+}
+
+bool IsSampleFile(const std::string& name) {
+    if (!name.empty() && name[0] == '.') return false;  // macOS leaves "._name.wav" files behind
+    return EndsWith(name, ".wav") || IsSoundFontName(name);
 }
 
 bool LessIgnoringCase(const SampleFile& a, const SampleFile& b) {
@@ -31,6 +37,13 @@ bool LessIgnoringCase(const SampleFile& a, const SampleFile& b) {
 
 }  // namespace
 
+bool IsSoundFontName(const std::string& name) { return EndsWith(name, ".sf2"); }
+
+LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error) {
+    if (IsSoundFontName(options.name)) return {nullptr, ReadSoundFont(in, pool, options, error)};
+    return {ReadWav(in, pool, options, error), nullptr};
+}
+
 void SampleLoader::Start() {
     if (running_.exchange(true)) return;
     thread_ = std::thread([this] { Loop(); });
@@ -40,7 +53,7 @@ void SampleLoader::Stop() {
     running_ = false;
     if (thread_.joinable()) thread_.join();
     LoadResult result{};
-    while (results_.Pop(result)) delete result.sample;
+    while (results_.Pop(result)) delete result.file;
 }
 
 bool SampleLoader::RequestLoad(int track, uint32_t serial, const char* name, bool downmix) {
@@ -71,7 +84,7 @@ void SampleLoader::ListFolder() {
     for (; !error && it != fs::directory_iterator() && running_; it.increment(error)) {
         std::error_code ignored;
         const std::string name = it->path().filename().u8string();
-        if (!IsWav(name) || name.size() >= size_t(kMaxFileName) || !it->is_regular_file(ignored)) continue;
+        if (!IsSampleFile(name) || name.size() >= size_t(kMaxFileName) || !it->is_regular_file(ignored)) continue;
         SampleFile file{};
         std::memcpy(file.name, name.c_str(), name.size());
         const uint64_t bytes = uint64_t(it->file_size(ignored));
@@ -89,40 +102,41 @@ void SampleLoader::ListFolder() {
 }
 
 void SampleLoader::Load(const Request& request) {
-    LoadResult result{request.track, request.serial, WavError::None, 0, nullptr};
+    LoadResult result{request.track, request.serial, LoadError::None, 0, nullptr};
     const fs::path path = fs::u8path(folder_) / fs::u8path(request.name);
     std::error_code error;
     const uint64_t size = uint64_t(fs::file_size(path, error));
     const int64_t modified = error ? 0 : int64_t(fs::last_write_time(path, error).time_since_epoch().count());
 
-    known_.erase(std::remove_if(known_.begin(), known_.end(), [](const Known& k) { return k.sample.expired(); }),
-                 known_.end());
-    SamplePtr sample;
+    const auto gone = [](const Known& k) { return k.sample.expired() && k.font.expired(); };
+    known_.erase(std::remove_if(known_.begin(), known_.end(), gone), known_.end());
+    const bool downmix = request.downmix && !IsSoundFontName(request.name);
+    LoadedFile file;
     for (const Known& k : known_)
-        if (!error && k.name == request.name && k.downmix == request.downmix && k.size == size &&
+        if (!error && k.name == request.name && k.downmix == downmix && k.size == size &&
             k.modified == modified)
-            sample = k.sample.lock();
+            file = {k.sample.lock(), k.font.lock()};
 
-    if (!sample) {
+    if (!file) {
         percent_.store(0, std::memory_order_relaxed);
         std::ifstream in(path, std::ios::binary);
         if (!in) {
-            result.error = WavError::CannotOpen;
+            result.error = LoadError::CannotOpen;
         } else {
-            WavOptions options;
-            options.downmix = request.downmix;
+            LoadOptions options;
+            options.downmix = downmix;
             options.name = request.name;
             options.keepGoing = &running_;
             options.percent = &percent_;
             options.bytesNeeded = &result.bytesNeeded;
-            sample = ReadWav(in, pool_, options, result.error);
-            if (sample && !error) known_.push_back({sample, request.name, request.downmix, size, modified});
+            file = ReadSampleFile(in, pool_, options, result.error);
+            if (file && !error) known_.push_back({file.sample, file.font, request.name, downmix, size, modified});
         }
     }
-    if (sample) result.sample = new SamplePtr(std::move(sample));
+    if (file) result.file = new LoadedFile(std::move(file));
     while (!results_.Push(result)) {
         if (!running_) {
-            delete result.sample;
+            delete result.file;
             return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));

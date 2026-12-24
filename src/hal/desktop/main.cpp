@@ -18,8 +18,8 @@ static int Usage() {
         "  --list-audio      show sound outputs and their numbers\n"
         "  --audio N         use sound output N\n"
         "  --no-audio        run without a sound card\n"
-        "  --samples FOLDER  where the SAMPLER view looks for WAV files (default: samples)\n"
-        "  --wav FILE        play a WAV file on the next track, up to 8 times\n"
+        "  --samples FOLDER  where the SAMPLER view looks for WAV and SF2 files (default: samples)\n"
+        "  --wav FILE        play a WAV or SF2 file on the next track, up to 8 times\n"
         "  --downmix         turn stereo WAV files into mono, for half the RAM\n"
         "  --mk3-speed       send screens as slowly as the real controller (7.7 MB/s)\n"
         "  --scale X         window size, for example 1.5\n");
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
     app->SetSampleFolder(samples);
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
-        if (!app->LoadWav(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
+        if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
     }
     std::unique_ptr<AudioBackend> audio;
     if (!silent) {

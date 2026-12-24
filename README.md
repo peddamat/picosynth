@@ -38,9 +38,10 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
-The `SAMPLER` view (`F3`) lists the WAV files in `--samples FOLDER` (default: `samples`, on the Luckfox
-`/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a sample up for the pads.
-Note 48, the C one octave below middle C, plays it at its original pitch: `K` at the Luckfox web page's
+The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` (default:
+`samples`, on the Luckfox `/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a
+sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
+Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
@@ -95,7 +96,7 @@ and the Cortex-A7 does not have them.
 
 ## Licences
 
-This project is MIT. DaisySP and PortAudio are MIT, SDL2 is zlib, and JetBrains Mono (baked in as
+This project is MIT. DaisySP, TinySoundFont and PortAudio are MIT, SDL2 is zlib, and JetBrains Mono (baked in as
 bitmaps) is under the SIL Open Font License in `third_party/`. DaisySP's separate LGPL part is not
 used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as
 documentation, and do not copy their code into this project.

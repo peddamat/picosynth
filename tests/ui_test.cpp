@@ -69,7 +69,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(32)) {
+            switch (random(33)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -194,6 +194,16 @@ static void TestRandom() {
                     }
                     std::snprintf(g_sampler.folder, sizeof g_sampler.folder, "/mnt/sd/%d", random(100));
                     break;
+                case 27: {
+                    FontPresets& font = g_sampler.font;
+                    font.count = random(2) ? 0 : 1 + random(random(2) ? 5 : kMaxFontPresets);
+                    for (int p = 0; p < font.count; ++p) {
+                        font.entries[p].bank = uint16_t(p < 200 ? 0 : p / 100);
+                        font.entries[p].number = uint16_t(random(128));
+                        std::snprintf(font.entries[p].name, sizeof font.entries[p].name, "PRESET %d", random(10000));
+                    }
+                    break;
+                }
                 case 26:
                     g_sampler.poolLimit = 28u << 20;
                     g_sampler.poolUsed = uint32_t(random(29)) << 20;
@@ -295,6 +305,25 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sampler_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sampler_right.ppm", panel.screens[1]);
+
+    s.engine = EngineId::SoundFont;
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::SoundFont, 0, p);
+    static const char* const names[] = {"Grand Piano", "Bright Piano", "Electric Piano", "Harpsichord", "Celesta",
+                                        "Glockenspiel", "Music Box", "Vibraphone", "Marimba", "Standard Kit"};
+    std::snprintf(g_sampler.name, sizeof g_sampler.name, "General_User.sf2");
+    g_sampler.frames = 0;
+    g_sampler.font.count = 10;
+    for (int i = 0; i < 10; ++i) {
+        FontPresets::Entry& entry = g_sampler.font.entries[i];
+        entry.bank = i == 9 ? 128 : 0, entry.number = uint16_t(i == 9 ? 0 : i);
+        std::snprintf(entry.name, sizeof entry.name, "%s", names[i]);
+    }
+    s.params[1] = 0.6f;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sampler_font_left.ppm", panel.screens[0]);
+    s.view = View::Sound;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sound_font_left.ppm", panel.screens[0]);
 }
 
 static void TestAlignment() {

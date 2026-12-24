@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "MakeSoundFont.h"
 #include "app/App.h"
 #include "check.h"
 
@@ -98,6 +99,8 @@ static void TestSampler() {
     constexpr uint32_t kFrames = 480000;
     WriteLevelWav(folder / "1_up.wav", 12000, kFrames);
     WriteLevelWav(folder / "2_down.wav", -12000, kFrames);
+    const std::string font = SoundFontMaker::Make();
+    std::ofstream(folder / "3_font.sf2", std::ios::binary).write(font.data(), std::streamsize(font.size()));
 
     QueueMk3 mk3;
     // Room for one of the files only, so the second has to push out the first.
@@ -142,6 +145,11 @@ static void TestSampler() {
     playUntil("first file", false, 1.0f);
     mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
     playUntil("second file, in place of the first", true, -1.0f);
+    mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    mk3.Press(Button::NavPush);
+    waitFor("SoundFont", [&] { return mk3.engine == int(EngineId::SoundFont); });
+    playUntil("SoundFont", false, 1.0f);
+    playUntil("SoundFont", false, -1.0f);  // a sine, so not the constant level of either WAV file
     app->Stop();
     running = false;
     audio.join();

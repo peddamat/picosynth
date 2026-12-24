@@ -5,17 +5,11 @@
 #include <cstring>
 #include <fstream>
 
+#include "engine/ReadBytes.h"
+
 namespace monad {
 
 namespace {
-
-uint32_t U16(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8; }
-uint32_t U32(const uint8_t* p) { return U16(p) | U16(p + 2) << 16; }
-
-bool ReadExactly(std::istream& in, uint8_t* to, size_t size) {
-    in.read(reinterpret_cast<char*>(to), std::streamsize(size));
-    return size_t(in.gcount()) == size;
-}
 
 struct Format {
     uint32_t tag = 0, channels = 0, rate = 0, blockAlign = 0, bits = 0;
@@ -44,33 +38,19 @@ int16_t ToInt16(float v) { return int16_t(std::lrintf(std::max(-32768.0f, std::m
 
 }  // namespace
 
-const char* WavErrorText(WavError error) {
-    switch (error) {
-        case WavError::None: return "OK";
-        case WavError::CannotOpen: return "CANNOT OPEN FILE";
-        case WavError::NotWav: return "NOT A WAV FILE";
-        case WavError::Unsupported: return "UNSUPPORTED WAV FORMAT";
-        case WavError::Empty: return "NO AUDIO IN FILE";
-        case WavError::PoolFull: return "NOT ENOUGH SAMPLE RAM";
-        case WavError::ReadFailed: return "READ ERROR";
-        case WavError::Cancelled: return "CANCELLED";
-    }
-    return "";
-}
-
-SamplePtr ReadWav(std::istream& in, SamplePool& pool, const WavOptions& options, WavError& error) {
-    const auto fail = [&](WavError e) {
+SamplePtr ReadWav(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error) {
+    const auto fail = [&](LoadError e) {
         error = e;
         return SamplePtr();
     };
     in.seekg(0, std::ios::end);
     const int64_t fileSize = int64_t(in.tellg());
     in.seekg(0, std::ios::beg);
-    if (!in || fileSize < 0) return fail(WavError::ReadFailed);
+    if (!in || fileSize < 0) return fail(LoadError::ReadFailed);
 
     uint8_t head[40];
     if (!ReadExactly(in, head, 12) || std::memcmp(head, "RIFF", 4) != 0 || std::memcmp(head + 8, "WAVE", 4) != 0)
-        return fail(WavError::NotWav);
+        return fail(LoadError::NotWav);
 
     Format format;
     bool haveFormat = false;
@@ -78,32 +58,32 @@ SamplePtr ReadWav(std::istream& in, SamplePool& pool, const WavOptions& options,
     uint32_t dataSize = 0;
     for (;;) {
         in.seekg(std::streamoff(at), std::ios::beg);
-        if (!in || !ReadExactly(in, head, 8)) return fail(haveFormat ? WavError::Empty : WavError::NotWav);
+        if (!in || !ReadExactly(in, head, 8)) return fail(haveFormat ? LoadError::Empty : LoadError::NotWav);
         const uint32_t size = U32(head + 4);
         at += 8;
         if (std::memcmp(head, "data", 4) == 0) {
-            if (!haveFormat) return fail(WavError::NotWav);
+            if (!haveFormat) return fail(LoadError::NotWav);
             dataSize = uint32_t(std::min<int64_t>(size, fileSize - at));
             break;
         }
         if (std::memcmp(head, "fmt ", 4) == 0) {
             const size_t wanted = std::min<size_t>(size, sizeof head);
-            if (wanted < 16 || !ReadExactly(in, head, wanted)) return fail(WavError::NotWav);
+            if (wanted < 16 || !ReadExactly(in, head, wanted)) return fail(LoadError::NotWav);
             format = {U16(head), U16(head + 2), U32(head + 4), U16(head + 12), U16(head + 14)};
             if (format.tag == 0xFFFE && wanted >= 26) format.tag = U16(head + 24);  // WAVE_FORMAT_EXTENSIBLE
-            if (!format.Supported()) return fail(WavError::Unsupported);
+            if (!format.Supported()) return fail(LoadError::Unsupported);
             haveFormat = true;
         }
         at += int64_t(size) + (size & 1);  // chunks are padded to an even length
     }
 
     const uint32_t frames = dataSize / format.blockAlign;
-    if (frames == 0) return fail(WavError::Empty);
+    if (frames == 0) return fail(LoadError::Empty);
     const bool mix = options.downmix && format.channels == 2;
     const int channels = mix ? 1 : int(format.channels);
     if (options.bytesNeeded) *options.bytesNeeded = size_t(SamplePool::BytesFor(frames, channels));
     std::shared_ptr<Sample> sample = pool.Allocate(frames, channels);
-    if (!sample) return fail(WavError::PoolFull);
+    if (!sample) return fail(LoadError::PoolFull);
     sample->sampleRate = format.rate;
     sample->name = options.name;
 
@@ -112,9 +92,9 @@ SamplePtr ReadWav(std::istream& in, SamplePool& pool, const WavOptions& options,
     const uint32_t width = format.bits / 8;
     int16_t* out = sample->Data();
     for (uint32_t done = 0; done < frames;) {
-        if (options.keepGoing && !*options.keepGoing) return fail(WavError::Cancelled);
+        if (options.keepGoing && !*options.keepGoing) return fail(LoadError::Cancelled);
         const uint32_t count = std::min(kChunkFrames, frames - done);
-        if (!ReadExactly(in, buffer, size_t(count) * format.blockAlign)) return fail(WavError::ReadFailed);
+        if (!ReadExactly(in, buffer, size_t(count) * format.blockAlign)) return fail(LoadError::ReadFailed);
         const uint8_t* p = buffer;
         for (uint32_t i = 0; i < count; ++i, p += format.blockAlign) {
             const float left = Decode(p, format.bits);
@@ -134,17 +114,17 @@ SamplePtr ReadWav(std::istream& in, SamplePool& pool, const WavOptions& options,
         if (options.percent) options.percent->store(int(uint64_t(done) * 100 / frames), std::memory_order_relaxed);
     }
     BuildOverview(*sample);
-    error = WavError::None;
+    error = LoadError::None;
     return sample;
 }
 
-SamplePtr ReadWavFile(const std::string& path, SamplePool& pool, const WavOptions& options, WavError& error) {
+SamplePtr ReadWavFile(const std::string& path, SamplePool& pool, const LoadOptions& options, LoadError& error) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
-        error = WavError::CannotOpen;
+        error = LoadError::CannotOpen;
         return nullptr;
     }
-    WavOptions named = options;
+    LoadOptions named = options;
     if (named.name.empty()) {
         const size_t slash = path.find_last_of("/\\");
         named.name = slash == std::string::npos ? path : path.substr(slash + 1);

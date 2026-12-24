@@ -44,6 +44,19 @@ void BuildOverview(Sample& sample);  // after the audio data is complete
 
 using SamplePtr = std::shared_ptr<const Sample>;
 
+// For the readers of sample files, WavReader.h and SoundFont.h.
+enum class LoadError { None, CannotOpen, NotWav, NotSoundFont, Unsupported, Empty, PoolFull, ReadFailed, Cancelled };
+const char* LoadErrorText(LoadError error);
+
+struct LoadOptions {
+    bool downmix = false;  // stereo to mono, for half the RAM. WAV files only
+    std::string name;      // for the screen
+    // Optional, for a caller on another thread.
+    const std::atomic<bool>* keepGoing = nullptr;  // reading stops when this turns false
+    std::atomic<int>* percent = nullptr;
+    size_t* bytesNeeded = nullptr;  // set as soon as it is known, also when the pool is full
+};
+
 // Limits how much RAM all samples together may take. The board has 64 MB and no swap, so a file that
 // does not fit has to be refused before it is allocated.
 class SamplePool {
@@ -56,6 +69,10 @@ public:
     // Any thread except audio. Returns null when it does not fit. The audio data is not initialised.
     std::shared_ptr<Sample> Allocate(uint32_t frames, int channels);
 
+    // For other things that count as samples. The bytes are free again when the last copy is gone.
+    // Returns null when it does not fit.
+    std::shared_ptr<void> Reserve(uint64_t bytes);
+
     // RAM such a sample takes, 0 if it is not possible at all.
     static uint64_t BytesFor(uint32_t frames, int channels);
 
@@ -63,6 +80,8 @@ public:
     size_t Limit() const { return limit_; }
 
 private:
+    bool Take(uint64_t bytes);
+
     size_t limit_;
     std::shared_ptr<std::atomic<size_t>> used_;  // shared, because samples may outlive the pool
 };

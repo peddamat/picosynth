@@ -83,7 +83,7 @@ bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumPa
         case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
         case EngineId::DaisyDrum: return BeginSwap<DaisyDrumVoice>(track, params);
         case EngineId::MsfaDx7: return BeginSwap<Dx7Voice>(track, params);
-        default: return false;  // the sampler needs its sample: BeginSwap<SampleVoice>(track, params, sample)
+        default: return false;  // Sampler and SoundFont need their file, so App calls BeginSwap
     }
 }
 

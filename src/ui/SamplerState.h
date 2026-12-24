@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 
+#include "engine/Params.h"
 #include "engine/Sample.h"
 
 namespace monad {
@@ -15,12 +16,13 @@ struct SamplerState {
         uint32_t bytes = 0;
     };
 
-    // The sample on this track. frames = 0 means there is none.
+    // The file on this track: a sample if frames > 0, a SoundFont if it has presets, else none.
     char name[40] = {};
     uint32_t frames = 0;
     uint32_t sampleRate = 0;
     uint8_t channels = 0;
     SampleOverview overview{};
+    FontPresets font;
 
     // The part of the file list on screen.
     char folder[40] = {};

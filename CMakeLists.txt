@@ -28,7 +28,8 @@ find_package(Threads REQUIRED)
 # Everything that also runs on the Luckfox.
 set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/DaisyDrumVoice.cpp src/engine/DaisyVoice.cpp
                 src/engine/Dx7Voice.cpp src/engine/Params.cpp src/engine/PlaitsVoice.cpp
-                src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/TrackStrip.cpp)
+                src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
+                src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/SampleLoader.cpp
@@ -37,6 +38,7 @@ add_library(monad_core STATIC
     src/ui/PatternView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp src/ui/TransportView.cpp
     src/ui/Ui.cpp)
 target_include_directories(monad_core PUBLIC src)
+target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})
 target_link_libraries(monad_core PUBLIC daisysp_used plaits_used msfa_used Threads::Threads)
 if(MSVC)
     target_compile_options(monad_core PRIVATE /W4)
