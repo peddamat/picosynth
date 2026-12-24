@@ -185,9 +185,27 @@ void ApplyEuclidean(SeqTrackPattern& track) {
 
 const char* SeqParamName(int slot) {
     static const char* const names[kNumEncoders] = {
-        "STEP", "VELOCITY", "PROB %", "LENGTH", "BPM", "SWING", "EUCLID K", "ROTATE",
+        "STEP", "VELOCITY", "PROB %", "LENGTH", "NOTE", "SWING", "EUCLID K", "ROTATE",
     };
     return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
+}
+
+int GateAt(int position) {
+    const int p = ClampInt(position, 0, kGatePositions - 1);
+    if (p < 16) return p + 1;                // 1/16 to 1 step
+    if (p < 28) return 16 + (p - 15) * 4;    // to 4 steps
+    return 64 + (p - 27) * 16;               // to 64 steps
+}
+
+int GatePosition(int gate) {
+    const int g = ClampInt(gate, 1, kMaxGate);
+    if (g <= 16) return g - 1;
+    if (g <= 64) return 15 + (g - 16 + 2) / 4;
+    return 27 + (g - 64 + 8) / 16;
+}
+
+float BpmEncoderValue(const PatternState& pattern) {
+    return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
 }
 
 void FormatSeqParam(int slot, const PatternState& pattern, int track, int selectedStep, char* text, size_t size) {
@@ -212,11 +230,14 @@ void FormatSeqParam(int slot, const PatternState& pattern, int track, int select
         case 3:
             std::snprintf(text, size, "%d STP", len);
             break;
-        case 4: {
-            const float bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern.bpm));
-            std::snprintf(text, size, "%d", int(bpm + 0.5f));
+        case 4:
+            if (step.gate < kGateUnits)
+                std::snprintf(text, size, "%d%%", int(step.gate) * 100 / kGateUnits);
+            else if (step.gate % kGateUnits != 0)
+                std::snprintf(text, size, "%.2f", double(step.gate) / kGateUnits);  // no room for STP
+            else
+                std::snprintf(text, size, "%d STP", int(step.gate) / kGateUnits);
             break;
-        }
         case 5: {
             const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
             std::snprintf(text, size, "%d%%", int(swing * 100.0f + 0.5f));
@@ -293,7 +314,7 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
         case 3:
             return Clamp01(float(len - 1) / float(kSeqSteps - 1));
         case 4:
-            return Clamp01((pattern.bpm - kSeqMinBpm) / (kSeqMaxBpm - kSeqMinBpm));
+            return float(GatePosition(step.gate)) / float(kGatePositions - 1);
         case 5:
             return Clamp01(pattern.swing / kSeqMaxSwing);
         case 6:

@@ -331,6 +331,7 @@ static void TestNoHeap() {
             pat.playing = true;
             SeqStep& st = pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps];
             st.active = true;
+            st.gate = uint16_t(1 + (i * 37) % kMaxGate);
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
@@ -619,6 +620,111 @@ static void TestPatternSwitch() {
     fill(next.tracks[0], 80), fill(next.tracks[1], 90);
     ++pat.restartCounter;
     CHECK(play(0) == 6170 && play(1) == 6170 && play(2) == 8090);
+}
+
+// Notes from a sixteenth of a step up to several bars, and everything that ends one early.
+static void TestLongNotes() {
+    constexpr int kStepBlocks = 375;  // at 120 BPM
+    const auto state = std::make_unique<PatternState>();
+    const auto nextMemory = std::make_unique<PatternSwitch>();
+    PatternState& pat = *state;
+    PatternSwitch& next = *nextMemory;
+    std::unique_ptr<Sequencer> seq;
+    int block = 0, held = 0;
+    std::vector<int> on, off;  // the blocks in which notes start and end
+    const auto play = [&](int blocks) {
+        for (const int end = block + blocks; block < end; ++block)
+            seq->AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                (tr.noteOn ? on : off).push_back(block);
+                held += tr.noteOn ? 1 : -1;
+                CHECK(held == 0 || held == 1, "a note must end before the next one starts");
+            });
+    };
+    const auto start = [&](int gate) {
+        pat = {}, next = {};
+        for (SeqTrackPattern& track : pat.tracks) track = {};
+        pat.playing = true;
+        pat.bpm = 120.0f;
+        pat.tracks[0].steps[0].active = true;
+        pat.tracks[0].steps[0].gate = uint16_t(gate);
+        seq = std::make_unique<Sequencer>();
+        block = held = 0;
+        on.clear(), off.clear();
+    };
+    const auto about = [](int a, int b) { return std::abs(a - b) <= 1; };
+
+    for (int gate : {1, 8, 16, 40, 160, 255}) {
+        start(gate);
+        play(16 * kStepBlocks);
+        CHECK(on.size() == 1 && off.size() == 1 && about(off[0] - on[0], gate * kStepBlocks / 16), "gate %d", gate);
+    }
+    // Longer than the pattern: it lasts until its step comes round again.
+    start(kMaxGate);
+    play(33 * kStepBlocks);
+    CHECK(on.size() == 3 && off.size() == 2 && off[0] == on[1] && off[1] == on[2]);
+    // Unless that step does not play, and then the whole length counts.
+    start(20 * kGateUnits);
+    pat.tracks[0].steps[0].condA = 1, pat.tracks[0].steps[0].condB = 2;
+    play(32 * kStepBlocks);
+    CHECK(on.size() == 1 && off.size() == 1 && about(off[0], 20 * kStepBlocks));
+    // It is counted in steps, also when the tempo changes in the middle.
+    start(8 * kGateUnits);
+    play(4 * kStepBlocks);
+    pat.bpm = 60.0f;
+    play(9 * kStepBlocks);
+    CHECK(off.size() == 1 && about(off[0], 12 * kStepBlocks));
+    // The next note ends it.
+    start(kMaxGate);
+    pat.tracks[0].steps[3].active = true;
+    play(4 * kStepBlocks);
+    CHECK(on.size() == 2 && off.size() >= 1 && off[0] == on[1] && about(on[1], 3 * kStepBlocks));
+
+    // Edits that leave the step alone do not end it. The others do, at once.
+    const auto cut = [&](const char* what, bool ends, auto change) {
+        start(kMaxGate);
+        play(2 * kStepBlocks + 10);
+        change();
+        const int at = block;
+        play(2);
+        CHECK(on.size() >= 1 && (ends ? !off.empty() && off[0] == at : off.empty()), "%s", what);
+    };
+    cut("another step", false, [&] { pat.tracks[0].steps[9].velocity = 3; });
+    cut("its own velocity", false, [&] { pat.tracks[0].steps[0].velocity = 3; });
+    cut("cleared", true, [&] { pat.tracks[0].steps[0].active = false; });
+    cut("another pattern", true, [&] { ++pat.source[0]; });
+    cut("another track's pattern", false, [&] { ++pat.source[1]; });
+    cut("stop", true, [&] { pat.playing = false; });
+    cut("restart", true, [&] { ++pat.restartCounter; });
+    start(kMaxGate);
+    pat.tracks[0].steps[0].active = false, pat.tracks[0].steps[5].active = true;
+    play(6 * kStepBlocks);
+    pat.tracks[0].length = 4;
+    play(1);
+    CHECK(on.size() == 1 && off.size() == 1, "beyond the end of the pattern");
+
+    // A planned switch ends it exactly at its step, and the pattern's arrival afterwards ends nothing.
+    start(kMaxGate);
+    next.id = 1, next.atStep = 4, next.trackMask = 1, next.source[0] = 1;
+    next.tracks[0].steps[4].active = true, next.tracks[0].steps[4].gate = kMaxGate;
+    play(4 * kStepBlocks + 10);
+    CHECK(on.size() == 2 && off.size() == 1 && off[0] == on[1] && about(on[1], 4 * kStepBlocks));
+    pat.tracks[0] = next.tracks[0], pat.source[0] = 1, pat.switchId = 1;
+    play(kStepBlocks);
+    CHECK(on.size() == 2 && off.size() == 1);
+    start(kMaxGate);
+    next.id = 1, next.atStep = 4, next.trackMask = 2, next.source[1] = 1;
+    play(5 * kStepBlocks);
+    CHECK(on.size() == 1 && off.empty(), "a switch of another track");
+
+    // The knob reaches every position, and a length between two of them goes to a neighbour.
+    int last = 0;
+    for (int i = 0; i < kGatePositions; ++i) {
+        CHECK(GateAt(i) > last && GatePosition(GateAt(i)) == i, "position %d", i);
+        last = GateAt(i);
+    }
+    CHECK(GateAt(0) == 1 && GateAt(15) == kGateUnits && last == kMaxGate);
+    for (int gate = 1; gate <= kMaxGate; ++gate)
+        CHECK(std::abs(GateAt(GatePosition(gate)) - gate) <= (gate < 64 ? 2 : 8), "gate %d", gate);
 }
 
 static void TestSequencer() {
@@ -1693,6 +1799,7 @@ int main() {
     TestDx7();
     TestSequencer();
     TestPatternSwitch();
+    TestLongNotes();
     TestHarmony();
     TestTransportAndStrip();
     TestPatternsAndPlocks();

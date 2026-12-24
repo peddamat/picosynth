@@ -21,12 +21,12 @@ Each task should keep all tests passing and add tests of its own.
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
-| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | Not started, needs a plan |
+| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** 9a done |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
-2. **9**, after the owner has approved a plan.
+2. **9b to 9d**, as planned.
 3. **2b**, then **6b**, when the Maschine MK3 is here.
 4. The open parts of 3b, 3c, 3d and 4, when the owner wants them.
 
@@ -251,10 +251,17 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    is fixed. Copying them to the card is part of 6b.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
-## Milestone 9: Longer patterns and notes (not started)
+## Milestone 9: Longer patterns and notes (in progress, one PR per task)
 
-Patterns of more than 16 steps, and notes that last longer than one step. Comes after 8a, whose file syntax
-leaves room for both. The plan is in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
+Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
+
+1. **9a. Long notes:** **Done.** `NOTE`, knob 5 of the `SEQ` view, sets the length of the selected step's note from a
+   sixteenth of a step to 64 steps. It took the place of `BPM`, which is on `TEMPO`. A line under the steps shows how
+   long each note sounds. A note ends early when the track plays its next one, when its step is cleared or cut off,
+   and with a change of pattern. Not yet tried on the board.
+2. **9b. Pages:** 16 steps at a time on the screen and the pads, chosen with the arrow buttons.
+3. **9c. 64 steps:** longer patterns in the sequencer, the views and the project file.
+4. **9d. Comfort:** `REC` stores note lengths, and a pattern can be doubled.
 
 ## Backlog: saved OP-XY & LOOM-8 workflow ideas
 

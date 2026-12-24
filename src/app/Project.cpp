@@ -164,7 +164,7 @@ void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, i
     line.Int("note", s.note);
     line.Int("vel", s.velocity);
     if (s.prob != d.prob) line.Int("prob", s.prob);
-    if (s.gate != d.gate) line.Float("gate", float(s.gate) / 16.0f);
+    if (s.gate != d.gate) line.Float("gate", float(s.gate) / float(kGateUnits));
     if (s.condA != d.condA || s.condB != d.condB) line.Add("cond", std::to_string(s.condA) + ":" + std::to_string(s.condB));
     if (s.ratchet != d.ratchet) line.Int("ratchet", s.ratchet);
     for (int l = 0; l < locks; ++l) {
@@ -396,12 +396,12 @@ void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
         Int(f.value, s.prob, 0, 100, Fixed);
     } else if (f.name == "ratchet") {
         Int(f.value, s.ratchet, 1, 4, Room);
-    } else if (f.name == "gate") {  // in steps, and held in sixteenths of one
+    } else if (f.name == "gate") {  // in steps
         float gate = 0.0f;
         Float(f.value, gate, 0.0f, 100000.0f);
         if (!ok_) return;
-        if (gate > 1.0f) Newer();
-        s.gate = uint8_t(std::max(1.0f, std::min(16.0f, gate * 16.0f + 0.5f)));
+        if (gate > float(kMaxNoteSteps)) Newer();
+        s.gate = uint16_t(std::max(1.0f, std::min(float(kMaxGate), gate * float(kGateUnits) + 0.5f)));
     } else if (f.name == "cond") {
         const size_t colon = f.value.find(':');
         if (colon == std::string::npos) return Newer();

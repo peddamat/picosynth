@@ -959,7 +959,7 @@ static void TestProjectFormat() {
     const std::string tooLong = "file 1 path=\"" + std::string(100, 'a') + "/" + std::string(100, 'b') + "\"";
     for (const char* newer : {"colour 1 2 3", "colour a=\"", "tempo groove=3", "track 9 engine=dx7", "track 1 engine=organ",
                               "param 1 warmth=0.5", "track 1 engine=plaits\nparam 1 model=vowel", "step 1 1 17 note=48",
-                              "step 1 5 1 note=48", "step 1 1 1 note=48,51,55", "step 1 1 1 gate=3.5", "step 1 1 1 nudge=-0.08",
+                              "step 1 5 1 note=48", "step 1 1 1 note=48,51,55", "step 1 1 1 gate=65", "step 1 1 1 nudge=-0.08",
                               "step 1 1 1 ratchet=8", "step 1 1 1 cond=first", "step 1 1 1 lock.warmth=1", "pattern 1 1 length=32",
                               "step 1 1 1 lock.pan=0 lock.level=0 lock.sendb=0 lock.reso=0 lock.cutoff=0", "scene 9 bars=1",
                               "scene 1 patterns=1,1,1,1,1,1,1,1,1", "scene 1 patterns=5", "song muted=1,9", "fx clouds.mode=spectral",
@@ -968,8 +968,13 @@ static void TestProjectFormat() {
                               "macro 1 cutoff=9:0.5", "macro 1 cutoff=1", "macro 1 cutoff=1:0.5:0.2:log", "macro 1 timbre=1:0.5",
                               "macro 1 cutoff=1:0.5 reso=1:0.5 decay=1:0.5 level=1:0.5 pan=1:0.5"})
         CHECK(read(head2 + newer + "\nend\n") == LoadError::None && back->fromNewer, "%s", newer);
-    CHECK(read(head2 + "step 1 1 1 note=50,53 gate=3.5\nend\n") == LoadError::None &&
-          back->tracks[0].patterns[0].steps[0].note == 50 && back->tracks[0].patterns[0].steps[0].gate == 16);
+    CHECK(read(head2 + "step 1 1 1 note=50,53 gate=65\nend\n") == LoadError::None &&
+          back->tracks[0].patterns[0].steps[0].note == 50 && back->tracks[0].patterns[0].steps[0].gate == kMaxGate);
+    for (int gate : {1, 15, 16, 17, 56, 1000, kMaxGate}) {
+        const std::string length = std::to_string(float(gate) / 16.0f);
+        CHECK(read(head2 + "step 1 1 1 note=50 gate=" + length + "\nend\n") == LoadError::None && !back->fromNewer &&
+              back->tracks[0].patterns[0].steps[0].gate == gate, "gate %s", length.c_str());
+    }
     for (const char* bad : {"tempo bpm=nan", "tempo bpm=1e9", "tempo bpm=", "tempo bpm", "tempo bpm=90x", "tempo =90", "tempo 1 bpm=90",
                             "track engine=dx7", "track 0 engine=dx7", "track 1 2 engine=dx7", "track 1 level=2", "track -1 level=1",
                             "param 1 cutoff=-0.1", "step 1 1 note=48", "step 1 1 1 note=128", "step 1 1 1 note=",

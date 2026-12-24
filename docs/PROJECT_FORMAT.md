@@ -84,7 +84,7 @@ step 1 1 9 note=48 vel=90 prob=75 cond=1:2 ratchet=2
 end
 ```
 
-`pattern` and `step` name the track, the pattern and the step. `gate` is in steps. `patch 1 dx7=...` holds the 128
+`pattern` and `step` name the track, the pattern and the step. `gate` is the length of the note in steps, up to 64. `patch 1 dx7=...` holds the 128
 bytes of a DX7 voice. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
 that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
 can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
@@ -104,7 +104,7 @@ from those. The names of the first four knobs depend on the engine, as on the sc
   choice depends on the font.
 - **Nothing unknown is overwritten.** If a file holds something this version does not know, it loads without it,
   the screen says so, and saving creates a new project. That covers records, fields, names, and numbers that are
-  too high, such as step 17, `length=32`, `gate=3.5` or the chord `note=48,51,55`.
+  too high, such as step 17, `length=32`, `gate=65` or the chord `note=48,51,55`.
 - **Damage is refused.** That is a broken line, a missing `end`, or a value that no version could mean, such as
   `note=128` or `pan=2`.
 - **Version 1 stays readable** (`src/app/ProjectV1.cpp`). New saves are written as version 2, which older programs
