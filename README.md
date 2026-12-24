@@ -41,6 +41,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `O` | In the project list: put the saved project and its samples into a bundle |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
@@ -79,6 +80,10 @@ another subfolder is found by its name and checksum, and `NOT THE SAME FILE` mar
 project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
 `/mnt/sd/PROJECTS`). To give one another name, rename its file.
 The last 5 versions before the current one stay in `.history` in that folder. To go back to one, copy it out of there.
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `O` in the project list
+(`DUPLICATE` on the controller) makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
+Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
+there, so keep it as long as a project saved from it needs them.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.

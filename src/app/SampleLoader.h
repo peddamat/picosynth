@@ -74,11 +74,15 @@ struct BankResult {
 };
 
 struct ProjectResult {
-    bool saved;  // else loaded
+    bool saved;  // else loaded, or made into a bundle
     LoadError error;
     char name[kMaxFileName];
     ProjectData* project;  // after loading. Owned by whoever pops it, null on error
+    bool bundled;          // a bundle was made, and name is that of the bundle
 };
+
+// A bundle is a folder with a project and all of its files. In the list of projects its name ends with "/".
+bool IsBundleName(const std::string& name);
 
 class SampleLoader {
 public:
@@ -89,6 +93,7 @@ public:
     const std::string& Folder() const { return folder_; }
     void SetProjectFolder(const std::string& utf8) { projectFolder_ = utf8; }  // before Start
     const std::string& ProjectFolder() const { return projectFolder_; }
+    void SetBundleFolder(const std::string& utf8) { bundleFolder_ = utf8; }  // before Start
     // Called after a project was written, to get it out of the system's cache. Before Start.
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Runs first on the new thread, for example to lower its priority. Before Start.
@@ -100,16 +105,20 @@ public:
     // Input thread only. False means the queue is full.
     bool RequestList() { return requests_.Push(Make(Kind::List)); }
     bool RequestProjectList() { return requests_.Push(Make(Kind::ListProjects)); }
-    // With a known check, a file that has moved to another folder is found by its name and checksum.
+    // With a known check, a file that has moved to another folder, or is only in a bundle, is found by its name
+    // and checksum.
     bool RequestLoad(int track, uint32_t serial, const char* name, bool downmix, const FileCheck& check = {});
     // One at a time: wait for the result, which also comes after CancelPreview, before the next request.
     bool RequestPreview(const char* name, bool downmix);
     void CancelPreview() { keepPreview_ = false; }
     bool RequestBank(const char* name) { return requests_.Push(Make(Kind::Bank, name)); }
     bool PopBank(BankResult& result) { return banksRead_.Pop(result); }
+    // Also opens bundles.
     bool RequestLoadProject(const char* name) { return requests_.Push(Make(Kind::LoadProject, name)); }
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
+    // Puts a project and its files into a bundle called like the project file, in place of an older one.
+    bool RequestBundle(const char* name, std::string text);
     bool PopProject(ProjectResult& result) { return projectsDone_.Pop(result); }
     bool PopResult(LoadResult& result) { return results_.Pop(result); }
     const FileList& Files() { return files_.Read(); }     // WAV and SF2
@@ -118,14 +127,14 @@ public:
     int Percent() const { return percent_.load(std::memory_order_relaxed); }  // of the current file
 
 private:
-    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject };
+    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle };
     struct Request {
         Kind kind;
         bool downmix;
         uint8_t track;
         uint32_t serial;
         char name[kMaxFileName];
-        std::string* text;  // SaveProject: owned by the request
+        std::string* text;  // SaveProject and Bundle: owned by the request
         FileCheck check;    // Load: what the file should be
     };
     static Request Make(Kind kind, const char* name = "");
@@ -133,7 +142,7 @@ private:
     struct Known {
         std::weak_ptr<const Sample> sample;
         std::weak_ptr<const SoundFont> font;
-        std::string name;
+        std::string path;
         bool downmix;
         uint64_t size;
         int64_t modified;
@@ -146,6 +155,10 @@ private:
     void ReadBank(const Request& request);
     void LoadProject(const Request& request);
     void SaveProject(const Request& request);
+    void MakeBundle(const Request& request);
+    LoadError WriteBundle(const std::string& name, const std::string& text);
+    LoadError CopyFile(const std::string& name, const FileCheck& check, const std::string& to);
+    bool RequestText(Kind kind, const char* name, std::string text);
     void KeepVersion(const std::string& name, const std::string& next);
     bool WriteWhole(const std::string& folder, const std::string& name, const std::string& text);
     std::string NextProjectName() const;
@@ -153,11 +166,16 @@ private:
     template <typename Ring, typename Result>
     bool Deliver(Ring& ring, const Result& result);
     void Load(const Request& request);
-    LoadedFile Read(const std::string& name, const Request& request, LoadResult& result);
-    std::string FindMoved(const Request& request);
+    // Where a file is: name is what a project calls it, path is the whole path.
+    struct Place {
+        std::string name, path;
+    };
+    Place PlaceOf(const std::string& name) const { return {name, folder_ + "/" + name}; }
+    LoadedFile Read(const Place& place, const Request& request, LoadResult& result);
+    bool FindMoved(const std::string& name, const FileCheck& check, Place& found);
 
     SamplePool& pool_;
-    std::string folder_, projectFolder_ = "projects";
+    std::string folder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
     void (*setup_)() = nullptr;
     void (*flush_)() = nullptr;
     SpscRing<Request, 16> requests_;

@@ -15,6 +15,7 @@ namespace fs = std::filesystem;
 namespace {
 constexpr const char* kProjectExtension = ".monad";
 constexpr const char* kProjectName = "PROJECT_";  // and a number
+constexpr const char* kBundleSamples = "samples";
 constexpr size_t kMaxProjectBytes = 1 << 20;
 
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
@@ -42,6 +43,7 @@ bool LessIgnoringCase(const SampleFile& a, const SampleFile& b) {
 }  // namespace
 
 bool IsSoundFontName(const std::string& name) { return EndsWith(name, ".sf2"); }
+bool IsBundleName(const std::string& name) { return !name.empty() && name.back() == '/'; }
 
 LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error) {
     if (IsSoundFontName(options.name)) return {nullptr, ReadSoundFont(in, pool, options, error)};
@@ -76,6 +78,7 @@ void SampleLoader::Stop() {
     Request request{};
     while (requests_.Pop(request)) {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
+        if (request.kind == Kind::Bundle) delete request.text;
     }
 }
 
@@ -96,8 +99,16 @@ SampleLoader::Request SampleLoader::Make(Kind kind, const char* name) {
 }
 
 bool SampleLoader::RequestSaveProject(const char* name, std::string text) {
+    return RequestText(Kind::SaveProject, name, std::move(text));
+}
+
+bool SampleLoader::RequestBundle(const char* name, std::string text) {
+    return RequestText(Kind::Bundle, name, std::move(text));
+}
+
+bool SampleLoader::RequestText(Kind kind, const char* name, std::string text) {
     auto owned = std::make_unique<std::string>(std::move(text));
-    Request request = Make(Kind::SaveProject, name);
+    Request request = Make(kind, name);
     request.text = owned.get();
     if (!requests_.Push(request)) return false;
     owned.release();
@@ -133,13 +144,18 @@ void SampleLoader::Loop() {
             case Kind::ListProjects: ListProjects(); break;
             case Kind::LoadProject: LoadProject(request); break;
             case Kind::SaveProject: SaveProject(request); break;
+            case Kind::Bundle: MakeBundle(request); break;
         }
     }
 }
 
 namespace {
-void PublishList(std::vector<SampleFile>& found, bool folderFound, uint32_t revision, Snapshot<FileList>& to) {
+// Those in `last` come after the others.
+void PublishList(std::vector<SampleFile>& found, bool folderFound, uint32_t revision, Snapshot<FileList>& to,
+                 std::vector<SampleFile> last = {}) {
     std::sort(found.begin(), found.end(), LessIgnoringCase);
+    std::sort(last.begin(), last.end(), LessIgnoringCase);
+    found.insert(found.end(), last.begin(), last.end());
     FileList& list = to.Back();
     list.revision = revision;
     list.folderFound = folderFound;
@@ -173,6 +189,24 @@ bool ForEachFile(const std::string& folder, bool deep, const std::atomic<bool>* 
     return folderFound;
 }
 
+// Calls use(name, folder) for every bundle, also for one without its project, until that returns false.
+template <typename Use>
+void ForEachBundle(const std::string& folder, const std::atomic<bool>& keepGoing, Use use) {
+    std::error_code error;
+    fs::directory_iterator it(fs::u8path(folder), fs::directory_options::skip_permission_denied, error);
+    for (; !error && it != fs::directory_iterator() && keepGoing; it.increment(error)) {
+        std::error_code ignored;
+        const std::string name = it->path().filename().u8string();
+        // Hidden ones are not finished, or about to be deleted.
+        if (name[0] == '.' || !it->is_directory(ignored)) continue;
+        if (!use(name, it->path())) return;
+    }
+}
+
+fs::path ProjectIn(const fs::path& bundle, const std::string& name) {
+    return bundle / fs::u8path(name + kProjectExtension);
+}
+
 bool ReadText(const fs::path& path, std::string& text) {
     std::ifstream in(path, std::ios::binary);
     char part[1024];
@@ -198,7 +232,19 @@ void SampleLoader::ListProjects() {
     const bool found = ForEachFile(projectFolder_, false, &running_, [&](const std::string& name, const SampleFile& file) {
         if (IsProjectFile(name)) projects.push_back(file);
     });
-    PublishList(projects, found, ++projectRevision_, projects_);
+    std::vector<SampleFile> bundles;
+    ForEachBundle(bundleFolder_, running_, [&](const std::string& name, const fs::path& folder) {
+        std::error_code error;
+        if (name.size() + 1 >= size_t(kMaxFileName) || !fs::is_regular_file(ProjectIn(folder, name), error)) return true;
+        SampleFile file{};
+        std::memcpy(file.name, (name + "/").c_str(), name.size() + 1);
+        uint64_t bytes = 0;
+        ForEachFile(folder.u8string(), true, &running_, [&](const std::string&, const SampleFile& f) { bytes += f.bytes; });
+        file.bytes = uint32_t(std::min<uint64_t>(bytes, 0xFFFFFFFFu));
+        bundles.push_back(file);
+        return true;
+    });
+    PublishList(projects, found, ++projectRevision_, projects_, std::move(bundles));
 }
 
 void SampleLoader::ReadBank(const Request& request) {
@@ -215,11 +261,16 @@ void SampleLoader::ReadBank(const Request& request) {
 }
 
 void SampleLoader::LoadProject(const Request& request) {
-    ProjectResult result{false, LoadError::None, {}, nullptr};
+    ProjectResult result{false, LoadError::None, {}, nullptr, false};
     std::memcpy(result.name, request.name, sizeof result.name);
+    fs::path path = fs::u8path(projectFolder_) / fs::u8path(request.name);
+    if (IsBundleName(request.name)) {
+        const std::string name(request.name, std::strlen(request.name) - 1);
+        path = ProjectIn(fs::u8path(bundleFolder_) / fs::u8path(name), name);
+    }
     std::string text;
     auto project = std::make_unique<ProjectData>();
-    if (!ReadText(fs::u8path(projectFolder_) / fs::u8path(request.name), text))
+    if (!ReadText(path, text))
         result.error = LoadError::CannotOpen;
     else
         result.error = ReadProject(text, *project);
@@ -292,35 +343,130 @@ void SampleLoader::SaveProject(const Request& request) {
     const bool good = WriteWhole(projectFolder_, name, *text);
 
     ListProjects();
-    ProjectResult result{true, good ? LoadError::None : LoadError::WriteFailed, {}, nullptr};
+    ProjectResult result{true, good ? LoadError::None : LoadError::WriteFailed, {}, nullptr, false};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
     Deliver(projectsDone_, result);
 }
 
-// The file with the name and checksum that the request asks for, wherever it is now. Empty if there is none.
-std::string SampleLoader::FindMoved(const Request& request) {
-    std::string found;
+namespace {
+bool Matches(const fs::path& path, const FileCheck& check, const std::atomic<bool>& keepGoing) {
+    std::error_code error;
+    if (uint64_t(fs::file_size(path, error)) != check.bytes || error) return false;
+    std::ifstream in(path, std::ios::binary);
+    FileCheck found;
+    return in && ChecksumBuf(*in.rdbuf()).Finish(&keepGoing, found) && found == check;
+}
+}  // namespace
+
+// Looks for the file with this name and checksum everywhere below the sample folder, and then in the bundles,
+// where it has the same path as in the project. That way a bundle plays without being copied, and a project
+// saved from one keeps its names.
+bool SampleLoader::FindMoved(const std::string& name, const FileCheck& check, Place& found) {
+    bool done = false;
     const auto same = [](const char* a, const char* b) {
         while (*a && Lower(*a) == Lower(*b)) ++a, ++b;
         return *a == *b;
     };
-    ForEachFile(folder_, true, &running_, [&](const std::string& name, const SampleFile& file) {
-        if (!found.empty() || file.bytes != request.check.bytes || name == request.name ||
-            !same(FileNameOf(name.c_str()), FileNameOf(request.name)))
+    ForEachFile(folder_, true, &running_, [&](const std::string& other, const SampleFile& file) {
+        if (done || file.bytes != check.bytes || other == name || !same(FileNameOf(other.c_str()), FileNameOf(name.c_str())))
             return;
-        std::ifstream in(fs::u8path(folder_) / fs::u8path(name), std::ios::binary);
-        FileCheck check;
-        if (in && ChecksumBuf(*in.rdbuf()).Finish(&running_, check) && check == request.check) found = name;
+        found = PlaceOf(other);
+        done = Matches(fs::u8path(found.path), check, running_);
     });
-    return found;
+    if (done) return true;
+    ForEachBundle(bundleFolder_, running_, [&](const std::string&, const fs::path& folder) {
+        const fs::path path = folder / kBundleSamples / fs::u8path(name);
+        done = Matches(path, check, running_);
+        if (done) found = {name, path.u8string()};
+        return !done;
+    });
+    return done;
 }
 
-LoadedFile SampleLoader::Read(const std::string& name, const Request& request, LoadResult& result) {
+// Copies a file of a project into a bundle, and makes sure that it is the right one.
+LoadError SampleLoader::CopyFile(const std::string& name, const FileCheck& check, const std::string& to) {
+    if (!check.known) return LoadError::FileMissing;  // it was never loaded
+    Place from = PlaceOf(name);
+    if (!Matches(fs::u8path(from.path), check, running_) && !FindMoved(name, check, from))
+        return running_ ? LoadError::FileMissing : LoadError::Cancelled;
+    const fs::path path = fs::u8path(to);
+    std::error_code error;
+    fs::create_directories(path.parent_path(), error);
+    std::ifstream in(fs::u8path(from.path), std::ios::binary);
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    std::vector<char> part(65536);
+    uint64_t bytes = 0;
+    uint32_t crc = 0;
+    while (in && out && (in.read(part.data(), std::streamsize(part.size())), in.gcount() > 0)) {
+        if (!running_) return LoadError::Cancelled;
+        out.write(part.data(), in.gcount());
+        crc = Crc32(crc, part.data(), size_t(in.gcount()));
+        bytes += uint64_t(in.gcount());
+    }
+    out.close();
+    if (out.fail()) return LoadError::WriteFailed;
+    return bytes == check.bytes && crc == check.crc ? LoadError::None : LoadError::ReadFailed;
+}
+
+// Everything goes into a hidden folder first, which then gets its name. So a bundle in the list is complete.
+LoadError SampleLoader::WriteBundle(const std::string& name, const std::string& text) {
+    const auto project = std::make_unique<ProjectData>();
+    const LoadError bad = ReadProject(text, *project);
+    if (bad != LoadError::None) return bad;
+    const std::string making = bundleFolder_ + "/." + name + ".new";
+    const fs::path target = fs::u8path(bundleFolder_) / fs::u8path(name), unfinished = fs::u8path(making),
+                   old = fs::u8path(bundleFolder_ + "/." + name + ".old");
+    std::error_code error;
+    if (!fs::exists(target, error)) fs::rename(old, target, error);  // the power failed between the two renames below
+    fs::remove_all(unfinished, error);
+
+    LoadError result = LoadError::None;
+    for (int t = 0; t < kNumTracks && result == LoadError::None; ++t) {
+        const ProjectTrack& track = project->tracks[t];
+        if (track.file[0] == 0) continue;
+        bool copied = false;
+        for (int before = 0; before < t; ++before) {
+            if (std::strcmp(project->tracks[before].file, track.file) != 0) continue;
+            copied = true;
+            // Two files of one name, because it was replaced in between. Only one of them can be in the bundle.
+            if (project->tracks[before].check != track.check) result = LoadError::FileMissing;
+        }
+        if (!copied) result = CopyFile(track.file, track.check, making + "/" + kBundleSamples + "/" + track.file);
+    }
+    if (result == LoadError::None && !WriteWhole(making, name + kProjectExtension, text)) result = LoadError::WriteFailed;
+    if (result == LoadError::None) {
+        fs::remove_all(old, error);
+        if (fs::exists(target, error)) fs::rename(target, old, error);
+        error.clear();
+        fs::rename(unfinished, target, error);
+        if (error) {
+            result = LoadError::WriteFailed;
+            fs::rename(old, target, error);
+        }
+        if (flush_) flush_();
+        if (result == LoadError::None) fs::remove_all(old, error);
+    }
+    if (result != LoadError::None) fs::remove_all(unfinished, error);
+    return result;
+}
+
+void SampleLoader::MakeBundle(const Request& request) {
+    const std::unique_ptr<std::string> text(request.text);
+    const std::string file = request.name;
+    const std::string name = IsProjectFile(file) ? file.substr(0, file.size() - std::strlen(kProjectExtension)) : file;
+    ProjectResult result{false, WriteBundle(name, *text), {}, nullptr, true};
+    ListProjects();
+    std::snprintf(result.name, sizeof result.name, "%s/", name.c_str());
+    Deliver(projectsDone_, result);
+}
+
+LoadedFile SampleLoader::Read(const Place& place, const Request& request, LoadResult& result) {
+    const std::string& name = place.name;
     result.error = LoadError::None;
     result.bytesNeeded = 0;
     result.check = {};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
-    const fs::path path = fs::u8path(folder_) / fs::u8path(name);
+    const fs::path path = fs::u8path(place.path);
     std::error_code error;
     const uint64_t size = uint64_t(fs::file_size(path, error));
     const int64_t modified = error ? 0 : int64_t(fs::last_write_time(path, error).time_since_epoch().count());
@@ -331,7 +477,7 @@ LoadedFile SampleLoader::Read(const std::string& name, const Request& request, L
     const bool downmix = request.downmix && !font;
     const bool preview = request.track == kPreviewTrack;
     for (const Known& k : known_) {
-        if (error || k.name != name || k.downmix != downmix || k.size != size || k.modified != modified) continue;
+        if (error || k.path != place.path || k.downmix != downmix || k.size != size || k.modified != modified) continue;
         LoadedFile file{k.sample.lock(), k.font.lock()};
         if (!file) continue;
         result.check = k.check;
@@ -353,7 +499,7 @@ LoadedFile SampleLoader::Read(const std::string& name, const Request& request, L
     options.bytesNeeded = &result.bytesNeeded;
     if (preview && !font) return ReadSampleFile(in, pool_, options, result.error);
     LoadedFile file = ReadSampleFile(in, pool_, options, result.error, result.check);
-    if (file && !error) known_.push_back({file.sample, file.font, name, downmix, size, modified, result.check});
+    if (file && !error) known_.push_back({file.sample, file.font, place.path, downmix, size, modified, result.check});
     return file;
 }
 
@@ -363,19 +509,18 @@ void SampleLoader::Load(const Request& request) {
     result.serial = request.serial;
     const FileCheck& wanted = request.check;
     LoadedFile file;
-    std::string moved;
+    Place place = PlaceOf(request.name);
     std::error_code error;
-    const uint64_t size = uint64_t(fs::file_size(fs::u8path(folder_) / fs::u8path(request.name), error));
+    const uint64_t size = uint64_t(fs::file_size(fs::u8path(place.path), error));
     const bool wrong = wanted.known && (error || size != wanted.bytes);  // no need to read it to know that
-    if (wrong) moved = FindMoved(request);
-    file = Read(moved.empty() ? request.name : moved, request, result);
+    if (wrong && !FindMoved(request.name, wanted, place)) place = PlaceOf(request.name);
+    file = Read(place, request, result);
     const bool fits = result.error != LoadError::PoolFull && result.error != LoadError::Cancelled;
     if (wanted.known && !wrong && fits && result.check != wanted) {
         // Another file of the same size has taken its place.
-        moved = FindMoved(request);
-        if (!moved.empty()) {
+        if (FindMoved(request.name, wanted, place)) {
             file = {};  // both together may not fit
-            file = Read(moved, request, result);
+            file = Read(place, request, result);
         }
     }
     result.changed = file && wanted.known && result.check != wanted;
