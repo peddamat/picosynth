@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "engine/Params.h"
+#include "ui/SoundView.h"
 
 namespace monad {
 namespace sampler {
@@ -97,6 +98,7 @@ void DrawHeaderLeft(Framebuffer& fb, const UiState& s, int) {
 
 void DrawHeaderRight(Framebuffer& fb, const UiState& s, int) {
     Header(fb, StateOf(s).folder, "PUSH: LOAD  SHIFT: MONO", Accent(s));
+    sound::DrawAutoBadge(fb, s);
 }
 
 void DrawWave(Framebuffer& fb, const UiState& s, int) {

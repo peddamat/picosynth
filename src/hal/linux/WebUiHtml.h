@@ -371,7 +371,7 @@ h1 span{color:#64748b}
           <button class="hw-btn h28" data-btn="22" title="Next Track"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">AUTO</span></button>
+          <button class="hw-btn h36" id="b-auto" data-btn="50"><span class="btn-t">AUTO</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">MACRO</span><span class="btn-s">Set</span></button>
         </div>
         <div class="brand-mark">
@@ -499,7 +499,7 @@ h1 span{color:#64748b}
   </section>
 
   <div class="hints mono">
-    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Q (hold): Perform | Tab: Dirty</span>
+    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Q (hold): Perform | R: Auto | C (hold): Erase | Tab: Dirty</span>
     <span>Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
   </div>
 </main>
@@ -518,7 +518,7 @@ const panel = {
   repeatRate: 3, stripMode: 0, stripPos: -1, masterVolume: 1.0,
   perform: false, throwHeld: 0, throwAmount: 0.7,
   overlay: 0, transportFocus: 0,
-  lockActive: false, eventsMode: false, dupHeld: false,
+  automation: false, lockActive: false, eventsMode: false, dupHeld: false,
   activePat: 0, activeScene: 0, songChain: false,
   padMode: 0, padOverlay: false, fixedVel: false,
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
@@ -934,6 +934,7 @@ function renderPanel() {
   document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
   document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
   document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
+  document.getElementById('b-auto').classList.toggle('lit-red', !!panel.automation);
   document.getElementById('b-file').classList.toggle('active', panel.overlay === 5);
   document.getElementById('c-sel').classList.toggle('lit-green', !!panel.songChain);
   document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
@@ -984,6 +985,8 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '8') { send('b:' + (5 + Number(k)) + ':1'); return; }
   if (k === 'q') { send('b:39:1'); return; }
+  if (k === 'c') { send('b:30:1'); return; }
+  if (k === 'r') { send('b:50:1'); return; }
   if (k === 'm') { send('b:4:1'); return; }
   if (k === 'l') { send('b:15:1'); return; }
   if (k === 'n') { send('b:5:1'); return; }
@@ -1003,6 +1006,7 @@ window.addEventListener('keyup', e => {
   if (e.key === 'Shift' && !fineLock) { send('b:26:0'); return; }
   const k = e.key.toLowerCase();
   if (k === 'q') { send('b:39:0'); return; }
+  if (k === 'c') { send('b:30:0'); return; }
   const note = heldKeyNotes.get(k);
   if (note !== undefined) {
     heldKeyNotes.delete(k);

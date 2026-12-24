@@ -334,8 +334,8 @@ static void TestNoHeap() {
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
-            st.plockSlot = ((i / 16) & 1) ? int8_t(kCutoff) : int8_t(-1);
-            st.plockValue = uint8_t((i * 13) & 255);
+            ClearLocks(st);
+            for (int l = (i / 16) & 7; l > 0; --l) SetLock(st, (i / 16 + l * 3) % kNumLockSlots, float((i * 13) & 255) / 255.0f);
             pat.repeat.enabled = ((i / 16) & 1) != 0;
             pat.repeat.track = 0;
             pat.repeat.noteCount = 1;
@@ -991,12 +991,10 @@ static void TestPatternsAndPlocks() {
         pat.tracks[0].steps[0].active = true;
         pat.tracks[0].steps[0].note = 45;
         pat.tracks[0].steps[0].gate = 14;
-        pat.tracks[0].steps[0].plockSlot = kCutoff;
-        pat.tracks[0].steps[0].plockValue = 12;  // dark filter
+        SetLock(pat.tracks[0].steps[0], kCutoff, 12.0f / 255.0f);  // dark filter
         pat.tracks[0].steps[1].active = true;
         pat.tracks[0].steps[1].note = 45;
         pat.tracks[0].steps[1].gate = 14;
-        pat.tracks[0].steps[1].plockSlot = -1;   // restores 0.95
         c->SetPattern(pat);
 
         auto brightness = [](const std::vector<float>& x) {
@@ -1514,6 +1512,118 @@ static void TestThrows() {
     CHECK(Peak(Render(*a, 48000)) == 0.0f, "nothing repeats after Panic");
 }
 
+// Four locks on a step, also without a note, and what ends them.
+static void TestStepLocks() {
+    SeqStep step;
+    CHECK(SetLock(step, kCutoff, 0.5f) && SetLock(step, kLockPan, 1.0f) && SetLock(step, kReso, 0.0f) &&
+          SetLock(step, kDecay, 0.2f) && LockCount(step) == 4);
+    CHECK(!SetLock(step, kShape, 0.1f) && !FindLock(step, kShape), "a fifth must not push one out");
+    CHECK(SetLock(step, kLockPan, 0.0f) && FindLock(step, kLockPan)->value == 0, "but the four can change");
+    CHECK(ClearLock(step, kCutoff) && !ClearLock(step, kCutoff) && LockCount(step) == 3 && FindLock(step, kDecay));
+    CHECK(SetLock(step, kShape, 0.1f) && LockCount(step) == 4 && !SetLock(step, kNumLockSlots, 0.0f));
+
+    const auto play = [](AudioCore& c, PatternState& pattern) {
+        pattern.bpm = 120.0f;  // 6000 frames per step
+        pattern.playing = true;
+        c.SetPattern(pattern);
+    };
+    const auto held = [](PatternState& pattern, int s) {  // plays to the next note, or for the whole pattern
+        SeqStep& st = pattern.tracks[0].steps[s];
+        st.active = true;
+        st.note = 57;
+        st.gate = 16;
+    };
+    const auto peakOf = [&](const std::vector<float>& x, int side, int s) {
+        return PeakIn(x, side, size_t(s) * 6000 + 2500, size_t(s) * 6000 + 5800);
+    };
+    const auto core = [] {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kDecay, 1.0f);
+        Param(*c, 0, kCutoff, 1.0f);
+        return c;
+    };
+
+    {  // LEVEL and PAN on notes, both on the same step
+        Core c = core();
+        PatternState pattern;
+        for (int s = 0; s < 4; ++s) held(pattern, s);
+        Core free = core();
+        play(*free, pattern);
+        const auto plain = RenderStereo(*free, 24000);
+        SetLock(pattern.tracks[0].steps[1], kLockLevel, 0.0f);
+        SetLock(pattern.tracks[0].steps[2], kLockPan, 0.0f);
+        SetLock(pattern.tracks[0].steps[2], kLockLevel, 1.0f);
+        play(*c, pattern);
+        const auto x = RenderStereo(*c, 24000);
+        CHECK(peakOf(x, 0, 0) > 0.05f && peakOf(x, 1, 0) > 0.05f);
+        CHECK(peakOf(x, 0, 1) < 1e-4f && peakOf(x, 1, 1) < 1e-4f);
+        CHECK(peakOf(x, 0, 2) > 1.5f * peakOf(x, 0, 0) && peakOf(x, 1, 2) < 1e-4f);
+        for (int side = 0; side < 2; ++side)
+            CHECK(std::fabs(peakOf(x, side, 3) - peakOf(plain, side, 3)) < 1e-3f, "the next note is back to the knob");
+    }
+    {  // A step without a note: the lock changes what still sounds, here a note held by hand
+        Core c = core();
+        Note(*c, 0, 57, true);
+        PatternState pattern;
+        SetLock(pattern.tracks[0].steps[2], kLockLevel, 0.0f);
+        SetLock(pattern.tracks[0].steps[5], kLockLevel, 0.75f);
+        play(*c, pattern);
+        auto x = RenderStereo(*c, 6000 * 16);
+        CHECK(peakOf(x, 0, 1) > 0.05f && peakOf(x, 0, 2) < 1e-4f && peakOf(x, 0, 4) < 1e-4f && peakOf(x, 0, 6) > 0.05f);
+        RenderStereo(*c, 6000 * 3);  // silent again
+        c->Send({AudioEvent::Type::TrackLevel, 0, 0, 0.75f});
+        x = RenderStereo(*c, 6000);
+        CHECK(PeakIn(x, 0, 2500, 5800) > 0.05f, "turning the knob ends the lock");
+        RenderStereo(*c, 6000 * 15);
+        CHECK(Peak(Render(*c, 3000)) < 1e-4f);
+        for (SeqStep& s : pattern.tracks[0].steps) ClearLocks(s);
+        c->SetPattern(pattern);
+        RenderStereo(*c, 6000);
+        CHECK(Peak(Render(*c, 3000)) > 0.05f, "erased locks end without a note");
+    }
+    {  // After a stop, notes played by hand sound as the knobs say
+        Core c = core();
+        PatternState pattern;
+        held(pattern, 0);
+        SetLock(pattern.tracks[0].steps[0], kLockLevel, 0.0f);
+        play(*c, pattern);
+        RenderStereo(*c, 9000);
+        pattern.playing = false;
+        c->SetPattern(pattern);
+        RenderStereo(*c, 48000);
+        Note(*c, 0, 57, true);
+        CHECK(Peak(Render(*c, 6000)) > 0.05f);
+    }
+    {  // SEND B: only the locked note comes back from the delay
+        for (const bool locked : {false, true}) {
+            Core c = core();
+            Param(*c, 0, kDecay, 0.1f);
+            PatternState pattern;
+            held(pattern, 0);
+            if (locked) SetLock(pattern.tracks[0].steps[0], kLockSendB, 1.0f);
+            play(*c, pattern);
+            const auto x = Render(*c, 72000);
+            const float echo = Peak(std::vector<float>(x.begin() + 17000, x.end()));
+            CHECK(locked ? echo > 0.01f : echo < 1e-4f, "%g", double(echo));
+        }
+    }
+    {  // Values for a new engine must survive a swap in the middle of a lock
+        Core c = core();
+        PatternState pattern;
+        held(pattern, 0);
+        SetLock(pattern.tracks[0].steps[1], kShape, 1.0f);
+        SetLock(pattern.tracks[0].steps[1], kLockLevel, 0.0f);
+        play(*c, pattern);
+        RenderStereo(*c, 7000);
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::DaisyDrum, 0, p);
+        CHECK(c->SwapEngine(0, EngineId::DaisyDrum, params));
+        RenderStereo(*c, 6000 * 16);
+        CHECK(c->DrainRetired() == 1);
+        CHECK(Peak(Render(*c, 6000)) >= 0.0f);
+    }
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -1531,6 +1641,7 @@ int main() {
     TestHarmony();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
+    TestStepLocks();
     TestLimiter();
     TestDelay();
     TestResampler();
