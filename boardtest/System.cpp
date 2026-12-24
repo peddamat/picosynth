@@ -93,8 +93,7 @@ void ShowSystem() {
         Exists("/sys/bus/usb/drivers/snd-usb-audio") ? "yes" : "NO",
         Exists("/sys/bus/platform/drivers/xhci-hcd") ? "yes" : "NO");
     std::string usbDrivers;
-    for (const auto& name : List("/sys/bus/usb/drivers"))
-        if (name[0] != '.') usbDrivers += " " + name;
+    for (const auto& name : List("/sys/bus/usb/drivers")) usbDrivers += " " + name;
     Say("usb drivers%s\n", usbDrivers.empty() ? " none" : usbDrivers.c_str());
     std::string modules;
     const std::string loaded = ReadText("/proc/modules");
