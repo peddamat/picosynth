@@ -106,15 +106,16 @@ uint64_t SendKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted)
 uint64_t StepGridKey(const UiState& s, int) {
     const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
     Key k;
-    k.Add(s.track).Add(s.muted).Add(s.engine).Add(track.length).Add(s.selectedStep).Add(theme::StepOf(s, s.track));
+    k.Add(s.track).Add(s.muted).Add(s.engine).Add(track.length).Add(s.selectedStep).Add(s.seqPage)
+        .Add(theme::StepOf(s, s.track));
     for (const SeqStep& step : track.steps)
-        k.Add(step.active).Add(step.note).Add(step.velocity).Add(step.prob).Add(step.condA).Add(step.condB)
+        k.Add(step.active).Add(step.gate).Add(step.note).Add(step.velocity).Add(step.prob).Add(step.condA).Add(step.condB)
             .Add(step.ratchet).Add(LockCount(step) > 0);
     return k;
 }
 uint64_t MatrixKey(const UiState& s, int) {
     Key k;
-    k.Add(s.track).Add(s.mutedTracks);
+    k.Add(s.track).Add(s.mutedTracks).Add(s.seqPage);
     for (int t = 0; t < kNumTracks; ++t) {
         const SeqTrackPattern& track = theme::PatternOf(s).tracks[t];
         k.Add(track.length).Add(theme::StepOf(s, t));
@@ -141,6 +142,7 @@ uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
+    if (s.padMode == PadMode::Step) k.Add(s.seqPage).Add(theme::PatternOf(s).tracks[s.track].length);
     if (s.padMode == PadMode::Step)
         for (const SeqStep& step : theme::PatternOf(s).tracks[s.track].steps) k.Add(step.active);
     return k;
@@ -160,7 +162,7 @@ uint64_t StripKey(const UiState& s, int) { return Key().Add(s.track).Add(s.strip
 
 uint64_t PatternsKey(const UiState& s, int) {
     const PatternBankSummary& b = s.bank;
-    return Key().Add(s.track).Add(b.activePat).Add(b.queuedPat).Add(b.filledMask).Add(b.stepMask);
+    return Key().Add(s.track).Add(b.activePat).Add(b.queuedPat).Add(b.filledMask).Add(b.stepMask).Add(b.pages);
 }
 uint64_t ScenesKey(const UiState& s, int) {
     const PatternBankSummary& b = s.bank;

@@ -220,7 +220,18 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::NavTurn, 0, -1.0f);
     else if (key == SDL_SCANCODE_DOWN)
         Push(InputEvent::Type::NavTurn, 0, 1.0f);
-    else if (key == SDL_SCANCODE_O) {
+    else if (key == SDL_SCANCODE_LEFT)
+        press(Button::PagePrev);
+    else if (key == SDL_SCANCODE_RIGHT) {
+        bool twice = (SDL_GetModState() & KMOD_SHIFT) != 0;  // as with DUPLICATE held, which means a bundle in FILE
+        {
+            std::lock_guard<std::mutex> lock(screenMutex_);
+            twice = twice && panel_.overlay != Overlay::File;
+        }
+        if (twice) press(Button::Duplicate);
+        press(Button::PageNext);
+        if (twice) Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+    } else if (key == SDL_SCANCODE_O) {
         press(Button::Duplicate);
         Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
     } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||

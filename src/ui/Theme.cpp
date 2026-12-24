@@ -12,7 +12,7 @@ namespace {
 
 // "2.7kHz" is a number and a unit. "1/16T" and "6-OP A" are names.
 int UnitStart(const char* text) {
-    static const char* const units[] = {"%", "Hz", "kHz", "ms", "dB", "ct", "st", "x"};
+    static const char* const units[] = {"%", "Hz", "kHz", "ms", "dB", "ct", "st", "x", " step", " steps"};
     const size_t length = std::strlen(text);
     int best = int(length);
     for (const char* unit : units) {
@@ -28,11 +28,11 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
     const int split = UnitStart(text);
     char number[24];
     std::snprintf(number, sizeof number, "%.*s", split, text);
+    const int unitW = text[split] ? TextWidth(kFontBody, text + split) + 2 : 0;
     const Font* font = &kFontValue;
-    if (TextWidth(*font, text) > kInnerW + 4) font = &kFontTitle;
-    if (TextWidth(*font, text) > kInnerW + 4) font = &kFontBodyBold;
-    const int numberW = TextWidth(*font, number), unitW = TextWidth(kFontBody, text + split);
-    const int x = AnchorX(column, numberW + (unitW ? unitW + 2 : 0));
+    if (TextWidth(*font, number) + unitW > kInnerW + 4) font = &kFontTitle;
+    if (TextWidth(*font, number) + unitW > kInnerW + 4) font = &kFontBodyBold;
+    const int numberW = TextWidth(*font, number), x = AnchorX(column, numberW + unitW);
     fb.Text(*font, x, baseline, number, color);
     fb.Text(kFontBody, x + numberW + 2, baseline, text + split, unitColor);
 }
@@ -139,7 +139,7 @@ void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob) {
         fb.Fill({x, kBarY, kInnerW, kBarH}, knob.value > 0.5f ? lit : rest);
         return;
     }
-    if (knob.steps > 2 && knob.steps <= kSeqSteps) {
+    if (knob.steps > 2 && knob.steps <= 16) {  // more would be too narrow
         const int count = knob.steps, on = int(knob.value * float(count - 1) + 0.5f);
         for (int i = 0; i < count; ++i) {
             const int left = i * (kInnerW + 2) / count, right = (i + 1) * (kInnerW + 2) / count - 2;

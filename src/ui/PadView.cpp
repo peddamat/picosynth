@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "ui/SeqView.h"
+
 namespace monad {
 namespace pad {
 
@@ -116,8 +118,10 @@ void DrawPads(Framebuffer& fb, const UiState& s, int) {
         if (s.padMode == PadMode::Pad)
             lit = s.engine != EngineId::DaisyDrum && PadScaleNote(pad, s.octave, 0, ScaleId::Chromatic) % 12 == 0;
         if (s.padMode == PadMode::Step) {
-            lit = PatternOf(s).tracks[s.track].steps[pad].active;
-            std::snprintf(label, sizeof label, "%d", pad + 1);
+            const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
+            const int step = seq::FirstStep(s, track) + pad;
+            lit = track.steps[step].active;
+            std::snprintf(label, sizeof label, "%d", step + 1);
         }
         fb.RoundFill(r, 4, lit ? accent : kPanel);
         fb.Text(kFontTitle, r.x + 8, r.y + 21, label, lit ? kBlack : kText);

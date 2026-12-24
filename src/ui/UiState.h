@@ -36,6 +36,7 @@ struct UiState {
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;
+    int seqPage = 0;  // the 16 steps that the step grid, the matrix and the pads show
     bool rec = false;
     bool follow = true;
     bool eraseHeld = false;

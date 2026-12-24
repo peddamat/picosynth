@@ -60,7 +60,8 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     }
     for (int i = 0; i < kNumFxParams; ++i) model_.fx[i] = DefaultFxParam(i);
     bank_.sceneFilledMask = 0x0Fu;
-    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
+    seqGlobalEnc_[1] = SeqEncoderValue(5, pattern_, 0, 0);
     PublishPattern();
     PublishBrain();
     PublishBank();
@@ -84,7 +85,7 @@ void App::PublishBrain() {
 
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
-    bank_.hasUndo = hasUndo_[track];
+    bank_.hasUndo = CanUndo(track);
     for (int i = 0; i < kNumScenes; ++i) {
         bank_.sceneMuted[i] = scenes_[i].mutedMask;
         std::copy(scenes_[i].patternIdx, scenes_[i].patternIdx + kNumTracks, bank_.scenePattern[i]);
@@ -92,9 +93,10 @@ void App::PublishBank() {
     for (int t = 0; t < kNumTracks; ++t)
         for (int slot = 0; slot < kPatternSlots; ++slot) {
             const SeqTrackPattern& pattern = slot == (bank_.activePat[t] & 3) ? pattern_.tracks[t] : patternBank_[t][slot];
-            uint16_t mask = 0;
-            for (int i = 0; i < kSeqSteps && i < pattern.length; ++i) mask |= uint16_t(pattern.steps[i].active << i);
+            uint64_t mask = 0;
+            for (int i = 0; i < kSeqSteps && i < pattern.length; ++i) mask |= uint64_t(pattern.steps[i].active) << i;
             bank_.stepMask[t][slot] = mask;
+            bank_.pages[t][slot] = uint8_t(PageCount(pattern));
         }
     model_.activePat.store(bank_.activePat[track], std::memory_order_relaxed);
     model_.activeScene.store(bank_.activeScene, std::memory_order_relaxed);
@@ -114,17 +116,37 @@ void App::SyncActiveTrackToBank(int track) {
         bank_.filledMask[track] &= uint8_t(~bit);
 }
 
-void App::ApplyPatternSlot(int track, int slot) {
+void App::KeepForUndo(int track, const SeqTrackPattern& before) {
+    undoPattern_[track] = before;
+    undoSlot_[track] = bank_.activePat[track] & 3u;
+    hasUndo_[track] = true;
+}
+
+void App::Undo(int track) {
+    if (!CanUndo(track)) return;
+    pattern_.tracks[track] = undoPattern_[track];
+    hasUndo_[track] = false;
+    PublishPattern();
+}
+
+// Another pattern was put into a slot. What was undoable there is gone. The active slot keeps its pattern.
+void App::SlotOverwritten(int track, int slot) {
+    if (slot == undoSlot_[track] && slot != (bank_.activePat[track] & 3)) hasUndo_[track] = false;
+}
+
+// Without PublishPattern, so that several tracks can change together.
+void App::TakePatternSlot(int track, int slot) {
     track &= 7;
     slot &= 3;
     patternBank_[track][bank_.activePat[track] & 3u] = pattern_.tracks[track];
+    if (slot != (bank_.activePat[track] & 3)) ++pattern_.source[track];
     bank_.activePat[track] = uint8_t(slot);
     bank_.queuedPat[track] = -1;
     pattern_.tracks[track] = patternBank_[track][slot];
-    if (TrackPatternHasSteps(pattern_.tracks[track]))
-        bank_.filledMask[track] |= uint8_t(1u << slot);
-    else
-        bank_.filledMask[track] &= uint8_t(~(1u << slot));
+}
+
+void App::ApplyPatternSlot(int track, int slot) {
+    TakePatternSlot(track, slot);
     PublishPattern();
 }
 
@@ -142,13 +164,7 @@ void App::RequestPatternSlot(int track, int slot) {
 void App::ApplyScene(int sceneIdx) {
     sceneIdx &= 7;
     const SceneSlot& sc = scenes_[sceneIdx];
-    for (int t = 0; t < kNumTracks; ++t) {
-        patternBank_[t][bank_.activePat[t] & 3u] = pattern_.tracks[t];
-        const uint8_t slot = sc.patternIdx[t] & 3u;
-        bank_.activePat[t] = slot;
-        bank_.queuedPat[t] = -1;
-        pattern_.tracks[t] = patternBank_[t][slot];
-    }
+    for (int t = 0; t < kNumTracks; ++t) TakePatternSlot(t, sc.patternIdx[t]);
     bank_.activeScene = uint8_t(sceneIdx);
     bank_.queuedScene = -1;
     sceneStartStep_ = core_.SeqStep();
@@ -167,50 +183,97 @@ void App::RequestScene(int sceneIdx) {
     }
 }
 
-void App::ServicePatternQueue() {
-    bool anyQueued = bank_.queuedScene >= 0;
+// What the next bar line, half or quarter will bring, if anything.
+App::PlannedSwitch App::PlanSwitch() const {
+    PlannedSwitch plan;
+    const uint32_t every = bank_.quantize == QuantizeMode::Bar ? 16u : bank_.quantize == QuantizeMode::Half ? 8u : 4u;
+    plan.atStep = (core_.SeqStep() / every + 1u) * every;
+    plan.revision = pattern_.revision;
+    plan.solo = model_.solo.load(std::memory_order_relaxed);
+    if (bank_.queuedScene >= 0) {
+        plan.scene = bank_.queuedScene;
+        return plan;
+    }
+    bool anyQueued = false;
     for (int t = 0; t < kNumTracks; ++t) {
-        if (bank_.queuedPat[t] >= 0) anyQueued = true;
+        plan.pattern[t] = bank_.queuedPat[t];
+        anyQueued = anyQueued || bank_.queuedPat[t] >= 0;
+    }
+    if (anyQueued || !bank_.songChain) return plan;
+    const uint32_t length = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
+    if (plan.atStep < sceneStartStep_ || plan.atStep - sceneStartStep_ < length) return plan;
+    int next = bank_.activeScene & 7;
+    for (int i = 0; i < kNumScenes; ++i) {
+        next = (next + 1) % kNumScenes;
+        if (scenes_[next].inChain) break;
+    }
+    plan.scene = int8_t(next);
+    return plan;
+}
+
+// Hands a planned switch to the audio thread, or takes back the last one if there is nothing in the plan.
+void App::SendSwitch(const PlannedSwitch& plan) {
+    PatternSwitch& next = nextSwitch_;
+    ++next.id;
+    next.atStep = plan.Any() ? plan.atStep : UINT32_MAX;
+    next.trackMask = 0;
+    for (int t = 0; t < kNumTracks; ++t) {
+        const int slot = plan.scene >= 0 ? scenes_[plan.scene].patternIdx[t] & 3 : plan.pattern[t];
+        if (slot < 0 || slot == (bank_.activePat[t] & 3)) continue;  // it plays already, with the latest edits
+        next.trackMask |= uint8_t(1u << t);
+        next.tracks[t] = patternBank_[t][slot];
+        next.source[t] = uint8_t(pattern_.source[t] + 1);  // what TakePatternSlot will make of it
+    }
+    next.setMutes = plan.scene >= 0;
+    next.muted = plan.solo != 0 ? uint8_t(~plan.solo) : plan.scene >= 0 ? scenes_[plan.scene].mutedMask : uint8_t(0);
+    core_.SetPatternSwitch(next);
+    planned_ = plan;
+}
+
+// The input thread sees a step only after it has started. So what belongs to the next one is handed over before,
+// and once the audio thread has switched, it is made the current state here.
+void App::ServicePatternQueue() {
+    if (planned_.Any() && core_.SwitchedId() == nextSwitch_.id) {
+        const PlannedSwitch done = planned_;
+        planned_ = {};
+        pattern_.switchId = nextSwitch_.id;
+        if (done.scene >= 0) {
+            const int8_t queued = bank_.queuedScene;
+            ApplyScene(done.scene);
+            sceneStartStep_ = done.atStep;
+            if (queued >= 0 && queued != done.scene) {  // picked since then, for the next time
+                bank_.queuedScene = queued;
+                PublishBank();
+            }
+        } else {
+            for (int t = 0; t < kNumTracks; ++t) {
+                const int8_t queued = bank_.queuedPat[t];
+                if (done.pattern[t] < 0) continue;
+                TakePatternSlot(t, done.pattern[t]);
+                if (queued != done.pattern[t]) bank_.queuedPat[t] = queued;
+            }
+            PublishPattern();
+        }
     }
 
     if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
-        if (!anyQueued) return;
+        if (planned_.Any()) SendSwitch({});
+        if (!pattern_.playing) sceneStartStep_ = 0;  // the steps start from 0 again
+        bool queued = false;
         if (bank_.queuedScene >= 0) {
             ApplyScene(bank_.queuedScene);
         } else {
             for (int t = 0; t < kNumTracks; ++t) {
-                if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
+                if (bank_.queuedPat[t] < 0) continue;
+                TakePatternSlot(t, bank_.queuedPat[t]);
+                queued = true;
             }
         }
+        if (queued) PublishPattern();
         return;
     }
-
-    const uint32_t step = core_.SeqStep();
-    if (step == lastQuantStep_) return;
-    lastQuantStep_ = step;
-
-    const uint32_t qSteps = bank_.quantize == QuantizeMode::Bar
-                                ? 16u
-                                : (bank_.quantize == QuantizeMode::Half ? 8u : 4u);
-    if ((step % qSteps) != 0u) return;
-
-    if (bank_.queuedScene >= 0) {
-        ApplyScene(bank_.queuedScene);
-    } else if (anyQueued) {
-        for (int t = 0; t < kNumTracks; ++t) {
-            if (bank_.queuedPat[t] >= 0) ApplyPatternSlot(t, bank_.queuedPat[t]);
-        }
-    } else if (bank_.songChain) {
-        const uint32_t sceneLen = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
-        if (step >= sceneStartStep_ && (step - sceneStartStep_) >= sceneLen) {
-            int next = (int(bank_.activeScene) + 1) % kNumScenes;
-            for (int i = 0; i < kNumScenes; ++i) {
-                if (scenes_[next].inChain) break;
-                next = (next + 1) % kNumScenes;
-            }
-            ApplyScene(next);
-        }
-    }
+    const PlannedSwitch plan = PlanSwitch();
+    if (plan.Any() ? plan != planned_ : planned_.Any()) SendSwitch(plan);
 }
 
 void App::HandlePadHit(int pad, float velocity) {
@@ -228,6 +291,7 @@ void App::HandlePadHit(int pad, float velocity) {
     const PadMode mode = PadMode(model_.padMode.load(relaxed));
 
     if (velocity <= 0.0f) {
+        EndRecordedNote(pad);
         const uint8_t count = padHeldCount_[pad];
         for (uint8_t i = 0; i < count; ++i) {
             SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
@@ -241,7 +305,7 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 
     if (eraseHeld_) {
-        SeqStep& st = pattern_.tracks[track].steps[pad];
+        SeqStep& st = pattern_.tracks[track].steps[model_.seqPage.load(relaxed) * kPageSteps + pad];
         st.active = false;
         st.condA = 1;
         st.condB = 1;
@@ -254,6 +318,7 @@ void App::HandlePadHit(int pad, float velocity) {
     if (dupHeld_) {
         const int targetSlot = pad & 3;
         patternBank_[track][targetSlot] = pattern_.tracks[track];
+        SlotOverwritten(track, targetSlot);
         if (TrackPatternHasSteps(patternBank_[track][targetSlot]))
             bank_.filledMask[track] |= uint8_t(1u << targetSlot);
         else
@@ -307,6 +372,9 @@ void App::HandlePadHit(int pad, float velocity) {
         st.active = true;
         st.note = notes[0];
         st.velocity = uint8_t(std::min(127, std::max(1, int(vel * 127.0f + 0.5f))));
+        // NOTE REPEAT plays many short notes while the pad is held.
+        recorded_[pad] = {pattern_.playing && !pattern_.repeat.enabled, uint8_t(track), uint8_t(stepIdx), notes[0],
+                          pattern_.source[track], core_.SeqPosition()};
         PublishPattern();
     } else if (shiftHeld_ && model_.view.load(relaxed) == int(View::Seq)) {
         const int sel = model_.selectedStep[track].load(relaxed);
@@ -480,7 +548,7 @@ void App::HandleTapTempo() {
         const float avgMs = totalMs / float(tapCount_ - 1);
         if (avgMs > 1.0f) {
             pattern_.bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, 60000.0f / avgMs));
-            seqGlobalEnc_[0] = SeqEncoderValue(4, pattern_, 0, 0);
+            seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
             PublishPattern();
         }
     }
@@ -1095,6 +1163,8 @@ void App::ApplyProject(const ProjectData& p) {
     bank_.quantize = p.quantize;
     bank_.songChain = p.songChain;
     sceneStartStep_ = 0;
+    planned_ = {};  // a switch that is on its way belongs to the old project
+    pattern_.switchId = nextSwitch_.id;
     std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
     bank_.sceneFilledMask = 0;
     for (int i = 0; i < kNumScenes; ++i) {
@@ -1115,6 +1185,7 @@ void App::ApplyProject(const ProjectData& p) {
         for (int slot = 0; slot < kPatternSlots; ++slot)
             if (TrackPatternHasSteps(patternBank_[t][slot])) bank_.filledMask[t] |= uint8_t(1u << slot);
         pattern_.tracks[t] = patternBank_[t][track.activePattern];
+        ++pattern_.source[t];
         hasUndo_[t] = false;
         model_.selectedStep[t].store(0, relaxed);
 
@@ -1156,7 +1227,8 @@ void App::ApplyProject(const ProjectData& p) {
     PublishPattern();
     for (int t = 0; t < kNumTracks; ++t)
         for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
-    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
+    seqGlobalEnc_[1] = SeqEncoderValue(5, pattern_, 0, 0);
     if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
 }
 
@@ -1311,6 +1383,72 @@ void App::RequestEngineSwap(int track, EngineId engine) {
     if (!StartEngineSwap(track, engine)) pendingEngine_[track] = int(engine);
 }
 
+void App::EndRecordedNote(int pad) {
+    RecordedNote& note = recorded_[pad];
+    if (!note.on) return;
+    note.on = false;
+    SeqStep& st = pattern_.tracks[note.track].steps[note.step];
+    const uint32_t now = core_.SeqPosition();
+    // Not if the sequencer was stopped or started again, or the step is no longer this note.
+    if (now < note.start || pattern_.source[note.track] != note.source || !st.active || st.note != note.note) return;
+    st.gate = uint16_t(std::min(uint32_t(kMaxGate), std::max(1u, now - note.start)));
+    PublishPattern();
+}
+
+void App::ReadStepKnobs(int track, int step) {
+    for (int i = 0; i < 3; ++i) seqEnc_[track][i] = SeqEncoderValue(i, pattern_, track, step);
+}
+
+// Its page is shown too, so that what the knobs change is always in sight.
+void App::SelectStep(int track, int step) {
+    const auto relaxed = std::memory_order_relaxed;
+    step = std::max(0, std::min(SelectableSteps(pattern_.tracks[track]) - 1, step));
+    model_.selectedStep[track].store(step, relaxed);
+    ReadStepKnobs(track, step);
+    const int page = step / kPageSteps;
+    if (page == model_.seqPage.load(relaxed)) return;
+    model_.seqPage.store(page, relaxed);
+    if (pattern_.playing) model_.follow.store(false, relaxed);  // it would turn the page back at once
+}
+
+void App::ToggleStep(int track, int step) {
+    SeqStep& st = pattern_.tracks[track].steps[step];
+    st.active = !st.active;
+    SelectStep(track, step);
+    PublishPattern();
+}
+
+// The selected step moves along, to the same place on the other page.
+void App::TurnPage(int direction) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    const int page = model_.seqPage.load(relaxed) + direction;
+    if (page < 0 || page >= PageCount(pattern_.tracks[track])) return;
+    model_.follow.store(false, relaxed);
+    SelectStep(track, page * kPageSteps + model_.selectedStep[track].load(relaxed) % kPageSteps);
+}
+
+// FOLLOW turns the page with the playhead. Without it, the page stays unless the track or its length change.
+void App::ServicePage() {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    const SeqTrackPattern& trk = pattern_.tracks[track];
+    int page = std::min(model_.seqPage.load(relaxed), PageCount(trk) - 1);
+    const bool following = model_.follow.load(relaxed) && pattern_.playing;
+    if (following)
+        page = int(core_.SeqStep() % uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))))) / kPageSteps;
+    model_.seqPage.store(page, relaxed);
+    const int selected = model_.selectedStep[track].load(relaxed);
+    int step = std::min(selected, SelectableSteps(trk) - 1);
+    // Another track shows the same page, and its selected step comes to it.
+    if (track != pageTrack_ && !following) step = page * kPageSteps + step % kPageSteps;
+    if (track != pageTrack_) PublishBank();  // UNDO is about this track
+    pageTrack_ = track;
+    if (step == selected) return;
+    model_.selectedStep[track].store(step, relaxed);
+    ReadStepKnobs(track, step);
+}
+
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
@@ -1318,6 +1456,7 @@ void App::InputLoop() {
         ServicePerform();
         ServicePatternQueue();
         ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
+        ServicePage();
         ServiceEngineSwaps();
         ServiceLoader();
         ServiceProjects();
@@ -1326,6 +1465,14 @@ void App::InputLoop() {
 
 // Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
 static float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
+// Turns a knob for a value that has steps. It remembers movements smaller than one of them, unless the value is now
+// another one, because of another step, track, length or project.
+static float TurnStepped(float& knob, float value, int steps, float change) {
+    const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
+    if (at(knob) != at(value)) knob = value;
+    return knob = Clamp01(knob + change);
+}
 
 void App::SetKnob(int track, int slot, float value) {
     KnobOf(model_, track, slot).store(value, std::memory_order_relaxed);
@@ -1626,11 +1773,7 @@ void App::Handle(const InputEvent& e) {
                     bank_.mutateAmount = std::min(1.0f, std::max(0.0f, bank_.mutateAmount + e.value));
                     PublishBank();
                 } else if (slot == 3 && dir != 0) {
-                    if (hasUndo_[track]) {
-                        pattern_.tracks[track] = undoPattern_[track];
-                        hasUndo_[track] = false;
-                        PublishPattern();
-                    }
+                    Undo(track);
                 } else if (slot == 4 && dir != 0) {
                     const int next = (int(bank_.activeScene) + dir + kNumScenes) % kNumScenes;
                     RequestScene(next);
@@ -1683,13 +1826,13 @@ void App::Handle(const InputEvent& e) {
                 SeqTrackPattern& trk = pattern_.tracks[track];
                 int sel = model_.selectedStep[track].load(relaxed);
                 if (slot < 4) {
-                    seqEnc_[track][slot] = std::min(1.0f, std::max(0.0f, seqEnc_[track][slot] + e.value));
-                    const float v = seqEnc_[track][slot];
+                    const int positions[4] = {SelectableSteps(trk) - 1, 127, 100, kSeqSteps - 1};
+                    const float v = TurnStepped(seqEnc_[track][slot], SeqEncoderValue(slot, pattern_, track, sel),
+                                                positions[slot], e.value);
                     if (slot == 0) {
-                        sel = std::min(kSeqSteps - 1, std::max(0, int(v * float(kSeqSteps - 1) + 0.5f)));
-                        model_.selectedStep[track].store(sel, relaxed);
-                        seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, sel);
-                        seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, sel);
+                        sel = int(v * float(SelectableSteps(trk) - 1) + 0.5f);
+                        SelectStep(track, sel);
+                        seqEnc_[track][0] = v;  // also movements that are smaller than one step
                     } else if (slot == 1) {
                         trk.steps[sel].velocity = uint8_t(std::min(127, std::max(1, int(v * 127.0f + 0.5f))));
                     } else if (slot == 2) {
@@ -1727,28 +1870,27 @@ void App::Handle(const InputEvent& e) {
                 } else {
                     const int g = slot - 4;
                     if (g == 0) {
-                        seqGlobalEnc_[0] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[0] + e.value));
-                        pattern_.bpm = kSeqMinBpm + seqGlobalEnc_[0] * (kSeqMaxBpm - kSeqMinBpm);
+                        const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
+                                                    kGatePositions - 1, e.value);
+                        trk.steps[sel].gate = uint16_t(GateAt(int(v * float(kGatePositions - 1) + 0.5f)));
                     } else if (g == 1) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
                     } else if (g == 2) {
+                        // A pattern made by hand starts from the number of its steps, and can be brought back.
                         int hits = 0;
                         for (int i = 0; i < trk.length; ++i) hits += trk.steps[i].active;
-                        if (trk.euclidK == 0 && hits > 0) {
-                            undoPattern_[track] = trk;
-                            hasUndo_[track] = true;
-                        }
-                        const float cur = trk.euclidK > 0 ? SeqEncoderValue(6, pattern_, track, sel)
-                                                          : float(hits) / float(kSeqSteps);
-                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
-                        const int k = int(next * float(kSeqSteps) + 0.5f);
-                        trk.euclidK = uint8_t(std::min<int>(trk.length, std::max(0, k)));
+                        const bool byHand = trk.euclidK == 0 && hits > 0;
+                        if (byHand) KeepForUndo(track, trk);
+                        const float now = byHand ? float(hits) / float(trk.length) : SeqEncoderValue(6, pattern_, track, sel);
+                        const float v = TurnStepped(noteKnobs_[1], now, trk.length, e.value * 1.5f);
+                        trk.euclidK = uint8_t(v * float(trk.length) + 0.5f);
                         ApplyEuclidean(trk);
                     } else {
-                        const float cur = SeqEncoderValue(7, pattern_, track, sel);
-                        const float next = std::min(1.0f, std::max(0.0f, cur + e.value * 1.5f));
-                        trk.euclidRotate = uint8_t(std::min(kSeqSteps - 1, std::max(0, int(next * 15.0f + 0.5f))));
+                        const int most = std::max(1, int(trk.length) - 1);
+                        const float v = TurnStepped(noteKnobs_[2], SeqEncoderValue(7, pattern_, track, sel), most,
+                                                    e.value * 1.5f);
+                        trk.euclidRotate = uint8_t(v * float(most) + 0.5f);
                         if (trk.euclidK > 0) ApplyEuclidean(trk);
                     }
                 }
@@ -1776,17 +1918,9 @@ void App::Handle(const InputEvent& e) {
         case InputEvent::Type::NoteOff:
             SendToAudio({AudioEvent::Type::NoteOff, noteTrack_[e.index & 127], uint8_t(e.index & 127), 0.0f});
             break;
-        case InputEvent::Type::StepToggle: {
-            const int step = e.index & (kSeqSteps - 1);
-            SeqStep& st = pattern_.tracks[track].steps[step];
-            st.active = !st.active;
-            model_.selectedStep[track].store(step, relaxed);
-            seqEnc_[track][0] = float(step) / float(kSeqSteps - 1);
-            seqEnc_[track][1] = SeqEncoderValue(1, pattern_, track, step);
-            seqEnc_[track][2] = SeqEncoderValue(2, pattern_, track, step);
-            PublishPattern();
+        case InputEvent::Type::StepToggle:  // a step of the page that is shown
+            ToggleStep(track, model_.seqPage.load(relaxed) * kPageSteps + (e.index & (kPageSteps - 1)));
             break;
-        }
         case InputEvent::Type::PadHit:
             HandlePadHit(e.index, e.value);
             break;
@@ -1805,7 +1939,7 @@ void App::Handle(const InputEvent& e) {
                 const int focus = model_.transportFocus.load(relaxed) & 3;
                 if (focus == 0) {
                     pattern_.bpm = std::max(kSeqMinBpm, std::min(kSeqMaxBpm, pattern_.bpm + float(dir)));
-                    seqGlobalEnc_[0] = SeqEncoderValue(4, pattern_, 0, 0);
+                    seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
                     PublishPattern();
                 } else if (focus == 1) {
                     pattern_.swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern_.swing + float(dir) * 0.02f));
@@ -1837,9 +1971,8 @@ void App::Handle(const InputEvent& e) {
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                 SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                const int next = (model_.selectedStep[track].load(relaxed) + dir + kSeqSteps) % kSeqSteps;
-                model_.selectedStep[track].store(next, relaxed);
-                seqEnc_[track][0] = float(next) / float(kSeqSteps - 1);
+                const int steps = SelectableSteps(pattern_.tracks[track]);
+                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
             } else {
                 model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
             }
@@ -1862,6 +1995,7 @@ void App::Handle(const InputEvent& e) {
                     const int nextSlot = (int(bank_.activePat[track]) + 1) % kPatternSlots;
                     const int dst = int(bank_.dupTarget) & 3;
                     WeavePatterns(pattern_.tracks[track], patternBank_[track][nextSlot], patternBank_[track][dst]);
+                    SlotOverwritten(track, dst);
                     if (TrackPatternHasSteps(patternBank_[track][dst]))
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
@@ -1874,8 +2008,7 @@ void App::Handle(const InputEvent& e) {
                 model_.eraseHeld.store(down, relaxed);
                 if (down && shiftHeld_) {
                     SeqTrackPattern& trk = pattern_.tracks[track];
-                    undoPattern_[track] = trk;
-                    hasUndo_[track] = true;
+                    KeepForUndo(track, trk);
                     for (int s = 0; s < kSeqSteps; ++s) {
                         trk.steps[s].active = false;
                         trk.steps[s].condA = 1;
@@ -1902,6 +2035,7 @@ void App::Handle(const InputEvent& e) {
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Restart)) {
                 ++pattern_.restartCounter;
+                sceneStartStep_ = 0;
                 pattern_.playing = true;
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Stop)) {
@@ -1991,18 +2125,14 @@ void App::Handle(const InputEvent& e) {
                 if (dupHeld_) {
                     const int dst = int(bank_.dupTarget) & 3;
                     WeavePatterns(pattern_.tracks[track], patternBank_[track][dst], patternBank_[track][dst]);
+                    SlotOverwritten(track, dst);
                     if (TrackPatternHasSteps(patternBank_[track][dst]))
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
                 } else if (shiftHeld_) {
-                    if (hasUndo_[track]) {
-                        pattern_.tracks[track] = undoPattern_[track];
-                        hasUndo_[track] = false;
-                        PublishPattern();
-                    }
+                    Undo(track);
                 } else {
-                    undoPattern_[track] = pattern_.tracks[track];
-                    hasUndo_[track] = true;
+                    KeepForUndo(track, pattern_.tracks[track]);
                     MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
                     PublishPattern();
                 }
@@ -2078,6 +2208,16 @@ void App::Handle(const InputEvent& e) {
                 const int next = (track + 1) % kNumTracks;
                 model_.track.store(next, relaxed);
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+            } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
+                if (dupHeld_ && e.index == uint8_t(Button::PageNext)) {
+                    const SeqTrackPattern before = pattern_.tracks[track];
+                    if (DoublePattern(pattern_.tracks[track])) {
+                        KeepForUndo(track, before);
+                        PublishPattern();
+                    }
+                } else {
+                    TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
+                }
             } else if (e.index == uint8_t(Button::OctaveDown)) {
                 model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
             } else if (e.index == uint8_t(Button::OctaveUp)) {
@@ -2106,8 +2246,7 @@ void App::Handle(const InputEvent& e) {
                     if (const char* name = BrowserFile())
                         LoadSelectedFile(name, shiftHeld_ || sampler_.browser.mono);
                 } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                    const int sel = model_.selectedStep[track].load(relaxed);
-                    Handle({InputEvent::Type::StepToggle, uint8_t(sel), 1.0f});
+                    ToggleStep(track, model_.selectedStep[track].load(relaxed));
                 } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                     if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
                 } else if (model_.view.load(relaxed) == int(View::Mix)) {
@@ -2203,6 +2342,7 @@ void App::UiLoop() {
         const PatternState& pat = uiPattern_.Read();
         s.pattern = &pat;
         s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+        s.seqPage = model_.seqPage.load(relaxed);
         s.sampler = &uiSampler_.Read();
         s.audio = &core_.ReadSnapshot();
         if (s.eventsMode && s.view == View::Sound)
@@ -2250,9 +2390,11 @@ void App::UiLoop() {
         panel.seqLength = pat.tracks[s.track].length;
         panel.seqSelectedStep = uint8_t(s.selectedStep);
         panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+        panel.seqPage = uint8_t(s.seqPage);
+        panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
         panel.seqActiveMask = 0;
-        for (int i = 0; i < kSeqSteps; ++i)
-            if (pat.tracks[s.track].steps[i].active) panel.seqActiveMask |= uint16_t(1u << i);
+        for (int i = 0; i < kPageSteps; ++i)
+            if (pat.tracks[s.track].steps[s.seqPage * kPageSteps + i].active) panel.seqActiveMask |= uint16_t(1u << i);
         for (int i = 0; i < kNumEncoders; ++i) {
             const theme::Knob knob = Ui::KnobOf(s, i);
             panel.encoders[i] = knob.value;

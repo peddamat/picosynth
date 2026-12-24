@@ -145,6 +145,9 @@ changed, and the owner approved the plan with them on 20 December 2026.
   `SAMPLES` would take twice the space, and could collide with other files of the same name.
 - **Only a saved project becomes a bundle**, so the two never differ under one name. `DUPLICATE` makes it, because that
   button already means copying and had no use in the `FILE` screen.
+- **The audio thread switches patterns and scenes, not the input thread.** The input thread sees a step only after it
+  has started, so it hands over the next patterns early, with the step they start at (`PatternSwitch`). Before that, a
+  note on the first step of a new pattern came a whole bar late.
 - **Loading a project stops the sequencer** and unloads all old samples before it reads new ones, because two
   projects together may not fit into 28 MB. Master volume is not saved, so that loading never gets loud.
 - **A track copies the 128 bytes of its DX7 voice**, and a project contains them. The bank is not needed again.
@@ -246,3 +249,41 @@ each view contains. `docs/design/screens/` has pictures of the four views, writt
   width, so a value does not move while it changes. The sizes are chosen so capitals are a whole number of pixels high.
 - **Black background without frames.** Filled panels separate things, so there are fewer lines to look at. The
   amount of data for the MK3 stays about the same.
+
+## Long notes (Milestone 9a)
+
+- **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is
+  replaced by another pattern. Otherwise a drone could go on for several bars with nothing on the screen to stop it.
+  A step that does not play, because of its probability or condition, does not end the note before it.
+- **`PatternState::source` tells an edit from another pattern.** Both arrive as a new `PatternState`, and only the
+  second one ends notes. A planned switch carries the value that the pattern will have after it.
+- **The rest of a note is counted in steps, not frames**, so it keeps its place when the tempo changes.
+- **`NOTE` took the knob of `BPM`** on the `SEQ` view. The tempo has its own button, and note length had no control.
+
+## Pages of steps (Milestone 9b)
+
+- **The selected step is on the page that was chosen last.** Turning the page moves the selection along, and selecting
+  a step turns the page, so the knobs change something that can be seen. Another track shows the same page, and its
+  selection comes to it. Only `FOLLOW` shows another page than the one with the selected step.
+- **Choosing a page turns `FOLLOW` off** while the sequencer plays. Otherwise it would turn back with the next step.
+- **Only pages that the pattern reaches can be chosen.** A 16-step pattern works as if there were no pages, and
+  `STEP` keeps its fine range there.
+- **The arrows are for pages in every view**, not only in `SEQ`, because the pads can show steps in all of them.
+
+## 64 steps (Milestone 9c)
+
+- **Every pattern has room for 64 steps**, whatever its length. Fixed arrays need no allocation, and the whole
+  pattern goes to the audio thread as before. One edit copies about 28 KB instead of 6 KB, on the input thread.
+- **Position 1 of a pattern is not where it was switched on.** `step = global step % length`, so tracks of different
+  lengths keep their places. A 64-step pattern that starts in bar 2 starts at step 17.
+- **The version 1 reader keeps its own limit of 16 steps.** Files of that version can hold no more, so more is damage.
+- **Knobs with steps remember small turns** (`TurnStepped`), unless the value changed elsewhere. `LENGTH` would
+  otherwise jump after a change of pattern, and `EUCLID K` would never move with slow turns.
+
+## Recording lengths and doubling (Milestone 9d)
+
+- **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
+  buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
+- **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
+- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
+  another pattern into the slot drops it.

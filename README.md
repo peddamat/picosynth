@@ -38,6 +38,8 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `N` | Next engine on the track |
 | `L` | Solo (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
+| Left / Right | The 16 steps before or after, in longer patterns |
+| `Shift`+Right | Make the pattern twice as long, with its steps repeated (hold `DUPLICATE` and press `>` on the controller and the web page) |
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |

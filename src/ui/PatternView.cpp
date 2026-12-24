@@ -72,12 +72,13 @@ void DrawPatterns(Framebuffer& fb, const UiState& s, int) {
             else if (t == s.track)
                 fb.RoundFill(cell, 3, kPanel);
             const Color note = active ? color : queued ? kNotice : kFaint, rest = active ? Shade(color, 55) : kRaised;
-            for (int i = 0; i < kSeqSteps; ++i) {
-                const int x = cell.x + 2 + i * 6;
+            const int steps = std::max(1, int(s.bank.pages[t][slot])) * kPageSteps, width = steps > 32 ? 1 : 64 / steps;
+            for (int i = 0; i < steps; ++i) {
+                const int x = cell.x + 2 + i * 96 / steps;
                 if (filled && (s.bank.stepMask[t][slot] >> i & 1))
-                    fb.Fill({x, y + 3, 4, kCellH - 6}, note);
+                    fb.Fill({x, y + 3, width, kCellH - 6}, note);
                 else
-                    fb.Fill({x, y + kCellH / 2 - 1, 4, 2}, rest);
+                    fb.Fill({x, y + kCellH / 2 - 1, width, 2}, rest);
             }
         }
     }

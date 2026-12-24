@@ -389,8 +389,8 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h40" data-btn="3" data-view-mark="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
           <button class="hw-btn h40" data-btn="2" data-view-mark="2"><span class="btn-t">SAMPLING</span></button>
-          <button class="hw-btn h28" data-btn="21" title="Previous Track"><span class="btn-t">&lt;</span></button>
-          <button class="hw-btn h28" data-btn="22" title="Next Track"><span class="btn-t">&gt;</span></button>
+          <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Previous 16 steps (left arrow key)"><span class="btn-t">&lt;</span></button>
+          <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Next 16 steps (right arrow key)"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
           <button class="hw-btn h36" id="b-auto" data-btn="50"><span class="btn-t">AUTO</span></button>
@@ -544,7 +544,7 @@ const panel = {
   activePat: 0, activeScene: 0, songChain: false,
   padMode: 0, padOverlay: false, fixedVel: false,
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
-  seqMask: 0, seqLen: 16, seqSel: 0, seqStep: 0, seqNote: 'C3',
+  seqMask: 0, seqLen: 16, seqPage: 0, seqPages: 1, seqSel: 0, seqStep: 0, seqNote: 'C3',
   padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
@@ -894,18 +894,19 @@ function renderPads() {
   const isStep = panel.padMode === 3 && !panel.perform;
   const len = Math.max(1, panel.seqLen || 16);
   const ph = panel.playing ? (panel.seqStep % len) : -1;
+  const first = (panel.seqPage || 0) * 16;
   const labels = panel.padLabels || [];
   for (let i = 0; i < 16; i++) {
     const pe = padEls[i];
     pe.el.classList.remove('step-off', 'step-on', 'step-ph', 'step-sel', 'step-dim');
-    pe.main.textContent = labels[i] || (isStep ? ('S' + (i + 1)) : ('P' + (i + 1)));
+    pe.main.textContent = labels[i] || (isStep ? ('S' + (first + i + 1)) : ('P' + (i + 1)));
     if (isStep) {
-      const on = ((panel.seqMask >> i) & 1) === 1 && i < len;
-      pe.sub.textContent = i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
+      const on = ((panel.seqMask >> i) & 1) === 1 && first + i < len;
+      pe.sub.textContent = first + i === panel.seqSel ? (panel.seqNote || '') : (on ? 'ON' : '');
       pe.el.classList.add(on ? 'step-on' : 'step-off');
-      if (i === ph) pe.el.classList.add('step-ph');
-      if (i === panel.seqSel) pe.el.classList.add('step-sel');
-      if (i >= len) pe.el.classList.add('step-dim');
+      if (first + i === ph) pe.el.classList.add('step-ph');
+      if (first + i === panel.seqSel) pe.el.classList.add('step-sel');
+      if (first + i >= len) pe.el.classList.add('step-dim');
     } else {
       pe.sub.textContent = String(i + 1);
     }
@@ -961,6 +962,8 @@ function renderPanel() {
   document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
   document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
   document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
+  document.getElementById('b-pgprev').classList.toggle('lit-amber', panel.seqPage > 0);
+  document.getElementById('b-pgnext').classList.toggle('lit-amber', panel.seqPage + 1 < panel.seqPages);
   document.getElementById('b-auto').classList.toggle('lit-red', !!panel.automation);
   document.getElementById('b-file').classList.toggle('active', panel.overlay === 5);
   document.getElementById('b-macro').classList.toggle('active', panel.overlay === 6);
@@ -1008,6 +1011,7 @@ window.addEventListener('keydown', e => {
     if (!e.repeat) send('b:' + (Number(e.key[1]) - 1) + ':1');
     return;
   }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); if (!e.repeat) send('b:' + (e.key === 'ArrowLeft' ? 52 : 53) + ':1'); return; }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); send('nt:' + (e.key === 'ArrowDown' ? 1 : -1)); return; }
   if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) send('b:25:1'); return; }
   if (e.repeat) return;

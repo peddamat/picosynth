@@ -63,7 +63,7 @@ table.
 |---|---|---|---|---|
 | 11a | One function decides all lights | | L | Next |
 | 11b | Action keys | | M | |
-| 11c | Step page | 11b, 9a | L | |
+| 11c | Step page | 11b | L | |
 | 11d | The printed `SHIFT` words | 11b, 11c | L | |
 | 11e | Song page | 11b | L | |
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | |
@@ -104,7 +104,7 @@ does nothing after one.
 
 Opened by holding a step pad, or with `EVENTS`, which keeps it open. Note, velocity, length, chance, plays, repeats, and
 the knobs locked on the step. While a step is held, the other hand turns knobs for this step only. With `EVENTS`, the
-pads choose the note, which replaces `SHIFT` + pad in `SEQ`. Note length uses the `gate` of 9a.
+pads choose the note, which replaces `SHIFT` + pad in `SEQ`. Note length uses the `gate` from Milestone 9.
 
 **Done when:** `app_test` covers these: a hit on an empty step adds it, a short hit on an existing one removes it, and
 holding it while turning a knob keeps it.
@@ -119,7 +119,7 @@ holding it while turning a knob keeps it.
 | Pads 11, 12: Copy, Paste | The pattern, or the step on the Step page |
 | Pads 13 to 16: Semitone, Octave | Move all notes of the pattern |
 | Pads 3 to 6: Step Undo, Step Redo, Quantize | Stay dark |
-| `DUPLICATE`: Double | Doubles the pattern, with 9d |
+| `DUPLICATE`: Double | Doubles the pattern. Until then it is `DUPLICATE` + `PAGE` right |
 
 The web page prints the words of the MK3. It has other ones on 14 buttons now, and none on the pads.
 
@@ -158,7 +158,8 @@ files are already found without it. The groups of these tracks blink until this 
 ### 11i. Mute and solo, held (`mute.png`)
 
 While `MUTE` or `SOLO` is held, pads 1 to 8 change any track, at once or at the next bar. A short press still changes the
-selected track, but on release. The change at the bar uses the switch in the audio thread from PR #39.
+selected track, but on release. The change at the bar uses the switch in the audio thread from
+Milestone 9.
 
 **Done when:** `audio_test` finds three mutes on the first sample of the bar, and `app_test` tells a short press from a
 long one.
@@ -196,7 +197,7 @@ disagree.
 |---|---|
 | Choose a sound (`sound.png`) | 10. One list for `BROWSER` and `PLUG-IN`. The text sizes and the title bar are those of `Theme.h` |
 | Sampling (`sampling.png`) | 4, with recording from the MK3 input |
-| Recording (`recording.png`): click, count-in, add or replace | 3c. Note length as played is 9d |
+| Recording (`recording.png`): click, count-in, add or replace | 3c. Note length as played works already |
 | Settings and shut down (`settings.png`, `system.png`) | 6b |
 | Arpeggio, pad pressure, `16 Vel` | 3b |
 

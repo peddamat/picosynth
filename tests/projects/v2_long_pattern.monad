@@ -1,0 +1,11 @@
+monad-project 2
+tempo bpm=110
+track 1 engine=plaits
+pattern 1 1 length=64
+step 1 1 1 note=36 vel=100 gate=12
+step 1 1 17 note=38 vel=100
+step 1 1 33 note=40 vel=100 cond=2:2 lock.cutoff=0.4
+step 1 1 64 note=41 vel=100 gate=2
+pattern 2 1 length=48 euclid=7 rotate=40
+step 2 1 41 note=48
+end

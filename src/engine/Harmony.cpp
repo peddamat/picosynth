@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "core/Config.h"
+#include "engine/Sequencer.h"
 
 namespace monad {
 
@@ -209,13 +210,13 @@ uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale) {
 }
 
 void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, const BrainState& brain, char* out,
-                    size_t size) {
+                    size_t size, int page) {
     if (!out || size == 0) return;
     const int pad = ClampInt(pad0to15, 0, 15);
 
     switch (mode) {
         case PadMode::Step:
-            std::snprintf(out, size, "S%d", pad + 1);
+            std::snprintf(out, size, "S%d", page * kPageSteps + pad + 1);
             return;
         case PadMode::Pad: {
             const uint8_t note = PadScaleNote(pad, octave, 0, ScaleId::Chromatic);

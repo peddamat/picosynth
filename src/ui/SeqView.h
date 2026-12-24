@@ -10,10 +10,12 @@ constexpr Rect kRing{3 * theme::kColumnW, theme::kTop, theme::kColumnW, 130};
 
 // The bar of a step. The web page (WebUiHtml.h) has these numbers too.
 constexpr int kStepW = 24;
-constexpr Rect StepRect(int step) { return {theme::ColumnX(step / 4) + step % 4 * kStepW, theme::kTop + 17, 22, 90}; }
-// The step at a place on the left screen, for the simulator's mouse. -1 if there is none.
+constexpr Rect StepRect(int column) { return {theme::ColumnX(column / 4) + column % 4 * kStepW, theme::kTop + 17, 22, 86}; }
+// The step of the page at a place on the left screen, for the simulator's mouse. -1 if there is none.
 int StepAt(int x, int y);
 
+// Of the page that is shown. A track with fewer pages than the selected one shows its last.
+int FirstStep(const UiState& s, const SeqTrackPattern& track);
 int Hits(const SeqTrackPattern& track);  // active steps within its length
 
 theme::Title TitleOf(const UiState&, int screen);

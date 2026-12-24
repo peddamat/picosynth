@@ -173,9 +173,9 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
         }
     }
 
-    // Track arrows (Shift switches to Octave).
-    if ((r8 & 0x08u) != 0) PushButton(shift ? Button::OctaveDown : Button::PrevTrack, out);
-    if ((r7 & 0x04u) != 0) PushButton(shift ? Button::OctaveUp : Button::NextTrack, out);
+    // Arrows: the page of steps (Shift switches to Octave). Tracks are on the 4D encoder and the group buttons.
+    if ((r8 & 0x08u) != 0) PushButton(shift ? Button::OctaveDown : Button::PagePrev, out);
+    if ((r7 & 0x04u) != 0) PushButton(shift ? Button::OctaveUp : Button::PageNext, out);
 
     // 4D directional push encoder.
     if ((r1 & 0x01u) != 0) PushButton(Button::NavPush, out);
@@ -370,7 +370,8 @@ void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]) {
     }
 
     const int len = state.seqLength > 0 ? int(state.seqLength) : 16;
-    const int ph = (state.view == 1 && state.playing) ? int(state.seqStep % uint32_t(len)) : -1;
+    const int firstStep = int(state.seqPage) * 16;
+    const int ph = (state.view == 1 && state.playing) ? int(state.seqStep % uint32_t(len)) - firstStep : -1;
 
     for (int pad = 0; pad < 16; ++pad) {
         const int padMus = (3 - (pad / 4)) * 4 + (pad % 4);
@@ -387,7 +388,7 @@ void BuildMk3PadLedReport(const PanelState& state, uint8_t out[42]) {
                 intensity = 3;
             } else if (((state.seqActiveMask >> padMus) & 1u) != 0) {
                 intensity = 2;
-            } else if (padMus == int(state.seqSelectedStep)) {
+            } else if (padMus == int(state.seqSelectedStep) - firstStep) {
                 intensity = 1;
             }
         } else {
@@ -414,7 +415,8 @@ void BuildMk3ButtonLedReport(const PanelState& state, uint8_t out[63]) {
     out[4] = light(state.view == 3);  // MIXER
     out[5] = light(state.overlay == Overlay::Browser);
     out[6] = uint8_t((kWhitePalette << 2) | (state.view == 2 ? 3 : 0));  // SAMPLING has a colour light
-    out[7] = out[8] = light(false);   // < >
+    out[7] = light(state.seqPage > 0);  // < > light up if there is a page on that side
+    out[8] = light(state.seqPage + 1 < state.seqPages);
     out[9] = light(state.overlay == Overlay::File);
     out[11] = light(state.automation);
     out[12] = light(state.overlay == Overlay::Macro || state.macroAssign);

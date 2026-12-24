@@ -94,13 +94,15 @@ static void TestRandom() {
                     break;
                 case 9:
                     s.selectedStep = random(kSeqSteps);
+                    s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
                     SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
                     SeqStep& st = trk.steps[random(kSeqSteps)];
                     st.active = !st.active;
                     st.velocity = uint8_t(1 + random(127));
-                    st.prob = uint8_t(random(101));
+                    st.prob = uint8_t(random(3) ? 100 : random(101));
+                    st.gate = uint16_t(1 + random(random(2) ? kGateUnits : kMaxGate));
                     st.note = uint8_t(36 + random(36));
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
@@ -170,7 +172,9 @@ static void TestRandom() {
                     s.bank.activePat[t] = uint8_t(random(kPatternSlots));
                     s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
                     s.bank.filledMask[t] = uint8_t(random(16));
-                    s.bank.stepMask[t][random(kPatternSlots)] = uint16_t(random(256) << 8 | random(256));
+                    const int slot = random(kPatternSlots);
+                    s.bank.pages[t][slot] = uint8_t(1 + random(4));
+                    s.bank.stepMask[t][slot] = uint64_t(random(32768)) << random(50) | uint64_t(random(256));
                     s.patternFocus = uint8_t(random(2));
                     break;
                 }
@@ -560,15 +564,19 @@ static void TestStepAt() {
     for (int step = 0; step < kSeqSteps; ++step) {
         SeqTrackPattern& track = g_pattern.tracks[0];
         for (int i = 0; i < kSeqSteps; ++i) track.steps[i].active = i == step;
-        s.selectedStep = (step + 1) % kSeqSteps;
+        track.length = kSeqSteps;
+        track.steps[step].gate = kGateUnits / 2;
+        s.selectedStep = (step + 1) % kSeqSteps, s.seqPage = step / kPageSteps;
+        const int column = step % kPageSteps;
         seq::DrawStepGrid(fb, s, 0);
-        const Rect r = seq::StepRect(step);
+        const Rect r = seq::StepRect(column);
         const int y = r.y + r.h - 8;
         for (int x = 0; x < kScreenW; ++x)
-            if (fb.Row(y)[x] == To565(kTrackColors[0])) CHECK(seq::StepAt(x, y) == step, "x %d, step %d", x, step);
+            if (fb.Row(y)[x] == To565(kTrackColors[0])) CHECK(seq::StepAt(x, y) == column, "x %d, step %d", x, step);
         CHECK(fb.Row(y)[r.x + r.w / 2] == To565(kTrackColors[0]), "step %d is not drawn", step);
-        for (int x = r.x; x < r.x + r.w; ++x) CHECK(seq::StepAt(x, r.y) == step);
+        for (int x = r.x; x < r.x + r.w; ++x) CHECK(seq::StepAt(x, r.y) == column);
     }
+    InitDefaultPatterns(g_pattern);
     CHECK(seq::StepAt(100, 10) == -1 && seq::StepAt(-1, 100) == -1 && seq::StepAt(kScreenW, 100) == -1);
 }
 

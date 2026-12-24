@@ -25,6 +25,10 @@ void FormatShortNote(uint8_t note, EngineId engine, char* text, size_t size) {
 }
 }  // namespace
 
+int FirstStep(const UiState& s, const SeqTrackPattern& track) {
+    return std::max(0, std::min(PageCount(track) - 1, s.seqPage)) * kPageSteps;
+}
+
 int Hits(const SeqTrackPattern& track) {
     int hits = 0;
     for (int i = 0; i < LengthOf(track); ++i) hits += track.steps[i].active;
@@ -34,7 +38,10 @@ int Hits(const SeqTrackPattern& track) {
 Title TitleOf(const UiState& s, int screen) {
     Title t;
     if (screen == 1) {
+        const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
         std::snprintf(t.text, sizeof t.text, "ALL TRACKS");
+        if (PageCount(track) > 1)
+            std::snprintf(t.detail, sizeof t.detail, "page %d of %d", FirstStep(s, track) / kPageSteps + 1, PageCount(track));
         return t;
     }
     const SeqStep& step = PatternOf(s).tracks[s.track].steps[Selected(s)];
@@ -52,25 +59,36 @@ Knob KnobOf(const UiState& s, int slot) {
     const PatternState& pat = PatternOf(s);
     const SeqTrackPattern& track = pat.tracks[s.track];
     const float value = SeqEncoderValue(slot, pat, s.track, Selected(s));
-    Knob k = MakeKnob(SeqParamName(slot), value, slot == 0 || slot == 3 ? kSeqSteps : 0);
+    Knob k = MakeKnob(SeqParamName(slot), value, slot == 0 ? SelectableSteps(track) : slot == 3 ? kSeqSteps : 0);
     FormatSeqParam(slot, pat, s.track, Selected(s), k.text, sizeof k.text);
     if (slot == 0) std::snprintf(k.text, sizeof k.text, "%d", Selected(s) + 1);
     if (slot == 3) std::snprintf(k.text, sizeof k.text, "%d", LengthOf(track));
+    if (slot == 4) {
+        const int gate = track.steps[Selected(s)].gate, whole = gate / kGateUnits;
+        if (whole == 0)
+            std::snprintf(k.text, sizeof k.text, "%d%%", gate * 100 / kGateUnits);
+        else if (gate % kGateUnits == 0)
+            std::snprintf(k.text, sizeof k.text, "%d step%s", whole, whole == 1 ? "" : "s");
+        else
+            std::snprintf(k.text, sizeof k.text, "%.2f steps", double(gate) / kGateUnits);
+    }
     if (slot == 6 && track.euclidK == 0) std::snprintf(k.text, sizeof k.text, "%d/%d", Hits(track), LengthOf(track));
     return k;
 }
 
 void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
-    // Four beats, each as wide as the knob below it. From the top: number, condition, velocity, note, locks.
+    // A page of four beats, each as wide as the knob below it. From the top: number, condition, velocity, length,
+    // note, locks.
     constexpr int kCellW = StepRect(0).w, kCellTop = StepRect(0).y, kCellH = StepRect(0).h, kCellBottom = kCellTop + kCellH;
     fb.Fill(kStepGrid, kBlack);
     const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
-    const int length = LengthOf(track), selected = Selected(s), playing = StepOf(s, s.track);
+    const int length = LengthOf(track), selected = Selected(s), playing = StepOf(s, s.track), first = FirstStep(s, track);
     const Color accent = s.muted ? kFaint : Accent(s);
 
-    for (int i = 0; i < kSeqSteps; ++i) {
+    for (int column = 0; column < kPageSteps; ++column) {
+        const int i = first + column;
         const SeqStep& step = track.steps[i];
-        const int x = StepRect(i).x, middle = x + kCellW / 2;
+        const int x = StepRect(column).x, middle = x + kCellW / 2;
         const bool used = i < length;
         char text[16];
         std::snprintf(text, sizeof text, "%d", i + 1);
@@ -96,13 +114,33 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
                              i == playing ? kText : accent, 70 + std::min(100, int(step.prob)) * 185 / 100);
             }
             FormatShortNote(step.note, s.engine, text, sizeof text);
-            fb.TextCentered(kFontSmall, middle, kCellBottom + 14, text, i == selected ? kText : kDim);
+            fb.TextCentered(kFontSmall, middle, kCellBottom + 19, text, i == selected ? kText : kDim);
         }
         if (step.condB > 1) {
             std::snprintf(text, sizeof text, "%d:%d", int(step.condA), int(step.condB));
             fb.TextCentered(kFontSmall, middle, kCellTop + 13, text, kText);
         }
-        if (LockCount(step) > 0) fb.RoundFill({x + 4, kCellBottom + 18, kCellW - 8, 3}, 1, kText);
+        if (LockCount(step) > 0) fb.RoundFill({x + 4, kCellBottom + 22, kCellW - 8, 3}, 1, kText);
+    }
+
+    // How long each note sounds: a line under the bars, up to the next note that is sure to come. A note that goes on
+    // past the last step comes back in on the left.
+    for (int i = 0; i < length; ++i) {
+        if (!track.steps[i].active) continue;
+        int left = track.steps[i].ratchet > 1 ? kGateUnits : int(track.steps[i].gate);
+        for (int k = 0; k < length && left > 0; ++k, left -= kGateUnits) {
+            const int at = (i + k) % length, column = at - first;
+            const SeqStep& there = track.steps[at];
+            if (k > 0 && there.active && there.prob >= 100 && there.condB <= 1) break;
+            if (column < 0 || column >= kPageSteps) continue;
+            const int x = StepRect(column).x;
+            // To the next step, also over the space between two beats, if the note is still there.
+            const SeqStep& after = track.steps[(at + 1) % length];
+            const bool goesOn = left > kGateUnits && k + 1 < length && column + 1 < kPageSteps && at + 1 < length &&
+                                !(after.active && after.prob >= 100 && after.condB <= 1);
+            const int width = goesOn ? StepRect(column + 1).x - x : std::max(2, std::min(left, kGateUnits) * kCellW / kGateUnits);
+            fb.Fill({x, kCellBottom + 3, width, 3}, accent);
+        }
     }
 }
 
@@ -118,14 +156,14 @@ void DrawMatrix(Framebuffer& fb, const UiState& s, int) {
     const PatternState& pat = PatternOf(s);
     for (int t = 0; t < kNumTracks; ++t) {
         const SeqTrackPattern& track = pat.tracks[t];
-        const int y = kTop + 1 + t * kRowStep, playing = StepOf(s, t);
+        const int y = kTop + 1 + t * kRowStep, playing = StepOf(s, t), first = FirstStep(s, track);
         const bool muted = (s.mutedTracks >> t & 1) != 0;
         const Color color = muted ? kLine : kTrackColors[t];
         const char number[2] = {char('1' + t), 0};
         if (t == s.track) fb.RoundFill({kLeft, y, 14, kCellH}, 3, color);
         fb.TextCentered(kFontLabel, kLeft + 7, y + 11, number, t == s.track ? (muted ? kText : kBlack) : muted ? kFaint : color);
-        for (int i = 0; i < LengthOf(track); ++i) {
-            const int x = kFirst + i * 19 + i / 4 * 4;
+        for (int i = first; i < std::min(first + kPageSteps, LengthOf(track)); ++i) {
+            const int x = kFirst + (i - first) * 19 + (i - first) / 4 * 4;
             const bool active = track.steps[i].active;
             const Color rest = i == playing ? kLine : i % 4 == 0 ? 0x282828 : kPanel;
             fb.RoundFill({x, y, 17, kCellH}, 2, active ? (i == playing ? kText : color) : rest);
@@ -151,10 +189,11 @@ void DrawRing(Framebuffer& fb, const UiState& s, int) {
         hits[count] = hits[0];
         fb.Polyline(hits, count + 1, 2.0f, Shade(accent, 45));
     }
+    const float large = length > 32 ? 3.0f : length > kPageSteps ? 4.0f : 5.0f;
     for (int i = 0; i < length; ++i) {
         const Point p = at(i);
         const bool active = track.steps[i].active;
-        fb.Disc(p.x, p.y, active ? 5.0f : 2.5f, i == playing ? kText : active ? accent : kLine);
+        fb.Disc(p.x, p.y, active ? large : large * 0.5f, i == playing ? kText : active ? accent : kLine);
     }
     fb.Disc(kX, kY + 1.0f, 25.0f, kBlack);  // keeps the lines off the number
     char text[16];
