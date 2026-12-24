@@ -12,10 +12,13 @@ const char* LoadErrorText(LoadError error) {
         case LoadError::CannotOpen: return "CANNOT OPEN FILE";
         case LoadError::NotWav: return "NOT A WAV FILE";
         case LoadError::NotSoundFont: return "NOT A GOOD SF2 FILE";
+        case LoadError::NotDx7Bank: return "NOT A DX7 BANK";
+        case LoadError::BadProject: return "DAMAGED PROJECT";
         case LoadError::Unsupported: return "UNSUPPORTED FORMAT";
         case LoadError::Empty: return "NO AUDIO IN FILE";
         case LoadError::PoolFull: return "NOT ENOUGH SAMPLE RAM";
         case LoadError::ReadFailed: return "READ ERROR";
+        case LoadError::WriteFailed: return "CANNOT WRITE FILE";
         case LoadError::Cancelled: return "CANCELLED";
     }
     return "";

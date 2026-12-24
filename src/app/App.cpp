@@ -9,6 +9,7 @@
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
 #include "ui/BrowserView.h"
+#include "ui/FileView.h"
 
 namespace monad {
 
@@ -407,6 +408,8 @@ void App::Start() {
     if (running_.exchange(true)) return;
     loader_.Start();
     loader_.RequestList();
+    loader_.RequestProjectList();
+    savedProject_ = WriteProject(CollectProject());
     inputThread_ = std::thread([this] { InputLoop(); });
     uiThread_ = std::thread([this] { UiLoop(); });
 }
@@ -451,6 +454,8 @@ bool App::StartEngineSwap(int track, EngineId engine) {
     if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackFile_[track].sample);
     if (engine == EngineId::SoundFont)
         return core_.BeginSwap<SoundFontVoice>(track, params, trackFile_[track].font);
+    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch)
+        return core_.BeginSwap<Dx7Voice>(track, params, sources_[track].patch);
     return core_.SwapEngine(track, engine, params);
 }
 
@@ -485,11 +490,29 @@ bool App::LoadFile(int track, const std::string& path, bool downmix, std::string
         error = LoadErrorText(result);
         return false;
     }
-    AssignFile(track, std::move(file));
+    AssignFile(track, std::move(file), options.name.c_str(), downmix);
     return true;
 }
 
-void App::AssignFile(int track, LoadedFile file) {
+// Loading a DX7 voice puts ALGO and FEEDBACK where the voice has them.
+float App::EngineDefault(int track, EngineId engine, int slot) const {
+    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch && slot < 4)
+        return Dx7PatchParam(sources_[track].patch, slot);
+    return DefaultParam(engine, track, slot);
+}
+
+void App::SetTrackEngine(int track, EngineId engine) {
+    model_.engine[track] = uint8_t(engine);
+    for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = EngineDefault(track, engine, p);
+    RequestEngineSwap(track, engine);
+    // A swap sets up the engine only. The filter after it belongs to the track.
+    for (int p = 0; p < kNumParams; ++p)
+        SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+}
+
+void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix) {
+    std::snprintf(sources_[track].file, sizeof sources_[track].file, "%s", name);
+    sources_[track].downmix = downmix;
     const EngineId engine = file.font ? EngineId::SoundFont : EngineId::Sampler;
     trackFile_[track] = std::move(file);
     // A track that already plays this kind of file keeps its knobs, so files can be tried in the same slices.
@@ -497,12 +520,7 @@ void App::AssignFile(int track, LoadedFile file) {
         RequestEngineSwap(track, engine);
         return;
     }
-    model_.engine[track] = uint8_t(engine);
-    for (int p = 0; p < kNumParams; ++p) model_.params[track][p] = DefaultParam(engine, track, p);
-    RequestEngineSwap(track, engine);
-    // A swap sets up the engine only. The filter after it belongs to the track.
-    for (int p = 0; p < kNumParams; ++p)
-        SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+    if (!loads_[track].keepEngine) SetTrackEngine(track, engine);
 }
 
 void App::SelectFile(int direction) {
@@ -524,24 +542,24 @@ void App::LoadSelectedFile(const char* name, bool downmix) {
         return;
     ++load.serial;
     load.downmix = downmix;
-    load.unloadFirst = false;
+    load.unloadFirst = load.keepEngine = false;
     std::snprintf(load.name, sizeof load.name, "%s", name);
     load.wanted = true;  // ServiceLoader sends it
 }
 
 const char* App::BrowserFile() const {
-    const BrowserList& list = browserLists_[sampler_.browser.fonts];
+    const BrowserList& list = browserLists_[sampler_.browser.type];
     return list.count > 0 ? list.name : nullptr;
 }
 
 void App::UpdateBrowserLists() {
-    const FileList& all = loader_.Files();
-    for (int type = 0; type < 2; ++type) {
+    for (int type = 0; type < BrowserState::kTypes; ++type) {
+        const FileList& all = type == BrowserState::Dx7 ? loader_.Banks() : loader_.Files();
         BrowserList& list = browserLists_[type];
         list.count = 0;
         int found = -1;
         for (int i = 0; i < all.count; ++i) {
-            if (IsSoundFontName(all.files[i].name) != (type == 1)) continue;
+            if (type != BrowserState::Dx7 && IsSoundFontName(all.files[i].name) != (type == BrowserState::Sf2)) continue;
             if (std::strcmp(all.files[i].name, list.name) == 0) found = list.count;
             list.files[list.count++] = uint16_t(i);
         }
@@ -553,16 +571,62 @@ void App::UpdateBrowserLists() {
 
 void App::SelectBrowserFile(int direction) {
     RefreshFileList();
-    BrowserList& list = browserLists_[sampler_.browser.fonts];
+    const uint8_t type = sampler_.browser.type;
+    BrowserList& list = browserLists_[type];
     if (list.count == 0) return;
-    const FileList& all = loader_.Files();
+    const FileList& all = type == BrowserState::Dx7 ? loader_.Banks() : loader_.Files();
+    if (all.revision != seenList_) return;  // a new list came in just now
     const int next = std::min(list.count - 1, std::max(0, list.selected + direction));
     if (next == list.selected) return;
     list.selected = next;
+    voice_ = 0;
     std::memcpy(list.name, all.files[list.files[next]].name, sizeof list.name);
     if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
     if (sampler_.browser.autoPreview) RequestPreview(kPreviewDelay);
     PublishSampler();
+}
+
+// Goes on in the next bank after the last voice.
+void App::SelectVoice(int direction) {
+    const BrowserList& list = browserLists_[BrowserState::Dx7];
+    const int next = voice_ + direction;
+    if (next < 0 || next >= kDx7BankVoices) {
+        const int bank = list.selected;
+        SelectBrowserFile(direction);
+        if (list.selected == bank) return;
+        if (direction < 0) voice_ = kDx7BankVoices - 1;
+        PublishSampler();
+        return;
+    }
+    voice_ = next;
+    if (sampler_.browser.autoPreview) RequestPreview(kPreviewDelay);
+    PublishSampler();
+}
+
+bool App::BankReady() const {
+    const char* name = browserLists_[BrowserState::Dx7].name;
+    return dx7Bank_ && std::strcmp(bankName_, name) == 0;
+}
+
+void App::ServiceBank() {
+    BankResult result{};
+    while (loader_.PopBank(result)) {
+        bankPending_ = false;
+        dx7Bank_.reset(result.bank);
+        std::memcpy(bankName_, bankAsked_, sizeof bankName_);
+        if (!dx7Bank_ && sampler_.browser.type == BrowserState::Dx7) {
+            preview_.wanted = false;
+            sampler_.browser.preview = BrowserState::Preview::Error;
+            std::snprintf(sampler_.browser.message, sizeof sampler_.browser.message, "%s", LoadErrorText(result.error));
+        }
+        PublishSampler();
+    }
+    const BrowserList& list = browserLists_[BrowserState::Dx7];
+    if (bankPending_ || sampler_.browser.type != BrowserState::Dx7 || list.count == 0 ||
+        std::strcmp(bankName_, list.name) == 0)
+        return;
+    std::memcpy(bankAsked_, list.name, sizeof bankAsked_);
+    bankPending_ = loader_.RequestBank(bankAsked_);
 }
 
 void App::HandleBrowserEncoder(int slot, float change) {
@@ -581,8 +645,8 @@ void App::HandleBrowserEncoder(int slot, float change) {
     browserTurn_ -= float(steps) * kBrowserStep;
     switch (slot) {
         case browser::kType:
-            if (b.fonts == (steps > 0)) return;
-            b.fonts = steps > 0;
+            if (steps > 0 ? b.type + 1 >= BrowserState::kTypes : b.type == 0) return;
+            b.type = uint8_t(b.type + (steps > 0 ? 1 : -1));
             preview_.wanted = false;
             DropPreview();
             break;
@@ -646,6 +710,16 @@ void App::ServicePreview() {
         preview_.wanted = false;
         return;
     }
+    if (sampler_.browser.type == BrowserState::Dx7) {
+        if (!BankReady()) return;  // ServiceBank is on it
+        const Dx7Patch& patch = dx7Bank_->voices[voice_];
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p)
+            params[p] = p < 4 ? Dx7PatchParam(patch, p) : DefaultParam(EngineId::MsfaDx7, 0, p);
+        core_.StartPreview<Dx7Voice>(params, kFontPreviewNote, kFontPreviewSeconds, patch);
+        preview_.wanted = false;
+        return;
+    }
     if (!loader_.RequestPreview(name, sampler_.browser.mono)) return;
     preview_.wanted = preview_.cancelled = false;
     std::snprintf(preview_.current, sizeof preview_.current, "%s", name);
@@ -679,7 +753,7 @@ void App::HandleLoadResult(const LoadResult& result) {
     if (result.serial != load.serial) return;  // another file was picked since
 
     if (file) {
-        AssignFile(track, std::move(file));
+        AssignFile(track, std::move(file), load.name, load.downmix);
         sampler_.status = SamplerState::Status::Idle;
         return;
     }
@@ -703,7 +777,8 @@ void App::HandleLoadResult(const LoadResult& result) {
 // Files() can return a new list at any call, so this has to run before an index into the list is used.
 bool App::RefreshFileList() {
     const FileList& list = loader_.Files();
-    if (list.revision == seenList_) return false;
+    // The loader publishes the banks first, and both lists carry the same revision.
+    if (list.revision == seenList_ || loader_.Banks().revision < list.revision) return false;
     seenList_ = list.revision;
     UpdateBrowserLists();
     // Stay on the same file when others have come or gone.
@@ -725,10 +800,11 @@ void App::ServiceLoader() {
         changed = true;
     }
     int shown = -1;
+    bool unloaded = true;  // for a project, the old files of all tracks have to go
+    for (int t = 0; t < kNumTracks; ++t) unloaded = unloaded && pendingEngine_[t] < 0 && !core_.SwapInFlight(t);
     for (int t = 0; t < kNumTracks; ++t) {
         TrackLoad& load = loads_[t];
         if (!load.wanted) continue;
-        const bool unloaded = pendingEngine_[t] < 0 && !core_.SwapInFlight(t);
         if (!PreviewInTheWay(load.name) && loadingTrack_ < 0 && (!load.unloadFirst || unloaded) &&
             loader_.RequestLoad(t, load.serial, load.name, load.downmix)) {
             load.wanted = load.unloadFirst = false;
@@ -747,6 +823,7 @@ void App::ServiceLoader() {
         sampler_.status = SamplerState::Status::Loading;
     }
     changed = RefreshFileList() || changed;
+    ServiceBank();
     if (loadingTrack_ == kPreviewTrack && !preview_.cancelled)
         sampler_.browser.preview = BrowserState::Preview::Loading;
     ServicePreview();
@@ -755,6 +832,12 @@ void App::ServiceLoader() {
     if (changed || track != samplerTrack_ || trackFile_[track].Id() != samplerShown_ ||
         sampler_.poolUsed != uint32_t(samplePool_.Used()))
         PublishSampler();
+}
+
+template <size_t Size>
+static void ShowFolder(char (&to)[Size], const std::string& folder) {
+    // The end of a long path says more than its start.
+    std::snprintf(to, Size, "%s", folder.c_str() + (folder.size() >= Size ? folder.size() - (Size - 1) : 0));
 }
 
 void App::PublishSampler() {
@@ -779,12 +862,13 @@ void App::PublishSampler() {
         s.overview = {};
     }
 
+    if (sources_[track].hasPatch)
+        Dx7PatchName(sources_[track].patch, s.patch);
+    else
+        s.patch[0] = 0;
+
     const FileList& list = loader_.Files();
-    // The end of a long path says more than its start.
-    const std::string& folder = loader_.Folder();
-    std::memset(s.folder, 0, sizeof s.folder);
-    const size_t room = sizeof s.folder - 1;
-    std::strncpy(s.folder, folder.c_str() + (folder.size() > room ? folder.size() - room : 0), room);
+    ShowFolder(s.folder, loader_.Folder());
     s.listRead = list.revision != 0;
     s.folderFound = list.folderFound;
     s.fileCount = list.count;
@@ -798,13 +882,24 @@ void App::PublishSampler() {
         s.rows[i].bytes = list.files[first + i].bytes;
     }
     BrowserState& b = s.browser;
-    const BrowserList& shown = browserLists_[b.fonts];
-    for (int type = 0; type < 2; ++type) b.count[type] = browserLists_[type].count;
+    const BrowserList& shown = browserLists_[b.type];
+    for (int type = 0; type < BrowserState::kTypes; ++type) b.count[type] = browserLists_[type].count;
     b.selected = shown.selected;
-    const int top = std::max(0, std::min(shown.selected - kBrowserRows / 2, shown.count - kBrowserRows));
-    b.rowCount = std::min(kBrowserRows, shown.count - top);
-    b.selectedRow = shown.selected - top;
+    const bool voices = b.type == BrowserState::Dx7;
+    const int entries = !voices ? shown.count : BankReady() ? kDx7BankVoices : 0;
+    const int chosen = voices ? voice_ : shown.selected;
+    const int top = std::max(0, std::min(chosen - kBrowserRows / 2, entries - kBrowserRows));
+    b.rowCount = std::min(kBrowserRows, entries - top);
+    b.selectedRow = chosen - top;
+    std::snprintf(b.bank, sizeof b.bank, "%.39s", voices && shown.count > 0 ? shown.name : "");
     for (int i = 0; i < b.rowCount; ++i) {
+        if (voices) {
+            char voice[11];
+            Dx7PatchName(dx7Bank_->voices[top + i], voice);
+            b.rows[i] = {};
+            std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "%02d  %s", top + i + 1, voice);
+            continue;
+        }
         const SampleFile& listed = list.files[shown.files[top + i]];
         b.rows[i] = {};
         std::strncpy(b.rows[i].name, listed.name, sizeof b.rows[i].name - 1);
@@ -812,8 +907,221 @@ void App::PublishSampler() {
     }
     s.poolUsed = uint32_t(samplePool_.Used());
     s.poolLimit = uint32_t(samplePool_.Limit());
+    PublishProject();
     uiSampler_.Back() = s;
     uiSampler_.Publish();
+}
+
+ProjectData App::CollectProject() const {
+    const auto relaxed = std::memory_order_relaxed;
+    ProjectData p;
+    p.bpm = pattern_.bpm;
+    p.swing = pattern_.swing;
+    p.repeatRate = pattern_.repeat.rate;
+    p.repeatGate = pattern_.repeat.gate;
+    p.repeatVelocity = pattern_.repeat.velocity;
+    p.brain = brain_;
+    p.muted = model_.muted.load(relaxed);
+    p.activeScene = bank_.activeScene & 7u;
+    p.quantize = bank_.quantize;
+    p.songChain = bank_.songChain;
+    std::copy(scenes_, scenes_ + kNumScenes, p.scenes);
+    for (int t = 0; t < kNumTracks; ++t) {
+        ProjectTrack& track = p.tracks[t];
+        const TrackSource& source = sources_[t];
+        track.engine = EngineId(model_.engine[t].load(relaxed));
+        for (int i = 0; i < kNumParams; ++i) track.params[i] = model_.params[t][i].load(relaxed);
+        std::memcpy(track.file, source.file, sizeof track.file);
+        track.downmix = source.downmix;
+        track.hasPatch = source.hasPatch;
+        track.patch = source.patch;
+        track.activePattern = bank_.activePat[t] & 3u;
+        std::copy(patternBank_[t], patternBank_[t] + kPatternSlots, track.patterns);
+        track.patterns[track.activePattern] = pattern_.tracks[t];
+    }
+    return p;
+}
+
+// Stops the music, replaces everything a project holds, and leaves the files to the loader.
+void App::ApplyProject(const ProjectData& p) {
+    const auto relaxed = std::memory_order_relaxed;
+    DropPreview();
+    preview_.wanted = false;
+    ReleaseStripState();
+    std::fill(padHeldCount_, padHeldCount_ + 16, uint8_t(0));
+    SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
+
+    pattern_.playing = false;
+    pattern_.bpm = p.bpm;
+    pattern_.swing = p.swing;
+    pattern_.repeat = {};
+    pattern_.repeat.rate = p.repeatRate;
+    pattern_.repeat.gate = p.repeatGate;
+    pattern_.repeat.velocity = p.repeatVelocity;
+    model_.noteRepeat.store(false, relaxed);
+    model_.repeatRate.store(uint8_t(p.repeatRate), relaxed);
+    model_.repeatGate.store(p.repeatGate, relaxed);
+    model_.repeatVel.store(p.repeatVelocity, relaxed);
+    model_.rec.store(false, relaxed);
+    lockActive_ = false;
+    model_.lockActive.store(false, relaxed);
+    brain_ = p.brain;
+    PublishBrain();
+
+    bank_.activeScene = p.activeScene;
+    bank_.queuedScene = -1;
+    bank_.quantize = p.quantize;
+    bank_.songChain = p.songChain;
+    sceneStartStep_ = 0;
+    std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
+    model_.muted.store(p.muted, relaxed);
+    model_.solo.store(0, relaxed);
+    SyncTrackMutes();
+
+    for (int t = 0; t < kNumTracks; ++t) {
+        const ProjectTrack& track = p.tracks[t];
+        std::copy(track.patterns, track.patterns + kPatternSlots, patternBank_[t]);
+        bank_.activePat[t] = track.activePattern;
+        bank_.queuedPat[t] = -1;
+        bank_.filledMask[t] = 0;
+        for (int slot = 0; slot < kPatternSlots; ++slot)
+            if (TrackPatternHasSteps(patternBank_[t][slot])) bank_.filledMask[t] |= uint8_t(1u << slot);
+        pattern_.tracks[t] = patternBank_[t][track.activePattern];
+        hasUndo_[t] = false;
+        model_.selectedStep[t].store(0, relaxed);
+
+        TrackSource& source = sources_[t];
+        std::memcpy(source.file, track.file, sizeof source.file);
+        source.downmix = track.downmix;
+        source.hasPatch = track.hasPatch;
+        source.patch = track.patch;
+        trackFile_[t] = {};
+        TrackLoad& load = loads_[t];
+        ++load.serial;  // whatever is still on its way belongs to the old project
+        load.wanted = load.unloadFirst = load.keepEngine = track.file[0] != 0;
+        load.downmix = track.downmix;
+        std::memcpy(load.name, track.file, sizeof load.name);
+
+        // SAMPLER and SOUNDFONT are silent until their file has arrived.
+        model_.engine[t].store(uint8_t(track.engine), relaxed);
+        for (int i = 0; i < kNumParams; ++i) model_.params[t][i].store(track.params[i], relaxed);
+        RequestEngineSwap(t, track.engine);
+        for (int i = 0; i < kNumParams; ++i)
+            SendToAudio({AudioEvent::Type::Param, uint8_t(t), uint8_t(i), track.params[i]});
+    }
+    PublishPattern();
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
+    for (int i = 0; i < 4; ++i) seqGlobalEnc_[i] = SeqEncoderValue(4 + i, pattern_, 0, 0);
+    if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
+}
+
+void App::SelectProject(int direction) {
+    ServiceProjects();  // an index into an old list would pick another file
+    const FileList& list = loader_.Projects();
+    if (list.revision != seenProjects_ || list.count == 0) return;
+    selectedProject_ = std::min(list.count - 1, std::max(0, selectedProject_ + direction));
+    std::memcpy(selectedProjectName_, list.files[selectedProject_].name, sizeof selectedProjectName_);
+    if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+    PublishSampler();
+}
+
+void App::SaveProject(bool asNew) {
+    if (projectBusy_) return;
+    savingProject_ = WriteProject(CollectProject());
+    projectBusy_ = loader_.RequestSaveProject(asNew ? "" : projectName_, savingProject_);
+    if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
+    PublishSampler();
+}
+
+void App::LoadSelectedProject() {
+    if (projectBusy_ || selectedProjectName_[0] == 0) return;
+    ProjectState::Status& status = sampler_.project.status;
+    if (status != ProjectState::Status::Confirm && WriteProject(CollectProject()) != savedProject_) {
+        status = ProjectState::Status::Confirm;
+    } else {
+        projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
+        if (projectBusy_) status = ProjectState::Status::Loading;
+    }
+    PublishSampler();
+}
+
+void App::ServiceProjects() {
+    ProjectState& state = sampler_.project;
+    bool changed = false;
+    if (state.status == ProjectState::Status::Confirm &&
+        Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::File) {
+        state.status = ProjectState::Status::Idle;  // the question is no longer on the screen
+        changed = true;
+    }
+    ProjectResult result{};
+    while (loader_.PopProject(result)) {
+        const std::unique_ptr<ProjectData> project(result.project);
+        projectBusy_ = false;
+        changed = true;
+        if (result.error != LoadError::None) {
+            state.status = ProjectState::Status::Error;
+            std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
+            continue;
+        }
+        if (result.saved) {
+            savedProject_ = savingProject_;
+        } else {
+            ApplyProject(*project);
+            savedProject_ = WriteProject(CollectProject());
+        }
+        state.status = result.saved ? ProjectState::Status::Saved : ProjectState::Status::Loaded;
+        std::memcpy(projectName_, result.name, sizeof projectName_);
+        std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+        seenProjects_ = 0;  // find the new selection in the list
+    }
+    const FileList& list = loader_.Projects();
+    if (list.revision != seenProjects_) {
+        seenProjects_ = list.revision;
+        int found = std::min(selectedProject_, std::max(0, list.count - 1));
+        for (int i = 0; i < list.count; ++i)
+            if (std::strcmp(list.files[i].name, selectedProjectName_) == 0) found = i;
+        selectedProject_ = found;
+        if (list.count > 0)
+            std::memcpy(selectedProjectName_, list.files[found].name, sizeof selectedProjectName_);
+        else
+            selectedProjectName_[0] = 0;
+        changed = true;
+    }
+    if (changed) PublishSampler();
+}
+
+void App::PublishProject() {
+    ProjectState& p = sampler_.project;
+    const FileList& list = loader_.Projects();
+    std::snprintf(p.name, sizeof p.name, "%.39s", projectName_);
+    ShowFolder(p.folder, loader_.ProjectFolder());
+    p.listRead = list.revision != 0;
+    p.count = list.count;
+    p.selected = std::min(selectedProject_, std::max(0, list.count - 1));
+    const int top = std::max(0, std::min(p.selected - kBrowserRows / 2, list.count - kBrowserRows));
+    p.rowCount = std::min(kBrowserRows, list.count - top);
+    p.selectedRow = p.selected - top;
+    for (int i = 0; i < p.rowCount; ++i) {
+        p.rows[i] = {};
+        std::snprintf(p.rows[i].name, sizeof p.rows[i].name, "%.63s", list.files[top + i].name);
+        p.rows[i].bytes = list.files[top + i].bytes;
+    }
+    for (int t = 0; t < kNumTracks; ++t) {
+        ProjectState::Track& track = p.tracks[t];
+        track = {};
+        track.engine = EngineId(model_.engine[t].load(std::memory_order_relaxed));
+        if (track.engine == EngineId::MsfaDx7 && sources_[t].hasPatch) {
+            char voice[11];
+            Dx7PatchName(sources_[t].patch, voice);
+            std::snprintf(track.file, sizeof track.file, "%s", voice);
+        } else if (sources_[t].file[0]) {
+            std::snprintf(track.file, sizeof track.file, "%.31s", sources_[t].file);
+            track.load = loads_[t].wanted || loadingTrack_ == t ? ProjectState::Load::Waiting
+                         : trackFile_[t]                        ? ProjectState::Load::Done
+                                                                : ProjectState::Load::Missing;
+        }
+    }
 }
 
 void App::RequestEngineSwap(int track, EngineId engine) {
@@ -832,6 +1140,7 @@ void App::InputLoop() {
         ServicePatternQueue();
         ServiceEngineSwaps();
         ServiceLoader();
+        ServiceProjects();
     }
 }
 
@@ -845,6 +1154,15 @@ void App::Handle(const InputEvent& e) {
             const int slot = e.index & 7;
             if (overlay == Overlay::Browser) {
                 HandleBrowserEncoder(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::File) {
+                if (slot != 0) break;
+                browserTurn_ = browserTurnSlot_ == kNumEncoders ? browserTurn_ + e.value : e.value;
+                browserTurnSlot_ = kNumEncoders;  // not one of the browser's knobs
+                const int steps = int(browserTurn_ / kBrowserStep);
+                browserTurn_ -= float(steps) * kBrowserStep;
+                if (steps != 0) SelectProject(steps);
                 break;
             }
             if (overlay == Overlay::Pad) {
@@ -1111,7 +1429,12 @@ void App::Handle(const InputEvent& e) {
                     PublishPattern();
                 }
             } else if (overlay == Overlay::Browser) {
-                SelectBrowserFile(dir);
+                if (sampler_.browser.type == BrowserState::Dx7)
+                    SelectVoice(dir);
+                else
+                    SelectBrowserFile(dir);
+            } else if (overlay == Overlay::File) {
+                SelectProject(dir);
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
                 Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
@@ -1206,7 +1529,23 @@ void App::Handle(const InputEvent& e) {
                     RequestPreview(std::chrono::milliseconds(0));
                 } else {
                     model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Browser), relaxed);
-                    if (!open) loader_.RequestList();  // files may have changed
+                    if (!open) {
+                        loader_.RequestList();  // files may have changed
+                        bankName_[0] = 0;
+                    }
+                }
+            } else if (e.index == uint8_t(Button::File)) {
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::File;
+                if (shiftHeld_) {
+                    SaveProject(false);
+                    model_.overlay.store(uint8_t(Overlay::File), relaxed);  // shows how it went
+                } else {
+                    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::File), relaxed);
+                    if (!open) {
+                        loader_.RequestProjectList();
+                        if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+                        PublishSampler();
+                    }
                 }
             } else if (e.index == uint8_t(Button::Events)) {
                 model_.eventsMode.store(!model_.eventsMode.load(relaxed), relaxed);
@@ -1330,6 +1669,18 @@ void App::Handle(const InputEvent& e) {
                     model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
                 } else if (overlay == Overlay::Transport) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+                } else if (overlay == Overlay::File) {
+                    if (shiftHeld_)
+                        SaveProject(true);
+                    else
+                        LoadSelectedProject();
+                } else if (overlay == Overlay::Browser && sampler_.browser.type == BrowserState::Dx7) {
+                    if (BankReady()) {
+                        sources_[track].patch = dx7Bank_->voices[voice_];
+                        sources_[track].hasPatch = true;
+                        SetTrackEngine(track, EngineId::MsfaDx7);
+                        PublishSampler();
+                    }
                 } else if (overlay == Overlay::Browser) {
                     if (const char* name = BrowserFile())
                         LoadSelectedFile(name, shiftHeld_ || sampler_.browser.mono);
@@ -1346,8 +1697,9 @@ void App::Handle(const InputEvent& e) {
                 const EngineId next = NextEngine(track, current);
                 if (next != current) {
                     model_.engine[track].store(uint8_t(next), relaxed);
-                    for (int p = 0; p < 4; ++p) model_.params[track][p].store(DefaultParam(next, track, p), relaxed);
+                    for (int p = 0; p < 4; ++p) model_.params[track][p].store(EngineDefault(track, next, p), relaxed);
                     RequestEngineSwap(track, next);
+                    PublishSampler();
                 }
             } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
                 const int selected = e.index - int(Button::Track1);
@@ -1456,6 +1808,8 @@ void App::UiLoop() {
         } else if (s.overlay == Overlay::Browser) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = browser::EncoderValue(i, s.sampler->browser, s.track);
+        } else if (s.overlay == Overlay::File) {
+            for (int i = 0; i < kNumEncoders; ++i) panel.encoders[i] = file::EncoderValue(i, s.sampler->project);
         } else if (s.view == View::Seq) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = SeqEncoderValue(i, pat, s.track, s.selectedStep);

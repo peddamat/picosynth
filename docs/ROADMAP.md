@@ -1,6 +1,6 @@
 # Roadmap
 
-Status on 22 December 2026. Update this file in the same PR whenever a task is finished or the
+Status on 23 December 2026. Update this file in the same PR whenever a task is finished or the
 plan changes.
 
 | Milestone | Result | Needs | Status |
@@ -13,7 +13,7 @@ plan changes.
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Done** |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **In progress** (4a-4d done) |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **Done** |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Not started |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
@@ -154,7 +154,9 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    `SHIFT` + `BROWSER` plays the preview again. Works on the MK3, the web page and the simulator (`B`).
    This task also corrected the button LED table, whose byte numbers from 3b were wrong
    (`docs/HARDWARE.md`). The lights still have to be checked on a real MK3 in Milestone 2b.
-5. **4e. `FILE`:** save and load projects, and load DX7 `.syx` banks. No file deletion for now.
+5. **4e. `FILE`:** **Done.** `FILE` lists the projects, `SHIFT` + `FILE` saves the current one, and in the list
+   `SHIFT` + push saves a new one. Loading over unsaved changes asks for a second push. DX7 `.syx` banks
+   are the browser's third list. Files cannot be deleted or renamed on the device for now.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)
 

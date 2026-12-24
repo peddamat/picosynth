@@ -11,7 +11,7 @@
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
-enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4 };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5 };
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {

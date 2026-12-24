@@ -18,10 +18,13 @@ struct FileRow {
 struct BrowserState {
     enum class Preview : uint8_t { Idle, Loading, Error };
 
-    bool fonts = false;  // the SF2 list instead of the WAV list
-    int count[2] = {};   // files in the WAV and the SF2 list
-    int selected = 0;    // in the list that is shown
-    FileRow rows[kBrowserRows];
+    enum Type : uint8_t { Wav, Sf2, Dx7, kTypes };
+
+    uint8_t type = Wav;
+    int count[kTypes] = {};  // files of each type
+    int selected = 0;        // file in the list of this type
+    FileRow rows[kBrowserRows];  // files, or the voices of the selected DX7 bank
+    char bank[40] = {};          // its file name
     int rowCount = 0;
     int selectedRow = 0;
     bool autoPreview = true;
@@ -31,12 +34,36 @@ struct BrowserState {
     char message[32] = {};  // when preview is Error
 };
 
+// The FILE overlay: projects.
+struct ProjectState {
+    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, Saved, Confirm, Error };
+    enum class Load : uint8_t { None, Waiting, Done, Missing };
+    struct Track {
+        EngineId engine = EngineId::DaisyVa;
+        char file[32] = {};  // or the name of the DX7 voice
+        Load load = Load::None;
+    };
+
+    Status status = Status::Idle;
+    char message[32] = {};  // when status is Error
+    char name[40] = {};     // of the project last loaded or saved, empty if none
+    char folder[40] = {};
+    bool listRead = false;
+    int count = 0;
+    int selected = 0;
+    FileRow rows[kBrowserRows];
+    int rowCount = 0;
+    int selectedRow = 0;
+    Track tracks[8];
+};
+
 struct SamplerState {
     enum class Status : uint8_t { Idle, Loading, Error };
     using Row = FileRow;
 
     // The file on this track: a sample if frames > 0, a SoundFont if it has presets, else none.
     char name[40] = {};
+    char patch[12] = {};  // the DX7 voice on this track, empty for the built-in one
     uint32_t frames = 0;
     uint32_t sampleRate = 0;
     uint8_t channels = 0;
@@ -60,6 +87,7 @@ struct SamplerState {
     char message[32] = {};  // when status is Error
 
     BrowserState browser;
+    ProjectState project;
 };
 
 }  // namespace monad

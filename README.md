@@ -36,16 +36,23 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `1`-`8`, `F1`-`F4`, `M` | Track, view, mute |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
+| `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` (default:
 `samples`, on the Luckfox `/mnt/sd/SAMPLES`) and loads them while everything keeps playing. `SLICES` cuts a
 sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
-The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV and SoundFont files
-separately and plays each file you stop at before you load it: the first 4 seconds of a WAV file, or one note
-of a SoundFont's first preset. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
+The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV files,
+SoundFonts and DX7 voices separately and plays each one you stop at before you load it: the first 4 seconds of
+a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`
+banks in the same folder. Up / Down goes through the voices, and the `FILE` knob through the banks. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
 preview on or off, its level, the track, and stereo or mono.
+Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, patterns, scenes,
+tempo, key and DX7 voices. Samples and SoundFonts are remembered by name and loaded again from the sample
+folder. In the project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next
+free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
+`/mnt/sd/PROJECTS`). To give one another name, rename its file.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.

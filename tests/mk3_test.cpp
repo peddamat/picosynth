@@ -388,15 +388,16 @@ void TestControlReports() {
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Duplicate) && Near(ev[0].value, 0.0f));
     }
 
-    // 5d. BROWSER is bit 0x04 of byte 8, between ARRANGER and the left arrow.
+    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10.
     {
         dec.Reset();
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
-        r[8] = 0x04;
+        r[8] = 0x04 | 0x10;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Browser));
+        CHECK(ev.size() == 2 && ev[0].index == uint8_t(monad::Button::Browser));
+        CHECK(ev[1].index == uint8_t(monad::Button::File));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -651,10 +652,10 @@ void TestPadLedReport() {
         // pattern, duplicate, lock, events.
         for (int lit : {3, 14, 17, 20, 42, 57, 49, 46, 51, 52, 55, 25, 53})
             CHECK(btn[lit] == 127, "LED %d", lit);
-        // Channel, mixer, browser, display 1, rec, pad mode, mute.
-        for (int dim : {1, 4, 5, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
-        // File, settings, auto, macro and the 4D encoder's lights have no function.
-        for (int off : {9, 10, 11, 12, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
+        // Channel, mixer, browser, file, display 1, rec, pad mode, mute.
+        for (int dim : {1, 4, 5, 9, 13, 43, 47, 58}) CHECK(btn[dim] == 16, "LED %d", dim);
+        // Settings, auto, macro and the 4D encoder's lights have no function.
+        for (int off : {10, 11, 12, 59, 60, 61, 62}) CHECK(btn[off] == 0, "LED %d", off);
         CHECK(btn[30] == uint8_t((10 << 2) | 3));  // group A is selected, in blue
         CHECK(btn[6] == 68);                       // sampling: dim white
 
@@ -662,6 +663,9 @@ void TestPadLedReport() {
         st.view = 2;
         monad::BuildMk3ButtonLedReport(st, btn);
         CHECK(btn[5] == 127 && btn[52] == 16 && btn[6] == 71);
+        st.overlay = monad::Overlay::File;
+        monad::BuildMk3ButtonLedReport(st, btn);
+        CHECK(btn[9] == 127 && btn[5] == 16);
     }
 }
 

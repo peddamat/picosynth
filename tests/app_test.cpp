@@ -51,7 +51,7 @@ struct QueueMk3 final : Mk3Backend {
     std::mutex mutex;
     std::vector<InputEvent> events;
     std::atomic<int> engine{-1}, view{-1}, overlay{-1};
-    std::atomic<float> knob[2]{};
+    std::atomic<float> knob[8]{};
 
     void Push(InputEvent::Type type, int index, float value) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -75,7 +75,7 @@ struct QueueMk3 final : Mk3Backend {
         engine = int(p.engine);
         view = p.view;
         overlay = int(p.overlay);
-        for (int i = 0; i < 2; ++i) knob[i] = p.encoders[i];
+        for (int i = 0; i < 8; ++i) knob[i] = p.encoders[i];
     }
 };
 
@@ -229,7 +229,7 @@ static void TestBrowser() {
     });
 
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.1f);
-    waitFor("SF2 list", [&] { return mk3.knob[0] > 0.99f; });
+    waitFor("SF2 list", [&] { return mk3.knob[0] > 0.4f; });
     mk3.Press(Button::NavPush);
     waitFor("SoundFont on the track", [&] { return mk3.engine == int(EngineId::SoundFont); });
     app->Stop();
@@ -239,9 +239,127 @@ static void TestBrowser() {
     std::filesystem::remove_all(folder);
 }
 
+// Sets up two tracks, saves them, changes them, and gets them back. Then again in a new App.
+static void TestProjects() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_project_app_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    WriteLevelWav(folder / "1_up.wav", 12000, 480000);
+    WriteLevelWav(folder / "2_down.wav", -12000, 480000);
+    std::string bank("\xF0\x43\x00\x09\x20\x00", 6);
+    const char op[17] = {99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 7 << 3, 0, 99, 1 << 1, 0};  // loud at once, 1:1
+    for (int v = 0; v < 32; ++v) {
+        for (int i = 0; i < 6; ++i) bank.append(op, sizeof op);
+        bank += std::string(4, char(99)) + std::string(4, char(50)) + std::string(1, char(v));
+        bank += std::string(6, char(0)) + std::string(1, char(24)) + std::string(10, 'A');
+    }
+    std::ofstream(folder / "voices.syx", std::ios::binary).write(bank.data(), std::streamsize(bank.size()));
+
+    for (int round = 0; round < 2; ++round) {
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder(folder.u8string());
+        app->SetProjectFolder((folder / "projects").u8string());
+        std::atomic<bool> running{true};
+        std::atomic<float> last{0.0f};
+        std::thread audio([&] {
+            float out[kAudioFrames * 2];
+            while (running) {
+                App::AudioCallback(app.get(), out, kAudioFrames);
+                last = out[0];
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
+        });
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "round %d, timed out: %s", round, what);
+        };
+        const auto engineIs = [&](EngineId e) { return [&mk3, e] { return mk3.engine == int(e); }; };
+        const auto shifted = [&](Button b) {
+            mk3.Press(Button::Shift);
+            mk3.Press(b);
+            mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+        };
+        const auto saved = [&](const char* name) {
+            waitFor(name, [&] { return std::filesystem::exists(folder / "projects" / name); });
+        };
+        const auto track = [&](int t) { mk3.Press(Button(int(Button::Track1) + t)); };
+        const auto hearDown = [&] {
+            mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
+            return last < -0.1f;
+        };
+
+        if (round == 0) {
+            // Track 1: a DX7 voice from the bank. Track 2: the second WAV file.
+            mk3.Press(Button::Browser);
+            waitFor("DX7 list", [&] {
+                if (mk3.overlay == int(Overlay::Browser) && mk3.knob[0] > 0.9f) return true;
+                mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.03f);
+                return false;
+            });
+            for (int i = 0; i < 7; ++i) mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            waitFor("preview of a voice", [&] { return std::fabs(last) > 0.001f; });
+            waitFor("DX7 voice", [&] {
+                mk3.Press(Button::NavPush);
+                return mk3.engine == int(EngineId::MsfaDx7);
+            });
+            track(1);
+            waitFor("track 2", engineIs(EngineId::DaisyVa));
+            waitFor("WAV list", [&] {
+                if (mk3.knob[0] < 0.1f) return true;
+                mk3.Push(InputEvent::Type::EncoderTurn, 0, -0.03f);
+                return false;
+            });
+            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            mk3.Press(Button::NavPush);
+            waitFor("sampler", engineIs(EngineId::Sampler));
+            shifted(Button::File);
+            saved("PROJECT_001.monad");
+            waitFor("FILE after saving", [&] { return mk3.overlay == int(Overlay::File); });
+
+            // Now spoil it. The first push only warns.
+            mk3.Press(Button::Engine);
+            waitFor("another engine", [&] { return mk3.engine != int(EngineId::Sampler); });
+            const int changed = mk3.engine;
+            mk3.Press(Button::NavPush);
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            CHECK(mk3.engine == changed, "unsaved changes need a second push");
+            mk3.Press(Button::NavPush);
+        } else {
+            mk3.Press(Button::File);
+            waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
+            track(1);
+            waitFor("project in a new App", [&] {
+                if (mk3.engine == int(EngineId::Sampler)) return true;
+                mk3.Press(Button::NavPush);
+                return false;
+            });
+        }
+        waitFor("project is back", engineIs(EngineId::Sampler));
+        waitFor("its sample plays", hearDown);
+        track(0);
+        waitFor("its DX7 voice", engineIs(EngineId::MsfaDx7));
+        mk3.Press(Button::File);
+        waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
+        waitFor("voice 8 has algorithm 8", [&] { return std::fabs(mk3.knob[0] - 7.0f / 31.0f) < 0.001f; });
+
+        if (round == 0) {
+            mk3.Press(Button::File);
+            shifted(Button::NavPush);
+            saved("PROJECT_002.monad");
+        }
+        app->Stop();
+        running = false;
+        audio.join();
+    }
+    std::filesystem::remove_all(folder);
+}
+
 int main() {
     TestSampler();
     TestBrowser();
+    TestProjects();
     ScriptedMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     std::atomic<bool> running{true};

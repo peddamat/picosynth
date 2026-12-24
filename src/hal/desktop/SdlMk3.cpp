@@ -11,6 +11,7 @@
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "ui/BrowserView.h"
+#include "ui/FileView.h"
 #include "ui/UiState.h"
 
 namespace monad {
@@ -169,10 +170,10 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::NavTurn, 0, -1.0f);
     else if (key == SDL_SCANCODE_DOWN)
         Push(InputEvent::Type::NavTurn, 0, 1.0f);
-    else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B) {
+    else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P) {
         const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
         if (shift) press(Button::Shift);
-        press(key == SDL_SCANCODE_B ? Button::Browser : Button::NavPush);
+        press(key == SDL_SCANCODE_B ? Button::Browser : key == SDL_SCANCODE_P ? Button::File : Button::NavPush);
         if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     }
 }
@@ -333,6 +334,7 @@ void SdlMk3::Draw() {
                                {x + std::cos(a) * 21.0f, y + std::sin(a) * 21.0f}};
         c.Polyline(line, 2, 3.0f, 0xE2E8F0);
         const char* label = panel.overlay == Overlay::Browser ? browser::ParamName(i)
+                            : panel.overlay == Overlay::File ? file::ParamName(i)
                             : panel.overlay == Overlay::Pad
                                 ? PadOverlayParamName(i)
                                 : (panel.overlay == Overlay::Transport
@@ -349,7 +351,7 @@ void SdlMk3::Draw() {
                   100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
     std::snprintf(line, sizeof line,
-                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   B BROWSE   M MUTE   TAB DIRTY",
+                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   B BROWSE   P FILE   M MUTE   TAB DIRTY",
                   octave_);
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
 

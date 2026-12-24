@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "engine/Dx7Bank.h"
 #include "engine/VoiceEngine.h"
 
 namespace monad {
@@ -12,7 +13,8 @@ constexpr int kDx7Voices = 4;
 
 class Dx7Voice final : public VoiceEngine {
 public:
-    Dx7Voice() = default;
+    Dx7Voice() = default;  // the built-in electric piano
+    explicit Dx7Voice(const Dx7Patch& patch) : custom_(true), patch_(patch) {}
     ~Dx7Voice() override;
     Dx7Voice(const Dx7Voice&) = delete;
     Dx7Voice& operator=(const Dx7Voice&) = delete;
@@ -36,6 +38,8 @@ private:
     static constexpr size_t kImplSize = 6144;
     alignas(16) std::byte implStorage_[kImplSize] = {};
     Impl* impl_ = nullptr;
+    bool custom_ = false;
+    Dx7Patch patch_;
 
     float algo_ = 4.0f / 31.0f;
     float ratio_ = 0.50f;
