@@ -51,6 +51,7 @@ const char* LoadErrorText(LoadError error);
 struct LoadOptions {
     bool downmix = false;  // stereo to mono, for half the RAM. WAV files only
     std::string name;      // for the screen
+    int maxSeconds = 0;    // if not 0, read no more than the start. WAV files only
     // Optional, for a caller on another thread.
     const std::atomic<bool>* keepGoing = nullptr;  // reading stops when this turns false
     std::atomic<int>* percent = nullptr;

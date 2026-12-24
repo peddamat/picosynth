@@ -20,13 +20,6 @@ const SamplerState& StateOf(const UiState& s) {
     return s.sampler ? *s.sampler : none;
 }
 
-void Header(Framebuffer& fb, const char* left, const char* right, Color accent) {
-    fb.Fill(kHeader, 0x11131B);
-    fb.Fill({0, 27, kScreenW, 1}, accent);
-    fb.Text(kFontHeader, 12, 18, left, kText);
-    fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
-}
-
 void ListRow(Framebuffer& fb, int row, bool selected, const char* left, const char* right, Color accent) {
     const Rect r{kFiles.x, 40 + row * 19, kFiles.w, 17};
     fb.Fill(r, row % 2 == 0 ? 0x0E1018 : 0x0B0D14);
@@ -52,6 +45,19 @@ void DrawPresets(Framebuffer& fb, const UiState& s) {
 
 double Megabytes(uint32_t bytes) { return double(bytes) / (1024.0 * 1024.0); }
 }  // namespace
+
+void Header(Framebuffer& fb, const char* left, const char* right, Color accent) {
+    fb.Fill(kHeader, 0x11131B);
+    fb.Fill({0, 27, kScreenW, 1}, accent);
+    fb.Text(kFontHeader, 12, 18, left, kText);
+    fb.TextRight(kFontBody, kScreenW - 12, 18, right, accent);
+}
+
+void FileRow(Framebuffer& fb, int row, bool selected, const SamplerState::Row& file, Color accent) {
+    char size[16];
+    std::snprintf(size, sizeof size, "%.1f MB", Megabytes(file.bytes));
+    ListRow(fb, row, selected, file.name, size, accent);
+}
 
 PresetRows VisiblePresets(const UiState& s) {
     constexpr int kRows = 7;
@@ -151,16 +157,13 @@ void DrawFiles(Framebuffer& fb, const UiState& s, int) {
         fb.TextCentered(kFontBody, kScreenW / 2, 98, text, kDim);
         return;
     }
-    for (int i = 0; i < sampler.rowCount; ++i) {
-        const SamplerState::Row& row = sampler.rows[i];
-        char size[16];
-        std::snprintf(size, sizeof size, "%.1f MB", Megabytes(row.bytes));
-        ListRow(fb, i, i == sampler.selectedRow, row.name, size, Accent(s));
-    }
+    for (int i = 0; i < sampler.rowCount; ++i) FileRow(fb, i, i == sampler.selectedRow, sampler.rows[i], Accent(s));
 }
 
-void DrawPool(Framebuffer& fb, const UiState& s, int) {
+void DrawPool(Framebuffer& fb, const UiState& s, int browser) {
     const SamplerState& sampler = StateOf(s);
+    const BrowserState& b = sampler.browser;
+    const int files = browser ? b.count[b.fonts] : sampler.fileCount;
     fb.Fill(kPool, 0x090A0F);
     char text[64];
     std::snprintf(text, sizeof text, "SAMPLE RAM: %.1f / %.1f MB", Megabytes(sampler.poolUsed),
@@ -171,8 +174,8 @@ void DrawPool(Framebuffer& fb, const UiState& s, int) {
         fb.TextRight(kFontSmall, kScreenW - 12, 166, text, kSliceColor);
     } else if (sampler.status == SamplerState::Status::Error) {
         fb.TextRight(kFontSmall, kScreenW - 12, 166, sampler.message, kEndColor);
-    } else if (sampler.fileCount > 0) {
-        std::snprintf(text, sizeof text, "FILE %d / %d", sampler.selectedFile + 1, sampler.fileCount);
+    } else if (files > 0) {
+        std::snprintf(text, sizeof text, "FILE %d / %d", (browser ? b.selected : sampler.selectedFile) + 1, files);
         fb.TextRight(kFontSmall, kScreenW - 12, 166, text, kDim);
     }
     const double used = std::min(1.0, double(sampler.poolUsed) / double(std::max(1u, sampler.poolLimit)));

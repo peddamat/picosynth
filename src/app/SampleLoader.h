@@ -14,6 +14,7 @@
 
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
+#include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "engine/SoundFont.h"
 #include "engine/WavReader.h"
@@ -22,6 +23,7 @@ namespace monad {
 
 constexpr int kMaxFileName = 128;  // bytes of UTF-8 with the closing zero. Longer names are left out
 constexpr int kMaxFiles = 256;
+constexpr int kPreviewSeconds = 4;  // of a WAV file. A SoundFont is useless until all of it is in RAM
 
 struct SampleFile {
     char name[kMaxFileName];
@@ -51,7 +53,7 @@ bool IsSoundFontName(const std::string& name);
 LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error);
 
 struct LoadResult {
-    uint8_t track;
+    uint8_t track;  // kPreviewTrack for a preview
     uint32_t serial;
     LoadError error;
     size_t bytesNeeded;  // sample RAM the file takes, 0 if unknown
@@ -74,6 +76,9 @@ public:
     // Input thread only. False means the queue is full.
     bool RequestList() { return requests_.Push({true, false, 0, 0, {}}); }
     bool RequestLoad(int track, uint32_t serial, const char* name, bool downmix);
+    // One at a time: wait for the result, which also comes after CancelPreview, before the next request.
+    bool RequestPreview(const char* name, bool downmix);
+    void CancelPreview() { keepPreview_ = false; }
     bool PopResult(LoadResult& result) { return results_.Pop(result); }
     const FileList& Files() { return files_.Read(); }
     int Percent() const { return percent_.load(std::memory_order_relaxed); }  // of the current file
@@ -110,6 +115,7 @@ private:
     std::vector<Known> known_;  // loader thread
     std::atomic<int> percent_{0};
     std::atomic<bool> running_{false};
+    std::atomic<bool> keepPreview_{false};
     std::thread thread_;
 };
 

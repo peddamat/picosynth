@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "hal/Mk3Backend.h"
+#include "ui/BrowserView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
 #include "ui/SamplerView.h"
@@ -326,10 +327,39 @@ uint64_t SamplerFilesKey(const UiState& s, int) {
     for (int i = 0; i < p.rowCount; ++i) k.Add(p.rows[i].name).Add(p.rows[i].bytes);
     return k;
 }
-uint64_t SamplerPoolKey(const UiState& s, int) {
+uint64_t SamplerPoolKey(const UiState& s, int browser) {
     const SamplerState& p = SamplerOf(s);
+    const BrowserState& b = p.browser;
     return Key().Add(p.poolUsed).Add(p.poolLimit).Add(p.status).Add(p.loadTrack).Add(p.percent).Add(p.message)
-        .Add(p.selectedFile).Add(p.fileCount);
+        .Add(browser ? b.selected : p.selectedFile).Add(browser ? b.count[b.fonts] : p.fileCount);
+}
+
+uint64_t BrowserHeaderLeftKey(const UiState& s, int) {
+    const BrowserState& b = SamplerOf(s).browser;
+    return Key().Add(s.track).Add(b.fonts).Add(b.count);
+}
+uint64_t BrowserListKey(const UiState& s, int) {
+    const SamplerState& p = SamplerOf(s);
+    const BrowserState& b = p.browser;
+    Key k;
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(b.fonts).Add(b.rowCount).Add(b.selectedRow);
+    for (int i = 0; i < b.rowCount; ++i) k.Add(b.rows[i].name).Add(b.rows[i].bytes);
+    return k;
+}
+uint64_t BrowserDetailsKey(const UiState& s, int) {
+    const SamplerState& p = SamplerOf(s);
+    const BrowserState& b = p.browser;
+    Key k;
+    k.Add(s.track).Add(s.engine).Add(p.name).Add(p.frames).Add(p.font.count).Add(b.preview).Add(b.message);
+    k.Add(b.rowCount).Add(b.selectedRow);
+    if (b.selectedRow < b.rowCount) k.Add(b.rows[b.selectedRow].name);
+    return k;
+}
+uint64_t BrowserEncoderKey(const UiState& s, int slot) {
+    const BrowserState& b = SamplerOf(s).browser;
+    char text[16] = {};
+    browser::FormatParam(slot, b, s.track, text, sizeof text);
+    return Key().Add(s.track).Add(s.touchedEncoder == slot).Add(browser::EncoderValue(slot, b, s.track)).Add(text);
 }
 
 }  // namespace
@@ -439,6 +469,23 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
           {EncoderRect(3), sound::DrawEncoder, EncoderKey, 7}},
          7},
     };
+    static const Page browserPages[2] = {
+        {{{browser::kHeader, browser::DrawHeaderLeft, BrowserHeaderLeftKey, 0},
+          {browser::kList, browser::DrawList, BrowserListKey, 0},
+          {EncoderRect(0), browser::DrawEncoder, BrowserEncoderKey, 0},
+          {EncoderRect(1), browser::DrawEncoder, BrowserEncoderKey, 1},
+          {EncoderRect(2), browser::DrawEncoder, BrowserEncoderKey, 2},
+          {EncoderRect(3), browser::DrawEncoder, BrowserEncoderKey, 3}},
+         6},
+        {{{browser::kHeader, browser::DrawHeaderRight, SamplerHeaderRightKey, 0},
+          {browser::kDetails, browser::DrawDetails, BrowserDetailsKey, 0},
+          {sampler::kPool, sampler::DrawPool, SamplerPoolKey, 1},
+          {EncoderRect(0), browser::DrawEncoder, BrowserEncoderKey, 4},
+          {EncoderRect(1), browser::DrawEncoder, BrowserEncoderKey, 5},
+          {EncoderRect(2), browser::DrawEncoder, BrowserEncoderKey, 6},
+          {EncoderRect(3), browser::DrawEncoder, BrowserEncoderKey, 7}},
+         7},
+    };
     static const Page placeholders[2] = {
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 0}}, 1},
         {{{kFullScreen, DrawPlaceholder, PlaceholderKey, 1}}, 1},
@@ -446,6 +493,7 @@ const Ui::Page& Ui::PageFor(View view, Overlay overlay, int screen) {
     if (overlay == Overlay::Pad) return padPages[screen];
     if (overlay == Overlay::Transport) return transportPages[screen];
     if (overlay == Overlay::Pattern) return patternPages[screen];
+    if (overlay == Overlay::Browser) return browserPages[screen];
     if (view == View::Sound) return soundPages[screen];
     if (view == View::Seq) return seqPages[screen];
     if (view == View::Sampler) return samplerPages[screen];

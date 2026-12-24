@@ -93,7 +93,16 @@ private:
     EngineId NextEngine(int track, EngineId current) const;
     void AssignFile(int track, LoadedFile file);
     void SelectFile(int direction);
-    void LoadSelectedFile(bool downmix);
+    void LoadSelectedFile(const char* name, bool downmix);
+    void HandleBrowserEncoder(int slot, float change);
+    void SelectBrowserFile(int direction);
+    void RequestPreview(std::chrono::milliseconds delay);
+    void DropPreview();
+    bool PreviewInTheWay(const char* name);
+    void ServicePreview();
+    bool RefreshFileList();
+    void UpdateBrowserLists();
+    const char* BrowserFile() const;
     void ServiceLoader();
     void HandleLoadResult(const LoadResult& result);
     void PublishSampler();
@@ -118,6 +127,22 @@ private:
     int selectedFile_ = 0;
     char selectedName_[kMaxFileName] = {};
     uint32_t seenList_ = 0;
+    struct BrowserList {
+        uint16_t files[kMaxFiles];  // indexes into the loader's list
+        int count = 0;
+        int selected = 0;
+        char name[kMaxFileName] = {};  // of the selected file
+    };
+    BrowserList browserLists_[2];  // WAV, SF2
+    float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
+    int browserTurnSlot_ = -1;
+    struct PreviewRequest {
+        bool wanted = false;  // not sent to the loader yet
+        std::chrono::steady_clock::time_point due{};
+        bool cancelled = false;           // the loader's result comes too late
+        char current[kMaxFileName] = {};  // the file being loaded or played, empty if none
+    };
+    PreviewRequest preview_;
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
     int samplerTrack_ = -1;      // what sampler_ was last filled for

@@ -365,7 +365,7 @@ h1 span{color:#64748b}
           <button class="hw-btn h40" data-btn="0" data-view-mark="0"><span class="btn-t">PLUG-IN</span><span class="btn-s">Instance</span></button>
           <button class="hw-btn h40" data-btn="1" data-view-mark="1"><span class="btn-t">ARRANGER</span></button>
           <button class="hw-btn h40" data-btn="3" data-view-mark="3"><span class="btn-t">MIXER</span></button>
-          <button class="hw-btn h40 dim"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
+          <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
           <button class="hw-btn h40" data-btn="2" data-view-mark="2"><span class="btn-t">SAMPLING</span></button>
           <button class="hw-btn h28" data-btn="21" title="Previous Track"><span class="btn-t">&lt;</span></button>
           <button class="hw-btn h28" data-btn="22" title="Next Track"><span class="btn-t">&gt;</span></button>
@@ -929,6 +929,7 @@ function renderPanel() {
   document.getElementById('c-dup').classList.toggle('lit-cyan', !!panel.dupHeld);
   document.getElementById('c-pat').classList.toggle('active', panel.overlay === 3);
   document.getElementById('c-scene').classList.toggle('active', panel.overlay === 3);
+  document.getElementById('b-browser').classList.toggle('active', panel.overlay === 4);
   document.getElementById('c-sel').classList.toggle('lit-green', !!panel.songChain);
   document.getElementById('c-solo').classList.toggle('lit-cyan', isSolo);
   document.getElementById('c-mute').classList.toggle('lit-red', isMuted);
@@ -980,6 +981,7 @@ window.addEventListener('keydown', e => {
   if (k === 'm') { send('b:4:1'); return; }
   if (k === 'l') { send('b:15:1'); return; }
   if (k === 'n') { send('b:5:1'); return; }
+  if (k === 'b') { send('b:48:1'); return; }
   if (k === 'z') { send('b:23:1'); return; }
   if (k === 'x') { send('b:24:1'); return; }
   const semi = KEYS.indexOf(k);

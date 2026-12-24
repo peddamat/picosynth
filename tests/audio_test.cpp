@@ -358,6 +358,15 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::PitchBend, uint8_t((i / 32) & 7), 0, float((i / 32) % 5 - 2)});
             c->Send({AudioEvent::Type::ModOffset, uint8_t((i / 32) & 7), 0, (float((i / 32) % 5) - 2.0f) * 0.2f});
         }
+        // A preview starts, changes level, reaches its NoteOff and stops, with both kinds of file.
+        if (i % 64 == 0 && !c->PreviewBusy()) {
+            if (i & 64)
+                CHECK(c->StartPreview<SampleVoice>(params, 48, 0.05f, sample));
+            else
+                CHECK(c->StartPreview<SoundFontVoice>(params, 60, 0.05f, font));
+        }
+        if (i % 64 == 20) c->Send({AudioEvent::Type::PreviewLevel, 0, 0, float(i % 5) * 0.25f});
+        if (i % 64 == 40) c->StopPreview();
         if (i % 256 == 128) {
             c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
         }

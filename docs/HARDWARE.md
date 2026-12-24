@@ -78,10 +78,27 @@ only in the second half. Decode both halves in order if a 128-byte read ever arr
 
 | Report | Size | Contents |
 |---|---|---|
-| `0x80` | 63 bytes | Button LEDs: brightness 0-127 per button. Some (`sampling`, groups, 4D directions) take a palette index |
+| `0x80` | 63 bytes | Button LEDs, one byte each, table below. Some (`sampling`, groups, 4D directions) take a palette index |
 | `0x81` | 42 bytes | 25 touch-strip LEDs, then 16 pad LEDs (top-left first), one byte each: `(colour << 2) | intensity`, colour 1-17, intensity 0-3 |
 
-Status: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `docs/ni_palette.md` have the
+Bytes of report `0x80`, after the ID in byte 0. Verified (maschine-fl lit them one by one), and Encdr
+lists the same order:
+
+| Bytes | Buttons |
+|---|---|
+| 1-12 | channel, plugin, arranger, mixer, browser, sampling (palette), arrow left, arrow right, file, settings, auto, macro |
+| 13-20 | display buttons 1-8 |
+| 21-29 | volume, swing, note repeat, tempo, lock, pitch, mod, perform, notes |
+| 30-37 | groups A-H (palette) |
+| 38-45 | restart, erase, tap, follow, play, rec, stop, shift |
+| 46-53 | fixed vel, pad mode, keyboard, chords, step, scene, pattern, events |
+| 54-58 | variation, duplicate, select, solo, mute |
+| 59-62 | 4D encoder up, left, right, down (palette) |
+
+The plain ones show three states, not a gradient: 0 is off, 16 dim, 63 and 127 bright. Values in between
+do not follow a simple order (64 is dim), so use only these.
+
+Status of the rest: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `docs/ni_palette.md` have the
 full offset tables and palette. **Send no other output or feature reports.** Unknown reports may
 change settings or touch the firmware. The one known-safe exception is the screen backlight: read
 feature report `0xF8`, check bytes 1-4 are `e0 01 10 01`, change byte 8 (0-100), write it back as

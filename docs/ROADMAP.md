@@ -13,7 +13,7 @@ plan changes.
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | Milestone 3 | **Done** |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4-8 pattern slots/track, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **In progress** (4a, 4b, 4c done) |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | Milestone 3 | **In progress** (4a-4d done) |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | Not started |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b + Milestones 3-5 | Not started |
 
@@ -149,7 +149,11 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    `BANK` / `PRESET` / `DETUNE` / `STEREO`. `.sf2` files load like WAV files, and the left screen lists
    their presets. Measured on the board in 16-frame blocks: 4 notes with two filtered layers each take
    4.8 % CPU (8.7 % peak), 1 note 2.1 % (3.1 % peak).
-4. **4d. `BROWSER` overlay:** `WAV` / `SF2` lists, load to track, preview, on all three backends.
+4. **4d. `BROWSER` overlay:** **Done.** Separate `WAV` and `SF2` lists, and a preview while scrolling.
+   Pushing the 4D encoder loads the file on the current track and leaves the browser open.
+   `SHIFT` + `BROWSER` plays the preview again. Works on the MK3, the web page and the simulator (`B`).
+   This task also corrected the button LED table, whose byte numbers from 3b were wrong
+   (`docs/HARDWARE.md`). The lights still have to be checked on a real MK3 in Milestone 2b.
 5. **4e. `FILE`:** save and load projects, and load DX7 `.syx` banks. No file deletion for now.
 
 ### Milestones 4, 5 & 6b (additional MK3 buttons)

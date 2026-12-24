@@ -77,7 +77,8 @@ SamplePtr ReadWav(std::istream& in, SamplePool& pool, const LoadOptions& options
         at += int64_t(size) + (size & 1);  // chunks are padded to an even length
     }
 
-    const uint32_t frames = dataSize / format.blockAlign;
+    uint32_t frames = dataSize / format.blockAlign;
+    if (options.maxSeconds > 0) frames = std::min(frames, uint32_t(options.maxSeconds) * format.rate);
     if (frames == 0) return fail(LoadError::Empty);
     const bool mix = options.downmix && format.channels == 2;
     const int channels = mix ? 1 : int(format.channels);

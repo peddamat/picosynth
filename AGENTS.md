@@ -46,7 +46,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
 | `src/engine` | `VoiceEngine` interface, `DaisyVoice` test engine, `TrackStrip` (filter, envelope, mute), `Sample`, `WavReader`, `SampleVoice` and `SoundFont` (sample RAM, never allocated on the audio thread), `AudioCore` (8 tracks, mix, scope), `Params` (names, ranges, display text) |
-| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Ui` (widget pages), `SoundView`, `SamplerView`, baked font |
+| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Ui` (widget pages), `SoundView`, `SamplerView`, `BrowserView`, baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces; `desktop/` has the SDL2 and PortAudio versions |
 | `src/app` | `App`: starts the input and UI threads and connects everything. `SampleLoader`: the thread that lists folders and reads WAV and SF2 files |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |

@@ -69,7 +69,7 @@ static void TestRandom() {
     UiState s = Default(0);
     for (int i = 0; i < 6000; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(33)) {
+            switch (random(35)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -118,7 +118,7 @@ static void TestRandom() {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0) s.overlay = Overlay(random(4));
+                    if (random(3) == 0) s.overlay = Overlay(random(5));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -194,6 +194,28 @@ static void TestRandom() {
                     }
                     std::snprintf(g_sampler.folder, sizeof g_sampler.folder, "/mnt/sd/%d", random(100));
                     break;
+                case 28: {
+                    BrowserState& b = g_sampler.browser;
+                    b.fonts = random(2) == 1;
+                    b.count[0] = random(300), b.count[1] = random(20);
+                    b.selected = random(300);
+                    b.rowCount = random(kBrowserRows + 1);
+                    b.selectedRow = random(kBrowserRows);
+                    for (FileRow& row : b.rows) {
+                        std::snprintf(row.name, sizeof row.name, "FILE_%d.sf2", random(1000));
+                        row.bytes = uint32_t(random(30000)) * 1000u;
+                    }
+                    break;
+                }
+                case 29: {
+                    BrowserState& b = g_sampler.browser;
+                    b.autoPreview = random(2) == 1;
+                    b.mono = random(2) == 1;
+                    b.level = float(random(101)) * 0.01f;
+                    b.preview = BrowserState::Preview(random(3));
+                    std::snprintf(b.message, sizeof b.message, "ERROR %d", random(10));
+                    break;
+                }
                 case 27: {
                     FontPresets& font = g_sampler.font;
                     font.count = random(2) ? 0 : 1 + random(random(2) ? 5 : kMaxFontPresets);
@@ -305,6 +327,20 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sampler_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sampler_right.ppm", panel.screens[1]);
+
+    s.overlay = Overlay::Browser;
+    BrowserState& b = g_sampler.browser;
+    b.count[0] = 14, b.count[1] = 3, b.selected = 5, b.rowCount = kBrowserRows, b.selectedRow = 3;
+    for (int i = 0; i < kBrowserRows; ++i) {
+        std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);
+        b.rows[i].bytes = uint32_t(i + 1) * 700000u;
+    }
+    b.preview = BrowserState::Preview::Loading;
+    g_sampler.status = SamplerState::Status::Idle;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sbrowser_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sbrowser_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::None;
 
     s.engine = EngineId::SoundFont;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::SoundFont, 0, p);
