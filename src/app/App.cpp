@@ -197,7 +197,7 @@ void App::ServicePatternQueue() {
         if (step >= sceneStartStep_ && (step - sceneStartStep_) >= sceneLen) {
             int next = (int(bank_.activeScene) + 1) % kNumScenes;
             for (int i = 0; i < kNumScenes; ++i) {
-                if (scenes_[next].inChain && ((bank_.sceneFilledMask >> next) & 1u) != 0) break;
+                if (scenes_[next].inChain) break;
                 next = (next + 1) % kNumScenes;
             }
             ApplyScene(next);
@@ -1088,6 +1088,12 @@ void App::ApplyProject(const ProjectData& p) {
     bank_.songChain = p.songChain;
     sceneStartStep_ = 0;
     std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
+    bank_.sceneFilledMask = 0;
+    for (int i = 0; i < kNumScenes; ++i) {
+        bool used = scenes_[i].inChain || scenes_[i].mutedMask != 0;
+        for (uint8_t slot : scenes_[i].patternIdx) used = used || slot != 0;
+        if (used) bank_.sceneFilledMask |= uint8_t(1u << i);
+    }
     model_.muted.store(p.muted, relaxed);
     model_.solo.store(0, relaxed);
     SyncTrackMutes();
