@@ -38,7 +38,8 @@ struct BrowserState {
 struct ProjectState {
     // LoadedPart: a later version wrote the file, and some of it means nothing here.
     enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Confirm, Error };
-    enum class Load : uint8_t { None, Waiting, Done, Missing };
+    // Changed: there is a file of that name, but not the one the project was made with.
+    enum class Load : uint8_t { None, Waiting, Done, Missing, Changed };
     struct Track {
         EngineId engine = EngineId::DaisyVa;
         char file[32] = {};  // or the name of the DX7 voice

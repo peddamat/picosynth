@@ -23,11 +23,12 @@
 
 namespace monad {
 
-constexpr int kMaxFiles = 256;
+constexpr int kMaxFiles = 512;  // with those in subfolders
+constexpr int kProjectVersions = 5;  // older ones that are kept of each project
 constexpr int kPreviewSeconds = 4;  // of a WAV file. A SoundFont is useless until all of it is in RAM
 
 struct SampleFile {
-    char name[kMaxFileName];  // longer names are left out
+    char name[kMaxFileName];  // path below the folder. Longer ones are left out
     uint32_t bytes;
 };
 
@@ -52,6 +53,9 @@ struct LoadedFile {
 // By the end of the name: .sf2 is a SoundFont, anything else is read as WAV.
 bool IsSoundFontName(const std::string& name);
 LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error);
+// The same for a whole file, with its checksum.
+LoadedFile ReadSampleFile(std::istream& in, SamplePool& pool, const LoadOptions& options, LoadError& error,
+                          FileCheck& check);
 
 struct LoadResult {
     uint8_t track;  // kPreviewTrack for a preview
@@ -59,6 +63,9 @@ struct LoadResult {
     LoadError error;
     size_t bytesNeeded;  // sample RAM the file takes, 0 if unknown
     LoadedFile* file;    // owned by whoever pops it, null on error
+    char name[kMaxFileName];  // where the file was found, which may be another folder than asked for
+    FileCheck check;          // not known for the start of a WAV file
+    bool changed;             // it is not the file that was asked for, but there is no better one
 };
 
 struct BankResult {
@@ -93,7 +100,8 @@ public:
     // Input thread only. False means the queue is full.
     bool RequestList() { return requests_.Push(Make(Kind::List)); }
     bool RequestProjectList() { return requests_.Push(Make(Kind::ListProjects)); }
-    bool RequestLoad(int track, uint32_t serial, const char* name, bool downmix);
+    // With a known check, a file that has moved to another folder is found by its name and checksum.
+    bool RequestLoad(int track, uint32_t serial, const char* name, bool downmix, const FileCheck& check = {});
     // One at a time: wait for the result, which also comes after CancelPreview, before the next request.
     bool RequestPreview(const char* name, bool downmix);
     void CancelPreview() { keepPreview_ = false; }
@@ -118,6 +126,7 @@ private:
         uint32_t serial;
         char name[kMaxFileName];
         std::string* text;  // SaveProject: owned by the request
+        FileCheck check;    // Load: what the file should be
     };
     static Request Make(Kind kind, const char* name = "");
     // The same file on several tracks is kept in RAM once.
@@ -128,6 +137,7 @@ private:
         bool downmix;
         uint64_t size;
         int64_t modified;
+        FileCheck check;
     };
 
     void Loop();
@@ -136,11 +146,15 @@ private:
     void ReadBank(const Request& request);
     void LoadProject(const Request& request);
     void SaveProject(const Request& request);
+    void KeepVersion(const std::string& name, const std::string& next);
+    bool WriteWhole(const std::string& folder, const std::string& name, const std::string& text);
     std::string NextProjectName() const;
     // Waits for room. False when the program ends, and then the caller still owns what is in the result.
     template <typename Ring, typename Result>
     bool Deliver(Ring& ring, const Result& result);
     void Load(const Request& request);
+    LoadedFile Read(const std::string& name, const Request& request, LoadResult& result);
+    std::string FindMoved(const Request& request);
 
     SamplePool& pool_;
     std::string folder_, projectFolder_ = "projects";

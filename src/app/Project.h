@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 
+#include "app/Checksum.h"
 #include "engine/Dx7Bank.h"
 #include "engine/Harmony.h"
 #include "engine/Macros.h"
@@ -16,7 +17,8 @@ struct ProjectTrack {
     EngineId engine = EngineId::DaisyVa;
     float params[kNumParams] = {};
     float level = kDefaultLevel, pan = kDefaultPan, sendB = 0.0f, pump = 0.0f;
-    char file[kMaxFileName] = {};  // in the sample folder, empty if none
+    char file[kMaxFileName] = {};  // path below the sample folder, empty if none
+    FileCheck check;               // of that file. Not known in projects from before 8b
     bool downmix = false;
     bool hasPatch = false;
     Dx7Patch patch;
@@ -58,5 +60,9 @@ LoadError ReadProject(const std::string& text, ProjectData& project);
 
 // A plain file name, with nothing that would lead out of its folder.
 bool IsPlainFileName(const std::string& name);
+// The same with folders in front, separated by "/". The path stays below the folder it starts in.
+bool IsPathBelow(const std::string& path);
+// The part after the last "/".
+const char* FileNameOf(const char* path);
 
 }  // namespace monad
