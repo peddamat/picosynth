@@ -118,6 +118,8 @@ void DrawSceneGrid(Framebuffer& fb, const UiState& s, int) {
         fb.Fill(card, active ? 0x141A28 : 0x11141E);
         if (active) fb.Fill(card, accent, 32);
         fb.Outline(card, active ? accent : (queued ? 0xFBBF24 : 0x22283A));
+        const bool chosen = s.patternFocus == 1 && (s.bank.editScene & 7u) == uint8_t(idx);
+        if (chosen) fb.Outline({x + 1, y + 1, 107, 48}, 0xFFFFFF);  // what the knobs change
 
         char name[8];
         std::snprintf(name, sizeof name, "S%d", idx + 1);
@@ -125,13 +127,20 @@ void DrawSceneGrid(Framebuffer& fb, const UiState& s, int) {
         fb.TextRight(kFontSmall, x + 102, y + 15,
                      active ? "LIVE" : (queued ? "NEXT" : (filled ? "RDY" : "CLR")),
                      active ? accent : (queued ? 0xFBBF24 : kDim));
+        if (filled) {
+            char bars[12];
+            std::snprintf(bars, sizeof bars, "%d BAR", int(s.bank.sceneBars[idx]));
+            fb.Text(kFontSmall, x + 28, y + 15, bars, kDim);
+        }
 
-        for (int t = 0; t < kNumTracks; ++t) {
-            const bool dotOn = filled && (((idx + t) % 3) != 0 || active);
+        for (int t = 0; t < kNumTracks; ++t) {  // the tracks that can be heard in it
+            const bool muted = (s.bank.sceneMuted[idx] >> t & 1u) != 0;
+            const bool steps = (s.bank.filledMask[t] >> (s.bank.scenePattern[idx][t] & 3u) & 1u) != 0;
+            const bool dotOn = filled && !muted && steps;
             fb.Disc(float(x + 11 + t * 12), float(y + 30), 2.8f, dotOn ? kTrackColors[t] : 0x232838);
         }
-        fb.Fill({x + 7, y + 40, 95, 4}, 0x1B2030);
-        if (active) fb.Fill({x + 7, y + 40, 95, 4}, accent);
+        const bool inSong = (s.bank.sceneInSong >> idx & 1u) != 0;
+        fb.Fill({x + 7, y + 40, 95, 4}, !inSong ? 0x1B2030 : active ? accent : kDim);
     }
 }
 
@@ -164,12 +173,16 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
     const Color accent = Accent(s);
     const int column = slot % 4, x = column * kEncoderW, cx = x + kEncoderW / 2;
     const bool touched = s.touchedEncoder == slot;
-    const float value = std::max(
-        0.0f, std::min(1.0f, PatternOverlayEncoderValue(slot, patState, s.bank, track, sel)));
+    const bool scenes = s.patternFocus == 1;
+    const char* name = scenes ? SceneParamName(slot) : PatternOverlayParamName(slot);
+    const float value =
+        std::max(0.0f, std::min(1.0f, scenes ? SceneEncoderValue(slot, s.bank, track)
+                                             : PatternOverlayEncoderValue(slot, patState, s.bank, track, sel)));
 
     fb.Fill({x, kEncoderTop, kEncoderW, kEncoderH}, 0x0D0F16);
     fb.Fill({x, kEncoderTop, kEncoderW, 1}, 0x1D2230);
     if (column > 0) fb.Fill({x, 196, 1, 72}, 0x181C28);
+    if (name[0] == '\0') return;  // a knob without a job
     if (touched) {
         fb.Fill({x + 3, 195, kEncoderW - 6, 74}, accent, 24);
         fb.Outline({x + 3, 195, kEncoderW - 6, 74}, accent, 136);
@@ -181,9 +194,12 @@ void DrawEncoder(Framebuffer& fb, const UiState& s, int slot) {
            touched ? 0xFFFFFF : accent);
 
     char text[16];
-    FormatPatternOverlayParam(slot, patState, s.bank, track, sel, text, sizeof text);
+    if (scenes)
+        FormatSceneParam(slot, s.bank, track, text, sizeof text);
+    else
+        FormatPatternOverlayParam(slot, patState, s.bank, track, sel, text, sizeof text);
     fb.TextCentered(kFontSmall, cx, 231, text, touched ? 0xFFFFFF : 0xCBD5E1);
-    fb.TextCentered(kFontBodyBold, cx, 262, PatternOverlayParamName(slot), touched ? accent : kDim);
+    fb.TextCentered(kFontBodyBold, cx, 262, name, touched ? accent : kDim);
 }
 
 }  // namespace pat

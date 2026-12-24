@@ -32,6 +32,9 @@ struct SceneSlot {
     uint8_t bars = 4;
     bool inChain = true;
 };
+constexpr int kMaxSceneBars = 64;  // on the knob. A project file can have up to 255
+SceneSlot EmptyScene();
+bool SceneUsed(const SceneSlot& scene);  // differs from an empty one
 
 struct PatternBankSummary {
     uint8_t activePat[kNumTracks] = {};
@@ -45,6 +48,11 @@ struct PatternBankSummary {
     float mutateAmount = 0.25f;
     bool hasUndo = false;
     uint8_t sceneFilledMask = 0x0F;
+    uint8_t sceneInSong = 0x0F;  // one bit per scene
+    uint8_t editScene = 0;       // the one that the knobs of the SCENE screen change
+    uint8_t sceneMuted[kNumScenes] = {};
+    uint8_t scenePattern[kNumScenes][kNumTracks] = {};
+    uint8_t sceneBars[kNumScenes] = {4, 4, 4, 4, 4, 4, 4, 4};
 };
 
 enum class RepeatRate : uint8_t {
@@ -178,6 +186,11 @@ float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float 
 void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
                                  StripMode stripMode, char* text, size_t size);
 
+// The knobs of the SCENE screen. The PATTERN screen has the PatternOverlay ones.
+enum SceneKnob { kSceneSelect, kSceneBars, kSceneInSong, kSceneQuantize, kSceneTrack, kScenePattern, kSceneMuted };
+const char* SceneParamName(int slot);
+float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track);
+void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char* text, size_t size);
 const char* PatternOverlayParamName(int slot);
 float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
                                  int selectedStep);

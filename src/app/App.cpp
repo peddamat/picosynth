@@ -62,7 +62,6 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
         else if (sc == 3) scenes_[sc].mutedMask = 0x01u;
     }
     for (int i = 0; i < kNumFxParams; ++i) model_.fx[i] = DefaultFxParam(i);
-    bank_.sceneFilledMask = 0x0Fu;
     seqGlobalEnc_[0] = BpmEncoderValue(pattern_);
     seqGlobalEnc_[1] = SeqEncoderValue(5, pattern_, 0, 0);
     PublishPattern();
@@ -89,6 +88,15 @@ void App::PublishBrain() {
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
     bank_.hasUndo = CanUndo(track);
+    bank_.sceneFilledMask = bank_.sceneInSong = 0;
+    for (int i = 0; i < kNumScenes; ++i) {
+        const SceneSlot& scene = scenes_[i];
+        if (SceneUsed(scene)) bank_.sceneFilledMask |= uint8_t(1u << i);
+        if (scene.inChain) bank_.sceneInSong |= uint8_t(1u << i);
+        bank_.sceneMuted[i] = scene.mutedMask;
+        bank_.sceneBars[i] = scene.bars;
+        std::copy(scene.patternIdx, scene.patternIdx + kNumTracks, bank_.scenePattern[i]);
+    }
     model_.activePat.store(bank_.activePat[track], std::memory_order_relaxed);
     model_.activeScene.store(bank_.activeScene, std::memory_order_relaxed);
     model_.songChain.store(bank_.songChain, std::memory_order_relaxed);
@@ -156,6 +164,7 @@ void App::ApplyScene(int sceneIdx) {
     sceneIdx &= 7;
     const SceneSlot& sc = scenes_[sceneIdx];
     for (int t = 0; t < kNumTracks; ++t) TakePatternSlot(t, sc.patternIdx[t]);
+    if (bank_.editScene == bank_.activeScene) bank_.editScene = uint8_t(sceneIdx);
     bank_.activeScene = uint8_t(sceneIdx);
     bank_.queuedScene = -1;
     sceneStartStep_ = core_.SeqStep();
@@ -174,12 +183,44 @@ void App::RequestScene(int sceneIdx) {
     }
 }
 
+void App::SelectScene(int sceneIdx) {
+    bank_.editScene = uint8_t(sceneIdx & 7);
+    PublishBank();
+}
+
+// What plays now: the patterns and MUTE. Not SOLO, which is for listening, and not what still waits for its bar line.
+void App::StoreScene(int sceneIdx) {
+    sceneIdx &= 7;
+    SceneSlot& scene = scenes_[sceneIdx];
+    if (!SceneUsed(scene)) scene.inChain = true;
+    for (int t = 0; t < kNumTracks; ++t) scene.patternIdx[t] = bank_.activePat[t] & 3u;
+    scene.mutedMask = model_.muted.load(std::memory_order_relaxed);
+    // It is what plays, so it is the active scene. But a running song must not lose its place.
+    if (!(bank_.songChain && pattern_.playing)) bank_.activeScene = uint8_t(sceneIdx);
+    bank_.editScene = uint8_t(sceneIdx);
+    ScenesChanged();
+}
+
+// The patterns themselves stay, and so does what plays now.
+void App::ClearScene(int sceneIdx) {
+    sceneIdx &= 7;
+    scenes_[sceneIdx] = EmptyScene();
+    bank_.editScene = uint8_t(sceneIdx);
+    ScenesChanged();
+}
+
+// The audio thread may have the old contents already, for the next switch.
+void App::ScenesChanged() {
+    ++scenesRevision_;
+    PublishBank();
+}
+
 // What the next bar line, half or quarter will bring, if anything.
 App::PlannedSwitch App::PlanSwitch() const {
     PlannedSwitch plan;
     const uint32_t every = bank_.quantize == QuantizeMode::Bar ? 16u : bank_.quantize == QuantizeMode::Half ? 8u : 4u;
     plan.atStep = (core_.SeqStep() / every + 1u) * every;
-    plan.revision = pattern_.revision;
+    plan.revision = pattern_.revision + scenesRevision_;
     plan.solo = model_.solo.load(std::memory_order_relaxed);
     if (bank_.queuedScene >= 0) {
         plan.scene = bank_.queuedScene;
@@ -295,6 +336,17 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
 
+    const bool sceneScreen =
+        Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern && model_.patternFocus.load(relaxed) == 1;
+    if (sceneScreen && (eraseHeld_ || dupHeld_)) {
+        if (pad >= kNumScenes) return;  // these pads are not scenes, and must not change steps or patterns from here
+        if (eraseHeld_)
+            ClearScene(pad);
+        else
+            StoreScene(pad);
+        return;
+    }
+
     if (eraseHeld_) {
         SeqStep& st = pattern_.tracks[track].steps[model_.seqPage.load(relaxed) * kPageSteps + pad];
         st.active = false;
@@ -324,7 +376,8 @@ void App::HandlePadHit(int pad, float velocity) {
             RequestPatternSlot(track, pad);
             return;
         }
-        if (model_.patternFocus.load(relaxed) == 1 && pad < kNumScenes) {
+        if (sceneScreen && pad < kNumScenes) {
+            SelectScene(pad);
             RequestScene(pad);
             return;
         }
@@ -1149,7 +1202,7 @@ void App::ApplyProject(const ProjectData& p) {
         SendToAudio({AudioEvent::Type::Fx, 0, uint8_t(i), p.fx[i]});
     }
 
-    bank_.activeScene = p.activeScene;
+    bank_.activeScene = bank_.editScene = p.activeScene;
     bank_.queuedScene = -1;
     bank_.quantize = p.quantize;
     bank_.songChain = p.songChain;
@@ -1157,12 +1210,6 @@ void App::ApplyProject(const ProjectData& p) {
     planned_ = {};  // a switch that is on its way belongs to the old project
     pattern_.switchId = nextSwitch_.id;
     std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
-    bank_.sceneFilledMask = 0;
-    for (int i = 0; i < kNumScenes; ++i) {
-        bool used = scenes_[i].inChain || scenes_[i].mutedMask != 0;
-        for (uint8_t slot : scenes_[i].patternIdx) used = used || slot != 0;
-        if (used) bank_.sceneFilledMask |= uint8_t(1u << i);
-    }
     model_.muted.store(p.muted, relaxed);
     model_.solo.store(0, relaxed);
     SyncTrackMutes();
@@ -1465,6 +1512,57 @@ static float TurnStepped(float& knob, float value, int steps, float change) {
     return knob = Clamp01(knob + change);
 }
 
+// The knobs of the SCENE screen. They change the chosen scene, which is often not the one that plays.
+void App::TurnSceneKnob(int slot, float change) {
+    const auto relaxed = std::memory_order_relaxed;
+    if (slot < 0 || slot > kSceneMuted || change == 0.0f) return;
+    const int track = model_.track.load(relaxed);
+    const int index = bank_.editScene & 7;
+    SceneSlot& scene = scenes_[index];
+    const bool live = index == (bank_.activeScene & 7);  // then it must also be heard
+    const float before = SceneEncoderValue(slot, bank_, track);
+    static constexpr int kSteps[kNumEncoders] = {
+        kNumScenes - 1, kMaxSceneBars - 1, 1, int(QuantizeMode::Count) - 1, kNumTracks - 1, kPatternSlots - 1, 1, 1};
+    const int steps = kSteps[slot];
+    const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
+    // A switch follows the direction at once. Halfway round the knob would be a long way.
+    const int value = steps == 1 ? int(change > 0.0f) : at(TurnStepped(sceneKnobs_[slot], before, steps, change));
+    if (value == at(before)) return;
+    switch (slot) {
+        case kSceneSelect:
+            SelectScene(value);
+            return;
+        case kSceneBars:
+            scene.bars = uint8_t(value + 1);
+            break;
+        case kSceneInSong:
+            scene.inChain = value != 0;
+            break;
+        case kSceneQuantize:
+            bank_.quantize = QuantizeMode(value);
+            break;
+        case kSceneTrack:
+            model_.track.store(value, relaxed);
+            SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(value), 0, 0.0f});
+            break;
+        case kScenePattern:
+            scene.patternIdx[track] = uint8_t(value);
+            if (live) RequestPatternSlot(track, value);
+            break;
+        case kSceneMuted: {
+            const uint8_t bit = uint8_t(1u << track);
+            scene.mutedMask = uint8_t(value ? scene.mutedMask | bit : scene.mutedMask & ~bit);
+            if (live) {
+                const uint8_t muted = model_.muted.load(relaxed);
+                model_.muted.store(uint8_t(value ? muted | bit : muted & ~bit), relaxed);
+                SyncTrackMutes();
+            }
+            break;
+        }
+    }
+    ScenesChanged();
+}
+
 void App::SetKnob(int track, int slot, float value) {
     KnobOf(model_, track, slot).store(value, std::memory_order_relaxed);
     if (slot < kNumParams)
@@ -1748,6 +1846,10 @@ void App::Handle(const InputEvent& e) {
                     ReleaseStripState();
                     model_.stripMode.store(uint8_t(next), relaxed);
                 }
+                break;
+            }
+            if (overlay == Overlay::Pattern && model_.patternFocus.load(relaxed) == 1) {
+                TurnSceneKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Pattern) {
@@ -2355,6 +2457,7 @@ void App::UiLoop() {
         panel.dupHeld = s.dupHeld;
         panel.activePat = s.bank.activePat[s.track];
         panel.activeScene = s.bank.activeScene;
+        panel.patternFocus = s.patternFocus;
         panel.songChain = s.bank.songChain;
         panel.brain = s.brain;
         panel.playing = pat.playing;
@@ -2381,7 +2484,9 @@ void App::UiLoop() {
                 panel.encoders[i] = TransportOverlayEncoderValue(i, eff, s.masterVolume, s.follow, s.stripMode);
         } else if (s.overlay == Overlay::Pattern) {
             for (int i = 0; i < kNumEncoders; ++i)
-                panel.encoders[i] = PatternOverlayEncoderValue(i, pat, s.bank, s.track, s.selectedStep);
+                panel.encoders[i] = s.patternFocus == 1
+                                        ? SceneEncoderValue(i, s.bank, s.track)
+                                        : PatternOverlayEncoderValue(i, pat, s.bank, s.track, s.selectedStep);
         } else if (s.overlay == Overlay::Browser) {
             for (int i = 0; i < kNumEncoders; ++i)
                 panel.encoders[i] = browser::EncoderValue(i, s.sampler->browser, s.track);

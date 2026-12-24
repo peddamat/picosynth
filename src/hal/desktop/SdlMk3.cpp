@@ -414,7 +414,8 @@ void SdlMk3::Draw() {
                                 : (panel.overlay == Overlay::Transport
                                        ? TransportOverlayParamName(i)
                                        : (panel.overlay == Overlay::Pattern
-                                              ? PatternOverlayParamName(i)
+                                              ? (panel.patternFocus == 1 ? SceneParamName(i)
+                                                                           : PatternOverlayParamName(i))
                                               : (panel.view == 0 ? ParamName(panel.engine, i)
                                                                  : (panel.view == 1 ? SeqParamName(i) : "-"))));
         c.TextCentered(kFontBody, int(x), kKnobY + kKnobRadius + 20, label, touched ? accent : 0x94A3B8);

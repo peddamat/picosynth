@@ -489,6 +489,81 @@ const char* QuantizeModeName(QuantizeMode q) {
     return kNames[ClampInt(int(q), 0, int(QuantizeMode::Count) - 1)];
 }
 
+SceneSlot EmptyScene() {
+    SceneSlot scene;
+    scene.inChain = false;
+    return scene;
+}
+
+bool SceneUsed(const SceneSlot& scene) {
+    const SceneSlot empty = EmptyScene();
+    bool used = scene.inChain || scene.mutedMask != empty.mutedMask || scene.bars != empty.bars;
+    for (int t = 0; t < kNumTracks; ++t) used = used || scene.patternIdx[t] != empty.patternIdx[t];
+    return used;
+}
+
+const char* SceneParamName(int slot) {
+    static constexpr const char* const kNames[kNumEncoders] = {
+        "SCENE", "BARS", "IN SONG", "CHANGE AT", "TRACK", "PATTERN", "MUTED", "",
+    };
+    return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
+}
+
+float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track) {
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int scene = bank.editScene & (kNumScenes - 1);
+    switch (slot) {
+        case kSceneSelect:
+            return float(scene) / float(kNumScenes - 1);
+        case kSceneBars:
+            return float(ClampInt(bank.sceneBars[scene], 1, kMaxSceneBars) - 1) / float(kMaxSceneBars - 1);
+        case kSceneInSong:
+            return (bank.sceneInSong >> scene & 1) ? 1.0f : 0.0f;
+        case kSceneQuantize:
+            return Clamp01(float(int(bank.quantize)) / float(int(QuantizeMode::Count) - 1));
+        case kSceneTrack:
+            return float(t) / float(kNumTracks - 1);
+        case kScenePattern:
+            return float(bank.scenePattern[scene][t] & 3) / float(kPatternSlots - 1);
+        case kSceneMuted:
+            return (bank.sceneMuted[scene] >> t & 1) ? 1.0f : 0.0f;
+        default:
+            return 0.0f;
+    }
+}
+
+void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char* text, size_t size) {
+    if (!text || size == 0) return;
+    const int t = ClampInt(track, 0, kNumTracks - 1);
+    const int scene = bank.editScene & (kNumScenes - 1);
+    switch (slot) {
+        case kSceneSelect:
+            std::snprintf(text, size, "S%d", scene + 1);
+            break;
+        case kSceneBars:
+            std::snprintf(text, size, "%d", int(bank.sceneBars[scene]));
+            break;
+        case kSceneInSong:
+            std::snprintf(text, size, "%s", (bank.sceneInSong >> scene & 1) ? "YES" : "NO");
+            break;
+        case kSceneQuantize:
+            std::snprintf(text, size, "%s", QuantizeModeName(bank.quantize));
+            break;
+        case kSceneTrack:
+            std::snprintf(text, size, "T%d", t + 1);
+            break;
+        case kScenePattern:
+            std::snprintf(text, size, "P%d", int(bank.scenePattern[scene][t] & 3) + 1);
+            break;
+        case kSceneMuted:
+            std::snprintf(text, size, "%s", (bank.sceneMuted[scene] >> t & 1) ? "YES" : "NO");
+            break;
+        default:
+            text[0] = '\0';
+            break;
+    }
+}
+
 const char* PatternOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
         "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "DUP TO", "P-LOCK",

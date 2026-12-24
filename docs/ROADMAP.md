@@ -14,7 +14,7 @@ Each task should keep all tests passing and add tests of its own.
 | 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: `Brain` follow, arpeggiator |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Mostly done.** Open: `FOLLOW` has no effect yet |
-| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Mostly done.** Open: storing scenes, `DUPLICATE` for sounds |
+| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Mostly done.** Open: `DUPLICATE` for sounds |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
@@ -144,8 +144,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
 ### 3d. Pattern management & edit workflow (mostly done)
 
-- **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. **Partly done:**
-  scenes cannot be stored or edited on the device. They come from the defaults or a project file.
+- **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. On the `SCENE`
+  screen, `DUPLICATE` + pad stores what plays, `ERASE` + pad empties a scene, and the knobs change it.
 - **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally. Queued switches and song chains
   start exactly on their step (fixed before Milestone 9).
 - **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). **Partly done:** it

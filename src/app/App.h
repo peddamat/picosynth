@@ -106,10 +106,15 @@ private:
     void ApplyPatternSlot(int track, int slot);
     void RequestScene(int sceneIdx);
     void ApplyScene(int sceneIdx);
+    void SelectScene(int sceneIdx);
+    void StoreScene(int sceneIdx);
+    void ClearScene(int sceneIdx);
+    void ScenesChanged();
+    void TurnSceneKnob(int slot, float change);
     // Patterns or a scene that start at a later step.
     struct PlannedSwitch {
         uint32_t atStep = 0;
-        uint32_t revision = 0;  // of the patterns, because an edit has to be sent again
+        uint32_t revision = 0;  // of the patterns and scenes, because an edit has to be sent again
         uint8_t solo = 0;       // decides with the scene what is silent
         int8_t scene = -1;
         int8_t pattern[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
@@ -271,6 +276,8 @@ private:
     bool hasUndo_[kNumTracks] = {};
     uint8_t undoSlot_[kNumTracks] = {};  // the pattern slot that undoPattern_ belongs to
     SceneSlot scenes_[kNumScenes];
+    uint32_t scenesRevision_ = 0;
+    float sceneKnobs_[kNumEncoders] = {};
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;
     float lockParams_[kNumTracks][kNumParams] = {};

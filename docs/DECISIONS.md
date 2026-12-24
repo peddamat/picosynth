@@ -262,3 +262,15 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
 - **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
   another pattern into the slot drops it.
+
+## Storing scenes (Milestone 3d)
+
+- **Storing takes what plays: the patterns and `MUTE`.** `SOLO` is for listening for a moment, so it stays out, and so
+  does a pattern that still waits for its bar line. The bars stay as they were. An empty scene joins the song.
+- **`DUPLICATE` and `ERASE` with a pad, not `SHIFT`.** They already mean copy and remove there, and `SHIFT` + pad will do
+  what the MK3 has printed on the pads.
+- **The knobs change a chosen scene, not always the one that plays**, so that the next scene can be prepared. If the
+  chosen one plays, its changes are heard, and the choice goes along when the song moves on.
+- **Storing during a song does not move the song.** Otherwise the stored scene would become the current one, and the
+  song would go on from there.
+- **Emptying the scene that plays changes nothing that is heard.**

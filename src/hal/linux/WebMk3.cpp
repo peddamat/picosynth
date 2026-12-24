@@ -514,6 +514,7 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.dupHeld != lastSentPanel_.dupHeld ||
                        state.activePat != lastSentPanel_.activePat ||
                        state.activeScene != lastSentPanel_.activeScene ||
+                       state.patternFocus != lastSentPanel_.patternFocus ||
                        state.songChain != lastSentPanel_.songChain ||
                        state.brain.root != lastSentPanel_.brain.root ||
                        state.brain.scale != lastSentPanel_.brain.scale ||
@@ -1202,7 +1203,8 @@ std::string WebMk3::BuildPanelJsonLocked() const {
                                 : (panel_.overlay == Overlay::Transport
                                        ? TransportOverlayParamName(i)
                                        : (panel_.overlay == Overlay::Pattern
-                                              ? PatternOverlayParamName(i)
+                                              ? (panel_.patternFocus == 1 ? SceneParamName(i)
+                                                                            : PatternOverlayParamName(i))
                                               : (panel_.view == 1 ? SeqParamName(i) : ParamName(panel_.engine, i))));
         AppendJsonEscaped(out, pName);
         out.push_back('"');

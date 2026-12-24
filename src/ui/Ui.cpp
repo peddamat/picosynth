@@ -267,7 +267,11 @@ uint64_t PatternHeaderRightKey(const UiState& s, int) {
     return Key().Add(s.track).Add(uint8_t(s.bank.quantize)).Add(s.bank.songChain);
 }
 uint64_t PatternSceneGridKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.bank.activeScene).Add(s.bank.queuedScene).Add(s.bank.sceneFilledMask);
+    const PatternBankSummary& b = s.bank;
+    Key k;
+    k.Add(s.track).Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneInSong);
+    k.Add(s.patternFocus).Add(b.editScene).Add(b.sceneMuted).Add(b.scenePattern).Add(b.sceneBars).Add(b.filledMask);
+    return k;
 }
 uint64_t PatternEventsBarKey(const UiState& s, int) {
     const PatternState& p = SeqPat(s);
@@ -280,7 +284,11 @@ uint64_t PatternEncoderKey(const UiState& s, int slot) {
     const int sel = s.selectedStep & (kSeqSteps - 1);
     const SeqStep& st = p.tracks[s.track].steps[sel];
     Key k;
-    k.Add(s.track).Add(s.touchedEncoder == slot);
+    k.Add(s.track).Add(s.touchedEncoder == slot).Add(s.patternFocus);
+    if (s.patternFocus == 1) {  // the value alone is not enough: the knob stops at 64 bars, the text does not
+        if (slot == kSceneBars) k.Add(s.bank.sceneBars[s.bank.editScene & (kNumScenes - 1)]);
+        return k.Add(slot).Add(SceneEncoderValue(slot, s.bank, s.track));
+    }
     if (slot == 0) k.Add(s.bank.activePat[s.track]);
     else if (slot == 1) k.Add(p.tracks[s.track].length);
     else if (slot == 2) k.Add(s.bank.mutateAmount);
