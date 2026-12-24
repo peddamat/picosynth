@@ -33,8 +33,12 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `A W S E D F T G Y H U J K` | Play notes, like a piano |
 | `Z` / `X` | Octave down / up |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
-| `1`-`8`, `F1`-`F4`, `M` | Track, view, mute |
+| `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
+| `Space` | Start or stop the sequencer |
+| `N` | Next engine on the track |
+| `L` | Solo (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
+| Click a step in `SEQ` | Switch it on or off (left screen) |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
 | `Tab` | Show the areas sent to the screens |
