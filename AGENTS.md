@@ -12,6 +12,7 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 | File | When |
 |---|---|
 | `docs/ROADMAP.md` | Always. Where things stand, what is next, and which tasks need hardware |
+| `docs/ARCHITECTURE.md` | Before changing code. How it works, with links to a document for each part |
 | `docs/DECISIONS.md` | Before changing the design. Why things are the way they are |
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |

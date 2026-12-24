@@ -9,6 +9,11 @@ engine and the `SOUND` view.
 | File | Contents |
 |---|---|
 | `docs/ROADMAP.md` | Status, next tasks, open questions |
+| `docs/ARCHITECTURE.md` | How the program works: layers, threads, data flows, memory. Start here to work on the code |
+| `docs/AUDIO_ENGINE.md` | Sequencer, engines, mixer and effects |
+| `docs/UI_AND_INPUT.md` | Controls, screens, lights and controller backends |
+| `docs/STORAGE.md` | Samples, projects and bundles |
+| `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
