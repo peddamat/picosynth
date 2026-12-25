@@ -105,6 +105,36 @@ static void ChangeVersions(Random& random) {
     }
 }
 
+// The page for missing files, and the knob on the FILE page that leads back to it.
+template <typename Random>
+static void ChangeMissing(Random& random) {
+    MissingState& m = g_sampler.missing;
+    MissingState::File& file = m.files[random(kMissingFiles)];
+    FileRow& row = m.choices[random(kSimilarFiles)];
+    switch (random(16)) {
+        case 0: m.count = random(kMissingFiles + 1); break;
+        case 1: m.selected = random(kMissingFiles); break;
+        case 2: std::snprintf(file.name, sizeof file.name, "breaks/amen_%d.wav", random(100)); break;
+        case 3: file.bytes = uint32_t(random(30000) * 100); break;
+        case 4: file.tracks = uint8_t(random(256)); break;
+        case 5: file.changed = !file.changed; break;
+        case 6: file.failed = !file.failed; break;
+        case 7: m.choiceCount = random(kSimilarFiles + 1); break;
+        case 8: m.choice = random(kSimilarFiles + 1); break;
+        case 9: std::snprintf(row.name, sizeof row.name, "old/take_%d.wav", random(100)); break;
+        case 10: row.bytes = uint32_t(random(30000) * 100); break;
+        case 11: m.listRead = !m.listRead; break;
+        case 12: m.loading = !m.loading; break;
+        case 13: std::snprintf(m.message, sizeof m.message, random(2) ? "ERROR %d" : "", random(100)); break;
+        case 14: g_sampler.browser.autoPreview = !g_sampler.browser.autoPreview; break;
+        default:
+            g_sampler.browser.preview = BrowserState::Preview(random(3));
+            std::snprintf(g_sampler.browser.message, sizeof g_sampler.browser.message, "NO %d", random(10));
+            g_sampler.project.missing = uint8_t(random(2) ? 0 : random(256));
+            break;
+    }
+}
+
 // stay: always this page. Otherwise each page is there too rarely to find everything.
 static void TestRandom(unsigned seed, Overlay stay) {
     const unsigned first = seed;
@@ -117,6 +147,8 @@ static void TestRandom(unsigned seed, Overlay stay) {
         for (int changes = random(4); changes > 0; --changes) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
+            if (stay == Overlay::Missing && random(3) == 0) ChangeMissing(random);
+            if (stay == Overlay::None && random(20) == 0) ChangeMissing(random);
             switch (random(49)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
@@ -185,7 +217,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Solo) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Missing) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -608,6 +640,40 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sname_long.ppm", panel.screens[0]);
     g_sampler.naming = {};
+
+    // As in missing.png, then eight files and no similar name.
+    {
+        MissingState& m = g_sampler.missing;
+        m.count = 2, m.listRead = true;
+        std::snprintf(m.files[0].name, sizeof m.files[0].name, "breaks/amen.wav");
+        m.files[0].bytes = 1 << 20, m.files[0].tracks = 0x10;
+        std::snprintf(m.files[1].name, sizeof m.files[1].name, "keys/rhodes.sf2");
+        m.files[1].tracks = 0x20;
+        m.choiceCount = 2;
+        std::snprintf(m.choices[0].name, sizeof m.choices[0].name, "old/amen_break.wav");
+        std::snprintf(m.choices[1].name, sizeof m.choices[1].name, "amen_165.wav");
+        m.choices[0].bytes = 1 << 20, m.choices[1].bytes = 838861;
+        const int track = s.track;
+        s.track = 4, s.view = View::Sampler, s.overlay = Overlay::Missing;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/missing_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/missing_right.ppm", panel.screens[1]);
+        m.count = kMissingFiles, m.selected = 6, m.choiceCount = 0, m.choice = 0;
+        for (int i = 0; i < kMissingFiles; ++i) {
+            std::snprintf(m.files[i].name, sizeof m.files[i].name, "a folder with a long name/and a long file name %d.wav", i);
+            m.files[i].tracks = uint8_t(i == 6 ? 0xFF : 1 << i), m.files[i].changed = i == 6, m.files[i].bytes = 900000;
+        }
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/missing_many_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/missing_many_right.ppm", panel.screens[1]);
+        g_sampler.project.missing = 0x30;
+        s.overlay = Overlay::File;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/missing_file_left.ppm", panel.screens[0]);
+        g_sampler.project.missing = 0;
+        m = {};
+        s.track = track, s.view = View::Sound;
+    }
     s.overlay = Overlay::File;
     s.shiftHeld = true;
     CHECK(ui.Render(s, panel));
@@ -633,7 +699,7 @@ static void WritePictures(const std::string& folder) {
     s.automation = g_pattern.playing = true;
     s.engine = EngineId::Plaits;
     for (int slot : {int(kCutoff), int(kReso), int(kLockSendB), int(kLockLevel)})
-        for (int i = 2; i < 9; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
+        for (int i = 2; i < 10; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
     s.selectedStep = 8;
     for (const View view : {View::Sound, View::Seq, View::Sampler, View::Mix}) {
         s.view = view;
@@ -751,11 +817,11 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[9];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 9; ++i)
+    std::thread random[10];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 10; ++i)
         random[i] = std::thread(TestRandom, 7u + 1000u * i,
                                 i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : i == 6 ? Overlay::Versions
-                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute : Overlay::None);
+                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute : i == 9 ? Overlay::Missing : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

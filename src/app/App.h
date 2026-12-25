@@ -60,6 +60,7 @@ private:
         std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> holding{0};  // Overlay::Mute or Solo while the button is down
         std::atomic<bool> holdShown{false}, mixAtBar{false};
+        std::atomic<uint8_t> missing{0};  // tracks whose file waits to be chosen or skipped
         std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
@@ -233,6 +234,18 @@ private:
     void DeleteProject();
     void HandleNameResult(const ProjectResult& result);
     void RunAction(Action action);
+    // The page for missing files: AppMissing.cpp.
+    uint8_t BrokenTracks() const;
+    void ForgetMissing();
+    void ShowMissing();
+    void OpenMissing();
+    bool ServiceMissing();
+    bool FillMissing(uint8_t waiting);
+    void SelectMissing(int direction);
+    void SelectChoice(int direction);
+    void MissingKnob(int slot, float change);
+    void MissingAction(Action action);
+    const char* PreviewFile() const;
     bool Confirmed(Action action);
     void MixPatterns();
     void ServiceProjects();
@@ -298,6 +311,7 @@ private:
         bool unloadFirst = false;  // waiting for the old file to leave RAM
         bool downmix = false;
         bool keepEngine = false;  // for a project, where the track may play something else
+        bool chosen = false;      // on the page for missing files, so it is a change of the project
         char name[kMaxFileName] = {};
         FileCheck check;  // of the file a project was made with
     };
@@ -306,6 +320,19 @@ private:
     int selectedFile_ = 0;
     char selectedName_[kMaxFileName] = {};
     uint32_t seenList_ = 0;
+    enum class MissingCheck : uint8_t { None, Applied, Reading, Known };  // of the files of the last project
+    MissingCheck missingState_ = MissingCheck::None;
+    int missingView_ = 0;  // what was shown when it arrived
+    Overlay missingOver_ = Overlay::None;
+    uint8_t skipped_ = 0;     // tracks
+    uint8_t loadFailed_ = 0;  // tracks whose file was there but could not be loaded
+    int missingTrack_ = -1;   // the first track of the selected file
+    char missingName_[kMaxFileName] = {};  // the file that the choices are for
+    char missingChoices_[kSimilarFiles][kMaxFileName] = {};
+    uint32_t missingBytes_[kSimilarFiles] = {};
+    int missingCount_ = 0, missingChoice_ = 0;  // missingCount_ is the entry that leads to the browser
+    uint32_t missingSeen_ = 0;  // the revision of the list that the choices are from
+    char missingError_[32] = {};
     struct BrowserList {
         uint16_t files[kMaxFiles];  // indexes into the loader's list for this type
         int count = 0;

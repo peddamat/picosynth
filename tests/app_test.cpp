@@ -3288,7 +3288,7 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Solo); ++o)
+        for (int o = 1; o <= int(Overlay::Missing); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});

@@ -739,6 +739,11 @@ void App::WatchKnobTap(const InputEvent& e) {
     }
     const KnobTap tap = tap_;
     tap_ = {};
+    // The second knob leads back to the files that are missing.
+    if (tap.knob == 1 && e.index == 1 && tap.turned <= kKnobTapTurn && Clock::now() - tap.since <= kKnobTap) {
+        ShowMissing();
+        return;
+    }
     if (tap.knob != 0 || e.index != 0 || tap.turned > kKnobTapTurn || selectedProject_ != tap.project ||
         Clock::now() - tap.since > kKnobTap)
         return;
@@ -815,6 +820,13 @@ bool App::MoveInList(Button direction) {
     }
     if (overlay == Overlay::Versions) {
         if (!sideways) SelectVersion(step);  // all of them are on the screen
+        return true;
+    }
+    if (overlay == Overlay::Missing) {
+        if (sideways)
+            SelectMissing(step);
+        else
+            SelectChoice(step);
         return true;
     }
     if (overlay == Overlay::Name) {
@@ -1014,7 +1026,7 @@ void App::LoadSelectedFile(const char* name, bool downmix) {
         return;
     ++load.serial;
     load.downmix = downmix;
-    load.unloadFirst = load.keepEngine = false;
+    load.unloadFirst = load.keepEngine = load.chosen = false;
     load.check = {};
     std::snprintf(load.name, sizeof load.name, "%s", name);
     load.wanted = true;  // ServiceLoader sends it
@@ -1147,8 +1159,14 @@ void App::HandleBrowserEncoder(int slot, float change) {
     PublishSampler();
 }
 
+// What the preview plays: the file of the browser, or the choice for a missing one.
+const char* App::PreviewFile() const {
+    if (Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::Missing) return BrowserFile();
+    return missingChoice_ < missingCount_ ? missingChoices_[missingChoice_] : nullptr;
+}
+
 void App::RequestPreview(std::chrono::milliseconds delay) {
-    if (!BrowserFile() && sampler_.listRead) return;  // a list that is still being read may bring one
+    if (!PreviewFile() && sampler_.listRead) return;  // a list that is still being read may bring one
     preview_.wanted = true;  // ServicePreview sends it
     preview_.due = Clock::now() + delay;
     DropPreview();
@@ -1174,7 +1192,9 @@ bool App::PreviewInTheWay(const char* name) {
 }
 
 void App::ServicePreview() {
-    if (Overlay(model_.overlay.load(std::memory_order_relaxed)) != Overlay::Browser) {
+    const Overlay overlay = Overlay(model_.overlay.load(std::memory_order_relaxed));
+    const bool missing = overlay == Overlay::Missing;
+    if (overlay != Overlay::Browser && !missing) {
         preview_.wanted = false;
         DropPreview();
         return;
@@ -1182,12 +1202,12 @@ void App::ServicePreview() {
     if (!preview_.wanted) return;
     core_.StopPreview();  // again, in case the queue was full
     if (Clock::now() < preview_.due || loadingTrack_ >= 0 || core_.PreviewBusy()) return;
-    const char* name = BrowserFile();
+    const char* name = PreviewFile();
     if (!name) {
         if (sampler_.listRead) preview_.wanted = false;
         return;
     }
-    if (sampler_.browser.type == BrowserState::Dx7) {
+    if (!missing && sampler_.browser.type == BrowserState::Dx7) {
         if (!BankReady()) return;  // ServiceBank is on it
         const Dx7Patch& patch = dx7Bank_->voices[voice_];
         float params[kNumParams];
@@ -1197,7 +1217,8 @@ void App::ServicePreview() {
         preview_.wanted = false;
         return;
     }
-    if (!loader_.RequestPreview(name, sampler_.browser.mono)) return;
+    const bool mono = missing ? sources_[missingTrack_ & 7].downmix : sampler_.browser.mono;
+    if (!loader_.RequestPreview(name, mono)) return;
     preview_.wanted = preview_.cancelled = false;
     std::snprintf(preview_.current, sizeof preview_.current, "%s", name);
     loadingTrack_ = kPreviewTrack;
@@ -1232,11 +1253,12 @@ void App::HandleLoadResult(const LoadResult& result) {
     if (file) {
         // The files of a project bring their checksums, and maybe a new path. That is not a change by the user,
         // so it must not lead to a question about unsaved changes.
-        const bool unchanged = load.keepEngine && WriteProject(CollectProject()) == savedProject_;
+        const bool unchanged = load.keepEngine && !load.chosen && WriteProject(CollectProject()) == savedProject_;
         // With another file in its place, the project goes on asking for the one it was made with.
         AssignFile(track, std::move(file), result.name, load.downmix, result.changed ? load.check : result.check);
         sources_[track].changed = result.changed;
         if (unchanged) savedProject_ = WriteProject(CollectProject());
+        loadFailed_ &= uint8_t(~(1u << track));
         sampler_.status = SamplerState::Status::Idle;
         return;
     }
@@ -1253,6 +1275,8 @@ void App::HandleLoadResult(const LoadResult& result) {
             return;
         }
     }
+    if (result.error != LoadError::CannotOpen) loadFailed_ |= uint8_t(1u << track);
+    if (load.chosen) std::snprintf(missingError_, sizeof missingError_, "%s", LoadErrorText(result.error));
     sampler_.status = SamplerState::Status::Error;
     std::snprintf(sampler_.message, sizeof sampler_.message, "%s", LoadErrorText(result.error));
 }
@@ -1306,6 +1330,7 @@ void App::ServiceLoader() {
         sampler_.status = SamplerState::Status::Loading;
     }
     changed = RefreshFileList() || changed;
+    changed = ServiceMissing() || changed;
     ServiceBank();
     if (loadingTrack_ == kPreviewTrack && !preview_.cancelled)
         sampler_.browser.preview = BrowserState::Preview::Loading;
@@ -1510,6 +1535,7 @@ void App::ApplyProject(const ProjectData& p) {
         ++load.serial;  // whatever is still on its way belongs to the old project
         load.wanted = load.unloadFirst = load.keepEngine = track.file[0] != 0;
         load.downmix = track.downmix;
+        load.chosen = false;
         load.check = track.check;
         std::memcpy(load.name, track.file, sizeof load.name);
 
@@ -1529,6 +1555,8 @@ void App::ApplyProject(const ProjectData& p) {
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
         SetTrim(t, track.trim);
     }
+    loadFailed_ = 0;
+    ForgetMissing();
     macros_ = {};
     std::copy(p.macros, p.macros + kNumMacros, macros_.macros);
     for (int t = 0; t < kNumTracks; ++t)
@@ -2284,6 +2312,9 @@ void App::RunAction(Action action) {
         case Action::OpenVersion: OpenVersion(); break;
         case Action::BackToFiles: model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); break;
         case Action::MixPatterns: MixPatterns(); break;
+        case Action::UseFile:
+        case Action::SkipFile:
+        case Action::SkipAllFiles: MissingAction(action); break;
         case Action::RenameProject: ShowNamePage(); break;
         case Action::DeleteProject: DeleteProject(); break;
         case Action::NameOk:
@@ -2367,6 +2398,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (overlay == Overlay::Name) {
                 NameKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Missing) {
+                MissingKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Browser) {
@@ -2659,6 +2694,8 @@ void App::Handle(const InputEvent& e) {
                     model_.repeatRate.store(uint8_t(next), relaxed);
                     PublishPattern();
                 }
+            } else if (overlay == Overlay::Missing) {
+                SelectChoice(dir);
             } else if (overlay == Overlay::Browser) {
                 if (sampler_.browser.type == BrowserState::Dx7)
                     SelectVoice(dir);
@@ -2907,6 +2944,8 @@ void App::Handle(const InputEvent& e) {
                     RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
                 } else if (overlay == Overlay::Versions) {
                     RunAction(Action::OpenVersion);
+                } else if (overlay == Overlay::Missing) {
+                    RunAction(Action::UseFile);
                 } else if (overlay == Overlay::Browser && sampler_.browser.type == BrowserState::Dx7) {
                     if (BankReady()) {
                         sources_[track].patch = dx7Bank_->voices[voice_];
@@ -2968,6 +3007,7 @@ void App::ReadUi(UiState& s) {
     s.muted = muted >> s.track & 1;
     s.mutedTracks = muted;
     s.soloTracks = solo;
+    s.missingTracks = model_.missing.load(relaxed);
     for (int t = 0; t < kNumTracks; ++t) {
         s.level[t] = model_.level[t].load(relaxed);
         s.pan[t] = model_.pan[t].load(relaxed);
@@ -3054,6 +3094,13 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = files.versions.selected > 0;
         panel.listDown = files.versions.selected + 1 < files.versions.count;
+    } else if (s.overlay == Overlay::Missing) {  // up and down the choices, sideways the files
+        const MissingState& m = files.missing;
+        panel.listOpen = panel.listSideways = true;
+        panel.listUp = m.count > 0 && m.choice > 0;
+        panel.listDown = m.count > 0 && m.choice < m.choiceCount;
+        panel.listLeft = m.selected > 0;
+        panel.listRight = m.selected + 1 < m.count;
     } else if (s.overlay == Overlay::Name) {  // the cursor
         panel.listOpen = panel.listSideways = true;
         panel.listLeft = !files.naming.busy && files.naming.place > 0;
@@ -3103,6 +3150,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.shiftHeld = s.shiftHeld;
     panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay);
     panel.holding = s.holding;
+    panel.missingTracks = s.missingTracks;
     panel.waitingTracks = uint8_t(s.waiting.muteMask | s.waiting.soloMask);
     panel.waitingMute = s.waiting.muteMask != 0;
     panel.waitingSolo = s.waiting.soloMask != 0;

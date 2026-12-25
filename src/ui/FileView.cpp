@@ -52,8 +52,15 @@ Title TitleOf(const UiState& s, int screen) {
 }
 
 Knob KnobOf(const UiState& s, int slot) {
-    if (slot != 0) return {};
     const ProjectState& p = ProjectOf(s);
+    if (slot == 1 && p.missing != 0) {  // the way back to the page for them
+        int tracks = 0;
+        for (int t = 0; t < kNumTracks; ++t) tracks += p.missing >> t & 1;
+        Knob k = MakeKnob("TAP: MISSING", 1.0f, 1);
+        std::snprintf(k.text, sizeof k.text, "%d track%s", tracks, tracks == 1 ? "" : "s");
+        return k;
+    }
+    if (slot != 0) return {};
     Knob k = MakeKnob(ParamName(0), p.count > 1 ? float(p.selected) / float(p.count - 1) : 0.0f);
     std::snprintf(k.text, sizeof k.text, "%d/%d", p.count > 0 ? p.selected + 1 : 0, p.count);
     return k;
