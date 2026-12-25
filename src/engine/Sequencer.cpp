@@ -581,9 +581,42 @@ bool SceneUsed(const SceneSlot& scene) {
     return used;
 }
 
+void MoveScene(SceneSlot (&scenes)[kNumScenes], int from, int to) {
+    if (from < to)
+        std::rotate(scenes + from, scenes + from + 1, scenes + to + 1);
+    else
+        std::rotate(scenes + to, scenes + from, scenes + from + 1);
+}
+
+int MovedScene(int index, int from, int to) {
+    if (index == from) return to;
+    if (index > from && index <= to) return index - 1;
+    if (index < from && index >= to) return index + 1;
+    return index;
+}
+
+bool SceneIsWhatPlays(const PatternBankSummary& bank, int scene, uint8_t mutedTracks) {
+    if ((bank.sceneFilledMask >> scene & 1) == 0 || bank.sceneMuted[scene] != mutedTracks) return false;
+    for (int t = 0; t < kNumTracks; ++t)
+        if ((bank.scenePattern[scene][t] & 3) != (bank.activePat[t] & 3)) return false;
+    return true;
+}
+
+int FreeSceneForCopy(const PatternBankSummary& bank) {
+    // An empty scene that plays, or is about to, must not get other contents.
+    const auto free = [&bank](int i) {
+        return (bank.sceneFilledMask >> i & 1) == 0 && i != bank.activeScene && i != bank.queuedScene;
+    };
+    for (int i = bank.editScene + 1; i < kNumScenes; ++i)
+        if (free(i)) return i;
+    for (int i = bank.editScene - 1; i >= 0; --i)
+        if (free(i)) return i;
+    return -1;
+}
+
 const char* SceneParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "SCENE", "BARS", "IN SONG", "CHANGE AT", "TRACK", "PATTERN", "MUTED", "",
+        "SCENE", "BARS", "IN SONG", "CHANGE AT", "TRACK", "PATTERN", "MUTED", "MOVE TO",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
@@ -593,6 +626,7 @@ float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track) {
     const int scene = bank.editScene & (kNumScenes - 1);
     switch (slot) {
         case kSceneSelect:
+        case kSceneMove:
             return float(scene) / float(kNumScenes - 1);
         case kSceneBars:
             return float(ClampInt(bank.sceneBars[scene], 1, kMaxSceneBars) - 1) / float(kMaxSceneBars - 1);
@@ -617,6 +651,7 @@ void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char*
     const int scene = bank.editScene & (kNumScenes - 1);
     switch (slot) {
         case kSceneSelect:
+        case kSceneMove:
             std::snprintf(text, size, "%d", scene + 1);
             break;
         case kSceneBars:

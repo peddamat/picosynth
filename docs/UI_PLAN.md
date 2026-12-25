@@ -1,6 +1,6 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a and 11b are done, 11c is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11e are done, 11f is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -65,8 +65,8 @@ table.
 | 11b | Action keys | | M | Done |
 | 11c | Step page | 11b | L | Done |
 | 11d | The printed `SHIFT` words | 11b, 11c | L | Done |
-| 11e | Song page | 11b | L | Next |
-| 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | |
+| 11e | Song page | 11b | L | Done |
+| 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Next |
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | |
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | |
@@ -120,11 +120,12 @@ are under "Printed words" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` covers every row, and undo followed by redo gives the same pattern for each of them.
 
-### 11e. Song page (`song.png`)
+### 11e. Song page (`song.png`) (done)
 
 `SCENE` opens it, `PATTERN` keeps its own page. It shows the scenes in the order they play, and the pattern and mute of
-each track in the chosen scene. New: `COPY`, and changing the place in the song. Storing, emptying and changing the bars
-exist since 3d, with `DUPLICATE` or `ERASE` + pad and the knobs. They get action keys, `STORE NOW` and `CLEAR`.
+each track in the chosen scene. The keys are `STORE NOW`, `COPY`, `CLEAR` and `SONG`. The knob `MOVE TO`, which is not in
+the drawing, changes the place in the song. Storing and emptying with `DUPLICATE` or `ERASE` + pad work as before. The
+reasons are under "Song page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` stores three scenes, plays them as a song and gets the same after saving and loading.
 

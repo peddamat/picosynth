@@ -1118,7 +1118,12 @@ static void TestStoreScenes() {
         const auto store = [&](int scene) {
             pad(mk3, scene);  // PATTERN: the pattern with the same number
             mk3.Press(Button::Scene);
-            held(mk3, Button::Duplicate, scene);
+            if (scene == 0) {
+                held(mk3, Button::Duplicate, scene);
+            } else {
+                mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+                mk3.Press(Button::Action1);  // STORE NOW
+            }
             turn(mk3, kSceneBars, -1.0f);
             waitFor("stored", [&] { return mk3.scene == scene && mk3.pattern == scene && mk3.knob[kSceneInSong] > 0.5f; });
             mk3.Press(Button::Pattern);
@@ -1148,7 +1153,7 @@ static void TestStoreScenes() {
     p = session(folder / "saved", [&](QueueMk3& mk3, auto& waitFor) { playSong(mk3, waitFor); });
     song(*p);
 
-    // The knobs of the SCENE screen, first for a scene that does not play.
+    // The knobs of the Song page, first for a scene that does not play.
     fs::remove(folder / "saved" / "PROJECT_001.monad");
     p = session(folder / "saved", [&](QueueMk3& mk3, auto& waitFor) {
         mk3.Press(Button::Scene);
@@ -1683,7 +1688,6 @@ struct AppProbe {
     struct Setup {
         View view = View::Sound;
         Overlay overlay = Overlay::None;
-        uint8_t focus = 0;
         PadMode padMode = PadMode::Pad;
         int variant = 0;
     };
@@ -1695,8 +1699,6 @@ struct AppProbe {
         App::Model& m = app->model_;
         m.view.store(int(s.view), relaxed);
         m.overlay.store(uint8_t(s.overlay), relaxed);
-        m.patternFocus.store(s.focus, relaxed);
-        m.transportFocus.store(s.focus, relaxed);
         m.padMode.store(uint8_t(s.padMode), relaxed);
         m.eventsMode.store(s.overlay == Overlay::Step, relaxed);  // otherwise a pad would have to be held
         if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
@@ -1760,6 +1762,7 @@ struct AppProbe {
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
+    static void TestSong(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1768,7 +1771,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation, m.patternFocus,
+            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
@@ -1830,9 +1833,9 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
     const auto isGroup = [](int input) { return input >= int(Button::Track1) && input < int(Button::Play); };
     char text[128];
     const auto where = [&](const char* what, int input) {
-        std::snprintf(text, sizeof text, "%s: %s %d, view %d, page %d.%d, pad mode %d, variant %d", what,
+        std::snprintf(text, sizeof text, "%s: %s %d, view %d, page %d, pad mode %d, variant %d", what,
                       input < kButtons ? "button" : "pad", input < kButtons ? input : input - kButtons, int(setup.view),
-                      int(setup.overlay), setup.focus, int(setup.padMode), setup.variant);
+                      int(setup.overlay), int(setup.padMode), setup.variant);
         return text;
     };
 
@@ -1840,7 +1843,8 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
     for (int input = 0; input < kButtons + 16; ++input) {
         if (input == int(Button::NavPush) || input == int(Button::Shift)) continue;  // no light, no effect of its own
         const bool changes = alone->after[input] != alone->before;
-        const bool stepPad = input >= kButtons && setup.padMode == PadMode::Step && setup.overlay != Overlay::Pattern;
+        const bool stepPad = input >= kButtons && setup.padMode == PadMode::Step && setup.overlay != Overlay::Pattern &&
+                             setup.overlay != Overlay::Song;
         const int level = lightOf(*alone, input).level;
         if (level == Light::Dim) CHECK(changes, "%s", where("dim, but does nothing", input));
         if (level == Light::Off && !isGroup(input) && !stepPad) CHECK(!changes, "%s", where("off, but does something", input));
@@ -1868,7 +1872,7 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
 
 // Which scenes are stored. A press does something on an empty one too, so the test above cannot tell them apart.
 static void TestSceneLights(const std::string& folder) {
-    AppProbe probe({View::Seq, Overlay::Pattern, 1, PadMode::Pad, 2}, folder);
+    AppProbe probe({View::Seq, Overlay::Song, PadMode::Pad, 2}, folder);
     const auto pads = [&] {
         const PanelLights l = LightsFor(probe.Panel());
         std::string text;
@@ -1894,7 +1898,7 @@ static void TestSceneLights(const std::string& folder) {
 void monad::AppProbe::TestMix(const std::string& folder) {
     const Button key = Button::Action1;
     const auto stateOf = [](AppProbe& probe) { return int(probe.Panel().keys[0].state); };
-    AppProbe probe({View::Seq, Overlay::Pattern, 0, PadMode::Pad, 0}, folder);
+    AppProbe probe({View::Seq, Overlay::Pattern, PadMode::Pad, 0}, folder);
     App& app = *probe.app;
     SeqTrackPattern (&bank)[kPatternSlots] = app.patternBank_[0];
     CHECK(TrackPatternHasSteps(app.pattern_.tracks[0]) && !TrackPatternHasSteps(bank[1]));
@@ -1939,7 +1943,7 @@ void monad::AppProbe::TestMix(const std::string& folder) {
 
 // A step pad: a short hit adds or removes a step, and holding it is about the knobs.
 void monad::AppProbe::TestStepPads(const std::string& folder) {
-    AppProbe probe({View::Seq, Overlay::None, 0, PadMode::Step, 0}, folder);
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
     App& app = *probe.app;
     App::Model& m = app.model_;
     SeqTrackPattern& track = app.pattern_.tracks[0];
@@ -2054,7 +2058,7 @@ void monad::AppProbe::TestStepPads(const std::string& folder) {
 
 // EVENTS keeps the page open, and the pads give the notes.
 void monad::AppProbe::TestStepPage(const std::string& folder) {
-    AppProbe probe({View::Seq, Overlay::None, 0, PadMode::Step, 0}, folder);
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
     App& app = *probe.app;
     App::Model& m = app.model_;
     SeqTrackPattern& track = app.pattern_.tracks[0];
@@ -2121,7 +2125,7 @@ void monad::AppProbe::TestStepPage(const std::string& folder) {
 // Every word that is printed on a pad and has a function. Numbers count from 0, on the MK3 from 1.
 void monad::AppProbe::TestShiftPads(const std::string& folder) {
     for (const PadMode mode : {PadMode::Pad, PadMode::Step}) {
-        AppProbe probe({View::Sound, Overlay::None, 0, mode, 0}, folder);
+        AppProbe probe({View::Sound, Overlay::None, mode, 0}, folder);
         App& app = *probe.app;
         SeqTrackPattern& track = app.pattern_.tracks[0];
         track = {};
@@ -2229,7 +2233,7 @@ void monad::AppProbe::TestShiftPads(const std::string& folder) {
     }
 
     // On the Step page COPY and PASTE are about the step.
-    AppProbe probe({View::Seq, Overlay::Step, 0, PadMode::Pad, 0}, folder);
+    AppProbe probe({View::Seq, Overlay::Step, PadMode::Pad, 0}, folder);
     App& app = *probe.app;
     SeqTrackPattern& track = app.pattern_.tracks[0];
     probe.Shifted(10);
@@ -2246,7 +2250,7 @@ void monad::AppProbe::TestShiftPads(const std::string& folder) {
 
 // What counts as one change.
 void monad::AppProbe::TestHistory(const std::string& folder) {
-    AppProbe probe({View::Seq, Overlay::None, 0, PadMode::Pad, 0}, folder);
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
     App& app = *probe.app;
     App::Model& m = app.model_;
     SeqTrackPattern& track = app.pattern_.tracks[0];
@@ -2308,6 +2312,190 @@ void monad::AppProbe::TestHistory(const std::string& folder) {
     // Not more than it can keep. The oldest ones go.
     for (int i = 0; i < 40; ++i) probe.Send(InputEvent::Type::StepToggle, i % 16, 1.0f);
     CHECK(history.UndoCount() == int(PatternHistory::kDepth));
+}
+
+// The scenes as a song, one audio period at a time, so that every switch can be checked to the step.
+void monad::AppProbe::TestSong(const std::string& folder) {
+    for (int from = 0; from < kNumScenes; ++from)
+        for (int to = 0; to < kNumScenes; ++to) {
+            SceneSlot scenes[kNumScenes];
+            for (int i = 0; i < kNumScenes; ++i) scenes[i].bars = uint8_t(i + 1);
+            std::vector<int> expected = {1, 2, 3, 4, 5, 6, 7, 8};
+            expected.erase(expected.begin() + from);
+            expected.insert(expected.begin() + to, from + 1);
+            MoveScene(scenes, from, to);
+            for (int i = 0; i < kNumScenes; ++i)
+                CHECK(scenes[i].bars == expected[size_t(i)] && scenes[MovedScene(i, from, to)].bars == i + 1, "%d to %d", from, to);
+        }
+
+    // Told apart by their mutes: scenes 1 to 3 are the song, 5 is stored but not in it, and the others are empty.
+    const auto setUp = [](AppProbe& probe) {
+        App& app = *probe.app;
+        for (SceneSlot& scene : app.scenes_) scene = EmptyScene();
+        for (const int i : {0, 1, 2, 4}) app.scenes_[i] = {uint8_t(1 << i), {}, uint8_t(i == 1 ? 2 : 1), i != 4};
+        app.pattern_.bpm = kSeqMaxBpm;
+        app.model_.muted = 1;
+        app.ScenesChanged();
+        app.PublishPattern();
+    };
+    const auto audio = [](AppProbe& probe) {
+        float out[kAudioFrames * 2];
+        App::AudioCallback(probe.app.get(), out, kAudioFrames);
+    };
+    // Until the step. At each change of scene: the step, and the mutes that tell which one it is.
+    const auto playTo = [&](AppProbe& probe, uint32_t step) {
+        std::vector<std::pair<int, int>> changes;
+        App& app = *probe.app;
+        while (app.core_.SeqStep() < step) {
+            const int muted = app.model_.muted;
+            audio(probe);
+            app.ServicePatternQueue();
+            if (app.model_.muted == muted) continue;
+            changes.push_back({int(app.core_.SeqStep()), app.model_.muted});
+            CHECK(app.scenes_[app.bank_.activeScene].mutedMask == app.model_.muted);
+            CHECK(app.bank_.sceneStartStep == app.core_.SeqStep(), "for the playhead on the screen");
+        }
+        return changes;
+    };
+    using Changes = std::vector<std::pair<int, int>>;
+    const auto key = [](AppProbe& probe, int i) { return int(probe.Panel().keys[i].state); };
+    const AppProbe::Setup setup{View::Sound, Overlay::Song, PadMode::Pad, 0};
+    constexpr Button kStore = Button::Action1, kCopy = Button(int(kStore) + 1), kClear = Button(int(kStore) + 2),
+                     kSong = Button::Action4;
+
+    for (const QuantizeMode quantize : {QuantizeMode::Bar, QuantizeMode::Half, QuantizeMode::Quarter, QuantizeMode::Off}) {
+        AppProbe probe(setup, folder);
+        setUp(probe);
+        probe.app->bank_.quantize = quantize;
+        CHECK(key(probe, 3) == ActionKey::Ready);
+        probe.Press(kSong);
+        CHECK(key(probe, 3) == ActionKey::On);
+        probe.Press(Button::Play);
+        CHECK((playTo(probe, 100) == Changes{{16, 2}, {48, 4}, {64, 1}, {80, 2}}), "CHANGE AT %d", int(quantize));
+    }
+    {  // Moving a scene does not change what plays, and the song goes on after its new place.
+        AppProbe probe(setup, folder);
+        App& app = *probe.app;
+        setUp(probe);
+        probe.Press(kSong);
+        probe.Press(Button::Play);
+        CHECK((playTo(probe, 20) == Changes{{16, 2}}) && app.bank_.activeScene == 1 && app.bank_.editScene == 1);
+        probe.Turn(kSceneMove, -1.0f);
+        CHECK(app.bank_.activeScene == 0 && app.bank_.editScene == 0 && app.model_.muted == 2);
+        CHECK((playTo(probe, 84) == Changes{{48, 1}, {64, 4}, {80, 2}}));  // 2, 1, 3
+        // The audio thread has already begun the next scene when this one moves.
+        playTo(probe, 108);
+        while (app.core_.SeqStep() < 112) audio(probe);
+        CHECK(app.model_.muted == 2);
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        CHECK(app.bank_.activeScene == 1 && app.model_.muted == 1);
+        playTo(probe, 124);
+        while (app.core_.SeqStep() < 128) audio(probe);
+        app.bank_.editScene = 2;  // scene 3, which begins now, goes to the front
+        InputEvent turn{InputEvent::Type::EncoderTurn, uint8_t(kSceneMove), -1.0f};
+        app.Handle(turn);
+        app.ServicePatternQueue();
+        CHECK(app.model_.muted == 4 && app.bank_.activeScene == 0, "%d", int(app.model_.muted));
+    }
+    {  // COPY
+        AppProbe probe(setup, folder);
+        App& app = *probe.app;
+        setUp(probe);
+        const auto order = [&] {
+            std::string s;
+            for (const SceneSlot& scene : app.scenes_) s += SceneUsed(scene) ? char('0' + scene.mutedMask) : '-';
+            return s;
+        };
+        app.scenes_[4].mutedMask = 5;
+        app.ScenesChanged();
+        CHECK(order() == "124-5---");
+        probe.Turn(kSceneSelect, 1.0f / 7.0f);
+        probe.Press(kCopy);
+        CHECK(order() == "12245---" && app.bank_.editScene == 2 && app.scenes_[2].bars == 2 && app.scenes_[2].inChain, "%s", order().c_str());
+        for (int i = 0; i < 3; ++i) probe.Press(kCopy);
+        CHECK(order() == "12222245" && app.bank_.editScene == 5, "%s", order().c_str());
+        CHECK(key(probe, 1) == ActionKey::Off, "all are in use");
+        probe.Press(kCopy);
+        CHECK(order() == "12222245");
+        app.bank_.activeScene = 7;
+        app.scenes_[0] = EmptyScene();
+        app.ScenesChanged();
+        CHECK(key(probe, 1) == ActionKey::Ready);
+        probe.Turn(kSceneSelect, 1.0f);
+        probe.Press(kCopy);
+        CHECK(order() == "22222455" && app.bank_.editScene == 7 && app.bank_.activeScene == 6, "%s", order().c_str());
+        app.scenes_[3] = EmptyScene();
+        app.bank_.activeScene = 3;
+        app.ScenesChanged();
+        CHECK(key(probe, 1) == ActionKey::Off, "the empty one plays");
+        app.bank_.activeScene = 0;
+        app.bank_.queuedScene = 3;
+        CHECK(FreeSceneForCopy(app.bank_) < 0, "the empty one is about to play");
+        app.bank_.queuedScene = -1;
+        app.bank_.editScene = 3;
+        app.ScenesChanged();
+        CHECK(key(probe, 1) == ActionKey::Off && key(probe, 2) == ActionKey::Off && key(probe, 0) == ActionKey::Ready);
+    }
+    {  // STORE NOW and CLEAR ask first if the scene has something.
+        AppProbe probe(setup, folder);
+        App& app = *probe.app;
+        setUp(probe);
+        CHECK(key(probe, 0) == ActionKey::Off, "it is what plays");
+        const uint32_t revision = app.scenesRevision_;
+        probe.Press(kStore);
+        CHECK(app.scenesRevision_ == revision && key(probe, 0) == ActionKey::Off);
+        app.bank_.activePat[5] = 3;
+        app.PublishBank();
+        CHECK(key(probe, 0) == ActionKey::Ready, "another pattern");
+        app.bank_.activePat[5] = 0;
+        app.PublishBank();
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        for (const Button b : {kStore, kClear}) {
+            const int i = int(b) - int(Button::Action1);
+            probe.Press(b);
+            CHECK(key(probe, i) == ActionKey::Asks && app.scenes_[1].mutedMask == 2);
+            probe.Turn(kSceneTrack, 0.2f);
+            CHECK(key(probe, i) == ActionKey::Ready && app.scenes_[1].mutedMask == 2, "anything else means no");
+            probe.Press(b);
+            probe.Press(Button::NavPush);  // plays it
+            CHECK(key(probe, i) != ActionKey::Asks && app.scenes_[1].mutedMask == 2 && app.bank_.activeScene == 1);
+            probe.Hit(0);
+            probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        }
+        probe.Press(kStore);
+        probe.Press(kStore);
+        CHECK(app.scenes_[1].mutedMask == 1 && app.scenes_[1].bars == 2 && key(probe, 0) == ActionKey::Off, "the bars stay");
+        probe.Press(kClear);
+        probe.Press(kClear);
+        CHECK(!SceneUsed(app.scenes_[1]) && key(probe, 2) == ActionKey::Off && app.bank_.editScene == 1);
+        probe.Press(kStore);
+        CHECK(app.scenes_[1].mutedMask == 1 && app.scenes_[1].inChain, "nothing was there, so no question");
+    }
+    {  // The song moves on, and the chosen scene with it. A question about the old one is over.
+        AppProbe probe(setup, folder);
+        App& app = *probe.app;
+        setUp(probe);
+        probe.Press(kSong);
+        probe.Press(Button::Play);
+        playTo(probe, 10);
+        probe.Press(kClear);
+        CHECK(key(probe, 2) == ActionKey::Asks);
+        playTo(probe, 20);
+        CHECK(app.bank_.editScene == 1 && key(probe, 2) == ActionKey::Ready);
+        probe.Press(kClear);
+        CHECK(SceneUsed(app.scenes_[0]) && SceneUsed(app.scenes_[1]));
+        // SELECT is the same switch, and from elsewhere it opens the page.
+        probe.Press(Button::Select);
+        CHECK(!app.bank_.songChain);
+        probe.Press(Button::ViewMix);
+        probe.Press(Button::Select);
+        CHECK(!app.bank_.songChain && Overlay(app.model_.overlay.load()) == Overlay::Song);
+        probe.Press(Button::Pattern);
+        CHECK(Overlay(app.model_.overlay.load()) == Overlay::Pattern);
+        probe.Press(Button::Scene);
+        probe.Press(Button::Scene);
+        CHECK(Overlay(app.model_.overlay.load()) == Overlay::None);
+    }
 }
 
 // Projects with the four keys alone.
@@ -2381,16 +2569,14 @@ static void TestActionKeys() {
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
-        for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, 0, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Step); ++o)
-            for (int focus = 0; focus < (Overlay(o) == Overlay::Pattern ? 2 : 1); ++focus)
-                setups.push_back({View((o + variant) % 4), Overlay(o), uint8_t(focus), PadMode((o + variant + focus) % 4),
-                                  variant});
-        setups.push_back({View::Seq, Overlay::None, 0, PadMode::Step, variant});
-        setups.push_back({View::Sound, Overlay::Pattern, 0, PadMode::Step, variant});
+        for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
+        for (int o = 1; o <= int(Overlay::Song); ++o)
+            setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
+        setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
+        setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
     }
-    setups.push_back({View::Seq, Overlay::None, 0, PadMode::Step, 3});
-    setups.push_back({View::Mix, Overlay::None, 0, PadMode::Step, 3});
+    setups.push_back({View::Seq, Overlay::None, PadMode::Step, 3});
+    setups.push_back({View::Mix, Overlay::None, PadMode::Step, 3});
     size_t every = 1;
 #ifdef __SANITIZE_THREAD__
     every = 12;  // an App takes 50 ms there, and none of these share anything
@@ -2412,6 +2598,7 @@ static void TestLights() {
     AppProbe::TestStepPage(folder.u8string());
     AppProbe::TestShiftPads(folder.u8string());
     AppProbe::TestHistory(folder.u8string());
+    AppProbe::TestSong(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

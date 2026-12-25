@@ -18,12 +18,14 @@ constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::None, Action::None},
                         {Action::MakeBundle, Action::SaveAsNew, Action::None, Action::None}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
+constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 
-const Page& PageOf(Overlay overlay, uint8_t patternFocus) {
+const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Step) return kStep;
-    if (overlay == Overlay::Pattern && patternFocus == 0) return kPattern;
+    if (overlay == Overlay::Song) return kSong;
+    if (overlay == Overlay::Pattern) return kPattern;
     return kDefault;
 }
 
@@ -41,6 +43,10 @@ const char* NameOf(Action action) {
         case Action::PasteStep: return "PASTE";
         case Action::ClearStep: return "CLEAR";
         case Action::CloseStep: return "DONE";
+        case Action::StoreScene: return "STORE NOW";
+        case Action::CopyScene: return "COPY";
+        case Action::ClearScene: return "CLEAR";
+        case Action::PlaySong: return "SONG";
         case Action::None:
         case Action::Count: break;
     }
@@ -49,22 +55,22 @@ const char* NameOf(Action action) {
 
 }  // namespace
 
-bool HasOwnActions(Overlay overlay, uint8_t patternFocus) { return &PageOf(overlay, patternFocus) != &kDefault; }
+bool HasOwnActions(Overlay overlay) { return &PageOf(overlay) != &kDefault; }
 
-bool HasShiftActions(Overlay overlay, uint8_t patternFocus) {
-    for (const Action action : PageOf(overlay, patternFocus).shifted)
+bool HasShiftActions(Overlay overlay) {
+    for (const Action action : PageOf(overlay).shifted)
         if (action != Action::None) return true;
     return false;
 }
 
-Action ActionOf(Overlay overlay, uint8_t patternFocus, int key, bool shift) {
-    const Page& page = PageOf(overlay, patternFocus);
-    return (shift && HasShiftActions(overlay, patternFocus) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
+Action ActionOf(Overlay overlay, int key, bool shift) {
+    const Page& page = PageOf(overlay);
+    return (shift && HasShiftActions(overlay) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
 }
 
 ActionKey ActionKeyOf(const UiState& s, int key) {
     ActionKey k;
-    k.action = ActionOf(s.overlay, s.patternFocus, key, s.shiftHeld);
+    k.action = ActionOf(s.overlay, key, s.shiftHeld);
     std::snprintf(k.name, sizeof k.name, "%s", NameOf(k.action));
     bool works = k.action != Action::None, on = false;
     switch (k.action) {
@@ -94,6 +100,15 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         }
         case Action::PasteStep: works = s.stepCopied; break;
         case Action::CloseStep: works = !s.stepHeld; break;  // the pad closes the page
+        case Action::StoreScene: works = !SceneIsWhatPlays(s.bank, s.bank.editScene & 7, s.mutedTracks); break;
+        case Action::CopyScene:
+            works = (s.bank.sceneFilledMask >> (s.bank.editScene & 7) & 1) != 0 && FreeSceneForCopy(s.bank) >= 0;
+            break;
+        case Action::ClearScene: works = (s.bank.sceneFilledMask >> (s.bank.editScene & 7) & 1) != 0; break;
+        case Action::PlaySong:
+            on = s.bank.songChain;
+            if (on) std::snprintf(k.name, sizeof k.name, "SONG ON");
+            break;
         case Action::MixPatterns: {
             const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
             works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&

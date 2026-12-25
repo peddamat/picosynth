@@ -331,6 +331,24 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`Copy` takes a pattern to any track or slot.** On the Step page it takes the step, like the key there. `Clear` is about
   the pattern there too, because the key `CLEAR` already does the step.
 
+## Song page (Milestone 11e, 24 December 2026)
+
+- **The number of a scene is its place in the song.** Pads, knobs, screen and project file agree without a second list,
+  and older versions play the file in the same order. The price: after `MOVE TO`, some pads have another scene.
+- **Moving a scene changes nothing that is heard.** The scene that plays, the one that waits and the chosen one keep
+  their contents and get their new number, and the song goes on after the new place.
+- **`COPY` puts the copy right after the original**, because the next part of a song is often a variation of the last
+  one. It needs an unused scene, so nothing is replaced and there is no question. The copy becomes the chosen one.
+- **`STORE NOW` and `CLEAR` ask for a second press if the scene is in use**, because scenes have no undo. `DUPLICATE` and
+  `ERASE` + pad do not ask: two hands are not an accident. When the song moves on, the question is over, because the
+  chosen scene can be another one now.
+- **The width of a card grows with its bars, but not in proportion.** Otherwise a scene of one bar next to one of 64
+  could not be read. The green line shows how far the scene is, not the time in seconds.
+- **The 4D encoder chooses a scene without playing it, and a push plays it.** Before, it changed the view underneath.
+- **A song also moves on with `CHANGE AT` = `OFF`**, at a bar line. Before, it stayed in its scene for ever. `OFF` is about
+  what one changes by hand.
+- **`SELECT` opens the Song page**, and on it and the `PATTERN` page it is the same switch as `SONG`.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is

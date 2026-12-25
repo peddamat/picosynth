@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <type_traits>
 
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
@@ -92,6 +93,7 @@ void App::PublishBank() {
     bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
     bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
     bank_.canPaste = patternCopied_ && !SamePattern(patternClipboard_, pattern_.tracks[track]);
+    bank_.sceneStartStep = sceneStartStep_;
     bank_.sceneFilledMask = bank_.sceneInSong = 0;
     for (int i = 0; i < kNumScenes; ++i) {
         const SceneSlot& scene = scenes_[i];
@@ -264,14 +266,17 @@ void App::MixPatterns() {
     ApplyPatternSlot(track, to);
 }
 
-void App::ApplyScene(int sceneIdx) {
+void App::ApplyScene(int sceneIdx, uint32_t startStep) {
     sceneIdx &= 7;
     const SceneSlot& sc = scenes_[sceneIdx];
     for (int t = 0; t < kNumTracks; ++t) TakePatternSlot(t, sc.patternIdx[t]);
-    if (bank_.editScene == bank_.activeScene) bank_.editScene = uint8_t(sceneIdx);
+    if (bank_.editScene == bank_.activeScene && bank_.editScene != sceneIdx) {
+        bank_.editScene = uint8_t(sceneIdx);
+        model_.asked.store(uint8_t(Action::None), std::memory_order_relaxed);  // it was about another scene
+    }
     bank_.activeScene = uint8_t(sceneIdx);
     bank_.queuedScene = -1;
-    sceneStartStep_ = core_.SeqStep();
+    sceneStartStep_ = startStep;
     model_.muted.store(sc.mutedMask, std::memory_order_relaxed);
     SyncTrackMutes();
     PublishPattern();
@@ -280,7 +285,7 @@ void App::ApplyScene(int sceneIdx) {
 void App::RequestScene(int sceneIdx) {
     sceneIdx &= 7;
     if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
-        ApplyScene(sceneIdx);
+        ApplyScene(sceneIdx, core_.SeqStep());
     } else {
         bank_.queuedScene = int8_t(sceneIdx);
         PublishBank();
@@ -313,6 +318,36 @@ void App::ClearScene(int sceneIdx) {
     ScenesChanged();
 }
 
+// What is about a scene stays with it, so the song goes on from the same one.
+void App::MoveScene(int from, int to) {
+    monad::MoveScene(scenes_, from, to);
+    const auto follow = [from, to](auto& scene) {
+        if (scene >= 0) scene = std::remove_reference_t<decltype(scene)>(MovedScene(scene, from, to));
+    };
+    follow(bank_.activeScene);
+    follow(bank_.queuedScene);
+    follow(bank_.editScene);
+    follow(planned_.scene);  // the audio thread may have done it already
+    ScenesChanged();
+}
+
+// Puts a copy right after the chosen scene, so that it can become the next part of the song.
+void App::CopyScene() {
+    const int from = bank_.editScene & 7, free = FreeSceneForCopy(bank_);
+    if (!SceneUsed(scenes_[from]) || free < 0) return;
+    const int to = free > from ? from + 1 : from;  // without room after it, the scene and those before it move forward
+    MoveScene(free, to);
+    scenes_[to] = scenes_[to - 1];
+    bank_.editScene = uint8_t(to);
+    ScenesChanged();
+}
+
+void App::ToggleSong() {
+    bank_.songChain = !bank_.songChain;
+    sceneStartStep_ = core_.SeqStep();
+    PublishBank();
+}
+
 // The audio thread may have the old contents already, for the next switch.
 void App::ScenesChanged() {
     ++scenesRevision_;
@@ -322,7 +357,8 @@ void App::ScenesChanged() {
 // What the next bar line, half or quarter will bring, if anything.
 App::PlannedSwitch App::PlanSwitch() const {
     PlannedSwitch plan;
-    const uint32_t every = bank_.quantize == QuantizeMode::Bar ? 16u : bank_.quantize == QuantizeMode::Half ? 8u : 4u;
+    // Without CHANGE AT, only the song is left here, and it moves on at a bar.
+    const uint32_t every = bank_.quantize == QuantizeMode::Quarter ? 4u : bank_.quantize == QuantizeMode::Half ? 8u : 16u;
     plan.atStep = (core_.SeqStep() / every + 1u) * every;
     plan.revision = pattern_.revision + scenesRevision_;
     plan.solo = model_.solo.load(std::memory_order_relaxed);
@@ -375,8 +411,7 @@ void App::ServicePatternQueue() {
         pattern_.switchId = nextSwitch_.id;
         if (done.scene >= 0) {
             const int8_t queued = bank_.queuedScene;
-            ApplyScene(done.scene);
-            sceneStartStep_ = done.atStep;
+            ApplyScene(done.scene, done.atStep);
             if (queued >= 0 && queued != done.scene) {  // picked since then, for the next time
                 bank_.queuedScene = queued;
                 PublishBank();
@@ -393,11 +428,10 @@ void App::ServicePatternQueue() {
     }
 
     if (!pattern_.playing || bank_.quantize == QuantizeMode::Off) {
-        if (planned_.Any()) SendSwitch({});
         if (!pattern_.playing) sceneStartStep_ = 0;  // the steps start from 0 again
         bool queued = false;
         if (bank_.queuedScene >= 0) {
-            ApplyScene(bank_.queuedScene);
+            ApplyScene(bank_.queuedScene, core_.SeqStep());
         } else {
             for (int t = 0; t < kNumTracks; ++t) {
                 if (bank_.queuedPat[t] < 0) continue;
@@ -406,9 +440,8 @@ void App::ServicePatternQueue() {
             }
         }
         if (queued) PublishPattern();
-        return;
     }
-    const PlannedSwitch plan = PlanSwitch();
+    const PlannedSwitch plan = pattern_.playing ? PlanSwitch() : PlannedSwitch{};
     if (plan.Any() ? plan != planned_ : planned_.Any()) SendSwitch(plan);
 }
 
@@ -447,9 +480,8 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
 
-    const bool sceneScreen =
-        Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern && model_.patternFocus.load(relaxed) == 1;
-    if (sceneScreen && (eraseHeld_ || dupHeld_)) {
+    const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    if (overlay == Overlay::Song && (eraseHeld_ || dupHeld_)) {
         if (pad >= kNumScenes) return;  // these pads are not scenes, and must not change steps or patterns from here
         if (eraseHeld_)
             ClearScene(pad);
@@ -478,12 +510,12 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
 
-    if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern) {
-        if (model_.patternFocus.load(relaxed) == 0 && pad < kPatternSlots) {
+    if (overlay == Overlay::Pattern || overlay == Overlay::Song) {
+        if (overlay == Overlay::Pattern && pad < kPatternSlots) {
             RequestPatternSlot(track, pad);
             return;
         }
-        if (sceneScreen && pad < kNumScenes) {
+        if (overlay == Overlay::Song && pad < kNumScenes) {
             SelectScene(pad);
             RequestScene(pad);
             return;
@@ -1719,17 +1751,17 @@ static float TurnStepped(float& knob, float value, int steps, float change) {
     return knob = Clamp01(knob + change);
 }
 
-// The knobs of the SCENE screen. They change the chosen scene, which is often not the one that plays.
+// The knobs of the Song page. They change the chosen scene, which is often not the one that plays.
 void App::TurnSceneKnob(int slot, float change) {
     const auto relaxed = std::memory_order_relaxed;
-    if (slot < 0 || slot > kSceneMuted || change == 0.0f) return;
+    if (slot < 0 || slot > kSceneMove || change == 0.0f) return;
     const int track = model_.track.load(relaxed);
     const int index = bank_.editScene & 7;
     SceneSlot& scene = scenes_[index];
     const bool live = index == (bank_.activeScene & 7);  // then it must also be heard
     const float before = SceneEncoderValue(slot, bank_, track);
     static constexpr int kSteps[kNumEncoders] = {
-        kNumScenes - 1, kMaxSceneBars - 1, 1, int(QuantizeMode::Count) - 1, kNumTracks - 1, kPatternSlots - 1, 1, 1};
+        kNumScenes - 1, kMaxSceneBars - 1, 1, int(QuantizeMode::Count) - 1, kNumTracks - 1, kPatternSlots - 1, 1, kNumScenes - 1};
     const int steps = kSteps[slot];
     const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
     // A switch follows the direction at once. Halfway round the knob would be a long way.
@@ -1766,6 +1798,9 @@ void App::TurnSceneKnob(int slot, float change) {
             }
             break;
         }
+        case kSceneMove:
+            MoveScene(index, value);
+            return;
     }
     ScenesChanged();
 }
@@ -2027,6 +2062,21 @@ void App::RunAction(Action action) {
         case Action::CloseStep:
             if (!model_.stepHeld.load(std::memory_order_relaxed)) SetEventsMode(false);
             break;
+        case Action::StoreScene:
+        case Action::ClearScene: {
+            const int scene = bank_.editScene & 7;
+            const bool store = action == Action::StoreScene, used = SceneUsed(scenes_[scene]);
+            const uint8_t muted = model_.muted.load(std::memory_order_relaxed);
+            if (store ? SceneIsWhatPlays(bank_, scene, muted) : !used) break;
+            if (used && !Confirmed(action)) break;
+            if (store)
+                StoreScene(scene);
+            else
+                ClearScene(scene);
+            break;
+        }
+        case Action::CopyScene: CopyScene(); break;
+        case Action::PlaySong: ToggleSong(); break;
         case Action::Count: break;
     }
 }
@@ -2149,7 +2199,7 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
-            if (overlay == Overlay::Pattern && model_.patternFocus.load(relaxed) == 1) {
+            if (overlay == Overlay::Song) {
                 TurnSceneKnob(slot, e.value);
                 break;
             }
@@ -2321,6 +2371,8 @@ void App::Handle(const InputEvent& e) {
                 if (model_.stepHeld.load(relaxed)) break;  // the held step stays
                 const int steps = SelectableSteps(pattern_.tracks[track]);
                 SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+            } else if (overlay == Overlay::Song) {
+                SelectScene(std::min(kNumScenes - 1, std::max(0, int(bank_.editScene) + dir)));
             } else if (overlay == Overlay::Pad) {
                 const int n = int(ScaleId::Count);
                 brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
@@ -2437,14 +2489,9 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Follow)) {
                 model_.follow.store(!model_.follow.load(relaxed), relaxed);
             } else if (e.index == uint8_t(Button::Pattern) || e.index == uint8_t(Button::Scene)) {
-                const uint8_t focus = e.index == uint8_t(Button::Pattern) ? 0 : 1;
-                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern &&
-                    model_.patternFocus.load(relaxed) == focus) {
-                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
-                } else {
-                    model_.patternFocus.store(focus, relaxed);
-                    model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
-                }
+                const Overlay page = e.index == uint8_t(Button::Pattern) ? Overlay::Pattern : Overlay::Song;
+                const bool open = Overlay(model_.overlay.load(relaxed)) == page;
+                model_.overlay.store(uint8_t(open ? Overlay::None : page), relaxed);
             } else if (e.index == uint8_t(Button::Browser)) {
                 const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Browser;
                 if (open && shiftHeld_) {
@@ -2510,13 +2557,11 @@ void App::Handle(const InputEvent& e) {
                     PublishPattern();
                 }
             } else if (e.index == uint8_t(Button::Select)) {
-                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Pattern) {
-                    bank_.songChain = !bank_.songChain;
-                    sceneStartStep_ = core_.SeqStep();
-                    PublishBank();
-                } else {
-                    model_.overlay.store(uint8_t(Overlay::Pattern), relaxed);
-                }
+                const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+                if (overlay == Overlay::Song || overlay == Overlay::Pattern)
+                    ToggleSong();
+                else
+                    model_.overlay.store(uint8_t(Overlay::Song), relaxed);
             } else if (e.index == uint8_t(Button::Tap)) {
                 HandleTapTempo();
             } else if (e.index == uint8_t(Button::Tempo) || e.index == uint8_t(Button::Swing) ||
@@ -2595,12 +2640,14 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::OctaveUp)) {
                 model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
             } else if (e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)) {
-                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), model_.patternFocus.load(relaxed),
-                                   e.index - int(Button::Action1), shiftHeld_));
+                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), e.index - int(Button::Action1), shiftHeld_));
             } else if (e.index == uint8_t(Button::NavPush)) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
                 if (overlay == Overlay::Macro) {
                     // Nothing. What is under this page must not change unseen.
+                } else if (overlay == Overlay::Song) {
+                    model_.asked.store(uint8_t(Action::None), relaxed);
+                    RequestScene(bank_.editScene & 7);
                 } else if (overlay == Overlay::Step) {
                     if (!model_.stepHeld.load(relaxed)) ToggleStep(track, model_.selectedStep[track].load(relaxed));
                 } else if (overlay == Overlay::Pad) {
@@ -2706,7 +2753,6 @@ void App::ReadUi(UiState& s) {
     s.automation = model_.automation.load(relaxed);
     s.stepFull = model_.stepFull.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
-    s.patternFocus = model_.patternFocus.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
     s.macros = uiMacros_.Read();
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
@@ -2770,13 +2816,12 @@ PanelState App::PanelFor(const UiState& s) {
     panel.macroAssign = s.macros.assigning;
     panel.dupHeld = s.dupHeld;
     panel.shiftHeld = s.shiftHeld;
-    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay, s.patternFocus);
+    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay);
     for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
     panel.performHeld = model_.performHeld.load(relaxed);
     panel.padsHeld = model_.padsHeld.load(relaxed);
     if (s.shiftHeld) panel.shiftPads = WorkingShiftPads(s);
     panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count[s.sampler->browser.type] > 0;
-    panel.patternFocus = s.patternFocus;
     panel.activePat = s.bank.activePat[s.track];
     panel.queuedPat = s.bank.queuedPat[s.track];
     panel.filledPats = s.bank.filledMask[s.track];

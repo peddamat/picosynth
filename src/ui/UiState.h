@@ -13,11 +13,12 @@
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
-enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7 };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8 };
 // Of the keys above the right screen, see ui/Actions.h.
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
+    StoreScene, CopyScene, ClearScene, PlaySong,
     Count
 };
 
@@ -67,7 +68,6 @@ struct UiState {
     bool dupHeld = false;
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
-    uint8_t patternFocus = 0;
     Action asked = Action::None;  // destroys something, and waits for a second press
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;

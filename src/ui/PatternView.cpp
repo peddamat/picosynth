@@ -14,45 +14,27 @@ int Selected(const UiState& s) { return s.selectedStep & (kSeqSteps - 1); }
 
 Title TitleOf(const UiState& s, int screen) {
     Title t;
-    const bool scenes = s.patternFocus == 1, copying = s.dupHeld && !scenes;
     if (screen == 0) {
         std::snprintf(t.text, sizeof t.text, "PATTERN %d", (s.bank.activePat[s.track] & 3) + 1);
         std::snprintf(t.detail, sizeof t.detail, "%s",
-                      copying              ? "pick where the copy goes"
-                      : s.lockActive       ? "LOCK is on"
-                      : s.patternFocus == 0 ? "pads 1-4 choose"
-                                           : "");
-        if (copying || s.lockActive) t.color = kNotice;
+                      s.dupHeld      ? "pick where the copy goes"
+                      : s.lockActive ? "LOCK is on"
+                                     : "pads 1-4 choose");
+        if (s.dupHeld || s.lockActive) t.color = kNotice;
         return t;
     }
     std::snprintf(t.text, sizeof t.text, "SCENE %d", (s.bank.activeScene & 7) + 1);
-    if (scenes && (s.eraseHeld || s.dupHeld)) {
-        std::snprintf(t.detail, sizeof t.detail, "%s", s.eraseHeld ? "pick a scene to empty" : "pick where to store it");
-        t.color = kNotice;
-        return t;
-    }
     if (s.asked == Action::MixPatterns) {
         std::snprintf(t.detail, sizeof t.detail, "Pattern %d has steps! Press again.", (s.bank.dupTarget & 3) + 1);
         t.color = kNotice;
         return t;
     }
-    std::snprintf(t.detail, sizeof t.detail, "%s", s.bank.songChain ? "SONG: plays the scenes in order"
-                                                   : scenes ? "pads 1-8 choose"
-                                                                         : "");
+    if (s.bank.songChain) std::snprintf(t.detail, sizeof t.detail, "SONG: plays the scenes in order");
     if (s.bank.songChain) t.color = kPlay;
     return t;
 }
 
-static Knob SceneKnobOf(const UiState& s, int slot) {
-    static constexpr int steps[kNumEncoders] = {
-        kNumScenes, kMaxSceneBars, 2, int(QuantizeMode::Count), kNumTracks, kPatternSlots, 2, 0};
-    Knob k = MakeKnob(SceneParamName(slot), SceneEncoderValue(slot, s.bank, s.track), steps[slot]);
-    FormatSceneParam(slot, s.bank, s.track, k.text, sizeof k.text);
-    return k;
-}
-
 Knob KnobOf(const UiState& s, int slot) {
-    if (s.patternFocus == 1) return SceneKnobOf(s, slot);
     static constexpr int steps[kNumEncoders] = {kPatternSlots, kSeqSteps, 0, 0, kNumScenes, int(QuantizeMode::Count), kPatternSlots, 0};
     const PatternState& pat = PatternOf(s);
     Knob k = MakeKnob(PatternOverlayParamName(slot),
@@ -111,8 +93,6 @@ void DrawScenes(Framebuffer& fb, const UiState& s, int) {
         const Rect card{i % 4 * kColumnW + 4, kScenes.y + 2 + i / 4 * (kCardH + 4), kColumnW - 8, kCardH};
         const bool active = (s.bank.activeScene & 7) == i, queued = s.bank.queuedScene == i;
         const bool filled = (s.bank.sceneFilledMask >> i & 1) != 0;
-        if (s.patternFocus == 1 && (s.bank.editScene & 7) == i)  // what the knobs change
-            fb.RoundFill({card.x - 2, card.y - 2, card.w + 4, card.h + 4}, 5, kTrackColors[s.track]);
         if (active || queued) {
             fb.RoundFill(card, 4, active ? kText : kNotice);
             fb.RoundFill({card.x + 2, card.y + 2, card.w - 4, card.h - 4}, 3, filled ? 0x282828 : kPanel);

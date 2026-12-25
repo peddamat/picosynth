@@ -35,6 +35,9 @@ struct SceneSlot {
 constexpr int kMaxSceneBars = 64;  // on the knob. A project file can have up to 255
 SceneSlot EmptyScene();
 bool SceneUsed(const SceneSlot& scene);  // differs from an empty one
+// Moves a scene to another place, and the ones between make room. Returns where the scene that was at `index` is now.
+void MoveScene(SceneSlot (&scenes)[kNumScenes], int from, int to);
+int MovedScene(int index, int from, int to);
 
 struct PatternBankSummary {
     uint8_t activePat[kNumTracks] = {};
@@ -50,7 +53,8 @@ struct PatternBankSummary {
     bool canPaste = false;                 // a copied pattern that is not the same as this one
     uint8_t sceneFilledMask = 0x0F;
     uint8_t sceneInSong = 0x0F;  // one bit per scene
-    uint8_t editScene = 0;       // the one that the knobs of the SCENE screen change
+    uint8_t editScene = 0;       // the one that the knobs of the Song page change
+    uint32_t sceneStartStep = 0;  // when the active one started
     uint8_t sceneBars[kNumScenes] = {4, 4, 4, 4, 4, 4, 4, 4};
     uint8_t sceneMuted[kNumScenes] = {};  // bit per track
     uint8_t scenePattern[kNumScenes][kNumTracks] = {};
@@ -204,8 +208,15 @@ float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float 
 void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
                                  StripMode stripMode, char* text, size_t size);
 
-// The knobs of the SCENE screen. The PATTERN screen has the PatternOverlay ones.
-enum SceneKnob { kSceneSelect, kSceneBars, kSceneInSong, kSceneQuantize, kSceneTrack, kScenePattern, kSceneMuted };
+// It has what plays now, so storing would change nothing.
+bool SceneIsWhatPlays(const PatternBankSummary& bank, int scene, uint8_t mutedTracks);
+// An unused scene for a copy of the chosen one, the nearest after it if there is one. -1: all are in use.
+int FreeSceneForCopy(const PatternBankSummary& bank);
+
+// The knobs of the Song page. The PATTERN page has the PatternOverlay ones.
+enum SceneKnob {
+    kSceneSelect, kSceneBars, kSceneInSong, kSceneQuantize, kSceneTrack, kScenePattern, kSceneMuted, kSceneMove
+};
 const char* SceneParamName(int slot);
 float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track);
 void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char* text, size_t size);

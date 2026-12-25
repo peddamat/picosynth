@@ -954,6 +954,7 @@ window.addEventListener('keydown', e => {
   if (k === 'b') { send('b:48:1'); return; }
   if (k === 'p') { send('b:49:1'); return; }
   if (k === 'i') { send('b:43:1'); return; }
+  if (k === 'o') { send(e.shiftKey ? 'b:42:1' : 'b:41:1'); return; }
   if (k === 'z') { send('b:23:1'); return; }
   if (k === 'x') { send('b:24:1'); return; }
   const semi = KEYS.indexOf(k);

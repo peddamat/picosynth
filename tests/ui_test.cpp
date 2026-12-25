@@ -146,7 +146,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(8));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Song) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -199,10 +199,11 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     const int slot = random(kPatternSlots);
                     s.bank.pages[t][slot] = uint8_t(1 + random(4));
                     s.bank.stepMask[t][slot] = uint64_t(random(32768)) << random(50) | uint64_t(random(256));
-                    s.patternFocus = uint8_t(random(2));
                     break;
                 }
-                case 23:
+                case 23: {
+                    const PatternBankSummary before = s.bank;
+                    s.bank.sceneStartStep = uint32_t(random(80));
                     s.bank.activeScene = uint8_t(random(kNumScenes));
                     s.bank.queuedScene = random(3) == 0 ? int8_t(-1) : int8_t(random(kNumScenes));
                     s.bank.quantize = QuantizeMode(random(int(QuantizeMode::Count)));
@@ -219,8 +220,23 @@ static void TestRandom(unsigned seed, Overlay stay) {
                         s.bank.sceneBars[i] = uint8_t(1 + random(255));
                         for (uint8_t& slot : s.bank.scenePattern[i]) slot = uint8_t(random(kPatternSlots));
                     }
-                    s.patternFocus = uint8_t(random(2));
+                    if (random(3) == 0) break;
+                    // Only one of these, because the others would hide that a key lacks it.
+                    const PatternBankSummary all = s.bank;
+                    s.bank = before;
+                    switch (random(9)) {
+                        case 0: s.bank.sceneStartStep = all.sceneStartStep; break;
+                        case 1: s.bank.activeScene = all.activeScene; break;
+                        case 2: s.bank.queuedScene = all.queuedScene; break;
+                        case 3: s.bank.songChain = all.songChain; break;
+                        case 4: s.bank.sceneFilledMask = all.sceneFilledMask; break;
+                        case 5: s.bank.sceneInSong = all.sceneInSong; break;
+                        case 6: s.bank.editScene = all.editScene; break;
+                        case 7: std::copy(all.sceneMuted, all.sceneMuted + kNumScenes, s.bank.sceneMuted); break;
+                        default: std::memcpy(s.bank.scenePattern, all.scenePattern, sizeof all.scenePattern); break;
+                    }
                     break;
+                }
                 case 24:
                     g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
                     g_sampler.channels = uint8_t(1 + random(2));
@@ -545,6 +561,19 @@ static void WritePictures(const std::string& folder) {
     s.overlay = Overlay::Pattern;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sauto_events.ppm", panel.screens[1]);
+    s.overlay = Overlay::Song;
+    s.bank.songChain = true;
+    s.bank.sceneInSong = 0x2F, s.bank.sceneFilledMask = 0x3F;
+    s.bank.activeScene = s.bank.editScene = 2;
+    s.bank.sceneBars[2] = s.bank.sceneBars[5] = 8;
+    for (int t = 0; t < kNumTracks; ++t) s.bank.filledMask[t] = uint8_t(1 + t % 3), s.bank.scenePattern[2][t] = uint8_t(t % 3);
+    s.bank.sceneMuted[2] = 0xA0;
+    g_audio.seqPlaying = true, g_audio.seqStep = 50;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssong_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/ssong_right.ppm", panel.screens[1]);
+    g_audio.seqPlaying = false;
+    s.bank = {};
     s.overlay = Overlay::None;
     s.automation = s.stepFull = g_pattern.playing = false;
     s.view = View::Sampler;
@@ -616,9 +645,10 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[5];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 5; ++i)
-        random[i] = std::thread(TestRandom, 7u + 1000u * i, i == 4 ? Overlay::Step : Overlay::None);
+    std::thread random[6];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 6; ++i)
+        random[i] = std::thread(TestRandom, 7u + 1000u * i,
+                                i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");
