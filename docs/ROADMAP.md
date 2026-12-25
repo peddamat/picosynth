@@ -231,7 +231,16 @@ It was built before Milestone 3:
 
 ### 6b. Auto-boot groovebox image (not started)
 
-Boots straight into `monad-pico`, with the final flash layout.
+Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
+computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
+
+1. Try on the board whether the USB port changes its role while running. Everything below depends on it. Done with the
+   MK3 (it works), open with a computer.
+2. Network (NCM), stereo sound and ADB on Windows 11, macOS and Linux, at `http://picosynth.local` without set-up.
+3. Start at power-on, find the MK3 or the computer, and take the MK3 back after a loose cable.
+4. A recovery copy of unsaved work, opened at the next start. After 11f.
+5. USB MIDI.
+6. Upload and download of the card's files in the web page. The check of `Origin` comes first.
 
 - **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown). Saved for the device, not per project, together with the pad sensitivity.
