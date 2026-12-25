@@ -216,6 +216,62 @@ bool DoublePattern(SeqTrackPattern& track) {
     return true;
 }
 
+bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
+    if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate) return false;
+    for (int i = 0; i < kSeqSteps; ++i) {
+        const SeqStep &x = a.steps[i], &y = b.steps[i];
+        if (x.note != y.note || x.velocity != y.velocity || x.prob != y.prob || x.gate != y.gate || x.condA != y.condA ||
+            x.condB != y.condB || x.ratchet != y.ratchet || x.active != y.active)
+            return false;
+        for (int l = 0; l < kStepLocks; ++l)
+            if (x.locks[l].slot != y.locks[l].slot || x.locks[l].value != y.locks[l].value) return false;
+    }
+    return true;
+}
+
+bool NudgePattern(SeqTrackPattern& track, int steps) {
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    const SeqTrackPattern before = track;
+    for (int i = 0; i < len; ++i) track.steps[(i + steps + len) % len] = before.steps[i];
+    if (SamePattern(track, before)) return false;
+    if (track.euclidK > 0) track.euclidRotate = uint8_t((track.euclidRotate % len + steps + len) % len);
+    return true;
+}
+
+bool TransposePattern(SeqTrackPattern& track, int semitones) {
+    bool any = false;
+    for (const SeqStep& step : track.steps) {
+        if (!step.active) continue;
+        const int note = int(step.note) + semitones;
+        if (note < 0 || note > 127) return false;
+        any = true;
+    }
+    for (SeqStep& step : track.steps)
+        if (step.active) step.note = uint8_t(int(step.note) + semitones);
+    return any;
+}
+
+bool ClearNotes(SeqTrackPattern& track) {
+    bool any = false;
+    for (SeqStep& step : track.steps) {
+        any |= step.active;
+        step.active = false;
+        step.condA = step.condB = 1;
+        step.ratchet = 1;
+    }
+    track.euclidK = 0;
+    return any;
+}
+
+bool ClearAllLocks(SeqTrackPattern& track) {
+    bool any = false;
+    for (SeqStep& step : track.steps) {
+        any |= LockCount(step) > 0;
+        ClearLocks(step);
+    }
+    return any;
+}
+
 const char* SeqParamName(int slot) {
     static const char* const names[kNumEncoders] = {
         "STEP", "VELOCITY", "CHANCE", "LENGTH", "NOTE LENGTH", "SWING", "EUCLID", "ROTATE",
@@ -608,7 +664,7 @@ float PatternOverlayEncoderValue(int slot, const PatternState& pat, const Patter
         case 2:
             return Clamp01(bank.mutateAmount);
         case 3:
-            return bank.hasUndo ? 1.0f : 0.0f;
+            return bank.undoCount == 0 ? 0.0f : float(bank.undoCount) / float(bank.undoCount + bank.redoCount);
         case 4:
             return Clamp01(float(bank.activeScene) / float(kNumScenes - 1));
         case 5:
@@ -640,7 +696,10 @@ void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternB
             std::snprintf(text, size, "%d%%", int(Clamp01(bank.mutateAmount) * 100.0f + 0.5f));
             break;
         case 3:
-            std::snprintf(text, size, "%s", bank.hasUndo ? "READY" : "NONE");
+            if (bank.redoCount > 0)
+                std::snprintf(text, size, "%d BACK", int(bank.redoCount));
+            else
+                std::snprintf(text, size, "%s", bank.undoCount > 0 ? "READY" : "NONE");
             break;
         case 4:
             std::snprintf(text, size, "S%d", int(bank.activeScene & 7u) + 1);

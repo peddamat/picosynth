@@ -46,7 +46,8 @@ struct PatternBankSummary {
     bool songChain = false;
     uint8_t dupTarget = 1;
     float mutateAmount = 0.25f;
-    bool hasUndo = false;
+    uint8_t undoCount = 0, redoCount = 0;  // changes of the selected track that can be taken back, or done again
+    bool canPaste = false;                 // a copied pattern that is not the same as this one
     uint8_t sceneFilledMask = 0x0F;
     uint8_t sceneInSong = 0x0F;  // one bit per scene
     uint8_t editScene = 0;       // the one that the knobs of the SCENE screen change
@@ -173,6 +174,13 @@ const char* StripModeName(StripMode mode);
 
 // Plays the pattern twice in one pass. Returns false if there is no room for that.
 bool DoublePattern(SeqTrackPattern& track);
+
+bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b);  // all 64 steps, also those beyond the length
+// These return false if there is nothing to change.
+bool NudgePattern(SeqTrackPattern& track, int steps);  // +1 or -1. What falls off one end comes back in at the other
+bool TransposePattern(SeqTrackPattern& track, int semitones);  // all notes or none, so the intervals stay
+bool ClearNotes(SeqTrackPattern& track);                       // the locks stay, and still move their knobs
+bool ClearAllLocks(SeqTrackPattern& track);
 
 // In which passes of the pattern a step plays: always, 1 of 2, 2 of 2, 1 of 4 to 4 of 4.
 constexpr int kNumConditions = 7;

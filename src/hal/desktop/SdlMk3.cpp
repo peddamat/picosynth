@@ -233,10 +233,11 @@ void SdlMk3::HandleKey(int key, bool down) {
     else if (key == SDL_SCANCODE_LEFT)
         press(Button::PagePrev);
     else if (key == SDL_SCANCODE_RIGHT) {
-        const bool twice = (SDL_GetModState() & KMOD_SHIFT) != 0;  // as with DUPLICATE held
-        if (twice) press(Button::Duplicate);
-        press(Button::PageNext);
+        const bool twice = (SDL_GetModState() & KMOD_SHIFT) != 0;  // SHIFT + DUPLICATE
+        if (twice) press(Button::Shift);
+        press(twice ? Button::Duplicate : Button::PageNext);
         if (twice) Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+        if (twice) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     } else if (key >= SDL_SCANCODE_F5 && key <= SDL_SCANCODE_F8) {
         PressActionKey(key - SDL_SCANCODE_F5);
     } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
@@ -251,11 +252,37 @@ void SdlMk3::HandleKey(int key, bool down) {
     }
 }
 
+// With Ctrl: SHIFT + pad, because there are no pads here.
+bool SdlMk3::HandleShiftPadKey(int key, bool shift) {
+    int pad = 0;  // counts from 0
+    switch (key) {
+        case SDL_SCANCODE_Z: pad = shift ? 1 : 0; break;
+        case SDL_SCANCODE_Y: pad = 1; break;
+        case SDL_SCANCODE_LEFT: pad = 6; break;
+        case SDL_SCANCODE_RIGHT: pad = 7; break;
+        case SDL_SCANCODE_DELETE:
+        case SDL_SCANCODE_BACKSPACE: pad = shift ? 9 : 8; break;
+        case SDL_SCANCODE_C: pad = 10; break;
+        case SDL_SCANCODE_V: pad = 11; break;
+        case SDL_SCANCODE_DOWN: pad = shift ? 14 : 12; break;
+        case SDL_SCANCODE_UP: pad = shift ? 15 : 13; break;
+        default: return false;
+    }
+    Push(InputEvent::Type::Button, int(Button::Shift), 1.0f);
+    Push(InputEvent::Type::PadHit, pad, 1.0f);
+    Push(InputEvent::Type::PadHit, pad, 0.0f);
+    Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    return true;
+}
+
 void SdlMk3::HandleEvent(const SDL_Event& e) {
     switch (e.type) {
         case SDL_QUIT: quit_ = true; break;
         case SDL_KEYDOWN:
         case SDL_KEYUP:
+            if (e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_CTRL) && !(e.key.keysym.mod & (KMOD_ALT | KMOD_GUI)) &&
+                !e.key.repeat && HandleShiftPadKey(e.key.keysym.scancode, (e.key.keysym.mod & KMOD_SHIFT) != 0))
+                break;
             if (!e.key.repeat && e.key.keysym.scancode < 512 && !(e.key.keysym.mod & (KMOD_ALT | KMOD_CTRL | KMOD_GUI)))
                 HandleKey(e.key.keysym.scancode, e.type == SDL_KEYDOWN);
             else if (e.type == SDL_KEYUP)

@@ -54,7 +54,7 @@ struct PanelState {
     uint16_t padsHeld = 0;    // that play a note or hold a step
     bool tapped = false;      // for a moment after each TAP
     bool beat = true;         // the first half of a beat, for lights that blink
-    bool canUndo = false;
+    uint16_t shiftPads = 0;   // with SHIFT, these do something. See ui/ShiftPads.h
     bool canPreview = false;  // the browser has a file to play
     uint8_t patternFocus = 0;  // PATTERN or SCENE opened the page
     uint8_t activePat = 0;

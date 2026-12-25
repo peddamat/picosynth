@@ -45,6 +45,7 @@ private:
 
     void Push(InputEvent::Type type, int index, float value);
     void HandleEvent(const SDL_Event& event);
+    bool HandleShiftPadKey(int key, bool shift);
     void HandleKey(int scancode, bool down);
     void PressActionKey(int key);  // 0 to 3, above the right screen
     void Touch(int encoder);

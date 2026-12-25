@@ -17,6 +17,7 @@
 #include "app/App.h"
 #include "check.h"
 #include "hal/Lights.h"
+#include "ui/ShiftPads.h"
 
 using namespace monad;
 
@@ -860,9 +861,10 @@ static void TestRecordAndDouble() {
     CHECK(gates[1] == SeqStep{}.gate, "%d", gates[1]);
 
     const auto twice = [&] {
+        mk3.Press(Button::Shift);
         mk3.Press(Button::Duplicate);
-        mk3.Press(Button::PageNext);
         mk3.Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     };
     CHECK(mk3.pages == 2);
     twice();
@@ -873,7 +875,8 @@ static void TestRecordAndDouble() {
     CHECK(doubled.length == 64 && p->tracks[0].activePattern == 0);
     for (int i = 0; i < 32; ++i) CHECK(SameStep(doubled.steps[i], doubled.steps[i + 32]), "step %d", i);
     mk3.Press(Button::Shift);
-    mk3.Press(Button::Variation);  // undo
+    pad(0, true);  // undo
+    pad(0, false);
     mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     waitFor("32 steps again", [&] { return mk3.pages == 2; });
     app->Stop();
@@ -883,7 +886,7 @@ static void TestRecordAndDouble() {
     std::filesystem::remove_all(folder);
 }
 
-// What SHIFT + VARIATION takes back belongs to one pattern slot, and must not end up in another.
+// What SHIFT + pad 1 takes back belongs to one pattern slot, and must not end up in another.
 static void TestUndo() {
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_undo_test_" + std::to_string(std::random_device()()));
@@ -908,7 +911,7 @@ static void TestUndo() {
         mk3.Push(InputEvent::Type::PadHit, p, 0.9f);
         mk3.Push(InputEvent::Type::PadHit, p, 0.0f);
     };
-    const auto twice = [&] { held(Button::Duplicate, [&] { mk3.Press(Button::PageNext); }); };
+    const auto twice = [&] { held(Button::Shift, [&] { held(Button::Duplicate, [] {}); }); };
     // The PATTERN screen stays open. Its fourth knob shows whether there is something to undo.
     const auto shows = [&](const char* what, int steps, int pages, bool canUndo) {
         waitFor(what, [&] { return mk3.steps == steps && mk3.pages == pages && (mk3.knob[3] > 0.5f) == canUndo; });
@@ -916,7 +919,7 @@ static void TestUndo() {
     // FOLLOW shows when everything before it has been handled, also if that changed nothing.
     const auto undo = [&] {
         const int follow = mk3.follow;
-        held(Button::Shift, [&] { mk3.Press(Button::Variation); });
+        held(Button::Shift, [&] { pad(0); });
         mk3.Press(Button::Follow);
         waitFor("undo handled", [&] { return mk3.follow != follow; });
     };
@@ -1645,12 +1648,21 @@ struct AppProbe {
     void Send(InputEvent::Type type, int index, float value) {
         app->Handle({type, uint8_t(index), value});
         app->ServicePerform();
+        const InputEvent event{type, uint8_t(index), value};
+        app->KeepHistory(&event);
         app->ServicePatternQueue();
+        app->KeepHistory(nullptr);
         app->ServicePage();
         app->ServiceStepHold();
     }
     void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
     void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
+    void Shifted(int pad) {
+        Press(Button::Shift);
+        Hit(pad);
+        Release(pad);
+        Press(Button::Shift, false);
+    }
     void Release(int pad) { Send(InputEvent::Type::PadHit, pad, 0.0f); }
     void Turn(int knob, float change) { Send(InputEvent::Type::EncoderTurn, knob, change); }
     // As if the pad had been down for so long.
@@ -1699,7 +1711,18 @@ struct AppProbe {
             app->pattern_.tracks[0].steps[17].active = true;
             app->stepClipboard_.note = 71;
             m.stepCopied.store(true, relaxed);
-            app->KeepForUndo(0, app->pattern_.tracks[0]);
+            app->patternClipboard_.steps[2].active = true;
+            app->patternCopied_ = true;
+            // Something to undo and something to do again.
+            for (int length : {63, 64}) {
+                app->pattern_.tracks[0].length = uint8_t(length);
+                app->PublishPattern();
+                app->KeepHistory(nullptr);
+                app->history_[0].EndRecording();
+            }
+            app->Undo(0);
+            app->pattern_.tracks[0].length = 64;
+            app->seen_[0] = app->pattern_.tracks[0];
             app->patternBank_[0][1].steps[4].active = true;
             app->bank_.filledMask[0] |= 2;
             std::strcpy(app->selectedProjectName_, "Night Bus.monad");
@@ -1717,6 +1740,7 @@ struct AppProbe {
             app->SelectStep(0, 20);
         }
         app->PublishPattern();
+        app->KeepHistory(nullptr);
         app->PublishMacros();
         app->PublishSampler();
         // As if the loader had looked, and in one variant found a file.
@@ -1734,6 +1758,8 @@ struct AppProbe {
     static void TestMix(const std::string& folder);
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
+    static void TestShiftPads(const std::string& folder);
+    static void TestHistory(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1742,7 +1768,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, m.automation, m.patternFocus,
+            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation, m.patternFocus,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
@@ -1750,7 +1776,7 @@ struct AppProbe {
         for (int t = 0; t < kNumTracks; ++t) {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
             s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
-                               a.hasUndo_[t], pattern.length});
+                               a.history_[t].UndoCount(), a.history_[t].RedoCount(), pattern.length});
             for (const SeqStep& step : pattern.steps) s.push_back((step.active ? step.note : -1) * 8 + LockCount(step));
         }
         return s;
@@ -2092,6 +2118,198 @@ void monad::AppProbe::TestStepPage(const std::string& folder) {
     CHECK(overlay() == Overlay::None && !m.eventsMode);
 }
 
+// Every word that is printed on a pad and has a function. Numbers count from 0, on the MK3 from 1.
+void monad::AppProbe::TestShiftPads(const std::string& folder) {
+    for (const PadMode mode : {PadMode::Pad, PadMode::Step}) {
+        AppProbe probe({View::Sound, Overlay::None, 0, mode, 0}, folder);
+        App& app = *probe.app;
+        SeqTrackPattern& track = app.pattern_.tracks[0];
+        track = {};
+        track.length = 12;
+        const auto set = [&](int step, int note) {
+            track.steps[step].active = true;
+            track.steps[step].note = uint8_t(note);
+        };
+        set(0, 40);
+        set(5, 52);
+        set(11, 60);
+        SetLock(track.steps[11], kCutoff, 0.3f);
+        track.steps[5].gate = 40;
+        app.PublishPattern();
+        app.KeepHistory(nullptr);
+        app.history_[0].Clear();
+        app.PublishBank();
+        const SeqTrackPattern start = track;
+        const auto lit = [&](int pad) {
+            probe.Press(Button::Shift);
+            const int level = LightsFor(probe.Panel()).pads[pad].level;
+            probe.Press(Button::Shift, false);
+            return level != Light::Off;
+        };
+        // Does it, takes it back and does it again.
+        const auto check = [&](int pad, auto expected) {
+            CHECK(lit(pad), "pad %d", pad);
+            probe.Shifted(pad);
+            CHECK(expected() && !SamePattern(track, start), "pad %d", pad);
+            const SeqTrackPattern after = track;
+            CHECK(app.history_[0].UndoCount() == 1 && lit(0) && !lit(1), "pad %d", pad);
+            probe.Shifted(0);
+            CHECK(SamePattern(track, start) && !lit(0) && lit(1), "undo of pad %d", pad);
+            probe.Shifted(1);
+            CHECK(SamePattern(track, after) && lit(0) && !lit(1), "redo of pad %d", pad);
+            probe.Shifted(0);
+        };
+        CHECK(!lit(0) && !lit(1) && !lit(11));
+        check(6, [&] { return track.steps[11].note == 40 && track.steps[10].note == 60 && track.steps[4].gate == 40 &&
+                              FindLock(track.steps[10], kCutoff) && !track.steps[0].active; });
+        check(7, [&] { return track.steps[0].note == 60 && FindLock(track.steps[0], kCutoff) && track.steps[1].note == 40 &&
+                              track.steps[6].gate == 40 && !track.steps[12].active; });
+        check(8, [&] { return !track.steps[0].active && !track.steps[11].active && FindLock(track.steps[11], kCutoff); });
+        check(9, [&] { return track.steps[11].active && LockCount(track.steps[11]) == 0; });
+        check(12, [&] { return track.steps[0].note == 39 && track.steps[11].note == 59 && track.steps[1].note == start.steps[1].note; });
+        check(13, [&] { return track.steps[0].note == 41 && track.steps[11].note == 61; });
+        check(14, [&] { return track.steps[0].note == 28 && track.steps[11].note == 48; });
+        check(15, [&] { return track.steps[0].note == 52 && track.steps[11].note == 72; });
+        for (int pad = 2; pad < 6; ++pad) {
+            CHECK(!lit(pad), "nothing is made for pad %d", pad);
+            probe.Shifted(pad);
+            CHECK(SamePattern(track, start) && app.padHeldCount_[pad] == 0);
+        }
+
+        // Copied to the pattern of another track.
+        CHECK(lit(10));
+        probe.Shifted(10);
+        CHECK(!lit(11), "it is the same pattern");
+        probe.Press(Button(int(Button::Track1) + 1));
+        const SeqTrackPattern other = app.pattern_.tracks[1];
+        CHECK(lit(11));
+        probe.Shifted(11);
+        CHECK(SamePattern(app.pattern_.tracks[1], start));
+        probe.Shifted(0);
+        CHECK(SamePattern(app.pattern_.tracks[1], other) && SamePattern(track, start));
+        probe.Shifted(1);
+        CHECK(SamePattern(app.pattern_.tracks[1], start));
+        probe.Press(Button::Track1);
+
+        // DOUBLE, on its button.
+        const auto pressDouble = [&] {
+            probe.Press(Button::Shift);
+            const bool on = LightsFor(probe.Panel())[Button::Duplicate].level != Light::Off;
+            probe.Press(Button::Duplicate);
+            probe.Press(Button::Duplicate, false);
+            probe.Press(Button::Shift, false);
+            return on;
+        };
+        CHECK(pressDouble() && track.length == 24 && track.steps[23].note == 60 && !app.dupHeld_);
+        const SeqTrackPattern doubled = track;
+        probe.Shifted(0);
+        CHECK(SamePattern(track, start));
+        probe.Shifted(1);
+        CHECK(SamePattern(track, doubled));
+        CHECK(pressDouble() && track.length == 48 && !pressDouble() && track.length == 48, "no room for 96 steps");
+
+        // One note at the end of the range stops them all, so that the intervals stay.
+        track = start;
+        set(2, 120);
+        app.PublishPattern();
+        CHECK(!lit(15) && lit(13));
+        const SeqTrackPattern high = track;
+        probe.Shifted(15);
+        CHECK(SamePattern(track, high));
+        // The knobs of a Euclidean pattern go on from where it was moved to.
+        track = {};
+        track.euclidK = 3;
+        track.length = 8;
+        ApplyEuclidean(track);
+        app.PublishPattern();
+        probe.Shifted(6);
+        const SeqTrackPattern moved = track;
+        ApplyEuclidean(track);
+        CHECK(track.euclidRotate == 7 && SamePattern(track, moved));
+    }
+
+    // On the Step page COPY and PASTE are about the step.
+    AppProbe probe({View::Seq, Overlay::Step, 0, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    probe.Shifted(10);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(!track.steps[1].active && !app.patternCopied_);
+    probe.Shifted(11);
+    CHECK(track.steps[1].active && track.steps[1].note == track.steps[0].note);
+    // ERASE and DUPLICATE decide what a pad does if they are held too. PERFORM as well.
+    probe.Press(Button::Shift);
+    probe.Press(Button::Erase);
+    probe.Hit(3);
+    CHECK(!track.steps[3].active && app.history_[0].UndoCount() == 2, "it erased one step");
+}
+
+// What counts as one change.
+void monad::AppProbe::TestHistory(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::None, 0, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    const PatternHistory& history = app.history_[0];
+    const SeqTrackPattern start = track;
+    for (int i = 0; i < 10; ++i) probe.Turn(1, -0.02f);
+    for (int i = 0; i < 10; ++i) probe.Turn(4, 0.02f);
+    CHECK(history.UndoCount() == 2, "%d changes for two knobs", history.UndoCount());
+    probe.Send(InputEvent::Type::StepToggle, 1, 1.0f);
+    probe.Send(InputEvent::Type::StepToggle, 2, 1.0f);
+    probe.Press(Button::Variation);
+    CHECK(history.UndoCount() == 5);
+    probe.Press(Button::Shift);
+    const SeqTrackPattern varied = track;
+    probe.Press(Button::Variation);
+    probe.Press(Button::Shift, false);
+    CHECK(SamePattern(track, varied) && history.UndoCount() == 5, "Navigate does not exist yet");
+
+    // The knob on the PATTERN page goes through all of it.
+    probe.Press(Button::Pattern);
+    probe.Turn(3, -0.2f);
+    CHECK(history.UndoCount() == 4 && history.RedoCount() == 1 && track.steps[2].active);
+    CHECK(!std::strcmp(probe.Panel().knobNames[3], "UNDO") && std::fabs(probe.Panel().encoders[3] - 0.8f) < 0.01f);
+    probe.Turn(3, -1.0f);
+    CHECK(SamePattern(track, start) && history.UndoCount() == 0);
+    probe.Turn(3, 1.0f);
+    CHECK(SamePattern(track, varied) && history.RedoCount() == 0);
+    probe.Turn(3, -0.2f);
+    probe.Turn(1, 1.0f / 63.0f);  // LENGTH
+    CHECK(history.RedoCount() == 0, "a new change ends what could be done again");
+    probe.Press(Button::Pattern);
+
+    // Everything that is recorded in one go, but not a button in between.
+    app.history_[0].Clear();
+    m.rec = true;
+    app.pattern_.playing = true;
+    const SeqTrackPattern silent = track;
+    for (int pad = 0; pad < 3; ++pad) {
+        probe.Hit(pad);
+        probe.Release(pad);
+    }
+    CHECK(history.UndoCount() == 1 && !SamePattern(track, silent));
+    probe.Shifted(0);
+    CHECK(SamePattern(track, silent));
+    probe.Hit(1);
+    probe.Press(Button::Rec);
+    probe.Press(Button::Rec);
+    probe.Hit(2);
+    CHECK(history.UndoCount() == 2, "two recordings");
+    probe.Press(Button::Rec);
+    m.automation = true;
+    probe.Press(Button::ViewMix);
+    for (int i = 0; i < 5; ++i) probe.Turn(1, 0.05f);
+    for (int i = 0; i < 5; ++i) probe.Turn(0, 0.05f);
+    CHECK(history.UndoCount() == 3, "AUTO, %d", history.UndoCount());
+    m.automation = false;
+    app.pattern_.playing = false;
+
+    // Not more than it can keep. The oldest ones go.
+    for (int i = 0; i < 40; ++i) probe.Send(InputEvent::Type::StepToggle, i % 16, 1.0f);
+    CHECK(history.UndoCount() == int(PatternHistory::kDepth));
+}
+
 // Projects with the four keys alone.
 static void TestActionKeys() {
     namespace fs = std::filesystem;
@@ -2192,6 +2410,8 @@ static void TestLights() {
     AppProbe::TestMix(folder.u8string());
     AppProbe::TestStepPads(folder.u8string());
     AppProbe::TestStepPage(folder.u8string());
+    AppProbe::TestShiftPads(folder.u8string());
+    AppProbe::TestHistory(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

@@ -202,6 +202,13 @@ sends the full screens again.
 3. Do it in `App::RunAction`. If it destroys something that cannot be undone, go on only if `Confirmed` returns true.
 4. Test it in `app_test`. `TestLights` presses the keys of every page.
 
+### Add a function to `SHIFT` + pad
+
+1. Add it to `PadEdit` in `ShiftPads.h` and to the pad in `ShiftPadOf`. The word stays the one printed on the MK3.
+2. If it only needs the pattern, do it in `EditPattern`, which returns false if nothing changed. The light follows from
+   that. Otherwise do it in `App::ShiftPadHit`, and say in `WorkingShiftPads` when it can do something.
+3. Add a line to `TestShiftPads` in `app_test`. Undo and redo need nothing: `App::KeepHistory` finds every change.
+
 ### Add a button
 
 1. Add it at the end of `Button` and move `Last`. The numbers are part of the web protocol, so never change them.
