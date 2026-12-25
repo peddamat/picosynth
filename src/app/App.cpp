@@ -979,11 +979,17 @@ void App::PublishPattern() {
 
 void App::Start() {
     if (running_.exchange(true)) return;
+    if (onCard_ && !onCard_(loader_.ProjectFolder())) {
+        loader_.SetNoCard(true);
+        continueLast_ = keepUnsaved_ = false;
+        model_.overlay.store(uint8_t(Overlay::NoCard), std::memory_order_relaxed);
+    }
     loader_.Start();
     bool filesGiven = false;
     for (const LoadedFile& file : trackFile_) filesGiven = filesGiven || bool(file);
+    if (filesGiven) keepUnsaved_ = false;  // there may be a copy from before
     if (continueLast_ && !filesGiven) {  // before the lists, which can take long
-        projectBusy_ = loader_.RequestLastProject();
+        projectBusy_ = opening_ = keepUnsaved_ ? loader_.RequestRecovered() : loader_.RequestLastProject();
         if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
     }
     loader_.RequestList();
@@ -994,11 +1000,13 @@ void App::Start() {
 }
 
 void App::Stop() {
-    running_ = false;
+    const bool ran = running_.exchange(false);
     if (inputThread_.joinable()) inputThread_.join();
     if (uiThread_.joinable()) uiThread_.join();
     StopStems();
     loader_.Stop();
+    // Not while the last project was still being read: what is here then is only the greeting.
+    if (ran && keepUnsaved_ && !opening_) loader_.StoreRecovery(*MakeRecovery());
 }
 
 void App::AudioCallback(void* user, float* stereo, size_t frames) {
@@ -1735,6 +1743,16 @@ void App::ServiceProjects() {
             HandleNameResult(result);
             continue;
         }
+        opening_ = false;
+        if (result.recovered) {
+            ApplyProject(*project);
+            savedProject_.clear();  // it is in no project file
+            std::memcpy(projectName_, result.name, sizeof projectName_);
+            if (result.name[0]) std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+            seenProjects_ = 0;
+            state.status = ProjectState::Status::Recovered;
+            continue;
+        }
         if (result.atStart && result.name[0] == 0) {
             state.status = ProjectState::Status::Idle;
             continue;
@@ -2028,8 +2046,12 @@ void App::InputLoop() {
         ServiceLoader();
         ServiceProjects();
         ServiceVersions();
+<<<<<<< HEAD
         ServiceSounds();
         ServiceFiles();
+=======
+        ServiceRecovery();
+>>>>>>> origin/backlog
     }
 }
 
@@ -2468,6 +2490,11 @@ static bool Declines(const InputEvent& e) {
 
 void App::Handle(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
+    if (Overlay(model_.overlay.load(relaxed)) == Overlay::NoCard) {  // a message, and one way on
+        if (e.type == InputEvent::Type::Button && e.index == uint8_t(Button::Play) && e.value >= 0.5f)
+            model_.overlay.store(uint8_t(Overlay::None), relaxed);
+        return;
+    }
     const int track = model_.track.load(relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
     if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);

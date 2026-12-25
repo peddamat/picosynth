@@ -263,6 +263,10 @@ void LightStrip(const PanelState& s, Held held, PanelLights& l) {
 
 PanelLights LightsFor(const PanelState& s) {
     PanelLights l;
+    if (s.overlay == Overlay::NoCard) {  // nothing else works
+        l[Button::Play] = {Light::kWhite, Light::Bright};
+        return l;
+    }
     const Held held = HeldButton(s);
     if (held == Held::Nothing)
         LightButtons(s, l);

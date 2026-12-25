@@ -190,7 +190,8 @@ mainly files, projects, SoundFont voices and the web controller's buffers, and n
 `src/hal/linux/main.cpp` starts in this order:
 
 1. Read the options, install signal handlers, set the CPU governor to `performance`.
-2. Open the controller. `--auto` takes the MK3 if one is connected, otherwise the web controller on port 8080.
+2. Open the controller. `--auto` takes the MK3 if one is connected, otherwise the web controller on port 8080. `--mk3`
+   waits until there is one (`Mk3Usb::TryOpen`, `Mk3Watch`).
 3. Create the `App`, set its folders and the loader's priority. Load `--wav` files.
 4. Start audio. If ALSA fails, `LinuxNullAudioBackend` keeps the clock running without sound.
 5. `App::Start`: the loader, then the input and UI threads.

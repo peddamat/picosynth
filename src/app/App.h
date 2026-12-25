@@ -53,6 +53,11 @@ public:
 
     // Before Start only: open the project that was last loaded or saved. Not if LoadFile has put something on a track.
     void SetContinueLast(bool on) { continueLast_ = on; }
+    // Before Start only: keep unsaved work in a file, and go on with it at the next start. See Recovery.cpp.
+    void SetKeepUnsaved(bool on) { keepUnsaved_ = on; }
+    // Before Start only: says if a folder is on a card. If the one for projects is not, a page says so and nothing is
+    // saved.
+    void SetCardCheck(bool (*onCard)(const std::string& folder)) { onCard_ = onCard; }
 
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
     bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
@@ -307,6 +312,8 @@ private:
     void LoadSelectedProject();
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
     void NewProject();
+    void ServiceRecovery();
+    std::unique_ptr<Recovery> MakeRecovery() const;
     void StartUnnamed(const ProjectData& project, ProjectState::Status status);
     const char* VersionsName() const;
     void ShowVersions();
@@ -476,6 +483,17 @@ private:
     std::string savingProject_;
     bool projectBusy_ = false;
     bool continueLast_ = false;
+    bool keepUnsaved_ = false;
+    bool opening_ = false;  // the last project is still being read
+    bool (*onCard_)(const std::string&) = nullptr;
+    struct RecoveryState {
+        // Written this long after the last change, and this often while changes go on. The tests shorten them.
+        std::chrono::milliseconds quiet{3000}, most{30000}, look{1000};
+        std::chrono::steady_clock::time_point next{}, first{}, last{};
+        bool pending = false;
+        std::unique_ptr<unsigned char[]> seen, now;  // a ProjectData each, to compare byte by byte
+    };
+    RecoveryState recovery_;
     char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
     std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
     std::chrono::steady_clock::time_point versionsCompared_{};

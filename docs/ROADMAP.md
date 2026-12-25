@@ -18,8 +18,8 @@ Each task should keep all tests passing and add tests of its own.
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
-| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Planned in `IMAGE_PLAN.md`, waits for the owner |
-| 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **In progress.** Tasks and state in `IMAGE_PLAN.md`, nothing tried on the board yet |
+| 7. Tracker synth engines | Tables and new engines (`TRACKER_ENGINES_PLAN.md`) | The owner's answer | Not started, plan proposed |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a to 10g and 10i done |
@@ -31,7 +31,8 @@ Each task should keep all tests passing and add tests of its own.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
 3. **11 on the real MK3**: the owner tries the pages, buttons and lights, with the questions in section 5 of `docs/UI_PLAN.md`.
    All tasks of that milestone are merged.
-4. **6b**: the owner decides on `docs/IMAGE_PLAN.md`. `boardtest role` with a PC (step 0 there) passed.
+4. **6b**: the owner reviews the decisions in section 9 of `docs/IMAGE_PLAN.md`, flashes an image and tries what section 8
+   lists as written.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
 ## Milestone 1: Desktop scaffold (done)
@@ -242,7 +243,7 @@ It was built before Milestone 3:
   - Stock kernel has `preempt no` and `usb sound NO` (`snd-usb-audio` missing), so neither the real-time check nor Part 2 (`boardtest sound`) can run on stock.
   - Building the minimal SPI NAND image (Milestone 6a) now frees ~35+ MB RAM, enables `PREEMPT` / `snd-usb-audio` / `hidraw` / `performance` governor, and lets us finish full `boardtest` Part 1 + Part 2 before writing Milestones 3–5.
 
-### 6b. Auto-boot groovebox image (not started)
+### 6b. Auto-boot groovebox image (in progress)
 
 Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
 computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
@@ -260,9 +261,10 @@ The tasks 6b-1 to 6b-11, their order and the open decisions are in `docs/IMAGE_P
 - **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown). Saved for the device, not per project, together with the pad sensitivity.
 
-## Milestone 7: Tracker synth engines (not started)
+## Milestone 7: Tracker synth engines (plan waits for the owner)
 
-The number is kept free for them. Needs a plan.
+Proposed in `docs/TRACKER_ENGINES_PLAN.md` on 25 December 2026, waiting for the owner: tables for every engine first,
+then the engines `WAVE` and `HYPER`, and perhaps `BRAIDS`.
 
 ## Milestone 8: Project format 2 and demo songs (in progress, one PR per task)
 

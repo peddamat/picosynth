@@ -29,6 +29,12 @@ void App::ExportStems() {
     ProjectState& state = sampler_.project;
     model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // shows how it goes
     if (stems_) return;  // one at a time
+    if (loader_.NoCard()) {  // the render writes its files itself, and they would be in the flash
+        state.status = ProjectState::Status::Error;
+        std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(LoadError::NoCard));
+        PublishSampler();
+        return;
+    }
     for (const TrackLoad& load : loads_)
         if (load.wanted) {
             state.status = ProjectState::Status::Error;
@@ -44,9 +50,11 @@ void App::ExportStems() {
     stemPercent_ = 0;
     stemCancel_ = false;
     state.status = ProjectState::Status::Exporting;
-    stemThread_ = std::thread([this, setup = loader_.ThreadSetup()] {
+    stemThread_ = std::thread([this, setup = loader_.ThreadSetup(), flush = loader_.Flush()] {
         if (setup) setup();  // the priority of the loader, below the sound
-        stemDone_ = RenderStems(*stems_, stemPercent_, stemCancel_) ? 1 : -1;
+        const bool good = RenderStems(*stems_, stemPercent_, stemCancel_);
+        if (flush) flush();  // out of the system's cache, as after a save
+        stemDone_ = good ? 1 : -1;
     });
     PublishSampler();
 }

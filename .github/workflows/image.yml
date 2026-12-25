@@ -33,14 +33,16 @@ jobs:
             lz4 mtd-utils ninja-build patch python3 python-is-python3 rsync texinfo \
             u-boot-tools unzip wget
 
-      - name: Build static Cortex-A7 boardtest
+      - name: Build static Cortex-A7 monad-pico and boardtest
         run: |
           cmake -S . -B build-arm -G Ninja \
             -DMONAD_DESKTOP=OFF -DMONAD_TESTS=OFF -DMONAD_BOARDTEST=ON \
             -DCMAKE_TOOLCHAIN_FILE=cmake/arm-cortex-a7.cmake
-          cmake --build build-arm --target boardtest --parallel
-          count=$(arm-linux-gnueabihf-objdump -d build-arm/boardtest/boardtest | grep -cE "vmaxnm|vminnm|vrint|vsel" || true)
-          test "$count" -eq 0
+          cmake --build build-arm --target monad-pico boardtest --parallel
+          for bin in build-arm/monad-pico build-arm/boardtest/boardtest; do
+            count=$(arm-linux-gnueabihf-objdump -d "$bin" | grep -cE "vmaxnm|vminnm|vrint|vsel" || true)
+            test "$count" -eq 0
+          done
 
       - name: Build minimal SPI NAND image
         run: |

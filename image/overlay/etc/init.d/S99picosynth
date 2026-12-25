@@ -1,10 +1,11 @@
 #!/bin/sh
-# Starts the groovebox on the MK3 at boot, and starts it again if it fails or the MK3 is not there yet.
+# Starts the groovebox on the MK3 at boot, and starts it again if it fails. The program itself waits for the MK3.
 # A copy in /root wins over the one in the image, so that a new build can be tried with scp.
 # "touch /userdata/no_autostart" keeps it off, for boardtest.
+# tests/start_script_test.sh runs this file with a stand-in program.
 
 BIN="${PICOSYNTH_BIN:-/root/monad-pico}"
-[ -x "$BIN" ] || BIN=/usr/local/bin/monad-pico
+[ -x "$BIN" ] || BIN="${PICOSYNTH_IMAGE_BIN:-/usr/local/bin/monad-pico}"
 OFF="${PICOSYNTH_OFF:-/userdata/no_autostart}"
 LOG="${PICOSYNTH_LOG:-/tmp/picosynth.log}"
 PID="${PICOSYNTH_PID:-/var/run/picosynth.pid}"
@@ -18,25 +19,34 @@ case "$1" in
 start)
     [ -x "$BIN" ] && [ ! -e "$OFF" ] || exit 0
     # Only one program can have the MK3.
-    [ -z "$(loop)" ] && ! pidof monad-pico >/dev/null || exit 0
+    [ -z "$(loop)" ] && ! pidof "$(basename "$BIN")" >/dev/null || exit 0
     setsid "$0" run </dev/null >/dev/null 2>&1 &
     ;;
 run)
     echo $$ > "$PID"
     child=
     stopping=
+    failures=0
+    rm -f "$LOG.first" "$LOG.old"
     # SIGTERM only, never SIGKILL: a screen transfer that is cut short locks both screens until a power cycle.
     trap 'stopping=1; [ -n "$child" ] && kill "$child" 2>/dev/null' TERM
     while [ -z "$stopping" ]; do
-        # One old log is kept, so that a failure can still be read after the restart.
-        [ -f "$LOG" ] && mv -f "$LOG" "$LOG.old"
-        "$BIN" --mk3 > "$LOG" 2>&1 &
+        "$BIN" --mk3 --require-mount > "$LOG" 2>&1 &
         child=$!
         wait "$child"
         status=$?
         [ -z "$stopping" ] || break
         [ "$status" -ne 0 ] || break
-        sleep 2
+        # The first failure is often the cause and the later ones its results. So it is kept, and so is the last one.
+        failures=$((failures + 1))
+        echo "S99picosynth: failure $failures, exit status $status, $(cut -d ' ' -f 1 /proc/uptime) s after the start" >> "$LOG"
+        if [ "$failures" -eq 1 ]; then
+            { echo "--- kernel log:"; dmesg 2>/dev/null | tail -n 40; } >> "$LOG"
+            mv -f "$LOG" "$LOG.first"
+        else
+            mv -f "$LOG" "$LOG.old"
+        fi
+        sleep "${PICOSYNTH_WAIT:-2}"
     done
     # A signal ends "wait" early. Stay until the program has closed the screens.
     [ -z "$child" ] || wait "$child" 2>/dev/null

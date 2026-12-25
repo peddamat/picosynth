@@ -50,7 +50,8 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp
-    src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp src/app/StemRender.cpp src/app/SampleLoader.cpp src/app/ShiftPage.cpp src/app/SoundPage.cpp
+    src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp
+    src/app/StemRender.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/ShiftPage.cpp src/app/SoundPage.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
@@ -61,7 +62,7 @@ add_library(monad_core STATIC
     src/ui/AutomationView.cpp src/ui/ShiftButtons.cpp src/ui/ShiftPads.cpp src/ui/ShiftView.cpp src/ui/SongView.cpp
     src/ui/StepView.cpp
     src/ui/Actions.cpp src/ui/Theme.cpp src/ui/TransportView.cpp src/ui/Ui.cpp src/ui/VersionsView.cpp
-    src/ui/NameEdit.cpp src/ui/NameView.cpp src/ui/SnapshotView.cpp src/ui/MissingView.cpp)
+    src/ui/NameEdit.cpp src/ui/NameView.cpp src/ui/SnapshotView.cpp src/ui/MessageView.cpp src/ui/MissingView.cpp)
 target_include_directories(monad_core PUBLIC src)
 target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})
 target_link_libraries(monad_core PUBLIC daisysp_used clouds_used plaits_used msfa_used Threads::Threads)
@@ -140,5 +141,18 @@ if(MONAD_TESTS)
         target_compile_options(mk3_test PRIVATE -Wall -Wextra)
         add_test(NAME mk3_test COMMAND mk3_test)
         set_tests_properties(mk3_test PROPERTIES TIMEOUT 60)
+
+        if(NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
+            set(START_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/image/overlay/etc/init.d/S99picosynth)
+            add_test(NAME start_script_test
+                     COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/start_script_test.sh ${START_SCRIPT})
+            set_tests_properties(start_script_test PROPERTIES TIMEOUT 120)
+            find_program(BUSYBOX busybox)  # the board's shell
+            if(BUSYBOX)
+                add_test(NAME start_script_test_busybox
+                         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/start_script_test.sh ${START_SCRIPT} "busybox sh")
+                set_tests_properties(start_script_test_busybox PROPERTIES TIMEOUT 120)
+            endif()
+        endif()
     endif()
 endif()

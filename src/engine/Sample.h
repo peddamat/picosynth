@@ -58,7 +58,8 @@ enum class LoadError {
     ReadFailed,
     WriteFailed,
     FileMissing,
-    Cancelled
+    Cancelled,
+    NoCard
 };
 const char* LoadErrorText(LoadError error);
 

@@ -14,6 +14,7 @@
 #include "app/App.h"
 #include "hal/AudioFallback.h"
 #include "hal/linux/AlsaBackend.h"
+#include "hal/linux/Card.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
@@ -70,7 +71,7 @@ int Usage(FILE* out) {
     std::fprintf(out,
                  "monad-pico (Linux)\n"
                  "  --auto        use MK3 USB if connected, else web UI (default)\n"
-                 "  --mk3         force Maschine MK3 USB (hidraw + usbdevfs)\n"
+                 "  --mk3         Maschine MK3 USB only (hidraw + usbdevfs), and wait until there is one\n"
                  "  --web         force web UI bridge\n"
                  "  --bgr565      swap R/B channels on MK3 screen packets\n"
                  "  --no-rle      disable run-length encoding on MK3 screens\n"
@@ -85,7 +86,8 @@ int Usage(FILE* out) {
                  "  --patterns DIR where pattern files are (default /mnt/sd/PATTERNS)\n"
                  "  --sounds DIR  where saved sounds are kept (default /mnt/sd/SOUNDS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
-                 "  --new         start with a new project, not with the last one\n"
+                 "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
+                 "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -101,7 +103,7 @@ int main(int argc, char** argv) {
     int port = 8080;
     int card = -1;
     int periods = 0;
-    bool noAudio = false, downmix = false;
+    bool noAudio = false, downmix = false, requireMount = false;
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
@@ -156,6 +158,8 @@ int main(int argc, char** argv) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
             continueLast = false;
+        } else if (is("--require-mount")) {
+            requireMount = true;
         } else if (is("--downmix")) {
             downmix = true;
         } else if (is("--no-audio")) {
@@ -180,12 +184,16 @@ int main(int argc, char** argv) {
     if (wantMk3) {
         mk3Usb = std::make_unique<Mk3Usb>(mk3Options);
         std::string err;
-        if (mk3Usb->Open(err)) {
+        if (mode == Mode::Mk3) {
+            // Waits for one that is not there yet, so the start script has nothing to restart.
+            while (!g_stop && !mk3Usb->TryOpen()) std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            if (g_stop) return 0;
+            backend = mk3Usb.get();
+        } else if (mk3Usb->Open(err)) {
             backend = mk3Usb.get();
         } else {
             std::fprintf(stderr, "Cannot open Maschine MK3 USB: %s\n", err.c_str());
             std::fflush(stderr);
-            if (mode == Mode::Mk3) return 1;
             mk3Usb.reset();
         }
     }
@@ -210,6 +218,8 @@ int main(int argc, char** argv) {
     app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
+    app->SetKeepUnsaved(continueLast);
+    if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     app->SetLoaderFlush([] { sync(); });

@@ -31,6 +31,7 @@ constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNext
 
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
 constexpr Page kHeldErase = {};
+constexpr Page kMessage = {};
 
 constexpr Page kSounds = {{Action::UseSound, Action::SaveSound, Action::UndoSound, Action::CloseSounds},
                           {Action::FavouriteSound, Action::DeleteSound, Action::None, Action::None}};
@@ -51,6 +52,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Missing) return kMissing;
+    if (overlay == Overlay::NoCard) return kMessage;
     if (overlay == Overlay::Automation) return kAutomation;
     if (overlay == Overlay::Browser) return kSounds;
     return kDefault;

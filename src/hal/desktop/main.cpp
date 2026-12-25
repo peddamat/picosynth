@@ -95,6 +95,7 @@ int main(int argc, char** argv) {
     app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
+    app->SetKeepUnsaved(continueLast);
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());

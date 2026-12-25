@@ -86,6 +86,14 @@ struct ProjectResult {
     char from[kMaxFileName] = {};
     const char* why = nullptr;  // what went wrong. The change was made if done is true
     bool done = false;
+    bool recovered = false;  // at the start: unsaved work, and name is the project it belongs to, empty if none
+};
+
+// Unsaved work, to be kept through a power cut.
+struct Recovery {
+    ProjectData project;        // fromNewer is kept too
+    std::string saved;          // the text of the last save. If the project is still the same, no copy is needed
+    char name[kMaxFileName] = {};  // where SAVE would put it, empty for a new project
 };
 
 // Why a name cannot be given to a file, null if it can. The rules are those of Windows, so that a card can go to a PC.
@@ -128,6 +136,10 @@ public:
     bool PopPattern(PatternResult& result) { return patternsDone_.Pop(result); }
     // Called after a project was written, to get it out of the system's cache. Before Start.
     void SetFlush(void (*flush)()) { flush_ = flush; }
+    // Without a card nothing is written, so that nothing lands in the folder the card would cover. Before Start.
+    void SetNoCard(bool on) { noCard_ = on; }
+    bool NoCard() const { return noCard_; }
+    void (*Flush() const)() { return flush_; }
     // Runs first on the new thread, for example to lower its priority. Before Start.
     void SetThreadSetup(void (*setup)()) { setup_ = setup; }
     void (*ThreadSetup() const)() { return setup_; }
@@ -151,6 +163,11 @@ public:
     bool RequestLoadProject(const char* name) { return requests_.Push(Make(Kind::LoadProject, name)); }
     // The project or bundle that was last loaded or saved.
     bool RequestLastProject() { return requests_.Push(Make(Kind::LastProject)); }
+    // The same, but unsaved work comes first if there is any.
+    bool RequestRecovered() { return requests_.Push(Make(Kind::Recovered)); }
+    // Keeps unsaved work in a file of its own, never over a project. SAVE and opening another project remove it.
+    bool RequestStoreRecovery(std::unique_ptr<Recovery> recovery);
+    void StoreRecovery(const Recovery& recovery);  // at once, only after Stop
     // Reads a project file and its older versions. The caller owns what PopVersions gives, null if there is nothing.
     bool RequestVersions(const char* name) { return requests_.Push(Make(Kind::Versions, name)); }
     std::unique_ptr<ProjectVersions> PopVersions();
@@ -170,7 +187,7 @@ public:
 
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
-                               Rename, Delete, SoundFile,
+                               Rename, Delete, Recovered, StoreRecovery, SoundFile,
                                Export, SavePattern, LoadPattern };
     struct Request {
         Kind kind;
@@ -180,6 +197,7 @@ private:
         char name[kMaxFileName];
         std::string* text;  // SaveProject, Bundle and Rename: owned by the request
         FileCheck check;    // Load: what the file should be
+        Recovery* recovery;  // StoreRecovery: owned by the request
     };
     static Request Make(Kind kind, const char* name = "");
     // The same file on several tracks is kept in RAM once.
@@ -199,6 +217,8 @@ private:
     void ReadBank(const Request& request);
     void LoadProject(const Request& request, bool atStart = false);
     void LoadLastProject();
+    bool LoadRecovery();
+    void RemoveRecovery();
     void RememberProject(const std::string& name);
     void ReadVersions(const Request& request);
     void SaveProject(const Request& request);
@@ -246,6 +266,9 @@ private:
     Snapshot<FileList> files_, banks_, projects_;
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
+    bool noCard_ = false;
+    FileCheck recoveryKept_;  // of the copy on the card, not known if there is none or it is an old one
+    FileCheck projectKept_;   // of the project text that was last saved
     std::atomic<int> percent_{0};
     std::atomic<bool> running_{false};
     std::atomic<bool> keepPreview_{false};
