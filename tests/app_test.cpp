@@ -345,7 +345,7 @@ static void TestProjects() {
             mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.076f);  // three tabs on, from ANALOG to DX7
             waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - 0.6f) < 0.01f; });
             // The eighth voice of the bank, which comes after the factory sounds.
-            SoundSet factory;
+            SoundList factory;
             ReadSounds(FactorySoundsText(), factory);
             int builtIn = 0;
             for (const Sound& sound : factory.sounds) builtIn += sound.engine == EngineId::MsfaDx7;
@@ -1899,6 +1899,7 @@ struct AppProbe {
         PadMode padMode = PadMode::Pad;
         int variant = 0;
     };
+    AppProbe() = default;
     // folder: for SHIFT + FILE. An App still saves what is waiting when it ends.
     AppProbe(const Setup& s, const std::string& folder) {
         app->SetProjectFolder(folder);
@@ -4730,7 +4731,7 @@ void AppProbe::TestSoundPage() {
 
     probe.Press(Button::Browser);
     turn(-1.0f);
-    probe.Press(Button::Track2);
+    probe.Press(Button(int(Button::Track1) + 1));
     CHECK(knobs() == before, "so does another track");
     probe.Press(Button::Track1);
 
@@ -4836,7 +4837,7 @@ void AppProbe::TestFiles() {
     app.SavePatternFile();
     settle();
     CHECK(std::filesystem::exists(folder / "patterns" / "PATTERN_001.pattern"));
-    probe.Press(Button::Track2);
+    probe.Press(Button(int(Button::Track1) + 1));
     app.patternFile_[0] = 0;
     app.LoadPatternFile();
     settle();

@@ -63,6 +63,7 @@ static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof 
 
 const char* SlotName(EngineId engine, int slot) {
     if (slot >= kNumParams) return kMixerLocks[slot - kNumParams];
+    if (slot >= kEnvAmt) return kSecondParams[slot - kEnvAmt];
     return slot >= 4 ? kTrackParams[slot - 4] : kEngineParams[int(engine)][slot];
 }
 
