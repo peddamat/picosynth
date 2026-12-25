@@ -96,6 +96,8 @@ from those. The names of the first four knobs depend on the engine, as on the sc
 - **Named values, absent means default.** Adding a field never breaks an old file. Changing a default needs a new
   version number. Knobs are always written. Steps and patterns leave out what has its default, and unused macros are
   left out, so an older program can still save over a project that has none.
+- **A track without `pattern=` starts on the pattern of the current scene.** The program always writes it, because it
+  can differ from the scene, for one after choosing a pattern without `STORE NOW`.
 - **Choices are stored by what they pick** (`clouds.mode=stretch`, `model=modal`, `pitch=-5`), never as a knob
   position. These names are separate from the ones on the screen and must never change their meaning. `SHAPE` is
   not a choice: the sound changes between the names on the screen.

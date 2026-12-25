@@ -1548,6 +1548,24 @@ static void TestClouds() {
     Render(*c, 480);
     CHECK(Peak(Render(*c, 48000 * 3)) < 0.0005f, "after Panic %f", double(Peak(Render(*c, 48000))));
 
+    // FREEZE that is on before there is any sound, as a loaded project has it, holds the first sound that comes.
+    // Loading also panics, so both a new memory and a cleared one.
+    for (const bool cleared : {false, true}) {
+        c = start(0.0f, 1.0f);
+        if (cleared) {
+            Render(*c, 12000);
+            c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        }
+        Fx(*c, kFxFreeze, 1.0f);
+        Render(*c, 48000 * 3);
+        Param(*c, 0, kDecay, 1.0f);
+        Note(*c, 0, 57, true, 1.0f);
+        Render(*c, 48000 * 2);
+        Note(*c, 0, 57, false, 1.0f);
+        Render(*c, 48000 * 4);
+        CHECK(Peak(Render(*c, 48000)) > 0.004f, "frozen %s memory is silent", cleared ? "cleared" : "new");
+    }
+
     // The rate changes keep the pitch: a plain delay of a sine wave.
     CloudsFx fx;
     fx.SetMode(CloudsMode::LoopingDelay);

@@ -21,6 +21,7 @@ public:
     void SetKnob(Knob knob, float value01) { knobs_[knob].Set(value01); }
     void SetPitch(float semitones) { pitch_ = semitones; }
     void SetMode(CloudsMode mode) { mode_ = mode; }
+    // Holds what is in the memory. While there is less than a second of sound in it, that is recorded first.
     void SetFreeze(bool freeze) { freeze_ = freeze; }
     // Silent at once. The memory is then overwritten with silence, which takes about two seconds.
     void Clear();
@@ -45,6 +46,7 @@ private:
     int quiet_ = 0;      // blocks without sound
     int flush_ = 0;      // blocks of silence still to be recorded after Clear
     int filled_ = 0;     // control blocks waiting in in_
+    int recorded_ = 0;   // ms since the first sound in an empty memory, up to what FREEZE waits for
     float in_[2][kIn] = {}, out_[2][kIn] = {};
 };
 

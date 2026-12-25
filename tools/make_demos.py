@@ -168,7 +168,7 @@ class Song:
             bars, patterns, muted = self.scenes[i] if i < len(self.scenes) else (4, (1,) * 8, "none")
             chain = "on" if i < len(self.scenes) else "off"
             lines.append(f"scene {i + 1} muted={muted} bars={bars} chain={chain} patterns={','.join(map(str, patterns))}")
-        # The program starts a project on the patterns of its tracks, not on those of the first scene.
+        # As the program saves it: each track says which pattern it is on, here that of the first scene.
         first = self.scenes[0][1]
         body = [f"{line} pattern={first[int(line.split()[1]) - 1]}"
                 if line.startswith("track ") and " pattern=" not in line and first[int(line.split()[1]) - 1] != 1 else line
