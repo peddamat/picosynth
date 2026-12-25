@@ -138,8 +138,7 @@ another subfolder is found by its name and checksum, and `NOT THE SAME FILE` mar
 not there or not the same, a page opens after loading, and the group buttons of these tracks blink. It offers files with
 a similar name (`CHOICE`, or up and down) and plays them (`HEAR IT`). `USE THIS` loads one, `SKIP` and `SKIP ALL` leave
 the project as it is: saving keeps the old names. The last entry leads to the browser. A tap on the second knob of the
-project list opens the page
-again. In the project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
+project list opens the page again. In the project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
 next free number. If something is not saved, `OPEN` wants a second press. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
 `/mnt/sd/PROJECTS`). `SHIFT` + `RENAME` and `SHIFT` + `DELETE` are about the chosen project or bundle. `DELETE` wants a second press and
 takes the older saves with it, or all of a bundle with its samples. On the Name page, hit a pad again within a second

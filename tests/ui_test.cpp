@@ -9,6 +9,7 @@
 
 #include "check.h"
 #include "hal/Mk3Backend.h"
+#include "ui/MissingView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
 #include "ui/Ui.h"
@@ -752,7 +753,7 @@ static void WritePictures(const std::string& folder) {
     s.automation = g_pattern.playing = true;
     s.engine = EngineId::Plaits;
     for (int slot : {int(kCutoff), int(kReso), int(kLockSendB), int(kLockLevel)})
-        for (int i = 2; i < 10; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
+        for (int i = 2; i < 9; ++i) SetLock(g_pattern.tracks[s.track].steps[i], slot, float(i) * 0.1f);
     s.selectedStep = 8;
     for (const View view : {View::Sound, View::Seq, View::Sampler, View::Mix}) {
         s.view = view;
@@ -962,11 +963,27 @@ static void TestStepAt() {
     CHECK(seq::StepAt(100, 10) == -1 && seq::StepAt(-1, 100) == -1 && seq::StepAt(kScreenW, 100) == -1);
 }
 
+// "Not found" is only said about files that are not there.
+static void TestMissingTitle() {
+    MissingState& m = g_sampler.missing;
+    UiState s;
+    s.sampler = &g_sampler;
+    const auto title = [&] { return std::string(missing::TitleOf(s, 0).text); };
+    m.count = 1;
+    CHECK(title() == "1 FILE NOT FOUND", "%s", title().c_str());
+    m.files[0].failed = true;
+    CHECK(title() == "1 FILE TO CHECK", "%s", title().c_str());
+    m.count = 2, m.files[0].failed = false, m.files[0].changed = m.files[1].changed = true;
+    CHECK(title() == "2 FILES NOT THE SAME", "%s", title().c_str());
+    m = {};
+}
+
 int main(int argc, char** argv) {
     TestAlignment();
     TestStepAt();
     TestTouchedTitle();
     TestCost();
+    TestMissingTitle();
     std::thread random[15];  // on one core this takes minutes with ThreadSanitizer
     static constexpr Overlay kStay[15] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,

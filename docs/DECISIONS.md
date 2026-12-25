@@ -628,7 +628,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but
-  damaged or too big for the RAM counts too, and says `damaged` or why it could not be loaded. DX7 banks cannot be
+  damaged or too big for the RAM counts too, and says `cannot be loaded`. DX7 banks cannot be
   missing, because a project keeps the bytes of its voices.
 - **It opens by itself once, when all files have been read**, and only over what was there when the project arrived. If
   another view or page was opened in the meantime, only the groups blink. The last song at the start is no different.

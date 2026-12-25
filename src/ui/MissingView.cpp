@@ -39,10 +39,10 @@ Title TitleOf(const UiState& s, int screen) {
     const MissingState& m = MissingOf(s);
     Title t;
     if (screen == 0) {
-        int changed = 0;
-        for (int i = 0; i < m.count; ++i) changed += m.files[i].changed;
+        int changed = 0, failed = 0;
+        for (int i = 0; i < m.count; ++i) changed += m.files[i].changed, failed += m.files[i].failed;
         const char* const files = m.count == 1 ? "FILE" : "FILES";
-        if (changed == 0)
+        if (changed == 0 && failed == 0)
             std::snprintf(t.text, sizeof t.text, "%d %s NOT FOUND", m.count, files);
         else if (changed == m.count)
             std::snprintf(t.text, sizeof t.text, "%d %s NOT THE SAME", m.count, files);
@@ -92,7 +92,7 @@ void DrawList(Framebuffer& fb, const UiState& s, int) {
         const MissingState::File& file = m.files[top + i];
         char tracks[40], right[64];
         TrackText(tracks, file.tracks);
-        std::snprintf(right, sizeof right, "%s%s", file.changed ? "not the same, " : file.failed ? "damaged, " : "", tracks);
+        std::snprintf(right, sizeof right, "%s%s", file.changed ? "not the same, " : file.failed ? "cannot be loaded, " : "", tracks);
         ListRow(fb, {kLeft, kTop + i * kRowH, kWidth, kRowH}, top + i == m.selected, file.name, right, Accent(s), true);
     }
     const int below = kTop + rows * kRowH + 30;

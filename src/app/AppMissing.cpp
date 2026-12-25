@@ -181,8 +181,6 @@ bool App::FillMissing(uint8_t waiting) {
         m.choices[i].bytes = missingBytes_[i];
     }
     std::memcpy(m.message, missingError_, sizeof m.message);
-    for (int t = 0; t < kNumTracks; ++t)
-        if (m.files[m.selected].tracks >> t & 1) m.files[m.selected].failed = loadFailed_ >> t & 1;
     for (int i = 0; i < m.count; ++i)
         m.files[i].failed = !m.files[i].changed && (loadFailed_ >> first[i] & 1) != 0;
 
