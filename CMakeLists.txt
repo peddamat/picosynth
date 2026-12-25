@@ -51,7 +51,7 @@ add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp
     src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
-    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp
+    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
@@ -109,7 +109,8 @@ endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Shared by the program and the tests, so each file compiles once.
-    add_library(monad_linux_io OBJECT src/hal/linux/Mk3Protocol.cpp src/hal/linux/WebMk3.cpp)
+    add_library(monad_linux_io OBJECT src/hal/linux/Mk3Protocol.cpp src/hal/linux/WebMk3.cpp
+                src/hal/linux/MidiPort.cpp)
     target_link_libraries(monad_linux_io PUBLIC monad_core)
     target_compile_options(monad_linux_io PRIVATE -Wall -Wextra)
 

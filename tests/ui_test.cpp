@@ -446,6 +446,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     d.settings.backlight = random(3) == 0 ? -1 : random(101);
                     d.settings.sensitivity = random(101);
                     d.settings.fixedVelocity = 13 + random(115);
+                    d.settings.midiChannel = 1 + random(kMaxMidiChannel);
+                    d.status.midi = random(3) - 1;
                     d.load = random(101);
                     std::snprintf(d.status.sound, sizeof d.status.sound, random(4) ? "CARD%d" : "", random(100));
                     d.status.periods = random(5) - 1;
@@ -769,6 +771,7 @@ static void WritePictures(const std::string& folder) {
     std::snprintf(s.device.status.commit, sizeof s.device.status.commit, "c8da1e9");
     std::snprintf(s.device.status.program, sizeof s.device.status.program, "/usr/bin/monad-pico");
     s.device.status.periods = 2, s.device.status.setsBuffer = true, s.device.status.dropouts = 0;
+    s.device.status.midi = 1;
     s.device.status.backlight = 80, s.device.status.freeMb = 11, s.device.load = 34;
     s.device.status.cardSize = 127900000000, s.device.status.cardFree = 3100000000;
     for (int page = 0; page < int(DevicePage::Count); ++page) {

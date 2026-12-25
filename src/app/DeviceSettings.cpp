@@ -20,6 +20,7 @@ constexpr Entry kEntries[] = {
     {"buffer", &DeviceSettings::periods, kMinPeriods, kMaxPeriods, 0},
     {"backlight", &DeviceSettings::backlight, kMinBacklight, 100, -1},
     {"pad_sensitivity", &DeviceSettings::sensitivity, 0, 100, 0},
+    {"midi_channel", &DeviceSettings::midiChannel, 1, kMaxMidiChannel, 1},
     {"fixed_velocity", &DeviceSettings::fixedVelocity, kMinFixedVelocity, 127, 127},
 };
 

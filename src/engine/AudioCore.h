@@ -53,6 +53,9 @@ public:
 
     // Input thread only. False means the queue is full: wait and retry.
     bool Send(const AudioEvent& event) { return events_.Push(event); }
+    // The same for the thread of the MIDI port, with a queue of its own. Notes and PitchBend only: the state of everything
+    // else belongs to the input thread.
+    bool SendMidi(const AudioEvent& event) { return midi_.Push(event); }
 
     // Input thread only. Publishes the latest sequencer pattern snapshot lock-free.
     void SetPattern(const PatternState& pattern);
@@ -200,6 +203,7 @@ private:
     enum class PreviewUse : uint8_t { Free, Playing, Stopping };
 
     SpscRing<AudioEvent, 1024> events_;
+    SpscRing<AudioEvent, 256> midi_;
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
     Snapshot<PatternState> pattern_;

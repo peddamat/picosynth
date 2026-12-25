@@ -523,6 +523,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
         if (mixRead_ == kControlFrames) {
             AudioEvent event;
             while (events_.Pop(event)) Apply(event);
+            while (midi_.Pop(event)) Apply(event);
 
             // The switch first: a pattern that arrives in between has it already, never the other way round.
             const PatternSwitch& next = switch_.Read();

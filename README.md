@@ -175,6 +175,9 @@ Browsers allow MIDI only on `localhost` and HTTPS pages. For a page served by th
 port (`ssh -L 8080:localhost:8080 root@<board>`, then open `http://localhost:8080`), or add `http://<board>:8080`
 in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
 
+On the Luckfox there is a second way: a computer on the USB port also sees a MIDI port called `picosynth`. Each track has
+its own channel there, from the `CHANNEL` in `SETTINGS` on. **Not yet tried on the board.**
+
 ## How it works
 
 This is the short version. `docs/ARCHITECTURE.md` has the whole one.
