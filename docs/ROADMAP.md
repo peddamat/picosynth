@@ -233,7 +233,8 @@ It was built before Milestone 3:
 Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
 computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
 
-1. Try on the board whether the USB port changes its role while running. Everything below depends on it.
+1. Try on the board whether the USB port changes its role while running. Everything below depends on it. Done with the
+   MK3 (it works), open with a computer.
 2. Network (NCM), stereo sound and ADB on Windows 11, macOS and Linux, at `http://picosynth.local` without set-up.
 3. Start at power-on, find the MK3 or the computer, and take the MK3 back after a loose cable.
 4. A recovery copy of unsaved work, opened at the next start. After 11f.
