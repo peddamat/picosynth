@@ -59,34 +59,62 @@ changed, and the owner approved the plan with them on 20 December 2026.
 
 ## What is on the USB-C port decides the mode (24 December 2026, not built yet)
 
-The owner's decision. It belongs to Milestone 6b.
+The owner's decisions. They belong to Milestone 6b.
 
-- **The groovebox finds out by itself whether a PC or an MK3 is on its USB-C port.** There is no setting, no command and
-  no change of the boot partition.
-- **MK3: it starts with the UI on the MK3's screens**, with the MK3 as controller and sound card.
-- **PC: it shows up as a network device, and the groovebox is used over that network**, with the web page that exists
-  already (`WebMk3`, port 8080).
+- **picosynth finds out by itself whether a computer or an MK3 is on its USB-C port.** There is no setting, no command
+  and no change of the boot partition.
+- **MK3: the UI starts on the MK3's screens**, with the MK3 as controller and sound card. The supply on header pin 1
+  feeds both. A computer can be on `UART2` at the same time, for the serial console.
+- **Mac, Windows or Linux computer: picosynth shows up as a network device and as a USB sound card.** The computer is
+  plugged straight into the Luckfox's own USB-C port and powers it, with nothing on pin 1. An enclosure has to leave that
+  port reachable, without the USB-A dongle that the MK3 needs.
 
-What this needs:
+**Unplug the supply from pin 1 before connecting a computer.** Both feed the same wire. Software can neither detect nor
+prevent it, and it can do damage.
 
-- **The USB port must change its role while running.** Today `dr_mode` in the device tree fixes it to `host` (MK3) or
-  `peripheral` (PC). The plan is `otg`, with the role set at start-up. Whether our kernel does that reliably has to be
-  tried first, because everything else depends on it.
-- **A way to tell the two apart.** Proposed: start as host and look for the MK3, which answered 0.6 s after the kernel
-  started. If none is found in a few seconds, become a network device. Keep looking after that, so that the cable can
-  be changed later.
-- **A network without set-up on the PC.** Today the PC needs a fixed address by hand (`172.32.0.100`), so the board has
-  to hand out addresses.
-- **Starting at power-on, and reconnecting.** `monad-pico --auto` already takes the MK3 if it is there and the web page
-  if not, but only once, at its start. After a short loss of USB it does not use the MK3 again until it is restarted.
+### With a computer
 
-**The power is not detected, and it can do damage.** The PC feeds 5 V into the same wire as header pin 1, and software
-cannot switch that. So the supply on pin 1 must be off or unplugged before a PC is connected, or the hardware must keep
-the two apart. How is still open: a switch in the supply's wire, a cable to the PC without its 5 V wire, or a circuit
-that picks one source.
+- **The groovebox is the web page that exists already** (`WebMk3`), at `http://picosynth.local`. For that it moves to
+  port 80 on the board. `172.32.0.93` keeps working if the name does not.
+- **Nothing has to be set up on the computer.** The board hands out the address. It names no gateway and no DNS server,
+  so the computer keeps its own internet connection.
+- **The network device becomes NCM instead of RNDIS**, because macOS has no RNDIS driver. macOS, Linux and Windows 11
+  bring one for NCM. Windows 10 is open.
+- **The sound card is one stereo input with the master mix at 48 kHz.** No sound goes from the computer to picosynth, and
+  tracks are not separate. It is heard through a DAW or the system's own monitoring. The web page plays no sound.
+- **SSH, `scp` and ADB stay. USB MIDI and access to the card's files in the web page are added.** The last two are new
+  work, each a task of its own.
+- **Computers see the name `picosynth`**, for the network device, the sound card and the address.
 
-Also open: which PCs have to work (the network device is RNDIS now, which macOS does not support), and where the sound
-goes with a PC (the image can also show up as a USB sound card).
+### Changing the cable
+
+- **A swap between computer and MK3 always cuts the power**, because the 5 V source changes with it. So the song is kept
+  on the card, not in RAM: a recovery copy is written a few seconds after a change, never over a saved project, and
+  opened at the next start. This adds to Milestone 11f, which opens the last saved project.
+- **If the MK3's cable comes loose, the song goes on silently.** Held pads are released. When the MK3 is back, screens,
+  lights and sound return at the place the song has reached.
+
+### How it tells them apart
+
+- **It has to try, because the board cannot sense it.** The RV1103 has no USB ID pin (Rockchip's
+  [USB guide](https://yvcherl.github.io/newpdf/Common/USB/Rockchip_Developer_Guide_USB_CN.pdf), section 1.1), and the
+  power pin of the port always has 5 V, whoever supplies it.
+- **Host first.** It looks for `17cc:1600`, which answered 0.6 s after the kernel started. If there is no MK3 after a few
+  seconds, it becomes a device and waits for a computer. If none answers either, it starts over.
+- **With an MK3 it stays host**, because a change of role would cut off a screen transfer and lock the screens.
+- **Once a computer has answered it stays a device**, also while the computer sleeps or restarts. Unplugging it cuts the
+  power anyway.
+
+### To be checked or built first
+
+- **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
+  device tree instead of `host` or `peripheral`. It has not been tried on our board, and everything else depends on it.
+- **All USB functions at once.** Network, sound, MIDI and ADB share the controller's endpoints, and all three systems have
+  to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
+- **Replacing controller and sound card while the program runs.** `--auto` chooses once at the start, and `App` keeps one
+  `Mk3Backend` for its whole life. Today a lost MK3 needs a restart.
+- **`WebMk3` has to check the `Origin` of a connection.** It accepts any now, so a web site open in the computer's browser
+  could control the groovebox, and with file access also reach the card.
 
 ## Architecture
 
