@@ -484,7 +484,9 @@ uint64_t SettingsCardKey(const UiState& s, int card) {
     return Key().Add(s.track).Add(s.device.page).Add(c.heading).Add(c.text).Add(c.detail).Add(c.bar).Add(c.small);
 }
 
-uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
+uint64_t PerformPadKey(const UiState& s, int pad) {
+    return Key().Add(s.throwPage).Add(s.throwHeld >> (s.throwPage * kThrowPads + pad) & 1);
+}
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
 uint64_t ShiftButtonsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftButtons(s)); }
@@ -667,7 +669,7 @@ const Page& PageFor(const UiState& state, int screen) {
     };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
-        for (int i = 0; i < kNumThrows; ++i)
+        for (int i = 0; i < kThrowPads; ++i)
             page.widgets[page.count++] = {perform::PadRect(i), perform::DrawPad, PerformPadKey, i};
         return page;
     }();

@@ -184,7 +184,7 @@ private:
     static void SnapSends(Track& tr);
     void MixTrack(Track& tr, const float* left, const float* right);
     void SetFx(int slot, float value01);
-    void SetThrows(uint16_t held);
+    void SetThrows(uint32_t held);
     void ApplyBend(Track& tr);
     void StepVibrato();
     void SetSlot(int track, int slot, float value);
@@ -240,7 +240,10 @@ private:
     float pumpStep_ = 0.0f;
     int pumpSource_ = 0;
     MasterThrows throws_;
-    uint16_t throwHeld_ = 0;  // bit per ThrowId
+    uint32_t throwHeld_ = 0;  // bit per ThrowId
+    uint8_t drumTracks_ = 0;  // which tracks the lower half of the second page is for
+    MasterThrows groupThrows_[2];             // the drums and the rest
+    float group_[2][2][kControlFrames] = {};  // their mix, before the effects
     uint8_t throwTracks_[kNumThrows] = {};
     float throwStrength_ = 1.0f;
     bool freezeKnob_ = false;

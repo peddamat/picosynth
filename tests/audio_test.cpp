@@ -2071,6 +2071,7 @@ static void TestMasterThrows() {
         std::vector<float> in, out;
         unsigned seed = 1;
         float hz = 0.0f;  // 0 = noise
+        bool alike = true;
         void Run(int frames, bool playing = true) {
             for (int f = 0; f < frames; f += int(kControlFrames)) {
                 const double at = playing ? double(in.size()) : -1.0;
@@ -2085,7 +2086,8 @@ static void TestMasterThrows() {
                 }
                 throws.Process(mix, kStep, at);
                 for (size_t n = 0; n < kControlFrames; ++n) {
-                    CHECK(std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike");
+                    CHECK(!alike || std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike: %g and %g",
+                          double(mix[0][n]), double(mix[1][n]));
                     out.push_back(mix[0][n]);
                 }
             }
@@ -2147,12 +2149,66 @@ static void TestMasterThrows() {
     CHECK(through(kHighPassThrow, 60.0f) < 0.02 && through(kHighPassThrow, 8000.0f) > 0.9);
     CHECK(std::fabs(through(kBitcrush, 200.0f) - 1.0) < 0.1);
     {
+        // REVERSE: each eighth plays the one before it backwards.
+        Rig r;
+        r.Run(24000);
+        r.throws.SetHeld(kReverseBit);
+        r.Run(24000);
+        for (size_t i = 36000 + 30; i < 48000 - 70; ++i)
+            CHECK(close(r.out[i], r.in[36000 - 1 - (i - 36000)]), "backwards, at %zu", i);
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = 48000 + 96; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i]);
+        // It also works while nothing plays.
+        r.throws.SetHeld(kReverseBit);
+        const size_t press = r.out.size();
+        r.Run(12000, false);
+        for (size_t i = 200; i < 11900; ++i) CHECK(close(r.out[press + i], r.in[press - 1 - i]), "stopped, at %zu", i);
+    }
+    {
+        // TAPE STOP: slower and slower, then silence. The pitch halfway is half.
+        Rig r;
+        r.hz = 1000.0f;
+        r.throws.SetAmount(1.0f);  // 1.5 s
+        r.Run(4800);
+        r.throws.SetHeld(kTapeBit);
+        r.Run(96000);
+        const auto crossings = [&r](size_t from, size_t to) {
+            int count = 0;
+            for (size_t i = from + 1; i < to; ++i) count += r.out[i - 1] < 0.0f && r.out[i] >= 0.0f;
+            return count;
+        };
+        const int half = crossings(4800 + 36000 - 2400, 4800 + 36000 + 2400);
+        CHECK(half >= 48 && half <= 52, "%d waves in 0.1 s", half);
+        CHECK(Peak({r.out.end() - 20000, r.out.end()}) == 0.0f);
+        float jump = 0.0f;
+        for (size_t i = 4800; i < r.out.size(); ++i) jump = std::max(jump, std::fabs(r.out[i] - r.out[i - 1]));
+        CHECK(jump < 0.08f, "no click: %f", double(jump));
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = r.out.size() - 4000; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i], "gone when let go");
+    }
+    {
+        // GATE: the first half of each sixteenth. CUT: nothing.
+        Rig r;
+        r.throws.SetHeld(kGateBit);
+        r.Run(48000);
+        const auto part = [&r](size_t from) { return Rms({r.out.begin() + long(from), r.out.begin() + long(from) + 2000}); };
+        CHECK(part(24000 + 800) > 0.2 && part(24000 + 3800) < 0.002);
+        r.throws.SetHeld(kCutBit);
+        r.Run(4800);
+        CHECK(Peak({r.out.end() - 4000, r.out.end()}) == 0.0f);
+    }
+    CHECK(GroupHeld(1u << (kDrumThrows + kReverse), 0) == kReverseBit && GroupHeld(1u << (kDrumThrows + kReverse), 1) == 0);
+    CHECK(GroupHeld(0xFFFFu, 0) == 0 && GroupHeld(1u << (kRestThrows + kGroupCrush), 1) == 1u << kBitcrush);
+    {
         // Every effect at once, at both ends of the strip, stays within bounds.
         for (float amount : {0.0f, 1.0f}) {
             Rig r;
+            r.alike = false;  // the crusher makes a step of the smallest difference
             r.throws.SetAmount(amount);
             for (int i = 0; i < 400; ++i) {
-                r.throws.SetHeld(uint16_t(i * 2654435761u >> 16));
+                r.throws.SetHeld(uint32_t(i) * 2654435761u >> 12);
                 r.Run(240);
             }
             CHECK(Peak(r.out) < 3.0f, "peak %f", double(Peak(r.out)));
@@ -2210,6 +2266,29 @@ static void TestThrows() {
         CHECK(Rms(Render(*c, 4800)) > 1.2 * Rms(Render(*alone, 4800)));
     }
 
+    // The second page: CUT for the drums leaves only the rest, and the other way round.
+    for (const int id : {kDrumThrows + kCut, kRestThrows + kCut}) {
+        Core c = std::make_unique<AudioCore>(), alone = std::make_unique<AudioCore>();
+        const int stays = id < kRestThrows ? 1 : 0;
+        for (AudioCore* core : {c.get(), alone.get()}) {
+            for (int t = 0; t < 2; ++t) Param(*core, t, kDecay, 1.0f);
+            for (int t = 0; t < 2; ++t)
+                if (core == c.get() || t == stays) Note(*core, t, 45 + 15 * t, true, 0.3f);
+        }
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        Throw(*c, id, true, 1);  // track 1 is the drums
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        const auto x = Render(*c, 4800), y = Render(*alone, 4800);
+        float difference = 0;
+        for (size_t i = 0; i < x.size(); ++i) difference = std::max(difference, std::fabs(x[i] - y[i]));
+        CHECK(difference < 1e-4f, "%f", double(difference));
+        Throw(*c, id, false);
+        Render(*c, 4800);
+        CHECK(Rms(Render(*c, 4800)) > 1.1 * Rms(Render(*alone, 4800)));
+    }
+
     // DELAY and CLOUDS open the send of the tracks they name, and the tail goes on without the note.
     for (const int id : {int(kDelayThrow), int(kCloudsThrow)}) {
         for (const int tracks : {1, 2}) {
@@ -2237,8 +2316,9 @@ static void TestThrows() {
         pattern.playing = true;
         c->SetPattern(pattern);
         for (int t = 1; t < kNumTracks; ++t) c->Send({AudioEvent::Type::TrackPump, uint8_t(t), 0, 0.8f});
-        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush)})
-            Throw(*c, id, true);
+        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush),
+                       kDrumThrows + kGateChop, kRestThrows + kReverse, kRestThrows + kGroupRepeat})
+            Throw(*c, id, true, id >= kDrumThrows ? 1 : 255);
     }
     const auto loud = RenderStereo(*a, 96000);
     CHECK(loud == RenderStereo(*b, 96000, 37));

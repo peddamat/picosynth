@@ -553,7 +553,7 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.repeatRate != lastSentPanel_.repeatRate ||
                        state.stripMode != lastSentPanel_.stripMode ||
                        state.perform != lastSentPanel_.perform ||
-                       state.throwHeld != lastSentPanel_.throwHeld ||
+                       state.throwHeld != lastSentPanel_.throwHeld || state.throwPage != lastSentPanel_.throwPage ||
                        std::fabs(state.throwAmount - lastSentPanel_.throwAmount) > 1e-3f ||
                        std::fabs(state.stripPos - lastSentPanel_.stripPos) > 1e-3f ||
                        std::fabs(state.masterVolume - lastSentPanel_.masterVolume) > 1e-3f ||
@@ -1216,7 +1216,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
         if (i > 0) out.push_back(',');
         char lbl[16];
         if (panel_.perform)
-            std::snprintf(lbl, sizeof(lbl), "%s", ThrowName(i));
+            std::snprintf(lbl, sizeof(lbl), "%s", ThrowName(panel_.throwPage * kThrowPads + i));
         else
             FormatPadLabel(panel_.padMode, i, int(panel_.octave), panel_.engine, panel_.brain, lbl, sizeof(lbl),
                            panel_.seqPage);

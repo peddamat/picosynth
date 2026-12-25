@@ -1862,6 +1862,20 @@ static void TestPerform() {
     CHECK(mk3.held == 1 << kOctaveUp && mk3.stripMode == int(StripMode::Pitch), "the pad is still down");
     pad(kOctaveUp, false);
     waitFor("the effect ends with its pad", [&] { return mk3.held == 0; });
+
+    // > shows the second page. A pad ends what it started, also after the page has changed.
+    button(Button::StripPerform, true);
+    button(Button::PageNext, true);
+    pad(kTapeStop, true);
+    waitFor("the second page", [&] { return mk3.held == int(1u << (kDrumThrows + kTapeStop)); });
+    button(Button::PagePrev, true);
+    pad(kStutter8, true);
+    waitFor("both pages", [&] { return mk3.held == int(1u << (kDrumThrows + kTapeStop) | 1u << kStutter8); });
+    pad(kTapeStop, false);
+    waitFor("the first pad", [&] { return mk3.held == 1 << kStutter8; });
+    pad(kStutter8, false);
+    waitFor("the second pad", [&] { return mk3.held == 0; });
+    button(Button::StripPerform, false);
     pad(3, true);
     waitFor("pads play again", [&] { return last > 0.01f; });
     pad(3, false);
@@ -2113,7 +2127,7 @@ struct AppProbe {
         std::vector<int> s = {
             m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
             m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
-            m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
+            m.perform, int(m.throwHeld), m.throwPage, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
             a.pattern_.repeat.arp.on, int(a.pattern_.repeat.arp.order), a.pattern_.repeat.arp.octaves, a.pattern_.repeat.arp.hold,

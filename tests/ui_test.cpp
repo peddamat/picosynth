@@ -535,7 +535,10 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 }
                 case 52: s.goodbye = Goodbye(random(4)); break;
                 case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
-                case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
+                case 43:
+                    if (random(4) == 0) s.throwPage = uint8_t(random(kThrowPages));
+                    s.throwHeld ^= 1u << random(kNumThrows);
+                    break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
                 case 46: {
@@ -726,6 +729,10 @@ static void WritePictures(const std::string& folder) {
     s.perform = true, s.throwHeld = 1u << kLowPassThrow | 1u << kStutter16;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/smix_perform.ppm", panel.screens[1]);
+    s.throwPage = 1, s.throwHeld = 1u << (kDrumThrows + kTapeStop) | 1u << (kRestThrows + kGroupRepeat);
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smix_perform2.ppm", panel.screens[1]);
+    s.throwPage = 0;
     s.perform = false;
     s.view = View::Sampler, s.touchedEncoder = -1;
 

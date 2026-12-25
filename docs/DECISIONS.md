@@ -753,6 +753,21 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 - **Knob 8 of the Pattern page is `MIX BY`** and replaces the display of cutoff locks there. `NOTES` is what `MIX` did before.
   `STEPS` and `BARS` take turns, `MERGE` fills the gaps, `EITHER` keeps what only one of the two has. It is not saved.
 
+## The second page of pad effects
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **`<` and `>` change the page while `PERFORM` is active.** The first page is as it was, because hands know it by now. A pad
+  ends what it started, also after a change of page.
+- **Lower two rows for the drums, upper two for the rest, with the same eight effects in the same places.** What counts as
+  drums is found out as for `DRUM BREAK`, when the pad is hit.
+- **Tape stop and reverse are only on this page.** Both rows together do it to everything.
+- **They work on the dry sound**, before Clouds and the delay. Their tails ring on through a cut, which is wanted.
+- **The strip:** tape stop takes 0.15 to 1.5 s. Reverse, gate and repeat get shorter or shallower with less.
+- **Cost:** the tracks are mixed in two groups now, each with its own memory of one second (384 KB). At rest that is two copies
+  per block. The effects themselves cost about what those of the first page do. To be measured on the board: the 69 %
+  of 5c with seven pads held, now with pads of both pages.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but

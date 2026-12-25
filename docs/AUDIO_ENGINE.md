@@ -26,7 +26,7 @@ flowchart TB
     seq --> pub["4. New step: end stale locks, publish the playhead"]
     pub --> duck["5. StepDucking: pump, DRUM BREAK, SOLO"]
     duck --> tracks["6. Each sounding track:<br/>engine → TrackStrip → swap fade → MixTrack"]
-    tracks --> fx["7. RenderEffects: delay, then Clouds"]
+    tracks --> fx["7. MasterThrows of the drums and of the rest,<br/>then RenderEffects: delay, then Clouds"]
     fx --> thr["8. MasterThrows: stutter, sweeps, bitcrush"]
     thr --> pre["9. Browser preview"]
     pre --> lim["10. Master volume → Limiter → meters"]
@@ -192,7 +192,7 @@ step and reports `SwitchedMuteId`. The song chain uses the same way: it plans th
 |---|---|---|
 | `CloudsFx` | SEND A | Mutable Instruments Clouds at its own 32 kHz. Three control blocks are one block there. `SPECTRAL` is left out, because it misses the deadline |
 | `StereoDelay` | SEND B | Up to 2 s, 12 lengths in steps. A new length fades in over 20 ms, so the pitch does not slide |
-| `MasterThrows` | Whole mix | Stutter, two filter sweeps and bitcrush. Its stutter memory always records, so a repeat can start at once |
+| `MasterThrows` | Whole mix, and once each for the dry drums and the dry rest | Stutter, reverse, tape stop, gate, two filter sweeps, bitcrush and cut. Its stutter memory always records, so a repeat can start at once |
 | `Limiter` | Last | Stereo-linked, looks 1 ms ahead. Below the ceiling it changes nothing |
 
 The other pad effects are done where they belong. The octave effects are pitch bend, DRUM BREAK and SOLO are track

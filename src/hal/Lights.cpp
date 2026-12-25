@@ -57,7 +57,11 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             for (int k = 0; k < kActionKeys && s.holding == Overlay::Copy; ++k)
                 l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;
-        case Held::Perform: light(Button::StripPerform); break;
+        case Held::Perform:
+            light(Button::StripPerform);
+            light(Button::PagePrev, s.throwPage > 0);
+            light(Button::PageNext, s.throwPage + 1 < kThrowPages);
+            break;
         case Held::Shift:
             light(Button::Shift);
             // The Shift page lists the same table. The 4D push has no light.
@@ -143,8 +147,9 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     if (s.listOpen ? s.listUp : s.octave < 7) light(Button::OctaveUp);
     if (s.listOpen ? s.listDown : s.octave > 0) light(Button::OctaveDown);
     const bool pages = ArrowsTurnPages(s);
-    if (pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
-    if (pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7) light(Button::PageNext);
+    if (s.perform ? s.throwPage > 0 : pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
+    if (s.perform ? s.throwPage + 1 < kThrowPages : pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7)
+        light(Button::PageNext);
 }
 
 // A track that cannot be heard is off, although its button still selects it. One whose file is missing blinks until
@@ -213,7 +218,8 @@ Light Pad(const PanelState& s, Held held, int pad) {
         return {uint8_t(pad), on ? Light::Bright : Light::Dim};
     }
     if (s.perform)
-        return (s.throwHeld >> pad & 1) != 0 ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
+        return (s.throwHeld >> (s.throwPage * kThrowPads + pad) & 1) != 0 ? Light{Light::kWhite, Light::Bright}
+                                                                          : Light{track, Light::Dim};
     if (s.overlay == Overlay::Name) {  // the pads are letters here, and nothing else
         if (held == Held::Shift || held == Held::Erase || held == Held::Duplicate) return {};
         return {track, pad == s.namePad ? Light::Bright : Light::Dim};
