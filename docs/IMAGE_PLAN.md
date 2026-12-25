@@ -186,7 +186,7 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 | 6b-8 (written) | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
 | 6b-9 (written) | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
 | 6b-10 (written) | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
-| 6b-11 | Release image: version, update instructions, whole check | All | Owner flashes the workflow's image onto the board and walks through this file |
+| 6b-11 (prepared) | Release image: version, update instructions, whole check | All | Owner flashes the workflow's image onto the board and walks through this file |
 
 6b-1 and 6b-2 give an instrument that can be switched off without loss. `SIGTERM` handling and the reconnect of the MK3
 are done and are not repeated.
@@ -277,6 +277,9 @@ are done and are not repeated.
   deleted.
 - It has a thread of its own with a low priority, one connection at a time, and stops before `SHUT DOWN` lets go of the
   card.
+
+**6b-11.** Prepared, not done. The check list is "Before a release" in `image/README.md`, and flashing is the owner's.
+The version is 0.9.0 (`project` in `CMakeLists.txt`) and becomes 1.0.0 when the list has been gone through.
 
 ## 9. Decisions
 

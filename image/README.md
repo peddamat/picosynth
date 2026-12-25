@@ -82,3 +82,49 @@ Expected pass criteria:
 - `preempt yes`, governor `performance`, `drivers: hid yes, hidraw yes, usb sound yes, usb host yes`
 - `0` missed periods on `8 different Plaits tracks + Clouds + screens`
 - USB sound device enumerates in `boardtest usb` and plays with `0` dropouts in `boardtest sound`
+
+## Updating
+
+| What | How | Keeps |
+|---|---|---|
+| Only the program | Stop it, copy it to `/root/monad-pico`, start it (below) | Everything |
+| Whole image | `RKDevTool`, as above | The card. **Not** the settings (`/userdata`) and not what is in `/root` |
+
+With a computer on the USB port:
+
+```sh
+ssh root@172.32.0.93 /etc/init.d/S99picosynth stop
+scp -O monad-pico root@172.32.0.93:/root/
+ssh root@172.32.0.93 "chmod +x /root/monad-pico && /etc/init.d/S99picosynth start"
+```
+
+A copy in `/root` hides the one in the image. `SETTINGS`, page About, shows which one runs. Delete it to go back, and
+always after flashing a newer image. After a new image the board also has a new SSH key, so `ssh-keygen -R 172.32.0.93`.
+
+## Before a release
+
+Nothing here has been done yet. Set the version in `CMakeLists.txt`, build the image with the workflow, flash it, and go
+through this list. A line that fails goes into `docs/ROADMAP.md`.
+
+**With the MK3, 5 V on pin 1, nothing else on the USB port**
+
+1. 10 power cycles: the groovebox comes up each time. Note the seconds until the screens show something.
+2. `SETTINGS`: test tone left and right, buffer 2 to 4, backlight, About shows the version and `/usr/local/bin`.
+3. Settings are the same after a power cycle.
+4. The first start with an empty card copies the demo songs. A deleted one stays deleted.
+5. Play and change something, wait 5 s, pull the power. The changes are back. Then 20 times, also during `SAVE`.
+6. `SHUT DOWN` with and without changes: the message stays, and a PC finds no errors on the card.
+7. Without a card: `No card`, and playing works.
+8. Start without the MK3 and plug it in after a minute. Pull its cable while a song plays and put it back.
+9. On the serial console: `kill -SEGV` of `monad-pico` while **no** screen changes, and it comes back. The logs are there.
+10. Type on the serial console during a start. It must start all the same.
+
+**With a computer, nothing on pin 1.** For Windows 11, macOS and Linux:
+
+11. The page is at `http://picosynth.local` and at `http://172.32.0.93`, without setting anything up, and the computer keeps
+    its internet connection.
+12. The sound card is there. Recording is clean for 10 minutes. A song keeps its tempo while nobody records.
+13. The MIDI port plays all tracks.
+14. `SSH`, `scp` and `adb shell`. What did not fit is in the output of `/etc/init.d/S50usbdevice restart`.
+15. Files: upload 100 MB of samples while a song plays, download one, compare.
+16. The computer sleeps and wakes up, and restarts.
