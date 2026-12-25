@@ -68,19 +68,16 @@ delay, `Pump`, macros, a DX7 voice, mono loading, trim and a scene outside the c
 
 Not in any song:
 
-- **Clouds `FREEZE` on.** A project saved with it loads with silent Clouds, see below. It is one of the pad effects.
+- **Clouds `FREEZE` on.** It is one of the pad effects.
 - **`follow=`** is stored, but has no effect on the sound yet.
 - **Factory sounds.** They cannot be chosen in the program yet (task 10b).
 
 ## Found while writing them
 
-None of these is fixed here. The first six were read in the source or measured on the desktop build.
+None of these is fixed. They were read in the source or measured on the desktop build.
 
 | What | Where |
 |---|---|
-| Loading a project starts each track on its `pattern=`, not on the patterns of the active scene. The generator now writes `pattern=` to match, and `demo_test` checks it | `App::ApplyProject` |
-| `clouds.freeze=on` in a project leaves Clouds silent, because its buffer is empty after loading | |
-| `LOCK`, then another `ENGINE`, then `LOCK` puts the old engine's values into the new one. Not reproduced | `App.cpp`, lock handling |
 | Plaits `CHIPTUNE` notes never end (already task 10f) | |
 | `VARIATION` can switch on an empty step, which plays C3 in any key | |
 | Plaits `MODAL` is only in tune with `HARMONICS` at about 0.26 to 0.31 | Upstream model |

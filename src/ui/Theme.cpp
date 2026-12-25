@@ -64,7 +64,9 @@ int Chips(const UiState& s, Chip chips[6]) {
     if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !held && !AboutProjects(s))
         add(kRaised, kText, "OCT %d", s.octave);
     if (s.lockActive) add(kText, kBlack, "LOCK", 0);
-    if (LocksKnobs(s) && s.overlay != Overlay::Step) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
+    // On the Automation page a held pad only chooses the step.
+    if (LocksKnobs(s) && s.overlay != Overlay::Step && (s.eventsMode || s.overlay != Overlay::Automation))
+        add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
     if (s.macros.assigning) {
         static const char* const texts[4] = {"TURN A KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
         add(kNotice, kBlack, texts[int(s.macros.note) & 3], s.macros.selected + 1);
@@ -240,7 +242,13 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         const ActionKey k = ActionKeyOf(s, i);
         if (k.action == Action::None) continue;
         switch (k.state) {
-            case ActionKey::On: key(i, k.name, k.action == Action::Play || k.action == Action::PlaySong ? kPlay : kText, kBlack); break;
+            case ActionKey::On: {
+                const Color fill = k.action == Action::RestoreSnapshot                        ? kNotice
+                                   : k.action == Action::Play || k.action == Action::PlaySong ? kPlay
+                                                                                              : kText;
+                key(i, k.name, fill, kBlack);
+                break;
+            }
             case ActionKey::Asks: key(i, k.name, kNotice, kBlack); break;
             case ActionKey::Ready: key(i, k.name, own ? kRaised : kBlack, own ? kText : kDim); break;
             default: key(i, k.name, kBlack, kFaint); break;

@@ -1,6 +1,6 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11i are
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11l are
 done.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
@@ -71,9 +71,9 @@ table.
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | Done |
 | 11h | Missing files | 11b | M | Done |
 | 11i | Mute and solo, held | 11a | M | Done |
-| 11j | Copy and erase, held | 11a | M | |
-| 11k | Automation page | 11b | M | |
-| 11l | Snapshot page | 11b | S | |
+| 11j | Copy and erase, held | 11a | M | Done |
+| 11k | Automation page | 11b | M | Done |
+| 11l | Snapshot page | 11b | S | Done |
 | 11m | Shift page | 11d | S | |
 
 ### 11a. One function decides all lights (done)
@@ -166,23 +166,27 @@ Milestone 9. The reasons are under "Mute and solo, held" in `docs/DECISIONS.md`.
 **Done when:** `audio_test` finds three mutes on the first sample of the bar, and `app_test` tells a short press from a
 long one.
 
-### 11j. Copy and erase, held (`copy.png`)
+### 11j. Copy and erase, held (`copy.png`) (done)
 
 While `DUPLICATE` or `ERASE` is held, the screen shows the source and what each target contains. New: copying a sound.
+Pads 1 to 4 copy the pattern as before, the group buttons copy the pattern, the sound or both to another track. The
+reasons are under "Copy and erase, held" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` copies a pattern, a sound and both, and the targets on the screen match the bank.
 
-### 11k. Automation page (`automation.png`)
+### 11k. Automation page (`automation.png`) (done)
 
 `SHIFT` + `AUTO`. The recorded movement of each knob, one of them large. Hold a step pad and slide on the strip to change
-its value. `ERASE` + touching a knob clears it.
+its value. `ERASE` + touching a knob clears it, here and on the pages with the track's knobs. The reasons are under
+"Automation page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` changes one step and clears one knob, and the other locks stay as they are.
 
-### 11l. Snapshot page (`snapshot.png`)
+### 11l. Snapshot page (`snapshot.png`) (done)
 
 `LOCK` stores the knobs, and pressed again shows what has moved since. `RESTORE`, `TRACK ONLY`, `NEW` and `KEEP`.
-`SHIFT` + `LOCK` restores at once.
+`SHIFT` + `LOCK` restores at once. The effects and macros, which the drawing does not show, have a card on the left and
+rows at the end of the list. The reasons are under "Snapshot page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` restores one track and leaves the others alone.
 

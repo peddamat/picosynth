@@ -109,11 +109,14 @@ bool App::FillMissing(uint8_t waiting) {
         }
         m.files[i].tracks |= uint8_t(1u << t);
     }
-    // Stay on the same file, or go on to the next.
-    while (m.selected + 1 < m.count && first[m.selected] < missingTrack_) ++m.selected;
-    const int track = first[m.selected];
-    const bool otherFile = track != missingTrack_;
-    if (otherFile) {
+    // Stay on the file of the selected track, or go on to the next.
+    const auto holds = [this, &m](int i) { return missingTrack_ >= 0 && (m.files[i].tracks >> missingTrack_ & 1) != 0; };
+    while (m.selected + 1 < m.count && !holds(m.selected) && first[m.selected] < missingTrack_) ++m.selected;
+    for (int i = 0; i < m.count; ++i)
+        if (holds(i)) m.selected = i;
+    // It does not move when an earlier track gets the same file, because a copy starts from the selected track.
+    const int track = holds(m.selected) ? missingTrack_ : first[m.selected];
+    if (track != missingTrack_) {
         missingTrack_ = track;
         model_.track.store(track, std::memory_order_relaxed);
         SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(track), 0, 0.0f});

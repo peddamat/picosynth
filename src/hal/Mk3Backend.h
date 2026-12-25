@@ -24,7 +24,9 @@ struct PanelState {
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
-    Overlay holding = Overlay::None;  // MUTE or SOLO is down
+    Overlay holding = Overlay::None;  // the page of MUTE, SOLO, DUPLICATE or ERASE while it is held
+    uint8_t copyTargets = 0;          // DUPLICATE: tracks whose group button would change something
+    int8_t copyAsks = -1;             // and the one that waits for a second press
     uint8_t missingTracks = 0;        // tracks whose file waits to be chosen or skipped
     uint8_t waitingTracks = 0;        // whose MUTE or SOLO changes at the next bar
     bool waitingMute = false, waitingSolo = false;
@@ -74,6 +76,8 @@ struct PanelState {
     uint8_t seqPage = 0, seqPages = 1;  // the pads show the steps of one page
     uint16_t seqActiveMask = 0;         // of that page
     uint16_t seqLockMask = 0;           // its steps that lock knobs
+    uint16_t autoMask = 0;              // Automation page: its steps that lock the shown knob
+    float autoStrip = -1.0f;            // there, with a step held: the value of that step, -1 without one
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;

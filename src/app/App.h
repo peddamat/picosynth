@@ -58,7 +58,10 @@ private:
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
         std::atomic<uint8_t> muted{0}, solo{0};
-        std::atomic<uint8_t> holding{0};  // Overlay::Mute or Solo while the button is down
+        std::atomic<uint8_t> holding{0};  // the page of the held button: Mute, Solo, Copy or Erase
+        std::atomic<uint8_t> copyWhat{0};  // CopyWhat, which stays
+        std::atomic<uint8_t> copyTargets{0};
+        std::atomic<int8_t> copyAsks{-1};
         std::atomic<bool> holdShown{false}, mixAtBar{false};
         std::atomic<uint8_t> missing{0};  // tracks whose file waits to be chosen or skipped
         std::atomic<MixWait> waiting{MixWait{}};
@@ -84,10 +87,12 @@ private:
         std::atomic<float> masterVolume{1.0f};
         std::atomic<uint8_t> transportFocus{0};
         std::atomic<bool> lockActive{false};
+        std::atomic<int> snapshotRow{0}, snapshotRowTrack{0};  // the list of another track starts at its top
         std::atomic<bool> eventsMode{false};
         std::atomic<bool> stepHeld{false}, stepCopied{false};
         std::atomic<uint8_t> noteMode{0};  // the PadMode before STEP, for choosing the note of a step
         std::atomic<bool> automation{false};
+        std::atomic<int> autoSlot{0};  // of the Automation page
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> asked{0};  // Action
@@ -114,6 +119,18 @@ private:
     void SendToAudio(const AudioEvent& event);
     void SetTrim(int track, float db);
     void SyncTrackMutes();
+    // DUPLICATE and ERASE, held: CopyHold.cpp.
+    Overlay HeldPage() const;
+    bool HandleCopyErase(const InputEvent& event);
+    void ServiceCopy();
+    bool AnswersCopy(const InputEvent& event) const;
+    void CopyToTrack(int to);
+    void CopyPatternTo(int from, int to);
+    void CopySoundTo(int from, int to);
+    bool SameSound(int a, int b) const;
+    bool PlainSound(int track) const;
+    const SeqTrackPattern& PatternIn(int track, int slot) const;
+    void KeepOverwritten(int track, int slot, const SeqTrackPattern& old);
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();
@@ -266,7 +283,15 @@ private:
     void HandleTapTempo();
     void WatchKnobTap(const InputEvent& e);
     void LockKnobs();
-    void RestoreKnobs();
+    void RestoreKnobs(int only = -1);  // only: one track, without the effects and macros
+    void ReadKnobs(KnobState& knobs) const;  // all but the macros
+    void FillSnapshot(UiState& s) const;     // the knobs as they are now, with s.track and s.macros set
+    UiState SnapshotNow() const;             // for the input thread: what the Snapshot page would show
+    void HandleLockButton();
+    void SetLockActive(bool on);
+    void RunSnapshotAction(Action action);
+    void ScrollSnapshot(int step);
+    void TurnSnapshotKnob(int slot, float change);
     bool ArrowsTurnPages() const;
     bool MoveInList(Button direction);
     void SetMod(int track, float offset, float vibrato);
@@ -274,6 +299,15 @@ private:
     void EraseAutomation(int track, int slot);
     void StopAutomation();
     void ServiceAutomation();
+    // The Automation page, see AutomationPage.cpp.
+    void ToggleAutomationPage();
+    int ShownAutomation() const;  // the slot, -1 if nothing is recorded
+    void ChooseAutomationKnob(int direction);
+    void TurnAutomationKnob(int knob, float change);
+    void AutomationPadDown(int pad);
+    void AutomationPadErase(int pad);
+    bool AutomationStrip(float pos);
+    void EraseTouched(int encoder);
     // The knobs that steps can lock and macros can move: the 8 parameters of the track, LEVEL, PAN and SEND B.
     template <typename AnyModel>
     static auto& KnobOf(AnyModel& model, int track, int slot) {
@@ -398,12 +432,10 @@ private:
     float sceneKnobs_[kNumEncoders] = {};
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;
-    struct KnobLock {  // what LOCK goes back to
-        EngineId engine[kNumTracks] = {};
-        float knobs[kNumTracks][kNumLockSlots] = {}, pump[kNumTracks] = {}, fx[kNumFxParams] = {}, macros[kNumMacros] = {};
-    };
-    KnobLock lock_;
+    KnobState lock_;  // what LOCK goes back to
+    Snapshot<KnobState> uiLock_;
     bool lockActive_ = false;
+    float snapshotKnobs_[2] = {};  // TRACK and LIST of the Snapshot page
     MacroState macros_;
     Snapshot<MacroState> uiMacros_;
     // Where a macro last put each knob. If the knob is somewhere else, something else has moved it since.
@@ -416,6 +448,9 @@ private:
         std::chrono::steady_clock::time_point lastTurn{};
     };
     KnobRecording recording_[kNumLockSlots];
+    float autoTurn_[2] = {};     // KNOB and STEP of the Automation page, movements smaller than one choice
+    bool stripEditing_ = false;  // a finger on the strip is setting the value of a held step
+    uint32_t stripTouches_ = 0;
     int recordingTrack_ = 0;
     uint32_t recordedStep_ = 0;  // the last step they were written into
     uint32_t rngState_ = 0xC0FFEE11u;

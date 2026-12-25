@@ -438,6 +438,32 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Bright pads are tracks that are not muted**, on the `SOLO` page the soloed ones. `MUTE` or `SOLO` blinks while such a
   change waits.
 
+## Copy and erase, held (Milestone 11j, 24 December 2026)
+
+- **The pages work like that of `MUTE`**: they show after 250 ms or with the first pad or key, `DUPLICATE` and `ERASE`
+  work from the moment they are down, and nothing has to be restored. `ERASE` goes first if both are held.
+- **Pads are always the patterns of this track**, also with `SOUND` chosen, so that `DUPLICATE` + pad does what it did.
+- **A group button is another track.** `PATTERN` writes the pattern of the same number there. A track that plays
+  another pattern goes on with it. `BOTH` is the sound and that pattern.
+- **A sound is the engine, its knobs, cutoff, resonance, decay, trim and the sample, SoundFont or DX7 voice.** `LEVEL`,
+  `PAN`, both sends and `PUMP` are how the track sits in the mix and stay, as in the factory sounds. Samples are shared,
+  not copied. Macros stay with the knobs they move.
+- **Replacing a sound that was worked on wants the same group button twice**, because sounds have no undo. An engine
+  with its default knobs and no file is replaced at once. The button blinks and its tile says `AGAIN`. Any other key or
+  pad, or letting go, means no. If the engine changes, `ENGINE` on the target brings the old knobs back, not the file.
+- **A copy over a pattern can be undone** once that slot plays, also with the pads, which could not be undone before.
+  There is one history for each track, so it replaces the history of the pattern that was edited last, and the next edit
+  of another pattern of that track drops it.
+- **Step locks are copied as they are.** On a track with another engine, the first four knobs mean something else.
+  `BOTH` brings the engine along.
+- **`ERASE` does what it did.** Its page shows the 16 steps of the page as the pads are lit, and on `SOUND`, `SAMPLER`
+  and `MIX / FX` the knobs that have a recording, which a touch clears as before. Knobs that would not clear anything do
+  nothing while the page shows, touched or turned, because what they change is hidden. A group button clears nothing and
+  still selects its track.
+- **The pages stay away where the buttons are about something else**: the Song page (scenes), the Name page and while
+  `PERFORM` is on. `ERASE` also on the Step, Macro and Automation pages, while a macro waits for a knob and while knobs are locked to a
+  step. `DUPLICATE` shows its page over the Automation and Snapshot pages, because its pads are patterns there too.
+
 ## Last song and older versions (Milestone 11f, 24 December 2026)
 
 - **`.last` in the project folder holds the name of the project** that was last opened or saved. It is with the projects,
@@ -456,6 +482,39 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   different from itself. The comparison repeats twice a second, because one can go on playing on this page.
 - **A line for the song below the tracks**, which is not in the drawing. Without it, a save with other scenes or another
   tempo would say `same` eight times.
+
+## Snapshot page (Milestone 11l, 24 December 2026)
+
+- **The second press of `LOCK` shows instead of restoring** (decision 5 of `UI_PLAN.md`). A third press closes the page.
+  `SHIFT` + `LOCK` restores at once. Without a snapshot it does nothing.
+- **`RESTORE` takes one press.** The page shows what it changes, it is used while playing, and `SHIFT` + `LOCK` does the
+  same without asking. Its key is amber, as in the drawing. It restores every knob and ends `LOCK`.
+- **`TRACK ONLY` leaves the effects and macros alone**, because they belong to no track. The page and the snapshot stay.
+- **`NEW` and `KEEP` take one press too.** They drop the old snapshot but change nothing that is heard.
+- **Effects and macros have a card under the tracks**, and their rows follow those of the selected track. The drawing does
+  not have them, and `RESTORE` would change them without saying so.
+- **Three rows fit.** The `LIST` knob and the 4D encoder reach the others.
+- **Moved means elsewhere and reading differently**, by at least 0.002 of the way. A knob turned back is the same again.
+- **The first four knobs of a track with another engine than at `LOCK` are not compared.** Their old values mean something
+  else. They go back to their own engine, as before. The title says `new engine`.
+
+## Automation page (Milestone 11k, 24 December 2026)
+
+- **The pads are steps here, whatever the pad mode.** They only choose a step and never add or remove its note, because
+  a knob can be recorded in a step without one, and holding a pad to set it must not change what plays. Bright pads
+  are the steps where the shown knob is recorded.
+- **The strip sets the value where the finger is**, from left to right, while a step pad is held. One touch is one `UNDO`
+  step, also if the finger rests. The finger does not go back to bending the pitch when the pad is let go first.
+- **`VALUE` does the same without the strip**, for the selected step. A step without a value starts from where the knob is.
+- **`ERASE` + a touch clears a knob**, not only a turn, on this page and on the pages with the track's knobs. Here it is
+  `KNOB` or `VALUE`, which are about the shown knob.
+- **`ERASE` + pad removes the value of the shown knob at that step**, because a pad does what the page shows.
+- **4D up and down move in the list, `<` and `>` turn the pages**, as on the other pages. Left and right stay the track.
+- **Under the `MUTE` or `SOLO` page nothing is set.** A held step is let go as usual, but the strip does not change it.
+- **No key asks**, because `UNDO` brings back what `CLEAR KNOB` and `CLEAR ALL` remove.
+- **`FOLLOW` waits while a step pad is held**, so that the held step stays in sight.
+- **The label of the dashed line moves out of the way of bars**, to the left or above them.
+- **The list has five rows** and scrolls with the chosen knob. The right screen has no knobs, so it uses their room.
 
 ## Long notes (Milestone 9a)
 
@@ -589,3 +648,5 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`HEAR IT` is the same switch as `PREVIEW` in the browser**, with the same level. The sound starts when the choice is
   changed, not when the page opens, and stops when the page closes.
 - **The selected track follows the file**, so that the pads play it and the title shows its number.
+- **A copied sound takes its missing file along**, and whether it was skipped. `DUPLICATE`, `ERASE`, `MUTE` and `SOLO`
+  held lie over the page as over any other.

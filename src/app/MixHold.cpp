@@ -1,3 +1,4 @@
+// Also see CopyHold.cpp for DUPLICATE and ERASE.
 // MUTE and SOLO: a short press is about the selected track, and while one of them is held the pads are about all
 // eight, at once or at the next bar. All on the input thread.
 #include "app/App.h"
@@ -120,28 +121,32 @@ void App::PlanMutes(PlannedSwitch& plan) const {
 }
 
 void App::ServiceHold() {
-    model_.holdShown.store(hold_.Shown(ButtonHold::Clock::now(), kButtonHold), std::memory_order_relaxed);
+    const auto relaxed = std::memory_order_relaxed;
+    model_.holding.store(uint8_t(HeldPage()), relaxed);
+    model_.holdShown.store(hold_.Shown(ButtonHold::Clock::now(), kButtonHold), relaxed);
+    ServiceCopy();
 }
 
-// Comes before everything else in Handle. True if the event is done with.
+// Comes before everything else in Handle. True if the event is done with. DUPLICATE and ERASE go on to Handle.
 bool App::HandleHold(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
     const bool button = e.type == InputEvent::Type::Button, down = e.value >= 0.5f;
-    if (button && (e.index == uint8_t(Button::Mute) || e.index == uint8_t(Button::Solo))) {
-        const Button b = Button(e.index);
+    const Button b = Button(e.index);
+    const bool mix = button && ButtonHold::IsMix(b);
+    if (mix || (button && (b == Button::Duplicate || b == Button::Erase))) {
         const auto now = ButtonHold::Clock::now();
-        if (down)
-            hold_.Down(b, now);
-        else if (hold_.Up(b, now, kButtonHold))
-            ToggleNow(model_.track.load(relaxed), b == Button::Solo);
-        const Overlay page = !hold_.Any()                  ? Overlay::None
-                             : hold_.Top() == Button::Solo ? Overlay::Solo
-                                                           : Overlay::Mute;
-        model_.holding.store(uint8_t(page), relaxed);
+        if (down) {
+            if (b != Button::Duplicate || !shiftHeld_) hold_.Down(b, now);  // SHIFT + DUPLICATE doubles
+        } else {
+            if (hold_.Up(b, now, kButtonHold) && mix) ToggleNow(model_.track.load(relaxed), b == Button::Solo);
+            if (b == Button::Duplicate && Action(model_.asked.load(relaxed)) == Action::CopySound)
+                model_.asked.store(uint8_t(Action::None), relaxed);
+        }
         ServiceHold();
-        return true;
+        return mix;
     }
     if (!hold_.Any()) return false;
+    if (!ButtonHold::IsMix(hold_.Top())) return HandleCopyErase(e);
     const bool solo = hold_.Top() == Button::Solo;
     bool done = false;
     switch (e.type) {

@@ -89,6 +89,12 @@ A short press of `MUTE` or `SOLO` is about the selected track and takes effect w
 them is held, both screens show all eight tracks and pads 1 to 8 change any of them, at once (`NOW`) or all together at
 the next bar (`NEXT BAR`). Changes that wait stay when the button is let go, and a second hit takes one back. `ALL ON`
 ends every mute and solo.
+While `DUPLICATE` is held, the screens show what is copied and what each target holds. Pads 1 to 4 copy the pattern to
+another pattern of the track, as before. A group button copies to another track: the pattern to the pattern of the same
+number (`PATTERN`), the sound (`SOUND`: engine, its knobs, filter, decay, trim, sample, SoundFont or DX7 voice) or
+both (`BOTH`). Level, pan, sends and pump stay with each track. Replacing a sound that was changed wants a second press,
+and `SHIFT` + pad 1 brings a replaced pattern back once it plays. While `ERASE` is held, the screens show which steps
+of the page a pad would empty and which knobs have a recording to clear.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
@@ -96,12 +102,20 @@ tap. A short tap still selects the strip mode `PERFORM`.
 On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
 
 `LOCK` keeps all knobs of the sounds, the mixer, the effects and the macros as they are. Change what you like, and press
-it again to go back. Steps, tempo and the choice of engine stay as they are now.
+it again to see what has moved since: how many knobs on each track, and for the selected track their values then and
+now, with the effects and macros at the end of the list. `RESTORE` goes back, `TRACK ONLY` does that for the selected
+track, `NEW` keeps the knobs as they are now instead, and `KEEP` ends it and leaves them. `SHIFT` + `LOCK` goes back at
+once. Steps, tempo and the choice of engine stay as they are now.
 
 With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
 it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
 knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A white dot marks the
-knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
+knobs that the pattern moves. `ERASE` + turning or touching a knob removes its recording from the pattern.
+`SHIFT` + `AUTO` opens the Automation page: one recorded knob large over the 16 steps of the page, with where the knob
+is as a dashed line, and all recorded knobs of the pattern small. The `KNOB` knob or Up / Down picks one, `<` and `>`
+turn the pages, `STEP` picks a step and `VALUE` changes it. A step pad chooses its step without changing notes. Hold it
+and slide on the strip to set the value there. `ERASE` + a pad removes the value of that step, and `ERASE` + touching
+`KNOB` or `VALUE` removes the whole knob. The keys are `CLEAR KNOB`, `CLEAR ALL`, `UNDO` and `DONE`.
 `MACRO` (`V`) opens four knobs that each move up to four others, on any tracks. To assign some, touch the macro, press
 `SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
 tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how

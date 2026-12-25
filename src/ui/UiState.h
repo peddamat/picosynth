@@ -9,6 +9,7 @@
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
 #include "ui/SamplerState.h"
+#include "ui/SnapshotState.h"
 
 namespace monad {
 
@@ -16,11 +17,14 @@ enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
                                Versions = 9, Name = 10,
                                Mute = 11, Solo = 12,  // only while their button is held
-                               Missing = 13 };
+                               Snapshot = 13, Automation = 14,
+                               Copy = 15, Erase = 16,  // only while their button is held
+                               Missing = 17 };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
-    const bool shown = overlay == Overlay::Step || (overlay == Overlay::None && view == View::Seq);
+    const bool shown = overlay == Overlay::Step || overlay == Overlay::Automation ||
+                       (overlay == Overlay::None && view == View::Seq);
     return pages > 1 && (shown || pads == PadMode::Step);
 }
 // Of the keys above the right screen, see ui/Actions.h.
@@ -31,6 +35,10 @@ enum class Action : uint8_t {
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,
     RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
+    RestoreSnapshot, RestoreTrack, NewSnapshot, KeepKnobs,
+    ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
+    CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
+    CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
     Count
 };
@@ -43,6 +51,25 @@ struct MixWait {
     uint8_t Muted(uint8_t muted) const { return uint8_t((muted & ~muteMask) | (muteValue & muteMask)); }
     uint8_t Solo(uint8_t solo) const { return uint8_t((solo & ~soloMask) | (soloValue & soloMask)); }
 };
+
+// What a group button copies while DUPLICATE is held.
+enum class CopyWhat : uint8_t { Pattern, Sound, Both };
+
+struct CopyState {
+    CopyWhat what = CopyWhat::Pattern;
+    uint8_t changes = 0;  // bit per track: its group button would change something
+    int8_t asks = -1;     // the track whose sound is only replaced after a second press
+};
+
+// The knob or fader of a track that ERASE + this knob clears the recording of, -1 if it does nothing of the kind.
+// under: the overlay below the page of ERASE.
+inline int EraseSlotOf(View view, Overlay under, EngineId engine, int knob) {
+    if (under != Overlay::None || view == View::Seq || knob < 0 || knob >= 8) return -1;
+    if (view == View::Sampler && engine != EngineId::Sampler && engine != EngineId::SoundFont) return -1;
+    if (view != View::Mix) return knob;
+    constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
+    return knob < 4 ? kMixSlots[knob] : -1;
+}
 
 // Bit per track that cannot be heard. SOLO goes before MUTE.
 constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ? uint8_t(~solo) : muted; }
@@ -90,12 +117,17 @@ struct UiState {
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
     bool lockActive = false;
+    KnobState stored{}, knobs{};  // what LOCK kept and what the knobs are now, while lockActive
+    int snapshotRow = 0;          // where the list of the Snapshot page was moved to
     bool eventsMode = false;  // knobs lock to the selected step, and its page stays open
     bool stepHeld = false;    // a step pad is held, which does the same until it is let go
     bool stepCopied = false;
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob found no room in a step
     bool dupHeld = false;
+    int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot
+    CopyState copy{};
+    Overlay under = Overlay::None;  // what a page of a held button lies on
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press

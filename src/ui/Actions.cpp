@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "ui/SamplerView.h"
+#include "ui/SnapshotView.h"
 #include "ui/Theme.h"
 
 namespace monad {
@@ -19,21 +20,33 @@ constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewPr
                         {Action::MakeBundle, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
 constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, Action::NameCancel}, {}};
+constexpr Page kSnapshot = {{Action::RestoreSnapshot, Action::RestoreTrack, Action::NewSnapshot, Action::KeepKnobs},
+                            {}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 constexpr Page kMissing = {{Action::UseFile, Action::SkipFile, Action::SkipAllFiles, Action::None}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
+constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
+constexpr Page kHeldErase = {};
+
+constexpr Page kAutomation = {
+    {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
+
 const Page& PageOf(Overlay overlay) {
+    if (overlay == Overlay::Copy) return kHeldCopy;
+    if (overlay == Overlay::Erase) return kHeldErase;
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Name) return kName;
+    if (overlay == Overlay::Snapshot) return kSnapshot;
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Missing) return kMissing;
+    if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
 }
 
@@ -56,6 +69,10 @@ const char* NameOf(Action action) {
         case Action::NameSpace: return "SPACE";
         case Action::NameDelete: return "DELETE";
         case Action::NameCancel: return "CANCEL";
+        case Action::RestoreSnapshot: return "RESTORE";
+        case Action::RestoreTrack: return "TRACK ONLY";
+        case Action::NewSnapshot: return "NEW";
+        case Action::KeepKnobs: return "KEEP";
         case Action::MixPatterns: return "MIX";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
@@ -71,6 +88,14 @@ const char* NameOf(Action action) {
         case Action::UseFile: return "USE THIS";
         case Action::SkipFile: return "SKIP";
         case Action::SkipAllFiles: return "SKIP ALL";
+        case Action::ClearKnob: return "CLEAR KNOB";
+        case Action::ClearKnobs: return "CLEAR ALL";
+        case Action::UndoChange: return "UNDO";
+        case Action::CloseAutomation: return "DONE";
+        case Action::CopyPatternOnly: return "PATTERN";
+        case Action::CopySoundOnly: return "SOUND";
+        case Action::CopyBoth: return "BOTH";
+        case Action::CopySound:
         case Action::None:
         case Action::Count: break;
     }
@@ -100,9 +125,19 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
     switch (k.action) {
         case Action::None:
         case Action::Count:
+        case Action::CopySound:
         case Action::BackToFiles:
-        case Action::Engine: break;
+        case Action::Engine:
+        case Action::CloseAutomation: break;
+        case Action::ClearKnob:
+        case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
+        case Action::UndoChange: works = s.bank.undoCount > 0; break;
         case Action::Play: on = theme::Playing(s); break;
+        // One press is enough: the page shows what it does, and it is used while playing.
+        case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;
+        case Action::RestoreTrack: works = snapshot::MovedOnTrack(s, s.track) > 0; break;
+        case Action::NewSnapshot: works = snapshot::Differs(s); break;
+        case Action::KeepKnobs: break;
         case Action::Mute:
             on = s.muted;
             if (on) std::snprintf(k.name, sizeof k.name, "MUTED");
@@ -169,6 +204,9 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             if (k.action == Action::UseFile) on = works;
             break;
         }
+        case Action::CopyPatternOnly: on = s.copy.what == CopyWhat::Pattern; break;
+        case Action::CopySoundOnly: on = s.copy.what == CopyWhat::Sound; break;
+        case Action::CopyBoth: on = s.copy.what == CopyWhat::Both; break;
         case Action::MixPatterns: {
             const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
             works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&
