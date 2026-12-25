@@ -32,7 +32,7 @@ inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages)
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
-    SavePattern, LoadPattern, ShowExport, ExportMidi, CloseExport,
+    SavePattern, LoadPattern, ShowExport, ExportMidi, ExportStems, CloseExport,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,

@@ -17,6 +17,7 @@
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
+#include "app/StemRender.h"
 #include "app/Sounds.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
@@ -278,6 +279,8 @@ private:
     void CycleEngine();
     std::string ExportName() const;
     void ExportMidi();
+    void ExportStems();
+    void StopStems();  // gives up on an export and waits for its thread
     void SavePatternFile();
     void LoadPatternFile();
     void ServiceFiles();
@@ -455,6 +458,10 @@ private:
     int soundAt_[BrowserState::kTabs] = {};
     std::vector<std::string> favourites_;
     char patternFile_[kMaxFileName] = {};  // the last one saved or loaded
+    std::unique_ptr<StemJob> stems_;       // while stemThread_ reads it
+    std::thread stemThread_;
+    std::atomic<int> stemPercent_{0}, stemDone_{0};  // done: 0 = not, 1 = written, -1 = it failed
+    std::atomic<bool> stemCancel_{false};
     Sound saveDraft_;
     char replaceAsked_[kMaxSoundName] = {};
     char deleteSound_[kMaxSoundName] = {};

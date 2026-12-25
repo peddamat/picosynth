@@ -50,7 +50,7 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp
-    src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp src/app/SampleLoader.cpp src/app/ShiftPage.cpp src/app/SoundPage.cpp
+    src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp src/app/StemRender.cpp src/app/SampleLoader.cpp src/app/ShiftPage.cpp src/app/SoundPage.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp

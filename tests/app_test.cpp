@@ -4642,6 +4642,21 @@ static void TestFiles() {
     settle();
     CHECK(std::filesystem::exists(folder / "export" / "UNTITLED" / "UNTITLED.mid"));
     CHECK(app.sampler_.project.status == ProjectState::Status::Exported);
+
+    // Stems: a file for each track with notes, as long as the song and its tail. Silent tracks get none.
+    app.ExportStems();
+    for (int i = 0; i < 1200 && app.stems_; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        app.ServiceFiles();
+    }
+    CHECK(!app.stems_ && app.sampler_.project.status == ProjectState::Status::Exported);
+    const std::filesystem::path stem = folder / "export" / "UNTITLED" / "track1.wav";
+    CHECK(std::filesystem::exists(stem) && std::filesystem::file_size(stem) > 44 + 48000 * 4);
+    std::ifstream wav(stem, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(wav)), {});
+    CHECK(bytes.compare(0, 4, "RIFF") == 0 && std::count(bytes.begin() + 44, bytes.end(), '\0') < std::ptrdiff_t(bytes.size() * 9 / 10),
+          "it is not silent");
+    wav.close();
     app.loader_.Stop();
     std::filesystem::remove_all(folder);
 }

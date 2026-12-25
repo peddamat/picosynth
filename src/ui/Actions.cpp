@@ -18,7 +18,7 @@ struct Page {
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
                         {Action::ShowExport, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
-constexpr Page kExport = {{Action::MakeBundle, Action::ExportMidi, Action::None, Action::CloseExport}, {}};
+constexpr Page kExport = {{Action::MakeBundle, Action::ExportMidi, Action::ExportStems, Action::CloseExport}, {}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
 constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, Action::NameCancel}, {}};
 constexpr Page kSnapshot = {{Action::RestoreSnapshot, Action::RestoreTrack, Action::NewSnapshot, Action::KeepKnobs},
@@ -84,6 +84,7 @@ const char* NameOf(Action action) {
         case Action::LoadPattern: return "LOAD FILE";
         case Action::ShowExport: return "EXPORT";
         case Action::ExportMidi: return "MIDI";
+        case Action::ExportStems: return "STEMS";
         case Action::CloseExport: return "BACK";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
@@ -185,6 +186,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::LoadPattern:
         case Action::ShowExport:
         case Action::ExportMidi:
+        case Action::ExportStems:
         case Action::CloseExport: break;
         case Action::OpenProject:
         case Action::SaveProject:

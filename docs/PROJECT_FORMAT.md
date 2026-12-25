@@ -193,8 +193,29 @@ Demos are ordinary bundles, so they need no format of their own.
 | ZIP with samples inside | One file to share | Needs a ZIP library, and each save would rewrite the samples |
 | DAWproject as native format | Opens in some DAWs | Has no model of our engines, step conditions or scenes without custom extensions |
 
-For use in a DAW, export standard MIDI files and WAV stems later. That works with far more software than any
+For use in a DAW there are standard MIDI files and WAV stems (below). That works with far more software than any
 project format.
+
+## Pattern files
+
+`SAVE FILE` on the `PATTERN` page writes the open pattern of the selected track to the next free
+`PATTERNS/PATTERN_001.pattern`. `LOAD FILE` reads the file after the last one, by name and round and round, into the
+open pattern, and `UNDO` brings the old notes back. So files can be renamed and copied on a PC. A pattern file is a
+project file of which only pattern 1 of track 1 counts.
+
+## Export
+
+`EXPORT` on the `FILE` page (`SHIFT` + the first key) has `BUNDLE`, `MIDI` and `STEMS`. They go to
+`EXPORT/<project name>/`, or `EXPORT/UNTITLED/`. With `SONG` on, the song is the scenes in the chain, once each. Otherwise
+it is what plays now, four times through the longest pattern.
+
+- **MIDI:** format 1, 96 ticks per quarter, a track and a channel for each of the 8 tracks. Swing, lengths, ratchets and
+  conditions are as played. Steps with a probability are all written. Locks are not.
+- **Stems:** `track1.wav` to `track8.wav`, 48 kHz 16-bit stereo, for the tracks with notes. Each is the song rendered
+  with only that track heard, so it has that track's effects, the pump and the limiter as they act on it alone, and 4 s
+  of tail. The master volume and the pad effects are not in it.
+
+On the device the folders are on the card, `/mnt/sd/PATTERNS` and `/mnt/sd/EXPORT`.
 
 ## Decisions
 

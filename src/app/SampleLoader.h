@@ -130,6 +130,8 @@ public:
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Runs first on the new thread, for example to lower its priority. Before Start.
     void SetThreadSetup(void (*setup)()) { setup_ = setup; }
+    void (*ThreadSetup() const)() { return setup_; }
+    const std::string& ExportFolder() const { return exportFolder_; }
 
     void Start();
     void Stop();  // gives up on a file that is being read

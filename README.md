@@ -151,7 +151,7 @@ project list starts an empty one.
 The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
 and what is different in each, track by track. `OPEN COPY` opens the chosen one as a new project, so no file is replaced.
 If the open project was never saved, `VERSIONS` is about the one chosen in the list.
-A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `EXPORT`, then `BUNDLE`, in the
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.

@@ -1,6 +1,7 @@
 // Pattern files and export. The files are the loader's job.
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 
 #include "app/App.h"
 #include "app/Export.h"
@@ -24,6 +25,38 @@ void App::ExportMidi() {
     PublishSampler();
 }
 
+void App::ExportStems() {
+    ProjectState& state = sampler_.project;
+    model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // shows how it goes
+    if (stems_) return;  // one at a time
+    for (const TrackLoad& load : loads_)
+        if (load.wanted) {
+            state.status = ProjectState::Status::Error;
+            std::snprintf(state.message, sizeof state.message, "WAIT FOR THE FILES");
+            PublishSampler();
+            return;
+        }
+    stems_ = std::make_unique<StemJob>();
+    stems_->project = CollectProject();
+    std::copy(trackFile_, trackFile_ + kNumTracks, stems_->files);
+    stems_->folder = loader_.ExportFolder() + "/" + ExportName();
+    stemDone_ = 0;
+    stemPercent_ = 0;
+    stemCancel_ = false;
+    state.status = ProjectState::Status::Exporting;
+    stemThread_ = std::thread([this, setup = loader_.ThreadSetup()] {
+        if (setup) setup();  // the priority of the loader, below the sound
+        stemDone_ = RenderStems(*stems_, stemPercent_, stemCancel_) ? 1 : -1;
+    });
+    PublishSampler();
+}
+
+void App::StopStems() {
+    stemCancel_ = true;
+    if (stemThread_.joinable()) stemThread_.join();
+    stems_.reset();  // here, so that samples are given back by a thread that may
+}
+
 // A pattern file is a small project: the pattern is pattern 1 of track 1, with the engine that its locks were for.
 void App::SavePatternFile() {
     const int track = model_.track.load(std::memory_order_relaxed);
@@ -42,7 +75,11 @@ void App::LoadPatternFile() {
 }
 
 void App::ServiceFiles() {
-    const int exported = loader_.TakeExport();
+    int exported = loader_.TakeExport();
+    if (stems_ && stemDone_ != 0) {
+        exported = stemDone_;
+        StopStems();
+    }
     if (exported != 0) {
         ProjectState& state = sampler_.project;
         state.status = exported > 0 ? ProjectState::Status::Exported : ProjectState::Status::Error;

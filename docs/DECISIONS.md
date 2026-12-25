@@ -692,3 +692,13 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`FAVOURITE` is only for factory sounds.** Saved sounds are on `MINE` anyway, and a voice of a `.syx` bank has to be
   saved to be kept.
 - **A `mine.sounds` with something this version does not know is not written over.**
+
+## Pattern files and export (Milestone 8e): decided overnight, not yet reviewed by the owner
+
+25 December 2026.
+
+- **`BUNDLE` moved one step down,** into a new `EXPORT` page with `MIDI` and `STEMS`, because the keys of the `FILE` page
+  were all taken.
+- **No list to load patterns from:** `LOAD FILE` steps through them, which needed no new page.
+- **Stems are rendered on the device,** by a second `AudioCore` on a thread of its own with the loader's low priority.
+  It is written to the card while it renders, so a long song needs no more RAM than a short one.

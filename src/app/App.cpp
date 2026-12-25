@@ -997,6 +997,7 @@ void App::Stop() {
     running_ = false;
     if (inputThread_.joinable()) inputThread_.join();
     if (uiThread_.joinable()) uiThread_.join();
+    StopStems();
     loader_.Stop();
 }
 
@@ -2362,6 +2363,7 @@ void App::RunAction(Action action) {
             break;
         case Action::ShowExport: model_.overlay.store(uint8_t(Overlay::Export), std::memory_order_relaxed); break;
         case Action::ExportMidi: ExportMidi(); break;
+        case Action::ExportStems: ExportStems(); break;
         case Action::CloseExport: model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); break;
         case Action::SavePattern: SavePatternFile(); break;
         case Action::LoadPattern: LoadPatternFile(); break;

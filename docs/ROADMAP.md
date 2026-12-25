@@ -279,7 +279,9 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
    The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
    found and is not fixed yet. Copying them to the card is part of 6b.
-5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
+5. **8e. Done** (25 December 2026): saved sounds (10i), pattern files with `SAVE FILE` and `LOAD FILE` on the
+   `PATTERN` page, and `EXPORT` on the `FILE` page: `BUNDLE`, `MIDI` and `STEMS` (`PROJECT_FORMAT.md`, "Export").
+   **To be tried on the board:** how long stems take, and that the sound does not drop out meanwhile.
 
 ## Milestone 9: Longer patterns and notes (in progress, one PR per task)
 
