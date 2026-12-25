@@ -1,6 +1,7 @@
 // Direct Linux kernel backend for the Maschine MK3: hidraw for controls/LEDs, usbdevfs for screens.
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <mutex>
@@ -31,9 +32,11 @@ public:
     bool Open(std::string& error);
     void Close();
 
+    // After the MK3 was unplugged, this also looks for it and opens it again.
     bool ReadInput(InputEvent& event, int timeoutMs) override;
     bool Blit(int screen, const Rect& area, const uint16_t* pixels, int stride) override;
     void ShowPanel(const PanelState& state) override;
+    int Connection() const override { return connection_.load(std::memory_order_acquire); }
 
     // For the board test. ReadReport waits up to timeoutMs and returns the size of the report, or 0. SendReport is
     // only for the light reports 0x80 and 0x81: unknown ones may change settings or touch the firmware.
@@ -43,7 +46,10 @@ public:
     bool Gone() const { return gone_; }             // input thread: unplugged
 
 private:
+    void Reconnect();
+
     Options options_;
+    // The input thread opens and closes them, with usbMutex_ held because the UI thread uses them too.
     int hidFd_ = -1;
     int usbFd_ = -1;
     bool gone_ = false;
@@ -51,6 +57,9 @@ private:
     bool ifaceClaimed_ = false;
     Mk3HidDecoder decoder_;
     std::deque<InputEvent> pending_;
+    std::atomic<int> connection_{0};
+    int connections_ = 0;
+    std::chrono::steady_clock::time_point nextTry_{};
     std::atomic<bool> seqView_{false};
     std::mutex usbMutex_;
     std::vector<uint8_t> packet_;

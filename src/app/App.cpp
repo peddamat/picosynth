@@ -3116,10 +3116,16 @@ PanelState App::PanelFor(const UiState& s) {
 
 void App::UiLoop() {
     auto next = Clock::now();
+    int connection = 0;
     while (running_) {
+        const int now = mk3_.Connection();
+        if (now != connection) ui_.Invalidate();
+        connection = now;
+
         UiState s;
         ReadUi(s);
-        ui_.Render(s, mk3_);
+        // Without a controller every transfer would fail, and every frame would be drawn in full.
+        if (connection != 0) ui_.Render(s, mk3_);
         mk3_.ShowPanel(PanelFor(s));
 
         next = std::max(next + kFrameTime, Clock::now());
