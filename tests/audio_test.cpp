@@ -6,6 +6,7 @@
 #include <memory>
 #include <new>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -577,6 +578,23 @@ static void TestPlaits() {
         c->Send({AudioEvent::Type::Mute, 0, 0, 1.0f});
         Note(*c, 0, 48, true);
         CHECK(Peak(Render(*c, 9600)) == 0.0f, "muted Plaits track must not leak");
+    }
+}
+
+// The 6-OP models show the name of the patch that HARMONICS picks.
+static void TestSixOpNames() {
+    char name[11];
+    CHECK(!SixOpPatchName(0, 0.5f, name) && !SixOpPatchName(5, 0.5f, name));
+    for (int model = 2; model <= 4; ++model) {
+        std::vector<std::string> seen;
+        for (int i = 0; i < kSixOpPatches; ++i) {
+            CHECK(SixOpPatchName(model, (float(i) + 0.5f) / (1.02f * kSixOpPatches), name));
+            CHECK(name[0] != 0 && std::strlen(name) <= 10, "model %d patch %d", model, i);
+            seen.push_back(name);
+        }
+        CHECK(SixOpPatchName(model, 0.0f, name) && name == seen.front());
+        CHECK(SixOpPatchName(model, 1.0f, name) && name == seen.back());
+        std::printf("  6-OP %c: %s ... %s\n", 'A' + model - 2, seen.front().c_str(), seen.back().c_str());
     }
 }
 
@@ -2107,6 +2125,7 @@ int main() {
     TestEngineSwapClicks();
     TestEngineSwapThreaded();
     TestPlaits();
+    TestSixOpNames();
     TestDaisyDrum();
     TestDx7();
     TestSequencer();
