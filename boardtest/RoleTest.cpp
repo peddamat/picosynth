@@ -154,6 +154,16 @@ struct Times {
     }
 };
 
+// What the image does for a computer. With "otg", S50usbdevice has to be told that the port is a device. The last two
+// scripts are in images from before 25 December 2026.
+bool StartGadget() {
+    const int status = std::system("(export PICOSYNTH_PORT=device; "
+                                   "/etc/init.d/S50usbdevice stop; /etc/init.d/S50usbdevice start; "
+                                   "for f in /etc/init.d/S55uac2 /etc/init.d/S90usb0; do "
+                                   "[ ! -x $f ] || $f start; done) >/dev/null 2>&1");
+    return status == 0 && Exists(kGadget);
+}
+
 int Finish(int result) {
     Save();
     std::printf("Report saved in %s\n", kSaved);
@@ -189,6 +199,8 @@ int TestRole(int rounds) {
         return Finish(1);
     }
 
+    // It changes the port until it finds something, also without the groovebox.
+    for (const int pid : FindPrograms("usb-port")) kill(pid, SIGTERM);
     Port port;
     const std::string mark = "boardtest role " + std::to_string(getpid());
     WriteText("/dev/kmsg", (mark + "\n").c_str());
@@ -196,6 +208,7 @@ int TestRole(int rounds) {
         port.Set(false);
         WaitFor([&] { return port.IsDevice(); }, Milliseconds(), 3000);
     }
+    if (!Exists(kGadget) && !StartGadget()) Say("S50usbdevice did not make a network device\n");
     port.RemoveAdb();
 
     Times toHost, toDevice, mk3, computer;
@@ -277,10 +290,7 @@ int TestRole(int rounds) {
         WriteText(kDebugMode, "device");
         WriteText(kOtgMode, "peripheral");
         const bool device = WaitFor([&] { return port.IsDevice(); }, Milliseconds(), 3000) >= 0;
-        // Bring ADB, sound and the usual address back.
-        const int ignored = std::system("(/etc/init.d/S50usbdevice stop; /etc/init.d/S50usbdevice start; "
-                                        "/etc/init.d/S55uac2 start; /etc/init.d/S90usb0 start) >/dev/null 2>&1");
-        (void)ignored;
+        StartGadget();  // brings ADB, sound and the usual address back
         Say(device ? "The port is a device again, for the PC.\n"
                    : "The port did NOT come back for the PC. Restart the board.\n");
     }

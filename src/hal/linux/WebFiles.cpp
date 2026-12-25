@@ -28,6 +28,7 @@ namespace {
 constexpr size_t kMaxWaiting = 6;  // a browser opens no more to one address
 constexpr int kIdleMs = 10000;     // a connection without any progress
 constexpr int kMaxListed = 4000, kMaxDepth = 6;
+constexpr char kUnfinished[] = ".tmp";  // an upload is ".name.wav.tmp" until it is whole
 constexpr uint64_t kSpare = 2u << 20;  // left on the card, for projects
 
 const char* const kFolderNames[] = {"SAMPLES", "PROJECTS", "BUNDLES"};
@@ -118,9 +119,19 @@ void ListFolder(const std::string& path, const std::string& shown, int folder, i
     DIR* dir = ::opendir(path.c_str());
     if (!dir) return;
     std::vector<std::string> names;
-    while (const dirent* e = ::readdir(dir))
-        if (e->d_name[0] != '.') names.push_back(e->d_name);
+    std::vector<std::string> cutOff;
+    while (const dirent* e = ::readdir(dir)) {
+        const std::string name = e->d_name;
+        if (name[0] != '.')
+            names.push_back(name);
+        else if (EndsWith(name, kUnfinished) &&
+                 Allowed(folder, name.substr(1, name.size() - sizeof kUnfinished)))
+            cutOff.push_back(path + "/" + name);
+    }
     ::closedir(dir);
+    // The power failed during an upload. One that still runs cannot be among them, because this thread does both.
+    for (const std::string& name : cutOff)
+        if (IsPlain(name, S_IFREG)) ::unlink(name.c_str());
     std::sort(names.begin(), names.end());
     for (const std::string& name : names) {
         const std::string full = path + "/" + name;
@@ -344,7 +355,7 @@ void WebFiles::Receive(Connection& c, const std::string& path, bool replace) {
     const bool exists = ::lstat(path.c_str(), &old) == 0;
     if (exists && (!replace || !S_ISREG(old.st_mode))) return Answer(c.fd, "409 Conflict", "There is a file of this name.");
     const size_t slash = path.rfind('/');
-    const std::string folder = path.substr(0, slash), unfinished = folder + "/." + path.substr(slash + 1) + ".tmp";
+    const std::string folder = path.substr(0, slash), unfinished = folder + "/." + path.substr(slash + 1) + kUnfinished;
     if (size > UINT32_MAX || size + kSpare > FreeBytes(folder)) return Answer(c.fd, "507 Insufficient Storage", "It does not fit on the card.");
     if (::strcasecmp(HeaderOf(c.request, "Expect").c_str(), "100-continue") == 0) {
         static constexpr char kGoOn[] = "HTTP/1.1 100 Continue\r\n\r\n";

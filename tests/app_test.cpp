@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -31,8 +32,22 @@
 
 using namespace monad;
 
+// An exception that nobody catches ends the test, and only Windows says nothing about it.
+static void WhatEnded() {
+    try {
+        if (const std::exception_ptr e = std::current_exception()) std::rethrow_exception(e);
+        std::printf("FAILED: std::terminate\n");
+    } catch (const std::exception& e) {
+        std::printf("FAILED: %s\n", e.what());
+    } catch (...) {
+        std::printf("FAILED: an unknown exception\n");
+    }
+    std::fflush(stdout);
+    std::abort();
+}
+
 // On Windows a virus scanner or the indexer may still have a file open that was just written.
-static void RemoveFolder(const std::filesystem::path& folder) {
+static void RemoveAll(const std::filesystem::path& folder) {
     std::error_code error;
     for (int i = 0; i < 100; ++i) {
         std::filesystem::remove_all(folder, error);
@@ -40,6 +55,18 @@ static void RemoveFolder(const std::filesystem::path& folder) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     CHECK(false, "cannot remove %s: %s", folder.u8string().c_str(), error.message().c_str());
+}
+
+// A file that is being removed or replaced can be neither there nor gone on Windows, and then the question fails.
+static bool Exists(const std::filesystem::path& path) {
+    std::error_code error;
+    for (int i = 0; i < 100; ++i) {
+        const bool there = std::filesystem::exists(path, error);
+        if (!error) return there;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK(false, "cannot look at %s: %s", path.u8string().c_str(), error.message().c_str());
+    return false;
 }
 
 struct ScriptedMk3 final : Mk3Backend {
@@ -158,7 +185,7 @@ static void TestSampler() {
     // Several builds may run their tests at the same time, so each run needs its own folder.
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_app_test_" + std::to_string(std::random_device()()));
-    RemoveFolder(folder);
+    RemoveAll(folder);
     std::filesystem::create_directories(folder);
     constexpr uint32_t kFrames = 480000;
     WriteLevelWav(folder / "1_up.wav", 12000, kFrames);
@@ -218,7 +245,7 @@ static void TestSampler() {
     running = false;
     audio.join();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Hears files in the browser before they are on a track, with too little RAM for two files.
@@ -300,7 +327,7 @@ static void TestBrowser() {
     running = false;
     audio.join();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Sets up two tracks, saves them, changes them, and gets them back. Then again in a new App.
@@ -346,7 +373,7 @@ static void TestProjects() {
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
         };
         const auto saved = [&](const char* name) {
-            waitFor(name, [&] { return std::filesystem::exists(folder / "projects" / name); });
+            waitFor(name, [&] { return Exists(folder / "projects" / name); });
         };
         const auto track = [&](int t) { mk3.Press(Button(int(Button::Track1) + t)); };
         const auto hearDown = [&] {
@@ -443,7 +470,7 @@ static void TestProjects() {
         running = false;
         audio.join();
     }
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Saving a project that a later version wrote must not touch its file.
@@ -477,7 +504,7 @@ static void TestNewerProject() {
     };
     const auto save = [&](const char* name) {
         waitFor(name, [&] {
-            if (std::filesystem::exists(folder / name)) return true;
+            if (Exists(folder / name)) return true;
             mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
             mk3.Press(Button::File);
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
@@ -499,11 +526,11 @@ static void TestNewerProject() {
     // From then on it is a normal project, saved in place.
     std::filesystem::remove(folder / "PROJECT_001.monad");
     save("PROJECT_001.monad");
-    CHECK(textOf("PROJECT_001.monad") == first && !std::filesystem::exists(folder / "PROJECT_002.monad"));
+    CHECK(textOf("PROJECT_001.monad") == first && !Exists(folder / "PROJECT_002.monad"));
     app->Stop();
     running = false;
     audio.join();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // The trim comes with a project, is saved with it, and goes when ENGINE takes the sound away.
@@ -564,7 +591,7 @@ static void TestTrim() {
     app->Stop();
     running = false;
     audio.join();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // A project whose samples were moved or replaced: what it plays, what it saves, and that this alone is no
@@ -646,7 +673,7 @@ static void TestProjectSamples() {
             char name[32];
             std::snprintf(name, sizeof name, "PROJECT_%03d.monad", ++files);
             waitFor(name, [&] {
-                if (fs::exists(folder / name)) return true;
+                if (Exists(folder / name)) return true;
                 mk3.Press(Button::Shift);  // SHIFT + push saves as new
                 mk3.Press(Button::NavPush);
                 mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
@@ -659,7 +686,7 @@ static void TestProjectSamples() {
             return true;
         });
     });
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // The last song opens at the start with a renamed, a replaced and a lost file. The page offers what looks alike,
@@ -744,7 +771,7 @@ static void TestMissingFiles() {
         if (mk3.overlay != int(Overlay::File)) mk3.Press(Button::File);
         waitFor("the file page", pageIs(Overlay::File));
         shifted(Button::NavPush);  // saves as new
-        waitFor(name, [&] { return fs::exists(projects / name); });
+        waitFor(name, [&] { return Exists(projects / name); });
         // The keys of the page do nothing until the app has heard of it.
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
@@ -825,7 +852,7 @@ static void TestMissingFiles() {
     app->Stop();
     running = false;
     audio.join();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // NOTE on the SEQ view sets the length of the selected step's note, and leaves the tempo alone.
@@ -881,7 +908,7 @@ static void TestNoteLength() {
     mk3.Press(Button::NavPush);
     mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     const std::filesystem::path saved = folder / "PROJECT_001.monad";
-    waitFor("saved", [&] { return std::filesystem::exists(saved); });
+    waitFor("saved", [&] { return Exists(saved); });
     app->Stop();
     running = false;
     audio.join();
@@ -892,7 +919,7 @@ static void TestNoteLength() {
     const SeqStep* steps = p->tracks[0].patterns[0].steps;
     CHECK(steps[0].gate == 24 && steps[1].gate == kMaxGate && p->bpm == 97.0f, "%d %d", int(steps[0].gate), int(steps[1].gate));
     in.close();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Two scenes of one bar each, the first with a note in the middle, the second with one on its first step. If the switch
@@ -994,7 +1021,7 @@ static void TestPages() {
     running = false;
     audio.join();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 static bool SameStep(const SeqStep& a, const SeqStep& b) {
@@ -1040,7 +1067,7 @@ static void TestRecordAndDouble() {
         mk3.Press(Button::Shift);
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-        waitFor(name, [&] { return std::filesystem::exists(folder / name); });
+        waitFor(name, [&] { return Exists(folder / name); });
         mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         std::ifstream in(folder / name, std::ios::binary);
@@ -1106,7 +1133,7 @@ static void TestRecordAndDouble() {
     running = false;
     audio.join();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // What SHIFT + pad 1 takes back belongs to one pattern slot, and must not end up in another.
@@ -1191,7 +1218,7 @@ static void TestUndo() {
     waitFor("nothing on track 2", [&] { return mk3.track == 1 && mk3.knob[3] < 0.5f; });
     app->Stop();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 static void TestSceneChain() {
@@ -1248,7 +1275,7 @@ static void TestSceneChain() {
         const int steps = expected[i] - expected[0], frames = onsets[size_t(i)] - onsets[0];
         CHECK(std::abs(frames - steps * kStep) < 300, "note %d came after %.2f steps, not %d", i + 1, double(frames) / kStep, steps);
     }
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Stores three scenes, plays them as a song, and gets the same after saving and loading.
@@ -1294,7 +1321,7 @@ static void TestStoreScenes() {
         mk3.Press(Button::Shift);
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-        waitFor("the file", [&] { return fs::exists(file); });
+        waitFor("the file", [&] { return Exists(file); });
         app->Stop();
         running = false;
         audio.join();
@@ -1379,7 +1406,7 @@ static void TestStoreScenes() {
     song(*p);
 
     // The knobs of the Song page, first for a scene that does not play.
-    fs::remove(folder / "saved" / "PROJECT_001.monad");
+    RemoveAll(folder / "saved" / "PROJECT_001.monad");
     p = session(folder / "saved", [&](QueueMk3& mk3, auto& waitFor) {
         mk3.Press(Button::Scene);
         pad(mk3, 0);
@@ -1412,7 +1439,7 @@ static void TestStoreScenes() {
     CHECK(p->activeScene == 0 && p->tracks[0].activePattern == 1);
     for (int i = 0; i < kPatternSlots; ++i)
         CHECK(TrackPatternHasSteps(p->tracks[0].patterns[i]) == (i < 3), "pattern %d", i + 1);
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Makes a bundle with DUPLICATE in the FILE screen, and opens it where neither the project nor its sample exists.
@@ -1464,7 +1491,7 @@ static void TestBundle() {
         if (round == 0) {
             makeBundle();  // nothing was saved yet
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            CHECK(!fs::exists(folder / "bundles"));
+            CHECK(!Exists(folder / "bundles"));
         }
         waitFor("the project", [&] {
             if (mk3.engine == int(EngineId::Sampler)) return true;
@@ -1478,7 +1505,7 @@ static void TestBundle() {
         });
         if (round == 0) {
             makeBundle();
-            waitFor("the bundle", [&] { return fs::exists(bundle / "Night Bus.monad"); });
+            waitFor("the bundle", [&] { return Exists(bundle / "Night Bus.monad"); });
             CHECK(textOf(bundle / "samples" / "low" / "down.wav") == wav);
         } else {
             // Saving leaves the bundle alone, and the new project still knows its sample by the same name.
@@ -1486,7 +1513,7 @@ static void TestBundle() {
             mk3.Press(Button::Shift);
             mk3.Press(Button::File);
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-            waitFor("a new project", [&] { return fs::exists(folder / "no projects" / "PROJECT_001.monad"); });
+            waitFor("a new project", [&] { return Exists(folder / "no projects" / "PROJECT_001.monad"); });
             CHECK(textOf(folder / "no projects" / "PROJECT_001.monad").find(file) != std::string::npos);
             CHECK(textOf(bundle / "Night Bus.monad") == before);
         }
@@ -1494,7 +1521,7 @@ static void TestBundle() {
         running = false;
         audio.join();
     }
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Records knobs into the steps, erases them, and looks at the result in saved projects.
@@ -1540,7 +1567,7 @@ static void TestAutomation() {
         mk3.Press(Button::Shift);
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-        waitFor(name, [&] { return std::filesystem::exists(folder / name); });
+        waitFor(name, [&] { return Exists(folder / name); });
         mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         std::ifstream in(folder / name, std::ios::binary);
@@ -1630,7 +1657,7 @@ static void TestAutomation() {
     running = false;
     audio.join();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // ENGINE brings its own knob positions. A lock that ends must go back to those, not to the ones from before.
@@ -1759,7 +1786,7 @@ static void TestMacros() {
     const auto save = [&](const char* name) {
         overlay(Button::File, Overlay::File);
         shifted(Button::NavPush);
-        waitFor(name, [&] { return std::filesystem::exists(folder / name); });
+        waitFor(name, [&] { return Exists(folder / name); });
         overlay(Button::File, Overlay::None);
         std::ifstream in(folder / name, std::ios::binary);
         auto project = std::make_unique<ProjectData>();
@@ -1799,7 +1826,7 @@ static void TestMacros() {
     running = false;
     audio.join();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Tap, hold and SHIFT on PERFORM, and pads that outlive it.
@@ -3928,6 +3955,7 @@ static void TestActionKeys() {
     key(1);
     waitFor("saved again", [&] { return written() != first; });
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    waitFor("SAVE", keyIs(1, ActionKey::Ready));  // a slow disk is still busy after the file has its name
     shifted(1);
     waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
     waitFor("the bundle", [&] {
@@ -3955,7 +3983,7 @@ static void TestActionKeys() {
     waitFor("the opened project", [&] { return mk3.engine == int(EngineId::DaisyVa); });
     app->Stop();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // What the VERSIONS page says about one change at a time.
@@ -4116,7 +4144,7 @@ static void TestContinue() {
         key(mk3, 0);
         waitFor("the oldest version", [&] { return mk3.engine == int(first) && mk3.muted == 0; });
         page(mk3, waitFor, Overlay::File);
-        CHECK(textOf(folder / "PROJECT_001.monad") == saved && !fs::exists(folder / "PROJECT_002.monad"));
+        CHECK(textOf(folder / "PROJECT_001.monad") == saved && !Exists(folder / "PROJECT_002.monad"));
         key(mk3, 1);
         waitFor("a project of its own", [&] { return textOf(folder / ".last") == "PROJECT_002.monad"; });
         CHECK(textOf(folder / "PROJECT_002.monad") == oldest && textOf(folder / "PROJECT_001.monad") == saved);
@@ -4160,7 +4188,7 @@ static void TestContinue() {
     });
     CHECK(textOf(folder / "PROJECT_001.monad") == saved);
 
-    fs::remove(folder / "PROJECT_003.monad");
+    RemoveAll(folder / "PROJECT_003.monad");
     session([&](QueueMk3& mk3, auto& waitFor) {  // the file is gone
         page(mk3, waitFor, Overlay::File);
         CHECK(mk3.engine == int(first) && mk3.steps != 0);
@@ -4174,7 +4202,7 @@ static void TestContinue() {
         settle();
         CHECK(mk3.engine == int(EngineId::Sampler) && mk3.overlay == int(Overlay::None), "--wav");
     }, true, true);
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Letters from the pads as on an old phone, and from the knobs. No pad plays a note or changes a step.
@@ -4306,14 +4334,14 @@ static void TestNames() {
     waitFor("muted", [&] { return mk3.muted == 1; });
     key(1);
     waitFor("a save before it",
-            [&] { return fs::exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; });
+            [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; });
     settle();
     const std::string first = textOf(folder / "PROJECT_001.monad");
 
     renameToBd();  // the open one
     page(Overlay::File);
-    CHECK(textOf(folder / "BD.monad") == first && !fs::exists(folder / "PROJECT_001.monad"));
-    CHECK(fs::exists(folder / ".history" / "BD.1.monad") && textOf(folder / ".last") == "BD.monad");
+    CHECK(textOf(folder / "BD.monad") == first && !Exists(folder / "PROJECT_001.monad"));
+    CHECK(Exists(folder / ".history" / "BD.1.monad") && textOf(folder / ".last") == "BD.monad");
     mk3.Tap(Button::Mute);
     waitFor("unmuted", [&] { return mk3.muted == 0; });
     waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
@@ -4325,7 +4353,7 @@ static void TestNames() {
         const auto now = fs::last_write_time(folder / "BD.monad", error);
         return !error && now != written;
     });
-    CHECK(!fs::exists(folder / "PROJECT_001.monad"));
+    CHECK(!Exists(folder / "PROJECT_001.monad"));
 
     waitFor("SAVE AS NEW", [&] { return mk3.key[1] == ActionKey::Ready; });
     settle();
@@ -4333,14 +4361,14 @@ static void TestNames() {
     shift(true);
     key(1);
     shift(false);
-    waitFor("a second one", [&] { return fs::exists(folder / "PROJECT_001.monad"); });
+    waitFor("a second one", [&] { return Exists(folder / "PROJECT_001.monad"); });
     settle();
     waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
     CHECK(textOf(folder / ".last") == "PROJECT_001.monad");
 
     renameToBd();  // a name that exists: the page stays, and nothing changes
     settle();
-    CHECK(mk3.overlay == int(Overlay::Name) && fs::exists(folder / "PROJECT_001.monad"));
+    CHECK(mk3.overlay == int(Overlay::Name) && Exists(folder / "PROJECT_001.monad"));
     key(3);  // CANCEL
     page(Overlay::File);
 
@@ -4350,16 +4378,16 @@ static void TestNames() {
         key(3);
         waitFor("the question", [&] { return mk3.key[3] == ActionKey::Asks; });
         settle();
-        CHECK(fs::exists(folder / "PROJECT_001.monad"));
+        CHECK(Exists(folder / "PROJECT_001.monad"));
         if (round == 0) {
             mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.01f);
             waitFor("no question", [&] { return mk3.key[3] == ActionKey::Ready; });
         }
     }
     key(3);
-    waitFor("deleted", [&] { return !fs::exists(folder / "PROJECT_001.monad") && !fs::exists(folder / ".last"); });
+    waitFor("deleted", [&] { return !Exists(folder / "PROJECT_001.monad") && !Exists(folder / ".last"); });
     shift(false);
-    CHECK(fs::exists(folder / "BD.monad") && fs::exists(folder / ".history" / "BD.1.monad"));
+    CHECK(Exists(folder / "BD.monad") && Exists(folder / ".history" / "BD.1.monad"));
     // What was open is in no file now, so OPEN asks.
     waitFor("OPEN", [&] { return mk3.key[0] == ActionKey::Ready; });
     settle();
@@ -4367,7 +4395,7 @@ static void TestNames() {
     waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
     app->Stop();
     app.reset();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // Unsaved work comes back after the program ended without SAVE, in whatever way it ended.
@@ -4413,7 +4441,7 @@ static void TestRecovery() {
         running = false;
         audio.join();
         if (powerCut) {
-            RemoveFolder(folder);
+            RemoveAll(folder);
             fs::rename(asItWas, folder);
         }
     };
@@ -4424,7 +4452,7 @@ static void TestRecovery() {
     };
     const auto nothingKept = [&] {
         for (const char* name : {".recovery", ".recovery.1", ".recovery.2", ".recovery.bad"})
-            if (fs::exists(folder / name)) return false;
+            if (Exists(folder / name)) return false;
         return true;
     };
 
@@ -4456,7 +4484,7 @@ static void TestRecovery() {
         waitFor("the project", [&] { return mk3.muted == 1; });
         mk3.Press(Button(int(Button::Track1) + 2));
         mk3.Tap(Button::Mute);
-        waitFor("a copy", [&] { return mk3.muted == 5 && fs::exists(copy); });
+        waitFor("a copy", [&] { return mk3.muted == 5 && Exists(copy); });
     }, true);
     CHECK(textOf(folder / "PROJECT_001.monad") == saved, "never over a project");
     CHECK(textOf(copy).rfind("monad-recovery 1 same  PROJECT_001.monad\n", 0) == 0);
@@ -4465,7 +4493,7 @@ static void TestRecovery() {
     // Opening it keeps it until there is a new copy, also if the power fails again.
     session([&](QueueMk3& mk3, auto& waitFor) {
         waitFor("the unsaved work", [&] { return mk3.muted == 5; });
-        waitFor("a new copy", [&] { return textOf(copy) == kept && !fs::exists(folder / ".recovery.1"); });
+        waitFor("a new copy", [&] { return textOf(copy) == kept && !Exists(folder / ".recovery.1"); });
     }, true);
     // It counts as changed, and SAVE goes where it would have gone.
     session([&](QueueMk3& mk3, auto& waitFor) {
@@ -4474,14 +4502,14 @@ static void TestRecovery() {
         key(mk3, 2);
         waitFor("the question", [&] { return mk3.key[2] == ActionKey::Asks; });
     });
-    CHECK(fs::exists(copy));
+    CHECK(Exists(copy));
     session([&](QueueMk3& mk3, auto& waitFor) {
         waitFor("the unsaved work", [&] { return mk3.muted == 5; });
         openFiles(mk3, waitFor);
         key(mk3, 1);
         waitFor("saved", [&] { return textOf(folder / "PROJECT_001.monad") != saved && nothingKept(); });
     });
-    CHECK(nothingKept() && !fs::exists(folder / "PROJECT_002.monad"));
+    CHECK(nothingKept() && !Exists(folder / "PROJECT_002.monad"));
     CHECK(textOf(folder / ".history" / "PROJECT_001.1.monad") == saved);
     const std::string second = textOf(folder / "PROJECT_001.monad");
     CHECK(kept.substr(kept.find('\n') + 1) == second);
@@ -4490,11 +4518,11 @@ static void TestRecovery() {
     session([&](QueueMk3& mk3, auto& waitFor) {
         waitFor("the project", [&] { return mk3.muted == 5; });
         mk3.Tap(Button::Mute);
-        waitFor("a copy", [&] { return mk3.muted == 4 && fs::exists(copy); });
+        waitFor("a copy", [&] { return mk3.muted == 4 && Exists(copy); });
         mk3.Tap(Button::Mute);
         waitFor("no copy", [&] { return mk3.muted == 5 && nothingKept(); });
         mk3.Tap(Button::Mute);
-        waitFor("a copy", [&] { return mk3.muted == 4 && fs::exists(copy); });
+        waitFor("a copy", [&] { return mk3.muted == 4 && Exists(copy); });
         openFiles(mk3, waitFor);
         key(mk3, 0);
         waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
@@ -4509,20 +4537,20 @@ static void TestRecovery() {
         waitFor("the last project", [&] { return mk3.muted == 5; });
         settle();
     });
-    CHECK(!fs::exists(copy) && fs::exists(folder / ".recovery.bad"));
-    fs::remove(folder / ".recovery.bad");
+    CHECK(!Exists(copy) && Exists(folder / ".recovery.bad"));
+    RemoveAll(folder / ".recovery.bad");
 
     // One that makes the program fail each time, before it writes a new copy, is left out after three tries.
     const std::string other = "monad-recovery 1 same  ../PROJECT_001.monad\n" + kept.substr(kept.find('\n') + 1);
     std::ofstream(folder / ".recovery.2", std::ios::binary) << other;
     session([&](QueueMk3& mk3, auto& waitFor) {
-        waitFor("the last try", [&] { return fs::exists(folder / ".recovery.bad"); });
+        waitFor("the last try", [&] { return Exists(folder / ".recovery.bad"); });
         waitFor("the work", [&] { return mk3.muted == 5; });
     }, true);
-    for (const char* name : {".recovery", ".recovery.1", ".recovery.2"}) fs::remove(folder / name);
+    for (const char* name : {".recovery", ".recovery.1", ".recovery.2"}) RemoveAll(folder / name);
     session([&](QueueMk3& mk3, auto& waitFor) { waitFor("the last project", [&] { return mk3.muted == 5; }); });
     CHECK(textOf(folder / ".recovery.bad") == other && textOf(folder / "PROJECT_001.monad") == second);
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // The folder for projects is not on a card: a page says so, and nothing is written.
@@ -4561,9 +4589,9 @@ static void TestNoCard() {
         waitFor("done", [&] { return mk3.key[1] == ActionKey::Ready; });
         app->Stop();
         CHECK(AppProbe::StatusOf(*app) == (card ? ProjectState::Status::Saved : ProjectState::Status::Error));
-        CHECK(fs::exists(folder) == card, "nothing may be written without a card");
+        CHECK(Exists(folder) == card, "nothing may be written without a card");
     }
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // SETTINGS: the knobs, what the main thread sees of them, and the file.
@@ -4628,7 +4656,7 @@ static void TestSettings() {
         app->Stop();
     }
     CHECK(LoadDeviceSettings(file, read) && read.periods == kMaxPeriods && read.backlight == kMinBacklight);
-    CHECK(!fs::exists(folder / "projects"));
+    CHECK(!Exists(folder / "projects"));
     {
         QueueMk3 mk3;
         auto app = std::make_unique<App>(mk3);
@@ -4649,7 +4677,7 @@ static void TestSettings() {
         waitFor("DONE", [&] { return mk3.overlay == int(Overlay::None); });
         app->Stop();
     }
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // MIDI from a computer: which channel plays which track, and that every note ends.
@@ -4751,7 +4779,7 @@ static void TestShutDown() {
     const fs::path folder = fs::temp_directory_path() / ("monad_shut_down_test_" + std::to_string(std::random_device()()));
     enum Case { Unchanged, Changed, NoCard, Saving };
     for (const Case what : {Unchanged, Changed, NoCard, Saving}) {
-        RemoveFolder(folder);
+        RemoveAll(folder);
         QueueMk3 mk3;
         auto app = std::make_unique<App>(mk3);
         app->SetProjectFolder(folder.u8string());
@@ -4793,13 +4821,13 @@ static void TestShutDown() {
         CHECK(!mk3.playing);
         const Goodbye says = AppProbe::GoodbyeOf(*app);
         CHECK(what == Saving || says == (what == Unchanged ? Goodbye::Saved : what == Changed ? Goodbye::Kept : Goodbye::Lost));
-        CHECK(fs::exists(folder / ".recovery") == (what == Changed), "case %d", int(what));
-        CHECK(fs::exists(folder / "PROJECT_001.monad") == (what == Saving));
+        CHECK(Exists(folder / ".recovery") == (what == Changed), "case %d", int(what));
+        CHECK(Exists(folder / "PROJECT_001.monad") == (what == Saving));
         CHECK(says != Goodbye::Lost || what == NoCard);
         app->SayGoodbye();
         CHECK(mk3.overlay == int(Overlay::Goodbye));
     }
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 // The demo songs of the image: each is copied once, and nothing that is there is touched.
@@ -4836,25 +4864,25 @@ static void TestDemoCopy() {
     // After any number of steps a song is whole or not in the list, and the next start finishes the rest.
     for (int steps = 0; steps < 14; ++steps) {
         copy(steps);
-        for (const char* name : {"Alpha", "Gamma"}) CHECK(!fs::exists(fs::u8path(to + "/" + name)) || whole(name));
+        for (const char* name : {"Alpha", "Gamma"}) CHECK(!Exists(fs::u8path(to + "/" + name)) || whole(name));
         copy(1000);
         CHECK(whole("Alpha") && whole("Gamma"), "%d steps", steps);
-        CHECK(read(fs::u8path(to + "/Beta/mine.monad")) == "my own" && !fs::exists(fs::u8path(to + "/Beta/Beta.monad")));
-        CHECK(!fs::exists(fs::u8path(to + "/.Alpha.demo")) && !fs::exists(fs::u8path(to + "/.Gamma.demo")));
+        CHECK(read(fs::u8path(to + "/Beta/mine.monad")) == "my own" && !Exists(fs::u8path(to + "/Beta/Beta.monad")));
+        CHECK(!Exists(fs::u8path(to + "/.Alpha.demo")) && !Exists(fs::u8path(to + "/.Gamma.demo")));
         if (steps < 13)
-            for (const char* name : {"/Alpha", "/Gamma", "/.demos"}) RemoveFolder(fs::u8path(to + name));
+            for (const char* name : {"/Alpha", "/Gamma", "/.demos"}) RemoveAll(fs::u8path(to + name));
     }
     // Deleted stays deleted, and a newer image adds what is new.
-    for (const char* name : {"/Alpha", "/Beta"}) RemoveFolder(fs::u8path(to + name));
+    for (const char* name : {"/Alpha", "/Beta"}) RemoveAll(fs::u8path(to + name));
     song("Delta");
-    CHECK(copy(1000) == 1 && whole("Delta") && !fs::exists(fs::u8path(to + "/Alpha")) && !fs::exists(fs::u8path(to + "/Beta")));
+    CHECK(copy(1000) == 1 && whole("Delta") && !Exists(fs::u8path(to + "/Alpha")) && !Exists(fs::u8path(to + "/Beta")));
     CHECK(copy(1000) == 0);
 
     // The card cannot be written: nothing is left, and the next start tries again.
-    RemoveFolder(fs::u8path(to));
+    RemoveAll(fs::u8path(to));
     write(fs::u8path(to), "a file where the folder should be");
     CHECK(copy(1000) == 0);
-    fs::remove(fs::u8path(to));
+    RemoveAll(fs::u8path(to));
 
     // In the program: they appear in the list by themselves.
     QueueMk3 mk3;
@@ -4863,13 +4891,13 @@ static void TestDemoCopy() {
     app->SetBundleFolder(to);
     app->SetDemoFolder(from);
     app->Start();
-    for (int i = 0; i < 4000 && !(whole("Gamma") && fs::exists(fs::u8path(to + "/.demos"))); ++i)
+    for (int i = 0; i < 4000 && !(whole("Gamma") && Exists(fs::u8path(to + "/.demos"))); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     mk3.Press(Button::File);
     for (int i = 0; i < 4000 && mk3.listDown == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
     CHECK(mk3.listDown == 1);
     app->Stop();
-    RemoveFolder(folder);
+    RemoveAll(folder);
 }
 
 static void TestLights() {
@@ -4916,7 +4944,7 @@ static void TestLights() {
     AppProbe::TestKnobTap(folder.u8string());
     AppProbe::TestAutomationPage(folder.u8string());
     AppProbe::TestShiftPage(folder.u8string());
-    RemoveFolder(folder);
+    RemoveAll(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {
         bool lit = false, works = false;
@@ -5209,6 +5237,7 @@ void AppProbe::TestFiles() {
 }
 
 int main(int argc, char** argv) {
+    std::set_terminate(WhatEnded);
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
