@@ -19,7 +19,7 @@ ARM_DIR="${HOME}/picosynth-build/$(basename "${REPO_ROOT}")/arm"
 [ -f "${ARM_DIR}/monad-pico" ] || ARM_DIR="${REPO_ROOT}/build-arm"
 BOARDTEST_BIN="${ARM_DIR}/boardtest/boardtest"
 MONAD_BIN="${ARM_DIR}/monad-pico"
-USB_MODE="host"
+USB_MODE="otg"  # the groovebox finds out by itself. The other two are for one side only
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -120,7 +120,7 @@ OVERLAY_DST="${SDK_DIR}/project/cfg/BoardConfig_IPC/overlay/overlay-monad-pico"
 rm -rf "${OVERLAY_DST}"
 mkdir -p "${OVERLAY_DST}/usr/local/bin"
 cp -a "${SCRIPT_DIR}/overlay/." "${OVERLAY_DST}/"
-chmod 755 "${OVERLAY_DST}"/etc/init.d/S*
+chmod 755 "${OVERLAY_DST}"/etc/init.d/S* "${OVERLAY_DST}/usr/local/bin/usb-port"
 install -m 755 "${BOARDTEST_BIN}" "${OVERLAY_DST}/usr/local/bin/boardtest"
 install -m 755 "${MONAD_BIN}" "${OVERLAY_DST}/usr/local/bin/monad-pico"
 # monad-pico copies them to the card, each one once.

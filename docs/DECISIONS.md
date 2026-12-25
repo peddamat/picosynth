@@ -142,6 +142,12 @@ prevent it, and it can do damage.
 - **The board is called `picosynth`**, not `monad-pico`.
 - **Without room for all functions, ADB goes first, then MIDI**, and the script finds that out by trying.
 
+### Finding out what is on the port (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **It goes on looking for ever**, instead of ending with a guess. An MK3 that is plugged in late is found within 15 s.
+- **What was found holds until the power goes**, also when the program is restarted. Otherwise each restart would cut the
+  computer's connection for some seconds.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the

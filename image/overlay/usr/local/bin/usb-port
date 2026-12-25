@@ -1,0 +1,91 @@
+#!/bin/sh
+# Decides what the USB-C port is: a host for the MK3, or a device for a computer. The board has no ID pin that would
+# tell, so it tries. Used by S99picosynth, before it starts the program.
+#   usb-port find     prints "mk3" or "computer" and leaves the port that way. Waits until one of them is there
+#   usb-port host     only changes the port, and so does "device"
+# What it found holds until the power goes, because a change would cut off a screen transfer or a computer.
+# With an image for one side only (dr_mode "host" or "peripheral") there is nothing to decide.
+# tests/usb_port_test.sh runs this file on ordinary folders.
+
+SYS="${PICOSYNTH_SYS:-/sys}"
+OTG="$SYS/devices/platform/ff3e0000.usb2-phy/otg_mode"
+DR_MODE="${PICOSYNTH_DR_MODE:-/proc/device-tree/usbdrd/usb@ffb00000/dr_mode}"
+GADGET="${PICOSYNTH_GADGET:-/etc/init.d/S50usbdevice}"
+FOUND="${PICOSYNTH_FOUND:-/var/run/picosynth.port}"
+# Guesses, to be measured. The MK3 answered 0.7 s after a change to host.
+MK3_SECONDS="${PICOSYNTH_MK3_SECONDS:-5}"
+COMPUTER_SECONDS="${PICOSYNTH_COMPUTER_SECONDS:-10}"
+
+mode() { tr -d '\0\n' < "$DR_MODE" 2>/dev/null; }
+
+host() {
+    # Off the port first: the kernel does not let go of a gadget whose controller is gone.
+    "$GADGET" stop
+    echo host > "$OTG"
+}
+
+device() {
+    echo peripheral > "$OTG"
+    for _ in 1 2 3 4 5; do
+        [ -n "$(ls "$SYS/class/udc" 2>/dev/null)" ] && break
+        sleep 1
+    done
+    PICOSYNTH_PORT=device "$GADGET" start
+}
+
+mk3_there() {
+    for id in "$SYS"/bus/usb/devices/*/idVendor; do
+        [ "$(cat "$id" 2>/dev/null)" = 17cc ] || continue
+        [ "$(cat "${id%Vendor}Product" 2>/dev/null)" = 1600 ] && return 0
+    done
+    return 1
+}
+
+computer_there() { [ "$(cat "$SYS"/class/udc/*/state 2>/dev/null | head -n 1)" = configured ]; }
+
+# $1: what to ask, $2: for how many seconds
+within() {
+    n=0
+    while [ "$n" -lt $(($2 * 5)) ]; do
+        "$1" && return 0
+        sleep 0.2
+        n=$((n + 1))
+    done
+    return 1
+}
+
+find_out() {
+    case "$(mode)" in
+    otg) ;;
+    peripheral) echo computer; return ;;
+    *) echo mk3; return ;;
+    esac
+    if [ -r "$FOUND" ]; then
+        cat "$FOUND"
+        return
+    fi
+    while :; do
+        echo "usb-port: looking for an MK3" >&2
+        host
+        within mk3_there "$MK3_SECONDS" && { echo mk3 > "$FOUND"; break; }
+        echo "usb-port: looking for a computer" >&2
+        device >&2
+        within computer_there "$COMPUTER_SECONDS" && { echo computer > "$FOUND"; break; }
+    done
+    cat "$FOUND"
+}
+
+case "$1" in
+find)
+    find_out
+    ;;
+host|device)
+    [ "$(mode)" = otg ] || { echo "usb-port: this image cannot change the port (dr_mode $(mode))" >&2; exit 1; }
+    rm -f "$FOUND"
+    "$1"
+    ;;
+*)
+    echo "Usage: $0 find|host|device" >&2
+    exit 1
+    ;;
+esac

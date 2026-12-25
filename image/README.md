@@ -12,20 +12,17 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
 - **Rootfs (`monad_pico_defconfig`):** drops Samba (12 MB RAM), Python3, webbee, camera/rkipc,
   and Wi-Fi firmware; keeps BusyBox, `luckfox-config` (`bash`, `dialog`, `dtc`/`fdtput`),
   `dropbear`, `evtest`, and adds `udhcpd` (an address for the computer), `avahi-daemon` (`picosynth.local`), `monad-pico` and `boardtest` in `/usr/local/bin`.
-- **Start:** `/etc/init.d/S99picosynth` starts `monad-pico --mk3` and restarts it if it fails. `S99picosynth stop` ends it,
+- **Start:** `/etc/init.d/S99picosynth` starts `monad-pico` for the MK3 or for a computer and restarts it if it fails. `S99picosynth stop` ends it,
   `touch /userdata/no_autostart` keeps it off. Logs: `/tmp/picosynth.log`, `.first` (first failure) and `.old`.
 - **U-Boot (`monad-pico-uboot.config`, `uboot-ignore-serial.patch`):** takes no input from the serial line and has no `=>`
   prompt, so noise on `UART2` cannot stop the boot. **Not yet tried on the board.**
-- **USB (`dts-usb-host.patch` & `S50usbdevice`):** `--usb-mode host` (default for device use) sets
-  `&usbdrd_dwc3` to `dr_mode = "host"`. Pass `--usb-mode peripheral` to boot with **network (NCM), a 48 kHz
-  stereo sound card, MIDI and ADB, all named `picosynth`,** over USB-C so you can verify Part 1
-  (`boardtest`) and listen to Luckfox audio on your PC speakers with no UART adapter or external
-  sound card. On Windows, open `mmsys.cpl` → **Recording** → **picosynth** →
-  **Properties** → **Listen** → check **Listen to this device**, then run
-  `/usr/local/bin/boardtest sound` over ADB. `--usb-mode otg` starts the same way, but the port can become a
-  host while running (`echo host > /sys/devices/platform/ff3e0000.usb2-phy/otg_mode`). That works with
-  the MK3 and has not been tried with a PC yet: part 4 of `boardtest/README.md` tests it. (`S98hosttest` also supports unattended Part 2 host-mode
-  logging to `/userdata/host_test.txt` when armed with `/userdata/run_host_test`.)
+- **USB (`usb-port`, `S50usbdevice`):** the image finds out by itself what is on the USB-C port. It looks for an MK3 for
+  5 s, then for a computer for 10 s, and so on. A computer gets a network device, a 48 kHz stereo sound card, MIDI and ADB,
+  all named `picosynth`, and finds the groovebox at `http://picosynth.local` or `http://172.32.0.93`. **Not yet tried on
+  the board.** `--usb-mode host` and `--usb-mode peripheral` build an image for one side only.
+- To hear the sound card on Windows, open `mmsys.cpl` → **Recording** → **picosynth** → **Properties** → **Listen** → check
+  **Listen to this device**. (`S98hosttest` supports unattended Part 2 host-mode logging to `/userdata/host_test.txt` when
+  armed with `/userdata/run_host_test`.)
 
 - **`usb-mode.sh`** changes the mode of a board that runs our image already, without flashing. It is copied to the
   board and run there: `bash usb-mode.sh otg`, `peripheral` or `host`.
@@ -35,7 +32,7 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
 ### Option A: GitHub Actions (recommended — clean Ubuntu 22.04 host)
 
 Run the **image** workflow (`Actions → image → Run workflow`) and download the
-`monad-pico-nand-host` artifact (`update.img` and individual partition images).
+`monad-pico-nand-otg` artifact (`update.img` and individual partition images).
 
 ### Option B: Locally on Linux / WSL2
 

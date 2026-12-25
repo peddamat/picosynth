@@ -66,6 +66,7 @@ the program at the first failure.
 | `demo_test` | The songs in `demos` | A demo that does not load, is silent, or leaves an engine or feature unused. Plays only three of them |
 | `mk3_test` (Linux) | `Mk3Protocol` | Wrong reports and screen packets |
 | `web_test` (Linux) | `WebMk3` over a real socket | Protocol errors, broken WebSocket frames |
+| `usb_port_test` (Linux) | `usb-port` on ordinary folders | A port that ends on the wrong side, or changes after it was decided |
 | `usb_script_test` (Linux) | `S50usbdevice` on ordinary folders | A gadget that is not given up or taken off the port. Not what the kernel says to it |
 | `start_script_test` (Linux) | `S99picosynth` with a stand-in program, in `sh` and BusyBox | A failing program that is not restarted, a `SHUT DOWN` that does not switch off, a `stop` that does not wait, a lost log |
 
