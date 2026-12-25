@@ -45,6 +45,10 @@ bool SceneUsed(const SceneSlot& scene);  // differs from an empty one
 void MoveScene(SceneSlot (&scenes)[kNumScenes], int from, int to);
 int MovedScene(int index, int from, int to);
 
+// How two patterns of a track, a and b, become one. Notes: the steps of a with the notes of b. Steps and Bars: turn by
+// turn. Merge: a, and b where a has nothing. Either: steps that only one of them has.
+enum class WeaveMode : uint8_t { Notes, Steps, Bars, Merge, Either, Count };
+
 struct PatternBankSummary {
     uint8_t activePat[kNumTracks] = {};
     int8_t queuedPat[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
@@ -54,6 +58,7 @@ struct PatternBankSummary {
     QuantizeMode quantize = QuantizeMode::Bar;
     bool songChain = false;
     uint8_t dupTarget = 1;
+    WeaveMode weave = WeaveMode::Notes;
     float mutateAmount = 0.25f;
     uint8_t undoCount = 0, redoCount = 0;  // changes of the selected track that can be taken back, or done again
     bool canPaste = false;                 // a copied pattern that is not the same as this one
@@ -100,6 +105,12 @@ constexpr int kGateUnits = 16;      // note lengths are held in sixteenths of a 
 constexpr int kMaxNoteSteps = 64;   // the longest note, which may be longer than its pattern
 constexpr int kMaxGate = kMaxNoteSteps * kGateUnits;
 
+// Something that a step does when it plays, on top of its note. The last three move the playhead of the track, which is
+// back in time with the others when the pattern starts again.
+enum class StepTrick : uint8_t { None, Octave, InKey, Loudness, SkipNext, ToStart, TurnBack, Count };
+const char* StepTrickName(StepTrick trick);
+constexpr bool MovesPlayhead(StepTrick trick) { return trick >= StepTrick::SkipNext && trick < StepTrick::Count; }
+
 struct SeqStep {
     uint8_t note = 48;
     uint8_t velocity = 108;
@@ -110,6 +121,7 @@ struct SeqStep {
     uint8_t ratchet = 1; // 1..4 sub-step triggers
     StepLock locks[kStepLocks];  // the used ones come first
     bool active = false;
+    StepTrick trick = StepTrick::None;
 };
 
 struct SeqTrackPattern {
@@ -209,7 +221,9 @@ const char* LockName(EngineId engine, int slot);
 void InitDefaultPatterns(PatternState& state);
 void ApplyEuclidean(SeqTrackPattern& track);
 void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState);
-void WeavePatterns(const SeqTrackPattern& rhythmSrc, const SeqTrackPattern& pitchSrc, SeqTrackPattern& dst);
+const char* WeaveModeName(WeaveMode mode);
+void WeavePatterns(const SeqTrackPattern& a, const SeqTrackPattern& b, SeqTrackPattern& dst,
+                   WeaveMode mode = WeaveMode::Notes);
 bool TrackPatternHasSteps(const SeqTrackPattern& track);
 
 const char* QuantizeModeName(QuantizeMode q);
@@ -262,10 +276,9 @@ const char* SceneParamName(int slot);
 float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track);
 void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char* text, size_t size);
 const char* PatternOverlayParamName(int slot);
-float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
-                                 int selectedStep);
+float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track);
 void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
-                               int selectedStep, char* text, size_t size);
+                               char* text, size_t size);
 
 // Sample-accurate drift-free step clock driven from the audio thread (no allocation or locks).
 class Sequencer {
@@ -383,7 +396,7 @@ public:
             for (int t = 0; t < kNumTracks; ++t) {
                 const SeqTrackPattern& trk = TrackOf(pattern, next, t);
                 const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
-                const int s = int(globalStep_ % uint32_t(len));
+                const int s = PlayedStep(t, trk, len);
                 const SeqStep& step = trk.steps[s];
                 if (step.active) {
                     const uint32_t condB = std::max<uint32_t>(1u, std::min<uint32_t>(4u, step.condB));
@@ -395,8 +408,8 @@ public:
                         if (activeNote_[t] != 255) {
                             emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
                         }
-                        const uint8_t note = Heard(pattern.brain, t, uint8_t(step.note & 127));
-                        const float vel = float(step.velocity) / 127.0f;
+                        float vel = float(step.velocity) / 127.0f;
+                        const uint8_t note = Heard(pattern.brain, t, DoTrick(t, step, len, pattern.brain.key, vel));
                         const double length = double(std::max(1, std::min(kMaxGate, int(step.gate)))) / kGateUnits;
                         const int rCount = std::max(1, std::min(4, int(step.ratchet)));
                         emit(Trigger{uint8_t(t), note, vel, true, step.locks});
@@ -438,12 +451,56 @@ public:
     double Position() const { return position_; }
     uint32_t StepCount() const { return stepDisplay_; }
     bool Playing() const { return wasPlaying_; }
+    int Shift(int track) const { return shift_[track]; }  // from the step of the clock to the one that plays
     // Samples from the first step to the start of the last block, without swing. Negative while stopped.
     double BlockStart() const { return blockStart_; }
 
 private:
     bool FromSwitch(const PatternState& pattern, const PatternSwitch& next, int track) const {
         return next.id == switchedId_ && int32_t(next.id - pattern.switchId) > 0 && (next.trackMask >> track & 1);
+    }
+
+    // Without tricks that move the playhead, all tracks are where the clock is.
+    int PlayedStep(int t, const SeqTrackPattern& trk, int len) {
+        const int plain = int(globalStep_ % uint32_t(len));
+        bool moves = false;
+        for (int i = 0; i < len; ++i) moves |= trk.steps[i].active && MovesPlayhead(trk.steps[i].trick);
+        int at = plain;
+        if (moves && plain != 0 && headAt_[t] == globalStep_)
+            at = head_[t] % len;
+        else
+            headBack_[t] = false;
+        head_[t] = uint8_t((at + (headBack_[t] ? len - 1 : 1)) % len);
+        headAt_[t] = globalStep_ + 1;
+        shift_[t] = int8_t(at - plain);
+        return at;
+    }
+
+    // The note that the step plays now. Everything random comes from the same generator as CHANCE.
+    uint8_t DoTrick(int t, const SeqStep& step, int len, const BrainKey& key, float& velocity) {
+        int note = step.note & 127;
+        switch (step.trick) {
+            case StepTrick::Octave: {
+                const int moved = note + 12 * (int(NextRand() % 3u) - 1);
+                if (moved >= 0 && moved <= 127) note = moved;
+                break;
+            }
+            case StepTrick::InKey:
+                note = FollowNote(uint8_t(note), {key.root, key.scale, uint8_t(NextRand() % uint32_t(ScaleSize(key.scale)))});
+                break;
+            case StepTrick::Loudness:
+                velocity = std::max(1.0f / 127.0f, std::min(1.0f, velocity * (0.6f + float(NextRand() % 801u) * 0.001f)));
+                break;
+            case StepTrick::SkipNext: head_[t] = uint8_t((head_[t] + (headBack_[t] ? len - 1 : 1)) % len); break;
+            case StepTrick::ToStart: head_[t] = 0; break;
+            case StepTrick::TurnBack:
+                headBack_[t] = !headBack_[t];
+                head_[t] = uint8_t((head_[t] + (headBack_[t] ? 2 * len - 2 : 2)) % len);
+                break;
+            case StepTrick::None:
+            case StepTrick::Count: break;
+        }
+        return uint8_t(note);
     }
 
     uint8_t Heard(const BrainPlay& brain, int track, uint8_t note) const {
@@ -569,6 +626,10 @@ private:
     uint8_t source_[kNumTracks]{};
     uint8_t activeNote_[kNumTracks]{};
 
+    uint8_t head_[kNumTracks]{};  // the step that comes next, if the clock is at headAt_ then
+    uint32_t headAt_[kNumTracks]{};
+    bool headBack_[kNumTracks]{};
+    int8_t shift_[kNumTracks]{};
     uint8_t ratchetLeft_[kNumTracks]{};
     double ratchetCountdown_[kNumTracks]{};
     double ratchetPeriod_[kNumTracks]{};

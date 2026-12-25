@@ -312,10 +312,9 @@ Rules, decisions, tasks 11a to 11m and drawings are in `docs/UI_PLAN.md`.
 
 Saved here for later evaluation once Milestones 3b to 5 are running on the MK3:
 
-- **Extra step components / Tricks:** random octave jump (±12 st), random in-scale note, velocity
-  humanize spark, and step-level skip / jump / reverse playhead modifiers.
-- **Additional `Weave` modes:** step-by-step / bar-by-bar interleave, merge, and XOR trigger
-  cancellation.
+- **Extra step components / Tricks:** **Done.** Random octave, random note of the scale, loudness, and skip, jump and turn of
+  the playhead, on the Step page.
+- **Additional `Weave` modes:** **Done.** Step by step, bar by bar, merge and either, with `MIX BY` on the Pattern page.
 - **Live `Brain` progression cues:** **Done**, as `LEAD` on the pad mode page (3b).
 - **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze (**done** in 5c), tape stop pitch ramp, reverse
   gate chop, synth/drum split across top/bottom pad rows, and a dedicated recordable FX lane.

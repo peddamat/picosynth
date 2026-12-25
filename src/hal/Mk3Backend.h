@@ -87,6 +87,7 @@ struct PanelState {
     bool padsChoose = false;  // a pad gives the selected step its note
     bool stepHeld = false;    // a step pad is held. The selected step stays
     uint32_t seqStep = 0;
+    int seqShift = 0;  // from there to the step that the track plays, see StepTrick
     float encoders[kNumEncoders] = {};
     ActionKey keys[kActionKeys] = {};       // above the right screen
     bool shiftKeys = false;                 // SHIFT is held and the page has other actions for it

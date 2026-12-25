@@ -713,6 +713,7 @@ void AudioCore::Publish() {
     AudioSnapshot& s = snapshot_.Back();
     s.sequence = sequence_;
     s.seqStep = seq_.StepCount();
+    for (int t = 0; t < kNumTracks; ++t) s.trackShift[t] = int8_t(seq_.Shift(t));
     s.seqPlaying = seq_.Playing();
     s.scopeTrack = uint8_t(scopeTrack_);
     s.activeVoices = 0;

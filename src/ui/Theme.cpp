@@ -121,7 +121,7 @@ bool Playing(const UiState& s) { return s.audio && s.audio->seqPlaying; }
 int StepOf(const UiState& s, int track) {
     if (!Playing(s)) return -1;
     const int length = std::max(1, std::min(kSeqSteps, int(PatternOf(s).tracks[track].length)));
-    return int(s.audio->seqStep % uint32_t(length));
+    return (int(s.audio->seqStep % uint32_t(length)) + s.audio->trackShift[track] + 2 * kSeqSteps * length) % length;
 }
 
 Knob MakeKnob(const char* name, float value, int steps, bool bipolar) {

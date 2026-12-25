@@ -423,6 +423,7 @@ static void TestNoHeap() {
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
+            st.trick = StepTrick(i / 16 % int(StepTrick::Count));
             ClearLocks(st);
             for (int l = (i / 16) & 7; l > 0; --l) SetLock(st, (i / 16 + l * 3) % kNumLockSlots, float((i * 13) & 255) / 255.0f);
             pat.repeat.enabled = ((i / 16) & 1) != 0;
@@ -909,7 +910,7 @@ static bool SameStep(const SeqStep& a, const SeqStep& b) {
         if (!x != !y || (x && x->value != y->value)) return false;
     }
     return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
-           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
 }
 
 static void TestDoublePattern() {
@@ -1102,6 +1103,79 @@ static void TestFollow() {
                          [&](const Sequencer::Trigger& tr) { played[tr.track].push_back(tr.noteOn ? tr.note : -tr.note); });
     CHECK((played[0] == std::vector<int>{48, -48, 48, -48}));
     CHECK((played[1] == std::vector<int>{48, -48, 53, -53}));
+}
+
+static void TestTricks() {
+    SeqTrackPattern trk{};
+    trk.length = 8;
+    for (int s = 0; s < 8; ++s) trk.steps[s].active = true, trk.steps[s].note = uint8_t(40 + s), trk.steps[s].gate = 4;
+    struct Hit {
+        int note;
+        float velocity;
+        bool operator==(const Hit& o) const { return note == o.note; }
+    };
+    const auto play = [&](const SeqTrackPattern& pattern, int count, BrainKey key = {}) {
+        Sequencer seq;
+        PatternState pat;
+        pat.playing = true;
+        pat.bpm = 120.0f;
+        pat.tracks[2] = pattern;
+        pat.brain.key = key;
+        std::vector<Hit> hits;
+        int shown = 0;
+        while (int(hits.size()) < count) {
+            const size_t before = hits.size();
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 2) hits.push_back({tr.note, tr.velocity});
+            });
+            if (hits.size() > before && pattern.steps[0].trick == StepTrick::None && key.root == 0) {
+                shown = int(seq.StepCount() % 8) + seq.Shift(2);
+                CHECK(hits.back().note == 40 + shown, "the screen shows step %d, note %d plays", shown, hits.back().note);
+            }
+        }
+        return hits;
+    };
+    const auto notes = [&](StepTrick trick, int at, int count) {
+        SeqTrackPattern pattern = trk;
+        pattern.steps[at].trick = trick;
+        std::vector<int> out;
+        for (const Hit& hit : play(pattern, count)) out.push_back(hit.note - 40);
+        return out;
+    };
+    CHECK((notes(StepTrick::None, 2, 10) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1}));
+    // Eight steps later everything starts again, in time with the other tracks.
+    CHECK((notes(StepTrick::SkipNext, 2, 10) == std::vector<int>{0, 1, 2, 4, 5, 6, 7, 0, 0, 1}));
+    CHECK((notes(StepTrick::ToStart, 2, 10) == std::vector<int>{0, 1, 2, 0, 1, 2, 0, 1, 0, 1}));
+    CHECK((notes(StepTrick::TurnBack, 2, 10) == std::vector<int>{0, 1, 2, 1, 0, 7, 6, 5, 0, 1}));
+
+    // The random ones, all on step 1 of a one-step pattern.
+    SeqTrackPattern one{};
+    one.length = 1;
+    one.steps[0].active = true;
+    one.steps[0].note = 60;
+    one.steps[0].velocity = 100;
+    one.steps[0].gate = 4;
+    one.steps[0].trick = StepTrick::Octave;
+    int counts[3] = {};
+    for (const Hit& hit : play(one, 300)) {
+        CHECK(hit.note == 48 || hit.note == 60 || hit.note == 72);
+        ++counts[hit.note / 12 - 4];
+    }
+    for (int count : counts) CHECK(count > 60, "%d", count);
+    one.steps[0].trick = StepTrick::InKey;
+    std::vector<int> seen;
+    for (const Hit& hit : play(one, 200, {2, ScaleId::Minor, 0})) {
+        CHECK(QuantizeToScale(uint8_t(hit.note), 2, ScaleId::Minor) == hit.note && std::abs(hit.note - 60) < 12, "%d", hit.note);
+        if (std::find(seen.begin(), seen.end(), hit.note) == seen.end()) seen.push_back(hit.note);
+    }
+    CHECK(seen.size() == 7, "%d different notes", int(seen.size()));
+    one.steps[0].trick = StepTrick::Loudness;
+    float softest = 1.0f, loudest = 0.0f;
+    for (const Hit& hit : play(one, 200, {1, ScaleId::Minor, 0})) {
+        CHECK(hit.note == 60);
+        softest = std::min(softest, hit.velocity), loudest = std::max(loudest, hit.velocity);
+    }
+    CHECK(softest < 0.55f && softest > 0.4f && loudest == 1.0f, "%f %f", double(softest), double(loudest));
 }
 
 static void TestRecorder() {
@@ -1574,6 +1648,31 @@ static void TestPatternsAndPlocks() {
         CHECK(dst.length == 8);
         CHECK(dst.steps[0].active && dst.steps[0].velocity == 115 && dst.steps[0].note == 60);
         CHECK(!dst.steps[1].active && dst.steps[1].note == 67);
+    }
+
+    // The other ways to mix. The shorter pattern goes round.
+    {
+        SeqTrackPattern a{}, b{}, dst{};
+        a.length = 16, b.length = 4;
+        for (int s = 0; s < kSeqSteps; ++s) a.steps[s].note = 36, b.steps[s].note = 60;
+        for (int s : {0, 1, 8}) a.steps[s].active = true;
+        for (int s : {0, 3}) b.steps[s].active = true;
+        const auto active = [&] {
+            std::vector<int> found;
+            for (int s = 0; s < dst.length; ++s)
+                if (dst.steps[s].active) found.push_back(dst.steps[s].note == 60 ? -s : s);
+            return found;
+        };
+        WeavePatterns(a, b, dst, WeaveMode::Steps);
+        CHECK(dst.length == 16 && (active() == std::vector<int>{0, -3, -7, 8, -11, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Merge);
+        CHECK((active() == std::vector<int>{0, 1, -3, -4, -7, 8, -11, -12, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Either);
+        CHECK((active() == std::vector<int>{1, -3, -4, -7, -11, -12, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Bars);
+        CHECK(dst.length == 32 && (active() == std::vector<int>{0, 1, 8, -16, -19, -20, -23, -24, -27, -28, -31}));
+        WeavePatterns(a, b, b, WeaveMode::Merge);
+        CHECK(b.length == 16 && b.steps[1].active && b.steps[15].active, "into one of the two");
     }
 
     // 2. MutatePattern changes the pattern deterministically and stays bounded.
@@ -2361,6 +2460,7 @@ int main() {
     TestFollow();
     TestArp();
     TestRecorder();
+    TestTricks();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();
