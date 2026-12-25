@@ -434,8 +434,9 @@ void App::ServiceSounds() {
 }
 
 void App::HearAgain() {
+    if (SoundCount(sampler_.browser.tab) == 0) return;  // as the lights say
     if (sampler_.browser.tab == BrowserState::Files) {
-        RequestPreview(std::chrono::milliseconds(0));
+        if (BrowserFile()) RequestPreview(std::chrono::milliseconds(0));
         return;
     }
     StopHearing();

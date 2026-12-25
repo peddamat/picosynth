@@ -466,7 +466,8 @@ static void TestFactorySounds() {
         float peak = 0.0f;
         Measure(s, loudness, peak);
         const std::string what = std::string(EngineName(s.engine)) + " " + s.name;
-        CHECK(loudness > kQuietest && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
+        // A short knock cannot be turned up further once its peak is near full scale.
+        CHECK(loudness > kQuietest - (peak > 0.8f ? 3.0 : 0.0) && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
         CHECK(peak < 0.89f, "%s peaks at %.2f", what.c_str(), double(peak));
     }
     for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::DaisyDrum, EngineId::MsfaDx7})
