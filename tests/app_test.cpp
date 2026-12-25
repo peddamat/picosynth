@@ -167,6 +167,13 @@ struct QueueMk3 final : Mk3Backend {
     }
 };
 
+// The key for ENGINE is one of the views, so the FILE page is closed for it and opened again.
+static void PressEngine(QueueMk3& mk3) {
+    mk3.Press(Button::File);
+    mk3.Press(kEngineKey);
+    mk3.Press(Button::File);
+}
+
 // 16-bit mono at a constant level, which passes through the low-pass filter unchanged.
 static void WriteLevelWav(const std::filesystem::path& path, int16_t level, uint32_t frames) {
     std::string s = "RIFF....WAVEfmt ";
@@ -428,7 +435,7 @@ static void TestProjects() {
             waitFor("FILE after saving", [&] { return mk3.overlay == int(Overlay::File); });
 
             // Now spoil it. The first push only warns.
-            mk3.Press(kEngineKey);
+            PressEngine(mk3);  // from the FILE page
             waitFor("another engine", [&] { return mk3.engine != int(EngineId::Sampler); });
             const int changed = mk3.engine;
             mk3.Press(Button::NavPush);
@@ -3967,7 +3974,7 @@ static void TestActionKeys() {
     });
 
     // The changed engine is not saved. One press only asks, and turning a knob means no.
-    mk3.Press(kEngineKey);
+    PressEngine(mk3);  // from the FILE page
     waitFor("another engine", [&] { return mk3.engine != int(EngineId::DaisyVa); });
     for (int round = 0; round < 2; ++round) {
         key(0);
@@ -4105,7 +4112,7 @@ static void TestContinue() {
             waitFor("VERSIONS", [&] { return mk3.key[3] == ActionKey::Ready; });
             if (save == 2) break;
             const int engine = mk3.engine;
-            mk3.Press(kEngineKey);
+            PressEngine(mk3);  // from the FILE page
             waitFor("another engine", [&] { return mk3.engine != engine; });
             (save == 0 ? second : third) = mk3.engine.load();
         }
