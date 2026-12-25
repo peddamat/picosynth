@@ -16,6 +16,7 @@
 #include "MakeSoundFont.h"
 #include "app/App.h"
 #include "check.h"
+#include "hal/AudioFallback.h"
 #include "hal/Lights.h"
 #include "ui/ShiftPads.h"
 
@@ -2609,8 +2610,111 @@ static void TestLights() {
     std::printf("  %d presses\n", g_presses.load());
 }
 
+// A controller that can be unplugged. Counts the pixels that arrive.
+struct LoosePlugMk3 final : Mk3Backend {
+    std::atomic<int> connection{1}, pixels[2]{}, frames{0};
+
+    bool ReadInput(InputEvent&, int) override {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return false;
+    }
+    bool Blit(int screen, const Rect& r, const uint16_t*, int) override {
+        if (connection == 0) return false;
+        pixels[screen] += r.Area();
+        return true;
+    }
+    void ShowPanel(const PanelState&) override { ++frames; }
+    int Connection() const override { return connection; }
+    void WaitFrames(int count) {
+        const int until = frames + count;
+        while (frames < until) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+};
+
+static void TestReconnectedScreens() {
+    constexpr int kAll = kScreenW * kScreenH;
+    LoosePlugMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->Start();
+    mk3.WaitFrames(5);
+    CHECK(mk3.pixels[0] >= kAll && mk3.pixels[1] >= kAll);
+    // Nothing plays or moves, so nothing is sent. That is why the UI has to be told about a new connection.
+    mk3.pixels[0] = mk3.pixels[1] = 0;
+    mk3.WaitFrames(5);
+    CHECK(mk3.pixels[0] < kAll && mk3.pixels[1] < kAll);
+
+    mk3.connection = 0;
+    mk3.WaitFrames(3);
+    mk3.pixels[0] = mk3.pixels[1] = 0;
+    mk3.connection = 2;
+    mk3.WaitFrames(3);
+    CHECK(mk3.pixels[0] >= kAll && mk3.pixels[1] >= kAll);
+
+    // Unplugged and back between two frames.
+    mk3.pixels[0] = mk3.pixels[1] = 0;
+    mk3.connection = 3;
+    mk3.WaitFrames(3);
+    CHECK(mk3.pixels[0] >= kAll && mk3.pixels[1] >= kAll);
+    app->Stop();
+}
+
+static void TestAudioFallback() {
+    static int running;  // never two at once
+    running = 0;
+    struct Fake final : AudioBackend {
+        bool opens = true, lost = false, present = true, on = false;
+        int starts = 0;
+        bool Start(Callback, void*) override {
+            CHECK(running == 0);
+            ++starts;
+            on = opens;
+            lost = false;
+            running += on;
+            return on;
+        }
+        void Stop() override {
+            running -= on;
+            on = false;
+        }
+        const char* Error() const override { return ""; }
+        const char* Description() const override { return "fake"; }
+        bool Lost() const override { return lost; }
+        bool Present() const override { return present; }
+    };
+    const auto callback = [](void*, float*, size_t) {};
+    {
+        Fake card, silent;
+        AudioFallback audio(card, silent);
+        CHECK(audio.Start(callback, nullptr) && audio.OnCard() && card.on && !silent.on);
+        CHECK(!audio.Service() && card.starts == 1);
+
+        card.lost = true;
+        card.present = false;
+        CHECK(audio.Service() && !audio.OnCard() && silent.on && !card.on);
+        CHECK(!audio.Service() && card.starts == 1 && silent.starts == 1);
+
+        card.present = true;  // found, but not ready yet
+        card.opens = false;
+        CHECK(!audio.Service() && !audio.OnCard() && silent.on);
+        card.opens = true;
+        CHECK(audio.Service() && audio.OnCard() && card.on && !silent.on);
+        audio.Stop();
+        CHECK(running == 0);
+    }
+    // Without a card at the start it stays silent.
+    Fake card, silent;
+    card.opens = false;
+    AudioFallback audio(card, silent);
+    CHECK(audio.Start(callback, nullptr) && !audio.OnCard() && silent.on);
+    CHECK(!audio.Service() && card.starts == 1);
+    audio.Stop();
+    silent.opens = false;
+    CHECK(!audio.Start(callback, nullptr) && running == 0);
+}
+
 int main() {
     const std::pair<const char*, void (*)()> tests[] = {
+        {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject}, {"trim", TestTrim},

@@ -474,6 +474,45 @@ void TestPadReports() {
     }
 }
 
+// The MK3 is unplugged with a pad, SHIFT, a knob and the strip held.
+void TestReleaseAll() {
+    using T = monad::InputEvent::Type;
+    monad::Mk3HidDecoder dec;
+    std::vector<monad::InputEvent> ev;
+    dec.ReleaseAll(ev);
+    CHECK(ev.empty());
+
+    auto r = MakeControlReport();
+    r[11] = 5;
+    for (int i = 0; i < 8; ++i) SetEncoder(r, i, uint16_t(100 * i + 77));
+    dec.Feed(r.data(), r.size(), ev);
+    r[1] = 0x40;   // SHIFT
+    r[10] = 0x80;  // knob 1 touched
+    r[30] = 200;   // strip
+    dec.Feed(r.data(), r.size(), ev);
+    std::array<uint8_t, 64> pad{};
+    pad[0] = 0x02;
+    SetPadEntry(pad.data(), 0, 0, 1, 0x0800);  // mus 12
+    dec.Feed(pad.data(), pad.size(), ev);
+
+    ev.clear();
+    dec.ReleaseAll(ev);
+    int shift = 0, touch = 0, strip = 0, pads = 0;
+    for (const monad::InputEvent& e : ev) {
+        shift += e.type == T::Button && e.index == uint8_t(monad::Button::Shift) && e.value == 0.0f;
+        touch += e.type == T::EncoderTouch && e.index == 0 && e.value == 0.0f;
+        strip += e.type == T::StripTouch && e.value < 0.0f;
+        pads += e.type == T::PadHit && e.index == 12 && e.value == 0.0f;
+    }
+    CHECK(ev.size() == 4 && shift == 1 && touch == 1 && strip == 1 && pads == 1);
+
+    // The first report after it was plugged in again has other knob positions, which nobody turned.
+    ev.clear();
+    dec.ReleaseAll(ev);
+    dec.Feed(MakeControlReport().data(), 42, ev);
+    CHECK(ev.empty());
+}
+
 void TestScreenEncoder() {
     // 1. SwapRgbBgr565 verification.
     CHECK(monad::SwapRgbBgr565(0xF800) == 0x001F);
@@ -814,6 +853,7 @@ void TestButtonLights() {
 int main() {
     TestControlReports();
     TestPadReports();
+    TestReleaseAll();
     TestScreenEncoder();
     TestPadLights();
     TestStripLights();

@@ -156,53 +156,55 @@ bool Mk3Usb::IsConnected() {
 bool Mk3Usb::Open(std::string& error) {
     Close();
 
-    std::string hidPath;
+    std::string hidPath, usbPath;
     if (!FindHidrawPath(hidPath)) {
         error = "Maschine MK3 hidraw device not found";
         return false;
     }
-    hidFd_ = ::open(hidPath.c_str(), O_RDWR | O_NONBLOCK);
-    if (hidFd_ < 0) {
+    if (!FindUsbDevPath(usbPath)) {
+        error = "Maschine MK3 USB device not found";
+        return false;
+    }
+    const int hid = ::open(hidPath.c_str(), O_RDWR | O_NONBLOCK);
+    if (hid < 0) {
         error = "Failed to open " + hidPath + ": " + std::strerror(errno);
         return false;
     }
-
-    std::string usbPath;
-    if (!FindUsbDevPath(usbPath)) {
-        error = "Maschine MK3 USB device not found";
-        Close();
-        return false;
-    }
-    usbFd_ = ::open(usbPath.c_str(), O_RDWR);
-    if (usbFd_ < 0) {
+    const int usb = ::open(usbPath.c_str(), O_RDWR);
+    if (usb < 0) {
         error = "Failed to open " + usbPath + ": " + std::strerror(errno);
-        Close();
+        ::close(hid);
         return false;
     }
 
     // Claim only the screen bulk interface; never touch interface 6 (DFU).
     int iface = kMk3ScreenInterface;
-    if (::ioctl(usbFd_, USBDEVFS_CLAIMINTERFACE, &iface) < 0) {
+    if (::ioctl(usb, USBDEVFS_CLAIMINTERFACE, &iface) < 0) {
         error = "Failed to claim MK3 screen interface " + std::to_string(iface) +
                 ": " + std::strerror(errno);
-        Close();
+        ::close(usb);
+        ::close(hid);
         return false;
     }
-    ifaceClaimed_ = true;
 
     decoder_ = Mk3HidDecoder{};
-    pending_.clear();
     gone_ = false;
+    std::lock_guard<std::mutex> lock(usbMutex_);
+    hidFd_ = hid;
+    usbFd_ = usb;
+    ifaceClaimed_ = true;
     blitFailed_ = false;
     std::memset(lastLed_, 0, sizeof(lastLed_));
     hasLastLed_ = false;
     std::memset(lastBtnLed_, 0, sizeof(lastBtnLed_));
     hasLastBtnLed_ = false;
+    connection_.store(++connections_, std::memory_order_release);
     return true;
 }
 
 void Mk3Usb::Close() {
     std::lock_guard<std::mutex> lock(usbMutex_);
+    connection_.store(0, std::memory_order_release);
     if (usbFd_ >= 0) {
         if (ifaceClaimed_) {
             int iface = kMk3ScreenInterface;
@@ -243,8 +245,25 @@ int Mk3Usb::ReadReport(uint8_t* data, size_t size, int timeoutMs) {
         }
     }
     gone_ = true;
-    std::fprintf(stderr, "MK3 disconnected. Connect it again and restart the program.\n");
+    std::fprintf(stderr, "MK3 disconnected.\n");
     return 0;
+}
+
+void Mk3Usb::Reconnect() {
+    const auto now = std::chrono::steady_clock::now();
+    if (hidFd_ >= 0) {
+        Close();  // now, because the kernel frees the old device only then
+        std::vector<InputEvent> released;
+        decoder_.ReleaseAll(released);
+        pending_.insert(pending_.end(), released.begin(), released.end());
+    } else if (now < nextTry_) {
+        return;
+    } else {
+        // Fails while Linux is still setting up the new device, so the reason is of no interest.
+        std::string error;
+        if (Open(error)) std::fprintf(stderr, "MK3 connected again.\n");
+    }
+    nextTry_ = now + std::chrono::milliseconds(300);
 }
 
 bool Mk3Usb::SendReport(const uint8_t* data, size_t size) {
@@ -255,6 +274,7 @@ bool Mk3Usb::SendReport(const uint8_t* data, size_t size) {
 }
 
 bool Mk3Usb::ReadInput(InputEvent& event, int timeoutMs) {
+    if (gone_) Reconnect();
     if (!pending_.empty()) {
         event = pending_.front();
         pending_.pop_front();
@@ -337,6 +357,7 @@ bool Mk3Usb::Blit(int screen, const Rect& area, const uint16_t* pixels, int stri
 void Mk3Usb::ShowPanel(const PanelState& state) {
     seqView_.store(state.view == 1, std::memory_order_relaxed);
 
+    std::lock_guard<std::mutex> lock(usbMutex_);
     if (hidFd_ < 0) {
         return;
     }

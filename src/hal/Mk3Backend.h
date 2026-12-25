@@ -93,6 +93,10 @@ public:
 
     // UI thread.
     virtual void ShowPanel(const PanelState& state) = 0;
+
+    // Any thread. 0 while no controller is connected, otherwise a number that is new after each connection: the screens
+    // and lights have to be sent again then.
+    virtual int Connection() const { return 1; }
 };
 
 }  // namespace monad
