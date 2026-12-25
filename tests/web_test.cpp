@@ -1,20 +1,25 @@
 #include "check.h"
 #include "hal/linux/Card.h"
 #include "hal/linux/GadgetPace.h"
+#include "hal/linux/MidiPort.h"
 #include "hal/linux/WebMk3.h"
 #include "hal/linux/WebUiHtml.h"
 #include "ui/ShiftPads.h"
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -162,8 +167,56 @@ static void TestGadgetPace() {
     CHECK(passed(start) > 990 && passed(start) < 1005, "%f", passed(start));
 }
 
+// A FIFO in place of the port. A controller's own MIDI socket comes first and must not be taken.
+static void TestMidiPort() {
+    char folder[] = "/tmp/monad_midi_XXXXXX";
+    CHECK(::mkdtemp(folder));
+    const std::string root = folder;
+    const auto card = [&](int n, const char* id) {
+        const std::string dir = root + "/card" + std::to_string(n);
+        CHECK(::mkdir(dir.c_str(), 0700) == 0);
+        FILE* f = std::fopen((dir + "/id").c_str(), "w");
+        CHECK(f && std::fputs(id, f) >= 0 && std::fclose(f) == 0);
+        const std::string port = root + "/midiC" + std::to_string(n) + "D0";
+        CHECK(::mkfifo(port.c_str(), 0600) == 0);
+        const int fd = ::open(port.c_str(), O_RDWR);
+        CHECK(fd >= 0);
+        return fd;
+    };
+    const int other = card(0, "MK3\n"), ours = card(2, "picosynth\n");
+    static std::atomic<int> sum, closed;
+    monad::MidiPort port([](void*, const unsigned char* bytes, size_t n) { for (size_t i = 0; i < n; ++i) sum += bytes[i]; },
+                         [](void*) { ++closed; }, nullptr, root, root);
+    CHECK(port.Start());
+    const auto waitFor = [](auto done) {
+        for (int i = 0; i < 2000 && !done(); ++i) ::usleep(5000);
+        return done();
+    };
+    CHECK(waitFor([&] { return port.Open(); }));
+    CHECK(::write(other, "\x01", 1) == 1 && ::write(ours, "\x10\x20", 2) == 2);
+    CHECK(waitFor([&] { return sum == 0x30; }), "%d", int(sum));
+    // The writer goes, as when the gadget is taken away. Then it comes back.
+    ::close(ours);
+    CHECK(waitFor([&] { return closed > 0; }));
+    const int again = ::open((root + "/midiC2D0").c_str(), O_RDWR);
+    CHECK(::write(again, "\x02", 1) == 1);
+    CHECK(waitFor([&] { return sum == 0x32; }), "%d", int(sum));
+    port.Stop();
+    CHECK(!port.Open());
+    ::close(again);
+    ::close(other);
+    for (const char* n : {"0", "2"}) {
+        ::unlink((root + "/card" + n + "/id").c_str());
+        ::rmdir((root + "/card" + n).c_str());
+        ::unlink((root + "/midiC" + n + "D0").c_str());
+    }
+    CHECK(::rmdir(folder) == 0);
+}
+
 int main() {
     using namespace monad;
+
+    TestMidiPort();
 
     TestGadgetPace();
 

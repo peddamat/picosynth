@@ -56,6 +56,7 @@ Everything except `src/hal/desktop` and `src/hal/linux` is portable C++17 and go
 | Input | `App::InputLoop` | Every control, at the latest every 20 ms | Default |
 | UI | `App::UiLoop` | 33 ms per frame | Default |
 | Loader | `SampleLoader::Loop` | Looks for requests every 20 ms | Nice 10, set in `main.cpp` |
+| MIDI | `MidiPort::Run` | Every message | `SCHED_FIFO` 80 |
 | Web server | `WebMk3` only | `poll` on its sockets | Default, 256 KB stack |
 | Main | `main` | Waits for a signal. In the simulator it runs SDL | Default |
 
@@ -79,6 +80,7 @@ Threads talk only through the types below. There is no mutex between any of thes
 | From → to | Channel | Carries |
 |---|---|---|
 | Input → audio | `SpscRing<AudioEvent, 1024>` | Notes, knobs, mutes, engine swaps, effects |
+| MIDI → audio | `SpscRing<AudioEvent, 256>` | Notes and pitch wheel from a computer |
 | Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat |
 | Input → audio | `Snapshot<PatternSwitch>` | Patterns that take over at a later step |
 | Audio → input | `SpscRing<RetireEvent, 32>` | An old engine is no longer in use and may be destroyed |

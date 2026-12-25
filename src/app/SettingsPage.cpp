@@ -33,6 +33,7 @@ DeviceSettings App::SettingsNow() const {
     s.backlight = model_.backlight.load(relaxed);
     s.sensitivity = int(model_.padSensitivity.load(relaxed) * 100.0f + 0.5f);
     s.fixedVelocity = std::max(kMinFixedVelocity, int(model_.fixedVelocity.load(relaxed) * 127.0f + 0.5f));
+    s.midiChannel = model_.midiChannel.load(relaxed);
     return s;
 }
 
@@ -42,6 +43,7 @@ void App::ApplySettings(const DeviceSettings& s) {
     model_.backlight.store(s.backlight, relaxed);
     model_.padSensitivity.store(float(s.sensitivity) / 100.0f, relaxed);
     model_.fixedVelocity.store(float(s.fixedVelocity) / 127.0f, relaxed);
+    model_.midiChannel.store(s.midiChannel, relaxed);
 }
 
 void App::SetDevice(const DeviceStatus& status) {
@@ -102,8 +104,22 @@ void App::TurnSettingsKnob(int slot, float change) {
         s.sensitivity = std::min(100, std::max(0, s.sensitivity + steps(0.01f)));
     } else if (page == DevicePage::Pads && slot == 5) {
         s.fixedVelocity = std::min(127, std::max(kMinFixedVelocity, s.fixedVelocity + steps(1.0f / 127.0f)));
+    } else if (page == DevicePage::Midi && slot == 4) {
+        s.midiChannel = std::min(kMaxMidiChannel, std::max(1, s.midiChannel + steps(kChoice)));
     }
     ApplySettings(s);
+}
+
+void App::Midi(const uint8_t* bytes, size_t count) {
+    if (count == 0)
+        midi_.ReleaseAll();
+    else
+        midi_.Feed(bytes, count, model_.midiChannel.load(std::memory_order_relaxed));
+}
+
+void App::SendMidi(void* user, const AudioEvent& event) {
+    App& app = *static_cast<App*>(user);
+    while (!app.core_.SendMidi(event) && app.running_) std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
 void App::SettingsAction(Action action) {

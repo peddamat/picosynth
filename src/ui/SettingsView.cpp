@@ -13,8 +13,8 @@ using namespace theme;
 namespace {
 
 constexpr int kPages = int(DevicePage::Count);
-constexpr const char* kNames[kPages] = {"Audio", "Screens and lights", "Pads", "Card and memory", "About"};
-constexpr const char* kTitles[kPages] = {"AUDIO", "SCREENS", "PADS", "MEMORY", "ABOUT"};
+constexpr const char* kNames[kPages] = {"Audio", "Screens and lights", "Pads", "MIDI", "Card and memory", "About"};
+constexpr const char* kTitles[kPages] = {"AUDIO", "SCREENS", "PADS", "MIDI", "MEMORY", "ABOUT"};
 
 int BacklightOf(const DeviceState& d) { return d.settings.backlight >= 0 ? d.settings.backlight : d.status.backlight; }
 
@@ -103,6 +103,14 @@ Card CardOf(const UiState& s, int card) {
             c.bar = float(value) / (card == 0 ? 100.0f : 127.0f);
             return c;
         }
+        case DevicePage::Midi: {
+            static constexpr const char* kHeadings[] = {"TRACK 1", "TRACK 8", "FROM A COMPUTER"};
+            if (card > 2) return {};
+            Card c = MakeCard(kHeadings[card]);
+            if (card < 2) std::snprintf(c.text, sizeof c.text, "Channel %d", d.settings.midiChannel + card * (kNumTracks - 1));
+            else if (d.status.midi >= 0) std::snprintf(c.text, sizeof c.text, d.status.midi ? "Ready" : "Not connected");
+            return c;
+        }
         case DevicePage::About: {
             static constexpr const char* kHeadings[kCards] = {"VERSION", "COMMIT", "PROGRAM", "SOUND CARD"};
             const char* const texts[kCards] = {d.status.version, d.status.commit, d.status.program, d.status.sound};
@@ -125,6 +133,9 @@ void Summary(const UiState& s, DevicePage page, char* text, size_t size) {
             if (BacklightOf(d) >= 0) std::snprintf(text, size, "%d%%", BacklightOf(d));
             break;
         case DevicePage::Pads: std::snprintf(text, size, "%d%%", d.settings.sensitivity); break;
+        case DevicePage::Midi:
+            std::snprintf(text, size, "channels %d-%d", d.settings.midiChannel, d.settings.midiChannel + kNumTracks - 1);
+            break;
         case DevicePage::Memory: {
             if (d.status.cardSize <= 0) {
                 std::snprintf(text, size, "no card");
@@ -182,11 +193,16 @@ Knob KnobOf(const UiState& s, int slot) {
         std::snprintf(k.text, sizeof k.text, "%d", d.settings.fixedVelocity);
         return k;
     }
+    if (d.page == DevicePage::Midi && slot == 4) {
+        Knob k = MakeKnob("CHANNEL", float(d.settings.midiChannel - 1) / float(kMaxMidiChannel - 1), kMaxMidiChannel);
+        std::snprintf(k.text, sizeof k.text, "%d", d.settings.midiChannel);
+        return k;
+    }
     return {};
 }
 
 void DrawList(Framebuffer& fb, const UiState& s, int) {
-    constexpr int kStep = 22;
+    constexpr int kStep = 21;
     fb.Fill(kList, kBlack);
     for (int i = 0; i < kPages; ++i) {
         char text[48];

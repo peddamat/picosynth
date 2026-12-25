@@ -4616,6 +4616,99 @@ static void TestSettings() {
     RemoveFolder(folder);
 }
 
+// MIDI from a computer: which channel plays which track, and that every note ends.
+static void TestMidi() {
+    struct Log {
+        std::vector<AudioEvent> events;
+        std::string Take() {
+            std::string text;
+            for (const AudioEvent& e : events) {
+                char one[48];
+                const char* const type = e.type == AudioEvent::Type::NoteOn ? "on" : e.type == AudioEvent::Type::NoteOff ? "off" : "bend";
+                if (e.type == AudioEvent::Type::PitchBend)
+                    std::snprintf(one, sizeof one, "%s %d %.1f, ", type, e.track, double(e.value));
+                else
+                    std::snprintf(one, sizeof one, "%s %d %d, ", type, e.track, e.index);
+                text += one;
+            }
+            events.clear();
+            return text;
+        }
+    } log;
+    MidiInput midi([](void* user, const AudioEvent& e) { static_cast<Log*>(user)->events.push_back(e); }, &log);
+    const auto feed = [&](std::initializer_list<int> bytes, int first = 1) {
+        for (const int b : bytes) {  // one at a time, as they may come
+            const uint8_t byte = uint8_t(b);
+            midi.Feed(&byte, 1, first);
+        }
+        return log.Take();
+    };
+    const auto expect = [](const std::string& got, const char* want) { CHECK(got == want, "got '%s', not '%s'", got.c_str(), want); };
+    expect(feed({0x90, 60, 100, 0x97, 61, 100, 0x98, 62, 100}), "on 0 60, on 7 61, ");  // channel 9 is no track
+    expect(feed({0x80, 60, 0, 0x97, 61, 0}), "off 0 60, off 7 61, ");
+    expect(feed({0x92, 60, 100}, 3), "on 0 60, ");
+    expect(feed({0x91, 60, 100}, 3), "");
+    expect(feed({0x82, 60, 0}, 1), "off 0 60, ");  // on the track where it began, although the setting changed
+    expect(feed({0x9F, 60, 100, 0x8F, 60, 0}, 9), "on 7 60, off 7 60, ");
+    // Without repeated status, with a clock in between, after a SysEx message, and with others that mean nothing here.
+    expect(feed({0x90, 60, 0xF8, 100, 62, 100, 60, 0, 62, 0}), "on 0 60, on 0 62, off 0 60, off 0 62, ");
+    expect(feed({0xF0, 1, 60, 100, 0xF7, 60, 100, 0xC0, 5, 6, 0xD0, 7, 0xA0, 60, 1, 0xB0, 1, 64, 0x90, 60, 1, 0x80, 60, 0}),
+           "on 0 60, off 0 60, ");
+    // The pedal holds what was let go, and a key that is hit again must not leave a second note.
+    expect(feed({0xB0, 64, 127, 0x90, 60, 100, 0x80, 60, 0, 0x90, 62, 100}), "on 0 60, on 0 62, ");
+    expect(feed({0x90, 60, 90}), "off 0 60, on 0 60, ");
+    expect(feed({0x80, 60, 0, 0xB0, 64, 0}), "off 0 60, ");
+    expect(feed({0xB0, 123, 0}), "off 0 62, ");
+    expect(feed({0xE1, 0, 0, 0xE1, 0, 64, 0xE1, 0x7F, 0x7F, 0xEF, 0, 0}), "bend 1 -2.0, bend 1 0.0, bend 1 2.0, ");
+    expect(feed({0x93, 60, 100}), "on 3 60, ");
+    midi.ReleaseAll();
+    expect(log.Take(), "off 3 60, bend 1 0.0, ");
+
+    // Any bytes: only our tracks, notes and values in range, and in the end everything is off.
+    std::mt19937 rng(7);
+    int sounding[kNumTracks][128] = {};
+    const auto count = [&] {
+        for (const AudioEvent& e : log.events) {
+            CHECK(e.track < kNumTracks && e.index < 128 && e.value >= -2.0f && e.value <= 2.0f);
+            if (e.type == AudioEvent::Type::NoteOn) CHECK(e.value > 0.0f && e.value <= 1.0f), ++sounding[e.track][e.index];
+            if (e.type == AudioEvent::Type::NoteOff) --sounding[e.track][e.index];
+        }
+        log.events.clear();
+    };
+    for (int i = 0; i < 100000; ++i) {
+        const uint8_t byte = uint8_t(rng() % 3 ? rng() % 128 : rng() % 256);
+        midi.Feed(&byte, 1, 1 + i / 1000 % kMaxMidiChannel);
+        count();
+    }
+    midi.ReleaseAll();
+    count();
+    for (const auto& track : sounding)
+        for (const int n : track) CHECK(n == 0, "%d", n);
+
+    // Through the App, from another thread, on a track that is not the selected one.
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->Start();
+    const auto peak = [&](int periods) {
+        float most = 0.0f, out[kAudioFrames * 2];
+        for (int i = 0; i < periods; ++i) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            for (const float v : out) most = std::max(most, std::fabs(v));
+        }
+        return most;
+    };
+    CHECK(peak(50) < 0.001f);
+    std::thread([&] {
+        const uint8_t note[] = {0x91, 60, 110};
+        app->Midi(note, sizeof note);
+    }).join();
+    CHECK(peak(50) > 0.01f, "no sound");
+    std::thread([&] { app->Midi(nullptr, 0); }).join();
+    peak(3000);
+    CHECK(peak(50) < 0.001f, "it does not end");
+    app->Stop();
+}
+
 // SHUT DOWN: asks once, then the main thread stops the program and the screen says what became of the work.
 static void TestShutDown() {
     namespace fs = std::filesystem;
@@ -4920,7 +5013,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
-        {"settings", TestSettings}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
+        {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
     for (const auto& test : tests) {
         if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();

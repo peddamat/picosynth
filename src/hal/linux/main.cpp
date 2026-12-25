@@ -17,6 +17,7 @@
 #include "hal/linux/AlsaBackend.h"
 #include "hal/linux/Card.h"
 #include "hal/linux/DeviceInfo.h"
+#include "hal/linux/MidiPort.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
@@ -246,6 +247,11 @@ int main(int argc, char** argv) {
 
     app->Start();
 
+    // Only there while a computer is on the USB port, and only on the board.
+    MidiPort midi([](void* user, const unsigned char* bytes, size_t count) { static_cast<App*>(user)->Midi(bytes, count); },
+                  [](void* user) { static_cast<App*>(user)->Midi(nullptr, 0); }, app.get());
+    midi.Start();
+
     if (mk3Usb) {
         std::printf("MONAD-PICO connected to Maschine MK3 USB (hidraw + usbdevfs%s%s)\n",
                     mk3Options.useRle ? ", RLE" : "", mk3Options.bgr565 ? ", BGR565" : "");
@@ -286,6 +292,7 @@ int main(int argc, char** argv) {
             device.dropouts = noAudio ? -1 : alsa.Xruns();
             device.backlight = mk3Usb ? mk3Usb->Backlight() : -1;
             device.freeMb = FreeMemoryMb();
+            device.midi = midi.Open() ? 1 : 0;
             CardSpace(projects, device.cardFree, device.cardSize);
             app->SetDevice(device);
         }
@@ -300,6 +307,7 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
+    midi.Stop();
     app->Stop();
     audio.Stop();
     const bool shutDown = app->ShutDownAsked();

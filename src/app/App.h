@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "app/ButtonHold.h"
+#include "app/MidiInput.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
@@ -59,6 +60,10 @@ public:
     int WantedBacklight() const { return model_.backlight.load(std::memory_order_relaxed); }
     bool DeviceShown() const;  // SETTINGS is open, so SetDevice is worth the work
     void SetDevice(const DeviceStatus& status);
+
+    // From one thread of its own: what comes in on the MIDI port. No bytes: the port is gone, held notes end.
+    // The notes go straight to the audio thread, because the input thread looks only every 20 ms.
+    void Midi(const uint8_t* bytes, size_t count);
 
     // SHUT DOWN was confirmed. Then call Stop, let go of the card, and show with SayGoodbye that it is safe to unplug.
     // The controller must still be there.
@@ -128,7 +133,7 @@ private:
         std::atomic<int> fxPage{0};
         std::atomic<int> settingsPage{0};
         std::atomic<bool> shutDown{false};
-        std::atomic<int> periods{0}, backlight{-1};  // DeviceSettings
+        std::atomic<int> periods{0}, backlight{-1}, midiChannel{1};  // DeviceSettings
         // From the main thread.
         std::atomic<int> deviceBacklight{-1};
         std::atomic<bool> setsBuffer{false};
@@ -276,6 +281,7 @@ private:
     void SelectSettingsPage(int direction);
     void TurnSettingsKnob(int slot, float change);
     void SettingsAction(Action action);
+    static void SendMidi(void* app, const AudioEvent& event);
     std::unique_ptr<Recovery> MakeRecovery() const;
     void StartUnnamed(const ProjectData& project, ProjectState::Status status);
     const char* VersionsName() const;
@@ -472,6 +478,7 @@ private:
     int samplerTrack_ = -1;      // what sampler_ was last filled for
     const void* samplerShown_ = nullptr;
     AudioCore core_;
+    MidiInput midi_{SendMidi, this};  // thread of the MIDI port
     Ui ui_;
     Model model_;
     PatternState pattern_;

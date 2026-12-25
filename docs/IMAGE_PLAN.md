@@ -184,7 +184,7 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 | 6b-6 (written) | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
 | 6b-7 (written) | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
 | 6b-8 (written) | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
-| 6b-9 | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
+| 6b-9 (written) | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
 | 6b-10 | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
 | 6b-11 | Release image: version, update instructions, whole check | All | Owner flashes the workflow's image onto the board and walks through this file |
 
@@ -260,6 +260,13 @@ are done and are not repeated.
 - What it does meanwhile is in `/tmp/picosynth.log`.
 - For the owner to try: the MK3, a computer, nothing at first, a computer that is asleep, and a loose cable. The two times
   are guesses.
+
+**6b-9.** For the owner to try: a DAW that plays all eight tracks, and how tight it is.
+
+- Track 1 listens on the `CHANNEL` of the MIDI page in `SETTINGS` (1 to 9, at first 1), tracks 2 to 8 on the next ones.
+  Notes, the sustain pedal and the pitch wheel. Other messages, among them clock, are ignored.
+- The notes go straight to the audio thread, so they are not recorded with `REC` and choose no note of a step.
+- The MIDI input of the MK3 is not used, only the port to a computer (decision 11).
 
 ## 9. Decisions
 

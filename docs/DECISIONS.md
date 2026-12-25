@@ -148,6 +148,12 @@ prevent it, and it can do damage.
 - **What was found holds until the power goes**, also when the program is restarted. Otherwise each restart would cut the
   computer's connection for some seconds.
 
+### USB MIDI (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **MIDI notes have their own queue to the audio thread.** Through the input thread they would be up to 20 ms late, and
+  not evenly so.
+- **Only track 1 has a channel to choose**, and the others follow. Eight settings would need a page of their own.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the

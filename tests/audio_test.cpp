@@ -454,6 +454,8 @@ static void TestNoHeap() {
         if (i % 64 == 20) c->Send({AudioEvent::Type::PreviewLevel, 0, 0, float(i % 5) * 0.25f});
         if (i % 64 == 40) c->StopPreview();
         if (i % 512 == 100) c->Send({AudioEvent::Type::TestTone, 0, 0, 0.5f});
+        c->SendMidi({i % 3 ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, uint8_t(i & 7), uint8_t(40 + i % 12), 0.7f});
+        c->SendMidi({AudioEvent::Type::PitchBend, uint8_t(i & 7), 0, float(i % 5) - 2.0f});
         if (i % 256 == 128) {
             c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
         }
