@@ -125,6 +125,7 @@ void App::ServiceHold() {
     model_.holding.store(uint8_t(HeldPage()), relaxed);
     model_.holdShown.store(hold_.Shown(ButtonHold::Clock::now(), kButtonHold), relaxed);
     ServiceCopy();
+    ServiceShift();
 }
 
 // Comes before everything else in Handle. True if the event is done with. DUPLICATE and ERASE go on to Handle.

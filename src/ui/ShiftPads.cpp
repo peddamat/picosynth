@@ -6,14 +6,14 @@ namespace monad {
 
 const ShiftPad& ShiftPadOf(int pad) {
     static constexpr ShiftPad kPads[16] = {
-        {"Undo", PadEdit::Undo},           {"Redo", PadEdit::Redo},
-        {"Step Undo", PadEdit::None},      {"Step Redo", PadEdit::None},
-        {"Quantize", PadEdit::None},       {"Quantize 50%", PadEdit::None},
-        {"Nudge <", PadEdit::Earlier},     {"Nudge >", PadEdit::Later},
-        {"Clear", PadEdit::Clear},         {"Clear Auto", PadEdit::ClearAuto},
-        {"Copy", PadEdit::Copy},           {"Paste", PadEdit::Paste},
-        {"Semitone -", PadEdit::SemitoneDown}, {"Semitone +", PadEdit::SemitoneUp},
-        {"Octave -", PadEdit::OctaveDown}, {"Octave +", PadEdit::OctaveUp},
+        {"Undo", PadEdit::Undo, "undo"}, {"Redo", PadEdit::Redo, "redo"},
+        {"Step Undo", PadEdit::None, ""}, {"Step Redo", PadEdit::None, ""},
+        {"Quantize", PadEdit::None, ""}, {"Quantize 50%", PadEdit::None, ""},
+        {"Nudge <", PadEdit::Earlier, "nudge earlier"}, {"Nudge >", PadEdit::Later, "later"},
+        {"Clear", PadEdit::Clear, "clear"}, {"Clear Auto", PadEdit::ClearAuto, "clear knobs"},
+        {"Copy", PadEdit::Copy, "copy"}, {"Paste", PadEdit::Paste, "paste"},
+        {"Semitone -", PadEdit::SemitoneDown, "semitone down"}, {"Semitone +", PadEdit::SemitoneUp, "up"},
+        {"Octave -", PadEdit::OctaveDown, "octave down"}, {"Octave +", PadEdit::OctaveUp, "up"},
     };
     return kPads[pad & 15];
 }
@@ -38,6 +38,7 @@ bool EditPattern(PadEdit edit, SeqTrackPattern& track) {
 }
 
 uint16_t WorkingShiftPads(const UiState& s) {
+    if (s.overlay == Overlay::Name) return 0;  // the pads are letters there, also with SHIFT
     const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
     const bool step = s.overlay == Overlay::Step;  // COPY and PASTE are about the step there
     uint16_t pads = 0;

@@ -174,7 +174,7 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
         const char number[2] = {char('1' + (s.track & (kNumTracks - 1))), 0};
         // The engine is part of the badge, unless the title is its name already. The projects are not about a track, and
         // need the room for their warnings.
-        const bool named = AboutProjects(s) || !std::strcmp(title.text, EngineTitle(s.engine));
+        const bool named = AboutProjects(s) || s.shiftPage || !std::strcmp(title.text, EngineTitle(s.engine));
         const char* const engine = named ? "" : EngineLabel(s.engine);
         const int badge = 20 + (named ? 0 : TextWidth(kFontLabel, engine) + 6);
         const Color ink = s.muted ? kText : kBlack;
@@ -230,7 +230,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         for (int i = 0; i < 4; ++i) {
             const bool active = i == int(s.view);
             // An overlay covers the view, which is still there behind it.
-            const bool covered = s.overlay != Overlay::None;
+            const bool covered = s.overlay != Overlay::None || s.shiftPage;
             key(i, names[i], !active ? kBlack : covered ? kRaised : Accent(s), !active ? kDim : covered ? kText : kBlack);
         }
         return;
@@ -265,7 +265,7 @@ uint64_t KeysState(const UiState& s, int screen) {
         }
         return hash;
     }
-    return uint64_t(s.view) | uint64_t(s.overlay != Overlay::None) << 4 | uint64_t(s.track) << 8;
+    return uint64_t(s.view) | uint64_t(s.overlay != Overlay::None || s.shiftPage) << 4 | uint64_t(s.track) << 8;
 }
 
 void ShiftKeys(Framebuffer& fb, int baseline, Overlay page) {

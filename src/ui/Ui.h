@@ -41,6 +41,7 @@ private:
     int shownView_ = -1, shownFxPage_ = 0;
     Overlay shownOverlay_ = Overlay::None;
     bool shownPerform_ = false;
+    bool shownShift_ = false;
     bool sentValid_ = false;
 };
 

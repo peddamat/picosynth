@@ -38,6 +38,7 @@ struct PanelState {
     bool rec = false;
     bool follow = true;
     bool shiftHeld = false;
+    uint16_t shiftButtons = 0;  // while SHIFT is held: bit per row of ui/ShiftButtons.h that does something now
     bool eraseHeld = false;
     bool noteRepeat = false;
     RepeatRate repeatRate = RepeatRate::Sixteenth;

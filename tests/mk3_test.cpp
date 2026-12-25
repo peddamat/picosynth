@@ -1,5 +1,6 @@
 #include "check.h"
 #include "hal/linux/Mk3Protocol.h"
+#include "ui/ShiftButtons.h"
 
 #include <array>
 #include <cmath>
@@ -864,8 +865,16 @@ void TestButtonLights() {
     check(s, {39, 8, 30}, {31}, {7, 42, 17, 47, 45, 1});
     s.eraseHeld = false;
     s.shiftHeld = true;
+    // What SHIFT + a button does now, as App::PanelFor finds it.
+    PatternState pattern{};
+    pattern.tracks[0].length = 32;
+    UiState ui;
+    ui.view = View::Seq;
+    ui.pattern = &pattern;
+    s.shiftButtons = WorkingShiftButtons(ui);
     check(s, {45, 55, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 39, 30, 31, 59});
-    s.seqLength = 33;
+    pattern.tracks[0].length = 33;
+    s.shiftButtons = WorkingShiftButtons(ui);
     check(s, {}, {}, {55});  // too long to be doubled
     s.shiftHeld = false;
     s.dupHeld = true;

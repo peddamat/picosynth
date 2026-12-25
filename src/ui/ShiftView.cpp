@@ -1,0 +1,98 @@
+#include "ui/ShiftView.h"
+
+#include <cstdio>
+#include <cstring>
+
+#include "ui/ShiftPads.h"
+
+namespace monad {
+namespace shift {
+
+using namespace theme;
+
+namespace {
+
+constexpr int kFirstLine = 74, kLineStep = 25, kLinesInColumn = 5, kColumn2 = kScreenW / 2 + 12;
+
+// A key and what it does, as theme::Hint, but without its ground when it does nothing now. Returns where it ends.
+int Key(Framebuffer& fb, int x, int baseline, const char* key, bool works) {
+    const int w = TextWidth(kFontLabel, key) + 11;
+    if (works) fb.RoundFill({x, baseline - 12, w, 16}, 3, kRaised);
+    fb.Text(kFontLabel, x + 6, baseline, key, works ? kText : kFaint);
+    return x + w + 7;
+}
+
+}  // namespace
+
+int ButtonCells(const UiState& s, Cell (&cells)[kNumShiftButtons]) {
+    int count = 0;
+    for (int i = 0; i < kNumShiftButtons; ++i) {
+        const ShiftButton& b = ShiftButtonAt(i);
+        const bool works = b.works(s);
+        // The 4D push does something else on each page, and nothing on most: only what it does here is shown.
+        if (b.button == Button::NavPush && !works) continue;
+        if (count > 0 && std::strcmp(cells[count - 1].key, b.key) == 0) {
+            cells[count - 1].works |= works;
+            continue;
+        }
+        cells[count++] = {b.key, b.name, works};
+    }
+    return count;
+}
+
+int PadLines(PadLine (&lines)[4]) {
+    int count = 0;
+    for (int row = 3; row >= 0; --row) {
+        PadLine line{};
+        for (int pad = row * 4; pad < row * 4 + 4; ++pad)
+            if (ShiftPadOf(pad).edit != PadEdit::None) line.pads[line.count++] = pad;
+        if (line.count == 0) continue;
+        std::snprintf(line.key, sizeof line.key, "%d-%d", line.pads[0] + 1, line.pads[line.count - 1] + 1);
+        lines[count++] = line;
+    }
+    return count;
+}
+
+Title TitleOf(const UiState&, int screen) {
+    Title t;
+    std::snprintf(t.text, sizeof t.text, "%s", screen == 0 ? "WITH SHIFT" : "PADS");
+    std::snprintf(t.detail, sizeof t.detail, "%s", screen == 0 ? "as printed on the buttons" : "as printed on them");
+    return t;
+}
+
+void DrawButtons(Framebuffer& fb, const UiState& s, int) {
+    fb.Fill(kList, kBlack);
+    Cell cells[kNumShiftButtons];
+    const int count = ButtonCells(s, cells);
+    for (int i = 0; i < count && i < 2 * kLinesInColumn; ++i) {
+        const int x = i < kLinesInColumn ? kLeft : kColumn2, y = kFirstLine + i % kLinesInColumn * kLineStep;
+        const int at = Key(fb, x, y, cells[i].key, cells[i].works);
+        fb.Text(kFontBody, at, y, cells[i].name, cells[i].works ? kText : kFaint);
+    }
+}
+
+void DrawPads(Framebuffer& fb, const UiState& s, int) {
+    fb.Fill(kList, kBlack);
+    const uint16_t working = WorkingShiftPads(s);
+    PadLine lines[4];
+    const int count = PadLines(lines);
+    int y = kFirstLine;
+    for (int i = 0; i < count; ++i, y += kLineStep) {
+        bool any = false;
+        for (int k = 0; k < lines[i].count; ++k) any |= (working >> lines[i].pads[k] & 1) != 0;
+        int x = Key(fb, kLeft, y, lines[i].key, any);
+        for (int k = 0; k < lines[i].count; ++k) {
+            const int pad = lines[i].pads[k];
+            if (k > 0) {
+                fb.Text(kFontBody, x, y, ",", kFaint);
+                x += TextWidth(kFontBody, ", ");
+            }
+            fb.Text(kFontBody, x, y, ShiftPadOf(pad).says, (working >> pad & 1) != 0 ? kText : kFaint);
+            x += TextWidth(kFontBody, ShiftPadOf(pad).says);
+        }
+    }
+    fb.Text(kFontBody, kLeft, kFirstLine + 4 * kLineStep, "Dark pads have no function. Knobs move in fine steps.", kDim);
+}
+
+}  // namespace shift
+}  // namespace monad
