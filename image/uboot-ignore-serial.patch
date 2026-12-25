@@ -1,0 +1,26 @@
+Serial input at power-up must not stop the boot (docs/HARDWARE.md, seen twice on 25 December 2026).
+CONFIG_CONSOLE_DISABLE_CLI turns off the prompt and some hotkeys. This turns off the rest: Ctrl+C while the
+kernel is loaded, and the first character received, which can be a hotkey such as Ctrl+B for the download mode.
+
+--- a/sysdrv/source/uboot/u-boot/common/console.c
++++ b/sysdrv/source/uboot/u-boot/common/console.c
+@@ -655,7 +655,7 @@
+ static int ctrlc_was_pressed = 0;
+ int ctrlc(void)
+ {
+-#ifndef CONFIG_SANDBOX
++#if !defined(CONFIG_SANDBOX) && !defined(CONFIG_CONSOLE_DISABLE_CLI)
+ 	if (!ctrlc_disabled && gd->have_console) {
+ 		if (tstc()) {
+ 			switch (getc()) {
+--- a/sysdrv/source/uboot/u-boot/arch/arm/mach-rockchip/board.c
++++ b/sysdrv/source/uboot/u-boot/arch/arm/mach-rockchip/board.c
+@@ -529,7 +529,7 @@
+ 	    !(gd->flags & GD_FLG_DISABLE_CONSOLE))
+ 		debug_uart_init();
+ 
+-	if (tstc()) {
++	if (!IS_ENABLED(CONFIG_CONSOLE_DISABLE_CLI) && tstc()) {
+ 		gd->console_evt = getc();
+ 		if (gd->console_evt <= 0x1a) /* 'z' */
+ 			printf("Hotkey: ctrl+%c\n", gd->console_evt + 'a' - 1);

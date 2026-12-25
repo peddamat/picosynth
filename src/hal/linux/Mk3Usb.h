@@ -10,6 +10,7 @@
 
 #include "hal/Mk3Backend.h"
 #include "hal/linux/Mk3Protocol.h"
+#include "hal/linux/Mk3Watch.h"
 
 namespace monad {
 
@@ -31,6 +32,9 @@ public:
 
     bool Open(std::string& error);
     void Close();
+    // Tries once to open it. Call it a few times a second until it returns true. It logs what is missing, and resets the
+    // USB port if the MK3 is there but Linux cannot talk to it.
+    bool TryOpen();
 
     // After the MK3 was unplugged, this also looks for it and opens it again.
     bool ReadInput(InputEvent& event, int timeoutMs) override;
@@ -55,6 +59,8 @@ private:
     bool gone_ = false;
     bool blitFailed_ = false;  // said so already
     bool ifaceClaimed_ = false;
+    Mk3Watch watch_;
+    std::string openError_;  // the last one that was logged
     Mk3HidDecoder decoder_;
     std::deque<InputEvent> pending_;
     std::atomic<int> connection_{0};

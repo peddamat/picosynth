@@ -15,7 +15,8 @@ export RK_BOOTARGS_CMA_SIZE="1M"
 # Target 128 MB SPI NAND with the stock UBIFS partition layout for safe RKDevTool flashing.
 export RK_BOOT_MEDIUM=spi_nand
 export RK_UBOOT_DEFCONFIG=luckfox_rv1106_uboot_defconfig
-export RK_UBOOT_DEFCONFIG_FRAGMENT=rk-sfc.config
+# Contains rk-sfc.config, because the SDK takes only one fragment.
+export RK_UBOOT_DEFCONFIG_FRAGMENT=monad-pico-uboot.config
 export RK_PARTITION_CMD_IN_ENV="256K(env),256K@256K(idblock),512K(uboot),4M(boot),30M(oem),6M(userdata),85M(rootfs)"
 export RK_PARTITION_FS_TYPE_CFG=rootfs@IGNORE@ubifs,oem@/oem@ubifs,userdata@/userdata@ubifs
 export RK_MISC=wipe_all-misc.img
