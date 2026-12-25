@@ -74,6 +74,12 @@ struct BankResult {
     Dx7Bank* bank;  // owned by whoever pops it, null on error
 };
 
+// A recorded take that was written to the sample folder.
+struct TakeResult {
+    LoadError error;
+    char name[kMaxFileName];  // below the folder
+};
+
 struct ProjectResult {
     bool saved;  // else loaded, or made into a bundle
     LoadError error;
@@ -160,6 +166,9 @@ public:
     // name is that in the list: a project file, or a bundle with "/". to is the new name without either.
     bool RequestRename(const char* name, std::string to) { return RequestText(Kind::Rename, name, std::move(to)); }
     bool RequestDelete(const char* name) { return requests_.Push(Make(Kind::Delete, name)); }
+    // Writes the first frames of a sample as TAKES/take_NNN.wav, with the next free number.
+    bool RequestSaveTake(std::shared_ptr<const Sample> sample, uint32_t frames, bool mono);
+    bool PopTake(TakeResult& result) { return takesDone_.Pop(result); }
     bool PopProject(ProjectResult& result) { return projectsDone_.Pop(result); }
     bool PopResult(LoadResult& result) { return results_.Pop(result); }
     const FileList& Files() { return files_.Read(); }     // WAV and SF2
@@ -169,7 +178,12 @@ public:
 
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
-                               Rename, Delete, Recovered, StoreRecovery, SaveSettings };
+                               Rename, Delete, Recovered, StoreRecovery, SaveSettings, SaveTake };
+    struct Take {
+        std::shared_ptr<const Sample> sample;
+        uint32_t frames;
+        bool mono;
+    };
     struct Request {
         Kind kind;
         bool downmix;
@@ -179,6 +193,7 @@ private:
         std::string* text;  // SaveProject, Bundle, Rename and SaveSettings: owned by the request
         FileCheck check;    // Load: what the file should be
         Recovery* recovery;  // StoreRecovery: owned by the request
+        Take* take;         // SaveTake: owned by the request
     };
     static Request Make(Kind kind, const char* name = "");
     // The same file on several tracks is kept in RAM once.
@@ -205,6 +220,7 @@ private:
     void ReadVersions(const Request& request);
     void SaveProject(const Request& request);
     void MakeBundle(const Request& request);
+    void SaveTake(const Request& request);
     LoadError WriteBundle(const std::string& name, const std::string& text);
     LoadError CopyFile(const std::string& name, const FileCheck& check, const std::string& to);
     bool RequestText(Kind kind, const char* name, std::string text);
@@ -238,6 +254,7 @@ private:
     SpscRing<LoadResult, 16> results_;
     SpscRing<BankResult, 4> banksRead_;
     SpscRing<ProjectResult, 4> projectsDone_;
+    SpscRing<TakeResult, 4> takesDone_;
     SpscRing<ProjectVersions*, 4> versionsRead_;
     Snapshot<FileList> files_, banks_, projects_;
     uint32_t revision_ = 0, projectRevision_ = 0;

@@ -45,7 +45,7 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
                 src/engine/DaisyVoice.cpp
                 src/engine/Dx7Voice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
                 src/engine/PlaitsVoice.cpp
-                src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
+                src/engine/Recorder.cpp src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
                 src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
@@ -55,6 +55,7 @@ add_library(monad_core STATIC
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
     src/app/Arpeggio.cpp src/ui/ArpView.cpp
+    src/app/Sampling.cpp src/ui/SamplingView.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp
@@ -97,7 +98,7 @@ set_source_files_properties(src/hal/desktop/main.cpp src/hal/linux/main.cpp PROP
 
 if(MONAD_DESKTOP)
     add_executable(monad-pico
-        src/hal/desktop/main.cpp src/hal/desktop/PortAudioBackend.cpp src/hal/desktop/SdlMk3.cpp)
+        src/hal/desktop/main.cpp src/hal/desktop/PortAudioBackend.cpp src/hal/desktop/PortAudioInput.cpp src/hal/desktop/SdlMk3.cpp)
     target_link_libraries(monad-pico PRIVATE monad_core SDL2::SDL2-static portaudio_static)
     target_include_directories(monad-pico PRIVATE ${portaudio_SOURCE_DIR}/include)
     if(NOT MSVC)
@@ -124,7 +125,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             set(MONAD_LINUX_TARGET monad-pico)
         endif()
         add_executable(${MONAD_LINUX_TARGET}
-            src/hal/linux/main.cpp src/hal/linux/AlsaBackend.cpp src/hal/linux/Mk3Usb.cpp)
+            src/hal/linux/main.cpp src/hal/linux/AlsaBackend.cpp src/hal/linux/AlsaInput.cpp src/hal/linux/Mk3Usb.cpp)
         target_link_libraries(${MONAD_LINUX_TARGET} PRIVATE monad_linux_io monad_core tinyalsa_static)
         target_compile_options(${MONAD_LINUX_TARGET} PRIVATE -Wall -Wextra)
     endif()

@@ -15,6 +15,7 @@
 #include "app/App.h"
 #include "hal/AudioFallback.h"
 #include "hal/linux/AlsaBackend.h"
+#include "hal/linux/AlsaInput.h"
 #include "hal/linux/Card.h"
 #include "hal/linux/DeviceInfo.h"
 #include "hal/linux/MidiPort.h"
@@ -246,6 +247,8 @@ int main(int argc, char** argv) {
         std::fflush(stderr);
     }
 
+    AlsaInput lineIn(card);
+    if (!noAudio) app->SetAudioInput(&lineIn);
     app->Start();
 
     // Only there while a computer is on the USB port, and only on the board.

@@ -561,6 +561,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
+                if (lastSeqPlaying_ && lastSeqStep_ % 16 == 0) tape_.Bar();
                 seqStep_.store(lastSeqStep_, std::memory_order_release);
                 // Locks that were erased, or that another pattern had, must not stay on a track without notes.
                 for (int t = 0; t < kNumTracks; ++t)
@@ -604,6 +605,8 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     CompleteSwap(t);
                 }
                 if (sounding) MixTrack(tr, block, stereoTrack ? right : block);
+                if (t == tape_.Track())
+                    tape_.Write(RecordSource::Track, block, stereoTrack ? right : block, 1, kControlFrames);
                 if (stereoTrack && t == scopeTrack_)  // the scope shows both channels as one
                     for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
@@ -617,6 +620,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 for (float& x : channel) x *= master;
             if (toneFrames_ > 0) AddTestTone();
             limiter_.Process(mix_[0], mix_[1]);
+            tape_.Write(RecordSource::Output, mix_[0], mix_[1], 1, kControlFrames);
             for (int c = 0; c < 2; ++c) {
                 float peak = 0.0f;
                 for (float x : mix_[c]) peak = std::max(peak, std::fabs(x));

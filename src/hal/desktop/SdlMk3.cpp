@@ -255,12 +255,15 @@ void SdlMk3::HandleKey(int key, bool down) {
     } else if (key >= SDL_SCANCODE_F5 && key <= SDL_SCANCODE_F8) {
         PressActionKey(key - SDL_SCANCODE_F5);
     } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
-             key == SDL_SCANCODE_V) {
+             key == SDL_SCANCODE_V || (key >= SDL_SCANCODE_F10 && key <= SDL_SCANCODE_F12)) {
         const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
         if (shift) press(Button::Shift);
         press(key == SDL_SCANCODE_B   ? Button::Browser
               : key == SDL_SCANCODE_P ? Button::File
               : key == SDL_SCANCODE_V ? Button::Macro
+              : key == SDL_SCANCODE_F10 ? Button::NoteRepeat
+              : key == SDL_SCANCODE_F11 ? Button::Rec
+              : key == SDL_SCANCODE_F12 ? Button::Sampling
                                       : Button::NavPush);
         if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     }

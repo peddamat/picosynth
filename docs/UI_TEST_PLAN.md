@@ -98,7 +98,7 @@ state visible, and what does a wrong press cost?
 | Assignment | Concern | Test |
 |---|---|---|
 | Eight buttons above the screens: 4 views, `PLAY`, `ENGINE`, `MUTE`, unused | No screen labels them, and on the MK3 they are blank. All seven duplicate printed buttons | Stage 3: can a tester say what each does? Would per-view functions be worth more? |
-| `ARRANGER` opens `SEQ`, `SAMPLING` opens `SAMPLER` | Printed names suggest a song timeline and recording | Ask testers to open the step editor and the sample view |
+| `ARRANGER` opens `SEQ` | The printed name suggests a song timeline | Ask testers to open the step editor |
 | `PLUG-IN` changes engine | The MK3 decoder maps it to `ENGINE`, the web page to `SOUND` | Fix the mismatch before testing W2 |
 | `ENGINE` cycles one way only | Passing an engine resets its knobs | W2, then "go back to what you had" |
 | `SCENE` and `PATTERN` share one screen | Nothing shows which of the two the pads pick | W9, W11; prediction on pads 1-8 |
@@ -138,7 +138,7 @@ Test these as tasks too. A failure is a feature decision, not a usability bug.
 |---|---|
 | Store and edit a scene | On the `SCENE` screen: `DUPLICATE` + pad stores, `ERASE` + pad empties, the knobs change |
 | Undo any edit | Only `VARIATION` |
-| Settings, sampling from an input, MIDI setup on the device | Not built (see the roadmap) |
+| Settings, MIDI setup on the device | Not built (see the roadmap) |
 | Patterns over 16 steps, song arrangement | 16 steps; scene chain only |
 
 To support "best", run W1-W17 on one or two instruments the owner respects and compare actions,

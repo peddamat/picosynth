@@ -26,11 +26,13 @@ const char* LoadErrorText(LoadError error) {
     return "";
 }
 
-void BuildOverview(Sample& sample) {
+void BuildOverview(Sample& sample) { BuildOverview(sample, sample.frames, sample.overview); }
+
+void BuildOverview(const Sample& sample, uint32_t frames, SampleOverview& overview) {
     const int channels = sample.channels;
     for (int c = 0; c < kOverviewColumns; ++c) {
-        const uint32_t from = uint32_t(uint64_t(sample.frames) * uint64_t(c) / kOverviewColumns);
-        const uint32_t to = uint32_t(uint64_t(sample.frames) * uint64_t(c + 1) / kOverviewColumns);
+        const uint32_t from = uint32_t(uint64_t(frames) * uint64_t(c) / kOverviewColumns);
+        const uint32_t to = uint32_t(uint64_t(frames) * uint64_t(c + 1) / kOverviewColumns);
         const int16_t* p = sample.Data() + size_t(from) * size_t(channels);
         const int16_t* end = sample.Data() + size_t(std::max(to, from + 1)) * size_t(channels);
         int low = *p, high = *p;
@@ -38,8 +40,8 @@ void BuildOverview(Sample& sample) {
             low = std::min<int>(low, *p);
             high = std::max<int>(high, *p);
         }
-        sample.overview.low[c] = int8_t(low * 127 / 32768);
-        sample.overview.high[c] = int8_t(high * 127 / 32768);
+        overview.low[c] = int8_t(low * 127 / 32768);
+        overview.high[c] = int8_t(high * 127 / 32768);
     }
 }
 

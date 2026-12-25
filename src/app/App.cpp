@@ -16,6 +16,7 @@
 #include "ui/AutomationView.h"
 #include "ui/ShiftButtons.h"
 #include "ui/BrowserView.h"
+#include "ui/SamplingView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
 
@@ -1003,6 +1004,8 @@ void App::Stop() {
     const bool ran = running_.exchange(false);
     if (inputThread_.joinable()) inputThread_.join();
     if (uiThread_.joinable()) uiThread_.join();
+    if (inputOpen_) audioInput_->Stop();
+    inputOpen_ = false;
     loader_.Stop();
     // Not while the last project was still being read: what is here then is only the greeting.
     if (ran && !opening_) {
@@ -1140,7 +1143,10 @@ void App::SelectFile(int direction) {
 }
 
 void App::LoadSelectedFile(const char* name, bool downmix) {
-    const int track = model_.track.load(std::memory_order_relaxed);
+    LoadFileOnto(model_.track.load(std::memory_order_relaxed), name, downmix);
+}
+
+void App::LoadFileOnto(int track, const char* name, bool downmix) {
     TrackLoad& load = loads_[track];
     // Pushing again while this very file is on its way must not start it over.
     if ((load.wanted || loadingTrack_ == track) && load.downmix == downmix &&
@@ -1379,11 +1385,13 @@ void App::HandleLoadResult(const LoadResult& result) {
         // With another file in its place, the project goes on asking for the one it was made with.
         AssignFile(track, std::move(file), result.name, load.downmix, result.changed ? load.check : result.check);
         sources_[track].changed = result.changed;
+        SliceTake(track, result.serial);
         if (unchanged) savedProject_ = WriteProject(CollectProject());
         loadFailed_ &= uint8_t(~(1u << track));
         sampler_.status = SamplerState::Status::Idle;
         return;
     }
+    if (takeTrack_ == track && takeSerial_ == result.serial) takeTrack_ = -1;
     // If only the old file is in the way, it has to go first. The track is silent until then.
     const LoadedFile& old = trackFile_[track];
     if (result.error == LoadError::PoolFull && old && result.bytesNeeded > 0) {
@@ -2144,6 +2152,7 @@ void App::InputLoop() {
         ServiceHold();
         ServiceEngineSwaps();
         ServiceLoader();
+        ServiceSampling();
         ServiceProjects();
         ServiceVersions();
         ServiceRecovery();
@@ -2503,6 +2512,9 @@ void App::RunAction(Action action) {
         case Action::OpenVersion: OpenVersion(); break;
         case Action::BackToFiles: model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); break;
         case Action::MixPatterns: MixPatterns(); break;
+        case Action::KeepTake: KeepTake(); break;
+        case Action::DiscardTake: DiscardTake(); break;
+        case Action::CloseSampling: model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed); break;
         case Action::UseFile:
         case Action::SkipFile:
         case Action::SkipAllFiles: MissingAction(action); break;
@@ -2740,6 +2752,10 @@ void App::Handle(const InputEvent& e) {
                 TurnArpKnob(slot, e.value);
                 break;
             }
+            if (overlay == Overlay::Sampling) {
+                TurnSamplingKnob(slot, e.value);
+                break;
+            }
             if (overlay == Overlay::Song) {
                 TurnSceneKnob(slot, e.value);
                 break;
@@ -2944,6 +2960,8 @@ void App::Handle(const InputEvent& e) {
                     model_.repeatRate.store(uint8_t(next), relaxed);
                     PublishPattern();
                 }
+            } else if (overlay == Overlay::Sampling) {
+                TurnSamplingKnob(sampling::kFrom, float(dir) * 0.5f);
             } else if (overlay == Overlay::Arpeggio) {
                 ArpSettings& arp = pattern_.repeat.arp;
                 arp.order = ArpOrder(std::min(int(ArpOrder::Count) - 1, std::max(0, int(arp.order) + dir)));
@@ -3045,7 +3063,12 @@ void App::Handle(const InputEvent& e) {
                 }
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Rec)) {
-                model_.rec.store(!model_.rec.load(relaxed), relaxed);
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Sampling)
+                    RecordTake();
+                else
+                    model_.rec.store(!model_.rec.load(relaxed), relaxed);
+            } else if (e.index == uint8_t(Button::Sampling)) {
+                ToggleSamplingPage();
             } else if (e.index == uint8_t(Button::Follow)) {
                 model_.follow.store(!model_.follow.load(relaxed), relaxed);
             } else if (e.index == uint8_t(Button::Pattern) || e.index == uint8_t(Button::Scene)) {
@@ -3193,6 +3216,8 @@ void App::Handle(const InputEvent& e) {
                     model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
                 } else if (overlay == Overlay::Transport) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+                } else if (overlay == Overlay::Sampling) {
+                    RunAction(Action::KeepTake);
                 } else if (overlay == Overlay::Arpeggio) {
                     TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
                 } else if (overlay == Overlay::File) {
@@ -3332,6 +3357,7 @@ void App::ReadUi(UiState& s) {
     s.selectedStep = model_.selectedStep[s.track].load(relaxed);
     s.seqPage = model_.seqPage.load(relaxed);
     s.sampler = &uiSampler_.Read();
+    s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
     // The knobs of the page show what they change. The Step page shows both values.
     if (monad::LocksKnobs(s) && s.view != View::Seq && s.overlay == Overlay::None)
@@ -3414,6 +3440,13 @@ PanelState App::PanelFor(const UiState& s) {
     panel.fixedVel = s.fixedVel;
     panel.octave = uint8_t(s.octave);
     panel.rec = s.rec;
+    if (s.sampling) {
+        const SamplingState& r = *s.sampling;
+        panel.take = r.take;
+        panel.canRecord = r.take == SamplingState::Take::Waiting || r.take == SamplingState::Take::Recording ||
+                          (r.take == SamplingState::Take::None && r.room > 0 &&
+                           (r.source != RecordSource::LineIn || !r.inputFailed));
+    }
     panel.follow = s.follow;
     panel.eraseHeld = s.eraseHeld;
     panel.noteRepeat = s.noteRepeat;

@@ -10,6 +10,12 @@ in [PROJECT_FORMAT.md](PROJECT_FORMAT.md). For the threads see [ARCHITECTURE.md]
 | Projects | `/mnt/sd/PROJECTS` | `--projects` |
 | Bundles | `/mnt/sd/BUNDLES` | `--bundles` |
 
+## Recorded samples
+
+`Recorder` (`src/engine`) writes into a block of the sample pool, from the audio thread for the output and the tracks, and from
+the thread of the input card for the line input. Only one of them writes at a time. `KEEP` hands the block to the loader,
+which writes `TAKES/take_NNN.wav` through a temporary file and gives it the next free number.
+
 ## Sample RAM
 
 `SamplePool` limits what all samples and SoundFonts together may take, 28 MB by default. The board has no swap, so a

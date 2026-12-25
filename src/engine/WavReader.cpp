@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <string>
 
 #include "engine/ReadBytes.h"
 
@@ -131,6 +132,42 @@ SamplePtr ReadWavFile(const std::string& path, SamplePool& pool, const LoadOptio
         named.name = slash == std::string::npos ? path : path.substr(slash + 1);
     }
     return ReadWav(in, pool, named, error);
+}
+
+bool WriteWav(std::ostream& out, const Sample& sample, uint32_t frames, bool mono) {
+    frames = std::min(frames, sample.frames);
+    const int channels = mono ? 1 : int(sample.channels);
+    const uint32_t bytes = frames * uint32_t(channels) * 2;
+    std::string text;
+    const auto number = [&text](uint32_t v, int size) {
+        for (int i = 0; i < size; ++i) text += char(v >> (8 * i) & 0xFF);
+    };
+    text += "RIFF";
+    number(36 + bytes, 4);
+    text += "WAVEfmt ";
+    number(16, 4);
+    number(1, 2);  // PCM
+    number(uint32_t(channels), 2);
+    number(sample.sampleRate, 4);
+    number(sample.sampleRate * uint32_t(channels) * 2, 4);
+    number(uint32_t(channels) * 2, 2);
+    number(16, 2);
+    text += "data";
+    number(bytes, 4);
+    const int16_t* p = sample.Data();
+    for (uint32_t i = 0; i < frames && out; ++i, p += sample.channels) {
+        if (channels == int(sample.channels)) {
+            for (int c = 0; c < channels; ++c) number(uint16_t(p[c]), 2);
+        } else {
+            number(uint16_t(int16_t((int(p[0]) + int(p[1])) / 2)), 2);
+        }
+        if (text.size() >= 32768) {
+            out.write(text.data(), std::streamsize(text.size()));
+            text.clear();
+        }
+    }
+    out.write(text.data(), std::streamsize(text.size()));
+    return bool(out);
 }
 
 }  // namespace monad

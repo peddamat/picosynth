@@ -20,6 +20,7 @@
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
+#include "ui/SamplingView.h"
 #include "ui/SeqView.h"
 #include "ui/SettingsView.h"
 #include "ui/ShiftButtons.h"
@@ -199,6 +200,29 @@ uint64_t TempoKey(const UiState& s, int) {
 uint64_t MasterKey(const UiState& s, int) { return Key().Add(s.track).Add(s.masterVolume); }
 uint64_t FollowKey(const UiState& s, int) { return Key().Add(s.rec).Add(s.follow); }
 uint64_t RatesKey(const UiState& s, int) { return Key().Add(s.track).Add(s.repeatRate); }
+uint64_t LiveKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    Key k;
+    k.Add(r.take).Add(r.start).Add(r.level).Add(r.columns).Add(r.number).Add(r.total);
+    for (int c = 0; c < r.columns; ++c) k.Add(r.live.low[c]).Add(r.live.high[c]);
+    return k;
+}
+uint64_t TakeMetersKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    return Key().Add(r.peak[0]).Add(r.peak[1]);
+}
+uint64_t TakeKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    Key k;
+    k.Add(s.track).Add(r.take).Add(r.slices).Add(r.number).Add(r.frames);
+    if (r.take == SamplingState::Take::Taken || r.take == SamplingState::Take::Saving)
+        for (int c = 0; c < kOverviewColumns; ++c) k.Add(r.taken.low[c]).Add(r.taken.high[c]);
+    return k;
+}
+uint64_t MemoryKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    return Key().Add(r.poolUsed).Add(r.poolLimit).Add(r.room);
+}
 uint64_t ArpOrdersKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.order); }
 uint64_t ArpShapeKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.arp.on && s.noteRepeat).Add(s.arp.order).Add(s.arp.octaves).Add(s.repeatGate);
@@ -526,6 +550,12 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<arp::TitleOf, arp::KnobOf>(1, {{transport::kRates, transport::DrawRates, RatesKey, 0},
                                                 {arp::kStrum, arp::DrawStrum, StrumKey, 0}}),
     };
+    static const Page samplingPages[2] = {
+        MakePage<sampling::TitleOf, sampling::KnobOf>(0, {{sampling::kLive, sampling::DrawLive, LiveKey, 0},
+                                                          {sampling::kMeters, sampling::DrawMeters, TakeMetersKey, 0}}),
+        MakePage<sampling::TitleOf, sampling::KnobOf>(1, {{sampling::kTake, sampling::DrawTake, TakeKey, 0},
+                                                          {sampling::kMemory, sampling::DrawMemory, MemoryKey, 0}}),
+    };
     static const Page patternPages[2] = {
         MakePage<pat::TitleOf, pat::KnobOf>(0, {{pat::kPatterns, pat::DrawPatterns, PatternsKey, 0}}),
         MakePage<pat::TitleOf, pat::KnobOf>(1, {{pat::kScenes, pat::DrawScenes, ScenesKey, 0},
@@ -673,6 +703,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::NoCard:
         case Overlay::Goodbye: break;  // above
         case Overlay::Arpeggio: return arpPages[screen];
+        case Overlay::Sampling: return samplingPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -704,6 +735,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::NoCard:
         case Overlay::Goodbye: return NoKnob;
         case Overlay::Arpeggio: return arp::KnobOf;
+        case Overlay::Sampling: return sampling::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

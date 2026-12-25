@@ -15,7 +15,7 @@ Each task should keep all tests passing and add tests of its own.
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Done** |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Done.** `SAMPLING` not yet tried on the MK3 |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **Written**, state in `IMAGE_PLAN.md`. To be flashed and tried by the owner |
@@ -33,7 +33,7 @@ Each task should keep all tests passing and add tests of its own.
    All tasks of that milestone are merged.
 4. **6b**: the owner reviews the decisions in section 9 of `docs/IMAGE_PLAN.md`, flashes an image and tries what section 8
    lists as written.
-5. The open part of 4, when the owner wants it.
+5. `SAMPLING` on the MK3: the owner records from the line input. What to look for is in `docs/HARDWARE.md`.
 
 ## Milestone 1: Desktop scaffold (done)
 
@@ -129,7 +129,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   knob 4 is the sensitivity of the pads. It is back at 75 % after a restart, until 6b saves settings.
 - **`SOLO`:** per-track solo bitmask alongside `MUTE` in `App` / `AudioCore`.
 - **Left mode column shortcuts:** `CHANNEL`/`PLUGIN` -> `SOUND`, `MIXER` -> `MIX / FX`,
-  `SAMPLING` -> `SAMPLER`, `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
+  `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
   (`SHIFT + </>` -> octave).
 - **4D Push Encoder:** turn = `MODEL` / `ALGO` / selected step / file; tilt L/R = track;
   tilt U/D = octave; push = cycle engine or toggle selected step.
@@ -179,7 +179,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 - **Song chain of mute scenes (LOOM-8):** 8 lightweight scenes (`uint8_t mutedMask +
   uint8_t patternIdx[8]` and a length in bars) chainable into full song structures.
 
-## Milestone 4: Sampler (mostly done)
+## Milestone 4: Sampler (done)
 
 1. **4a. WAV sampler engine:** **Done.** `SampleVoice` (4 voices, 1-16 slices), stereo track path,
    WAV reader (16-bit, stereo or mixed down to mono), and the 28 MB sample pool. `--wav FILE`
@@ -203,7 +203,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    are the browser's third list. Files cannot be deleted or renamed on the device for now.
 
 - **MK3 buttons (Sampler):** `BROWSER`, `SAMPLING`, `FILE` (load/save `.wav`, `.sf2`, `.syx`, projects).
-  **Not done:** `SAMPLING` only opens the `SAMPLER` view, it does not record.
+  `SAMPLING` records from the line input, the output or one track, and puts the take on a track (`DECISIONS.md`).
 
 ## Milestone 5: Mix and FX (done, plan and details in PR #22)
 

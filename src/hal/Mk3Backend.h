@@ -37,6 +37,8 @@ struct PanelState {
     BrainState brain{};
     bool playing = false;
     bool rec = false;
+    SamplingState::Take take = SamplingState::Take::None;  // of the Sampling page
+    bool canRecord = false;                                // there, REC does something
     bool follow = true;
     bool shiftHeld = false;
     uint16_t shiftButtons = 0;  // while SHIFT is held: bit per row of ui/ShiftButtons.h that does something now

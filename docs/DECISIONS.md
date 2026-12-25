@@ -722,6 +722,23 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 - **Strum only for chords by hand**, 0 to 80 ms between two notes. The first note is not delayed. Steps hold one note.
 - **`REC` records the pads that start an arpeggio, not its notes.** Writing those into steps is an idea for later.
 
+## Recording samples (Milestone 4)
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **Three sources: line input, output, one track.** The last two need no hardware and turn eight tracks into one. The output is
+  recorded after the limiter, as it is heard, the track after its filter and before the mixer.
+- **30 seconds of stereo at most, held in the sample pool** (11.5 MB). It is taken when the page opens and given back when it
+  closes, so there may be less room. The page shows how much there is.
+- **Recording goes on under other pages**, so pads and patterns can be played meanwhile. The light of `SAMPLING` is red then.
+- **`REC` on the page is the take**, not the recording of notes. Only there.
+- **A take with a length starts on a bar if asked to, and always ends on the exact sample**, so it loops.
+- **Files are `TAKES/take_001.wav` and up, 16 bit, never overwriting one.** The loader thread writes them, and the track then
+  reads the file like any other. So a project with a take is saved and bundled like all others.
+- **The input is open only while the page is, or during a take.** It costs USB bandwidth, next to the screens.
+- **What comes in is not heard through the groovebox.** Listening would add at least 5 ms, and the MK3 may have its own way.
+- **`KEEP`, `DISCARD` and `DONE` are above the right screen**, and the first two are dark without a take.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but
