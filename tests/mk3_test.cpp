@@ -767,6 +767,8 @@ void TestButtonLights() {
     check(s, {5}, {51, 52, 9, 12}, {});
     s.overlay = Overlay::File;
     check(s, {9}, {5, 12}, {});
+    s.overlay = Overlay::Versions;  // a part of it
+    check(s, {9}, {5, 12}, {});
     s.overlay = Overlay::Macro;
     check(s, {12}, {9}, {});
     s.overlay = Overlay::None;

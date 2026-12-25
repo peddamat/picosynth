@@ -103,7 +103,11 @@ flowchart LR
 
 The power can fail at any time. `WriteWhole` writes to a `.tmp` file, flushes it and renames it, so the old or the new
 file is complete. On the device the flush is `sync()`. Before that, `KeepVersion` copies the old project to
-`.history`, where the last five are kept.
+`.history`, where the last five are kept. `RequestVersions` reads them all for the `VERSIONS` page, and
+`DescribeChanges` in `Versions.cpp` says what is different.
+
+After each load and save, `RememberProject` writes the name to `.last`. `RequestLastProject` opens that one at the start,
+before the folders are listed, because that can take long.
 
 A bundle is made in a hidden folder and renamed when it is complete. If the power fails between the two renames that
 replace an older bundle, the next bundle of that name repairs it.

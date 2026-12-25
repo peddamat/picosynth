@@ -1161,6 +1161,48 @@ static void TestProjectFiles() {
         CHECK(NextProject(loader).error == LoadError::None);
         CHECK(FileText(history / "PROJECT_001.1.monad") == texts[6] && FileText(history / "PROJECT_001.2.monad") == texts[5] &&
               FileText(history / "PROJECT_001.3.monad") == texts[3]);
+        // All of them for the VERSIONS page. A damaged one does not hide the others, and a missing one is told apart.
+        const auto versionsOf = [&](const char* name) {
+            loader.RequestVersions(name);
+            std::unique_ptr<ProjectVersions> read;
+            for (int i = 0; i < 5000 && !(read = loader.PopVersions()); ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            CHECK(read && std::string(read->name) == name);
+            return read;
+        };
+        WriteFile(history / "PROJECT_001.2.monad", texts[5].substr(0, 500));
+        fs::remove(history / "PROJECT_001.4.monad");
+        const auto versions = versionsOf("PROJECT_001.monad");
+        const std::string* const expected[] = {&two, &texts[6], nullptr, &texts[3], nullptr, &texts[1]};
+        for (int n = 0; n <= kProjectVersions; ++n) {
+            const ProjectVersions::Save& save = versions->saves[n];
+            CHECK((save.project != nullptr) == (expected[n] != nullptr), "version %d", n);
+            if (expected[n]) CHECK(save.error == LoadError::None && WriteProject(*save.project) == *expected[n], "version %d", n);
+        }
+        CHECK(versions->saves[2].error == LoadError::BadProject && versions->saves[4].error == LoadError::CannotOpen);
+        const auto gone = versionsOf("gone.monad");
+        for (const ProjectVersions::Save& save : gone->saves) CHECK(save.error == LoadError::CannotOpen);
+
+        // The last one is remembered after loading and saving, but not if that failed.
+        const auto last = [&] {
+            loader.RequestLastProject();
+            const ProjectResult result = NextProject(loader);
+            CHECK(result.atStart);
+            delete result.project;
+            return std::string(result.name) + (result.project ? "" : " failed");
+        };
+        CHECK(last() == "PROJECT_001.monad");
+        loader.RequestLoadProject("PROJECT_042.monad");
+        delete NextProject(loader).project;
+        CHECK(last() == "PROJECT_042.monad");
+        loader.RequestLoadProject("bad.monad");
+        CHECK(NextProject(loader).error == LoadError::BadProject && last() == "PROJECT_042.monad");
+        WriteFile(projects / ".last", "bad.monad\r\n");
+        CHECK(last() == "bad.monad failed");
+        for (const char* wrong : {"../PROJECT_042.monad", "", "/", "../", "notes.txt"}) {
+            WriteFile(projects / ".last", wrong);
+            CHECK(last() == " failed", "%s", wrong);
+        }
         // Without room for the old version, the new one is still saved.
         fs::remove_all(history);
         WriteFile(history, "in the way");
