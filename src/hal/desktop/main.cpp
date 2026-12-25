@@ -21,6 +21,7 @@ static int Usage() {
         "  --samples FOLDER  where the SAMPLER view looks for WAV and SF2 files (default: samples)\n"
         "  --projects FOLDER where projects are saved (default: projects)\n"
         "  --bundles FOLDER  where bundles are made: a project with its samples (default: bundles)\n"
+        "  --new             start with a new project, not with the last one\n"
         "  --wav FILE        play a WAV or SF2 file on the next track, up to 8 times\n"
         "  --downmix         turn stereo WAV files into mono, for half the RAM\n"
         "  --mk3-speed       send screens as slowly as the real controller (7.7 MB/s)\n"
@@ -35,6 +36,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "samples";
     std::string projects = "projects";
+    bool continueLast = true;
     std::string bundles = "bundles";
     for (int i = 1; i < argc; ++i) {
         const auto is = [&](const char* name) { return std::strcmp(argv[i], name) == 0; };
@@ -51,6 +53,8 @@ int main(int argc, char** argv) {
             bundles = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
+        } else if (is("--new")) {
+            continueLast = false;
         } else if (is("--downmix")) {
             downmix = true;
         } else if (is("--no-audio")) {
@@ -75,6 +79,7 @@ int main(int argc, char** argv) {
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
     app->SetBundleFolder(bundles);
+    app->SetContinueLast(continueLast);
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());

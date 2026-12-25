@@ -75,7 +75,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     for (int v = 0; v < 4; ++v)
         light(Button(int(Button::ViewSound) + v), (s.overlay == Overlay::None || heldPage) && s.view == v);
     light(Button::Browser, s.overlay == Overlay::Browser);
-    light(Button::File, s.overlay == Overlay::File);
+    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
     light(Button::Pattern, s.overlay == Overlay::Pattern);
