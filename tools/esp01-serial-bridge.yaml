@@ -1,0 +1,48 @@
+# ESPHome firmware for the ESP-01 that puts the Luckfox serial console on the network.
+# Wiring and use: "Serial console over the network" in docs/HARDWARE.md.
+# The two passwords come from a secrets.yaml next to this file, which is not checked in:
+#   ap_password: "..."
+#   ota_password: "..."
+esphome:
+  name: esp01-serial-bridge
+  friendly_name: ESP01 Serial Bridge
+
+esp8266:
+  board: esp01_1m
+
+# Disable UART logging so ESPHome logs don't corrupt your serial bridge data
+logger:
+  baud_rate: 0
+
+# Captive portal automatically enables Wi-Fi credential setup AND
+# browser-based OTA firmware uploads when in AP mode
+captive_portal:
+
+wifi:
+  # Leave ssid/password blank (or omit) to boot straight into the captive portal
+  # on first run. Credentials saved via the portal persist in flash.
+  ap:
+    ssid: "ESP01-Serial-Bridge"
+    password: !secret ap_password
+    ap_timeout: 15s
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+  # Optional: uncomment below + add web_server if you also want browser OTA
+  # while connected to normal Wi-Fi (watch 1MB flash limits on ESP-01)
+  # - platform: web_server
+
+# Pull in the TCP-to-UART stream server component
+external_components:
+  - source: github://oxan/esphome-stream-server
+
+uart:
+  id: uart_bus
+  tx_pin: GPIO1
+  rx_pin: GPIO3
+  baud_rate: 115200  # Match your target device's baud rate
+
+stream_server:
+  uart_id: uart_bus
+  port: 6638         # Raw TCP port your PC agent will connect to
