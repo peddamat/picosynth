@@ -118,6 +118,22 @@ void Mk3HidDecoder::Feed(const uint8_t* data, size_t len, bool seqView, std::vec
     }
 }
 
+void Mk3HidDecoder::ReleaseAll(std::vector<InputEvent>& out) {
+    if (hasBaseline_) {
+        // A report with nothing pressed and all knobs where they were.
+        uint8_t report[42] = {0x01};
+        report[11] = prevNav_;
+        for (size_t i = 0; i < prevEnc_.size(); ++i) {
+            report[12 + i * 2] = uint8_t(prevEnc_[i]);
+            report[13 + i * 2] = uint8_t(prevEnc_[i] >> 8);
+        }
+        DecodeControls(report, out);
+    }
+    for (int note : heldPadNote_)
+        if (note >= 0) out.push_back({InputEvent::Type::PadHit, uint8_t(note), 0.0f});
+    Reset();
+}
+
 void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>& out) {
     auto rising = [&](int byteIdx) -> uint8_t {
         return uint8_t(data[byteIdx] & uint8_t(~prevButtons_[size_t(byteIdx - 1)]));
