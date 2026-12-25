@@ -2208,7 +2208,75 @@ void monad::AppProbe::TestAutomationPage(const std::string& folder) {
     touch(1, true), touch(1, false);
     probe.Press(Button::Erase, false);
     CHECK(LockedSlots(track) == 1u << kCutoff);
+
+    // A mouse that only passes over a knob is not a touch.
+    probe.Press(Button::ViewSound);
+    const std::vector<int> kept = locks();
+    probe.Press(Button::Erase);
+    probe.Send(InputEvent::Type::EncoderTouch, kCutoff, kHoverTouch);
+    CHECK(locks() == kept, "hover on SOUND");
     open();
+    probe.Send(InputEvent::Type::EncoderTouch, 0, kHoverTouch);
+    probe.Send(InputEvent::Type::EncoderTouch, 2, kHoverTouch);
+    CHECK(locks() == kept, "hover on the Automation page");
+    probe.Press(Button::Erase, false);
+
+    // The arrows: < and > turn the pages, 4D up and down choose the knob, left and right stay the track.
+    SetLock(track.steps[1], kLockPan, 0.5f);
+    SetLock(track.steps[1], kReso, 0.5f);
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    m.autoSlot.store(kCutoff);
+    const auto light = [&](Button b) { return int(LightsFor(probe.Panel()).buttons[int(b)].level); };
+    const int octave = m.octave;
+    probe.Press(Button::PageNext);
+    CHECK(m.seqPage == 1 && m.octave == octave && light(Button::PagePrev) != Light::Off);
+    probe.Press(Button::PagePrev);
+    CHECK(m.seqPage == 0 && light(Button::OctaveUp) == Light::Off && light(Button::OctaveDown) != Light::Off, "CUTOFF is first");
+    probe.Press(Button::OctaveUp);  // up in the list: RESO is before CUTOFF
+    CHECK(m.autoSlot == kCutoff && m.octave == octave);
+    probe.Press(Button::OctaveDown);
+    CHECK(m.autoSlot == kReso && m.octave == octave && light(Button::OctaveUp) != Light::Off);
+    probe.Press(Button::NextTrack);
+    CHECK(m.track == 1 && overlay() == Overlay::Automation);
+    probe.Press(Button::PrevTrack);
+    CHECK(m.track == 0);
+
+    // MUTE or SOLO held over the page: no step and no finger on the strip get stuck, and nothing changes unseen.
+    for (const Button held : {Button::Mute, Button::Solo}) {
+        m.autoSlot.store(kCutoff);
+        // The step is held first, and the finger is down when the button comes.
+        probe.Hit(3);
+        probe.Wait(3, 300);
+        strip(0.3f);
+        probe.Press(held);
+        const std::vector<int> under = locks();
+        strip(0.8f);
+        CHECK(locks() == under, "not under the other page");
+        probe.Release(3);
+        CHECK(!m.stepHeld && app.stepOwner_ < 0 && m.padsHeld == 0);
+        strip(-1.0f);
+        CHECK(!app.stripEditing_);
+        probe.Press(held, false);
+        // The button is down first: the pads are the tracks, and the strip is as usual.
+        probe.Press(held);
+        probe.Hit(3), probe.Release(3);
+        strip(0.6f);
+        CHECK(!app.stripEditing_ && locks() == under && app.stepOwner_ < 0);
+        strip(-1.0f);
+        probe.Press(held, false);
+        // A step held, and let go after the button.
+        probe.Hit(2);
+        probe.Press(held);
+        strip(0.6f);
+        probe.Press(held, false);
+        probe.Release(2);
+        strip(-1.0f);
+        CHECK(!m.stepHeld && app.stepOwner_ < 0 && m.padsHeld == 0 && !app.stripEditing_ && locks() == under);
+        CHECK(overlay() == Overlay::Automation && m.holding == 0 && m.stripPos < 0.0f);
+    }
+    m.muted.store(0);
+    m.solo.store(0);
     open();
     CHECK(overlay() == Overlay::None);
 }

@@ -27,7 +27,8 @@ void App::ChooseAutomationKnob(int direction) {
     const int count = automation::RecordedSlots(pattern_.tracks[track], slots);
     if (count == 0) return;
     const int at = int(std::find(slots, slots + count, ShownAutomation()) - slots);
-    model_.autoSlot.store(slots[std::max(0, std::min(count - 1, at + direction))], std::memory_order_relaxed);
+    const int next = std::max(0, std::min(count - 1, at + direction));
+    if (next != at) model_.autoSlot.store(slots[next], std::memory_order_relaxed);  // at an end nothing moves
 }
 
 // KNOB, STEP and VALUE. The other knobs have no function here.
@@ -85,7 +86,8 @@ void App::AutomationPadErase(int pad) {
 // used for that, also when the pad has been let go before the finger.
 bool App::AutomationStrip(float pos) {
     const auto relaxed = std::memory_order_relaxed;
-    const bool here = Overlay(model_.overlay.load(relaxed)) == Overlay::Automation && stepOwner_ >= 0;
+    // Not while MUTE or SOLO shows its page over this one, where nothing under it must change unseen.
+    const bool here = Overlay(model_.overlay.load(relaxed)) == Overlay::Automation && stepOwner_ >= 0 && !hold_.Any();
     if (pos < 0.0f) {
         const bool editing = stripEditing_;
         stripEditing_ = false;

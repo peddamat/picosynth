@@ -468,6 +468,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`ERASE` + a touch clears a knob**, not only a turn, on this page and on the pages with the track's knobs. Here it is
   `KNOB` or `VALUE`, which are about the shown knob.
 - **`ERASE` + pad removes the value of the shown knob at that step**, because a pad does what the page shows.
+- **4D up and down move in the list, `<` and `>` turn the pages**, as on the other pages. Left and right stay the track.
+- **Under the `MUTE` or `SOLO` page nothing is set.** A held step is let go as usual, but the strip does not change it.
 - **No key asks**, because `UNDO` brings back what `CLEAR KNOB` and `CLEAR ALL` remove.
 - **`FOLLOW` waits while a step pad is held**, so that the held step stays in sight.
 - **The label of the dashed line moves out of the way of bars**, to the left or above them.

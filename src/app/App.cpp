@@ -832,6 +832,11 @@ bool App::MoveInList(Button direction) {
         if (!sideways) SelectVersion(step);  // all of them are on the screen
         return true;
     }
+    if (overlay == Overlay::Automation) {
+        if (sideways) return false;  // left and right stay the track
+        ChooseAutomationKnob(step);
+        return true;
+    }
     if (overlay == Overlay::Name) {
         if (sideways) NameArrow(step);
         return true;
@@ -2633,7 +2638,7 @@ void App::Handle(const InputEvent& e) {
             model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed);
             if (e.value <= 0.5f) model_.stepFull.store(false, relaxed);
             if (e.value > 0.5f) OpenHeldStep();
-            if (e.value > 0.5f && eraseHeld_) EraseTouched(e.index & 7);
+            if (e.value > kHoverTouch && eraseHeld_) EraseTouched(e.index & 7);  // not a mouse that passes
             if (e.value > 0.5f && e.index < kNumMacros && Overlay(model_.overlay.load(relaxed)) == Overlay::Macro) {
                 macros_.selected = e.index;
                 PublishMacros();
@@ -3098,6 +3103,14 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = files.versions.selected > 0;
         panel.listDown = files.versions.selected + 1 < files.versions.count;
+    } else if (s.overlay == Overlay::Automation) {
+        const SeqTrackPattern& track = s.pattern->tracks[s.track];
+        int slots[kNumLockSlots];
+        const int count = automation::RecordedSlots(track, slots);
+        const int shown = automation::ShownSlot(track, s.autoSlot);
+        panel.listOpen = true;  // left and right are the track
+        panel.listUp = count > 0 && shown != slots[0];
+        panel.listDown = count > 0 && shown != slots[count - 1];
     } else if (s.overlay == Overlay::Name) {  // the cursor
         panel.listOpen = panel.listSideways = true;
         panel.listLeft = !files.naming.busy && files.naming.place > 0;

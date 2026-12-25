@@ -20,7 +20,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
-    const bool shown = overlay == Overlay::Step || (overlay == Overlay::None && view == View::Seq);
+    const bool shown = overlay == Overlay::Step || overlay == Overlay::Automation ||
+                       (overlay == Overlay::None && view == View::Seq);
     return pages > 1 && (shown || pads == PadMode::Step);
 }
 // Of the keys above the right screen, see ui/Actions.h.
