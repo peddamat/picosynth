@@ -434,6 +434,8 @@ uint64_t EraseKey(const UiState& s, int) {
     return k;
 }
 
+uint64_t GoodbyeKey(const UiState& s, int) { return Key().Add(s.goodbye); }
+
 uint64_t SettingsListKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.device.page);
@@ -615,6 +617,10 @@ const Page& PageFor(const UiState& state, int screen) {
         {{{kFullScreen, message::Draw, FixedKey, 0}}, 1},
         {{{kFullScreen, message::Draw, FixedKey, 1}}, 1},
     };
+    static const Page goodbyePages[2] = {
+        {{{kFullScreen, message::DrawGoodbye, GoodbyeKey, 0}}, 1},
+        {{{kFullScreen, message::DrawGoodbye, FixedKey, 1}}, 1},
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -623,6 +629,7 @@ const Page& PageFor(const UiState& state, int screen) {
     }();
 
     if (state.overlay == Overlay::NoCard) return messagePages[screen];
+    if (state.overlay == Overlay::Goodbye) return goodbyePages[screen];
     // While a button is held, its page is over everything.
     if (state.overlay == Overlay::Copy) return copyPages[screen];
     if (state.overlay == Overlay::Erase) return erasePages[screen];
@@ -649,7 +656,8 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Automation: return automationPages[screen];
         case Overlay::Missing: return missingPages[screen];
         case Overlay::Settings: return settingsPages[screen];
-        case Overlay::NoCard: break;  // above
+        case Overlay::NoCard:
+        case Overlay::Goodbye: break;  // above
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -678,7 +686,8 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Automation: return automation::KnobOf;
         case Overlay::Missing: return missing::KnobOf;
         case Overlay::Settings: return settings::KnobOf;
-        case Overlay::NoCard: return NoKnob;
+        case Overlay::NoCard:
+        case Overlay::Goodbye: return NoKnob;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

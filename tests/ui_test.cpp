@@ -188,7 +188,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 else
                     SetLock(st, slot, float(random(256)) / 255.0f);
             }
-            switch (random(52)) {
+            switch (random(53)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -472,6 +472,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     }
                     break;
                 }
+                case 52: s.goodbye = Goodbye(random(4)); break;
                 case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
                 case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
@@ -776,6 +777,9 @@ static void WritePictures(const std::string& folder) {
         WritePpm(folder + "/settings" + std::to_string(page) + "_left.ppm", panel.screens[0]);
         WritePpm(folder + "/settings" + std::to_string(page) + "_right.ppm", panel.screens[1]);
     }
+    s.overlay = Overlay::Goodbye, s.goodbye = Goodbye::Kept;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/goodbye_left.ppm", panel.screens[0]);
     s.overlay = Overlay::NoCard;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/no_card_left.ppm", panel.screens[0]);

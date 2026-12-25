@@ -22,8 +22,11 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Copy = 15, Erase = 16,  // only while their button is held
                                Missing = 17,
                                NoCard = 18,  // a message, see ui/MessageView.h
-                               Settings = 19 };
-constexpr int kNumOverlays = 20;
+                               Settings = 19,
+                               Goodbye = 20 };  // a message too, the last one
+constexpr int kNumOverlays = 21;
+// What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
+enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
@@ -44,7 +47,7 @@ enum class Action : uint8_t {
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
-    TestTone, DefaultSettings, CloseSettings,
+    TestTone, DefaultSettings, ShutDown, CloseSettings,
     Count
 };
 
@@ -138,6 +141,7 @@ struct UiState {
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
     DeviceState device{};
+    Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const SamplerState* sampler = nullptr;

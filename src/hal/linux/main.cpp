@@ -1,6 +1,7 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -22,6 +23,8 @@
 using namespace monad;
 
 namespace {
+
+constexpr int kShutDownStatus = 3;  // asks the start script to switch the board off
 
 volatile std::sig_atomic_t g_stop = 0;
 
@@ -253,7 +256,7 @@ int main(int argc, char** argv) {
     bool shown = false;
 
     int reported = 0;
-    for (int round = 1; !g_stop; ++round) {
+    for (int round = 1; !g_stop && !app->ShutDownAsked(); ++round) {
         if (!noAudio && withCard.Service()) {
             std::printf("Audio: %s\n", withCard.OnCard() ? alsa.Description() : "sound card lost, the song goes on silently");
             std::fflush(stdout);
@@ -293,7 +296,15 @@ int main(int argc, char** argv) {
 
     app->Stop();
     audio.Stop();
+    const bool shutDown = app->ShutDownAsked();
+    if (shutDown) {
+        sync();
+        if (requireMount && !UnmountCard(projects))
+            std::fprintf(stderr, "The card is still in use: %s\n", std::strerror(errno));
+        app->SayGoodbye();
+        if (web) std::this_thread::sleep_for(std::chrono::milliseconds(500));  // so that the page gets the message
+    }
     if (web) web->Stop();
     if (mk3Usb) mk3Usb->Close();
-    return 0;
+    return shutDown ? kShutDownStatus : 0;
 }

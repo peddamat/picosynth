@@ -66,7 +66,7 @@ the program at the first failure.
 | `demo_test` | The songs in `demos` | A demo that does not load, is silent, or leaves an engine or feature unused. Plays only three of them |
 | `mk3_test` (Linux) | `Mk3Protocol` | Wrong reports and screen packets |
 | `web_test` (Linux) | `WebMk3` over a real socket | Protocol errors, broken WebSocket frames |
-| `start_script_test` (Linux) | `S99picosynth` with a stand-in program, in `sh` and BusyBox | A failing program that is not restarted, a `stop` that does not wait, a lost log |
+| `start_script_test` (Linux) | `S99picosynth` with a stand-in program, in `sh` and BusyBox | A failing program that is not restarted, a `SHUT DOWN` that does not switch off, a `stop` that does not wait, a lost log |
 
 Things to know:
 

@@ -59,6 +59,11 @@ public:
     bool DeviceShown() const;  // SETTINGS is open, so SetDevice is worth the work
     void SetDevice(const DeviceStatus& status);
 
+    // SHUT DOWN was confirmed. Then call Stop, let go of the card, and show with SayGoodbye that it is safe to unplug.
+    // The controller must still be there.
+    bool ShutDownAsked() const { return model_.shutDown.load(std::memory_order_acquire); }
+    void SayGoodbye();
+
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
     bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
 
@@ -121,6 +126,7 @@ private:
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
         std::atomic<int> settingsPage{0};
+        std::atomic<bool> shutDown{false};
         std::atomic<int> periods{0}, backlight{-1};  // DeviceSettings
         // From the main thread.
         std::atomic<int> deviceBacklight{-1};
@@ -435,6 +441,7 @@ private:
         std::unique_ptr<unsigned char[]> seen, now;  // a ProjectData each, to compare byte by byte
     };
     RecoveryState recovery_;
+    Goodbye goodbye_ = Goodbye::Saved;  // since Stop
     bool keepSettings_ = false;
     DeviceSettings settingsKept_, settingsSeen_;  // in the file, and at the last look
     std::chrono::steady_clock::time_point settingsChanged_{};

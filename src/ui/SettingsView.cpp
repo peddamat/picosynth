@@ -145,6 +145,8 @@ void Summary(const UiState& s, DevicePage page, char* text, size_t size) {
 Title TitleOf(const UiState& s, int screen) {
     Title t;
     std::snprintf(t.text, sizeof t.text, "%s", screen == 0 ? "SETTINGS" : kTitles[int(s.device.page) % kPages]);
+    if (screen == 1 && s.asked == Action::ShutDown)
+        std::snprintf(t.detail, sizeof t.detail, "Press again to shut down."), t.color = kNotice;
     return t;
 }
 
