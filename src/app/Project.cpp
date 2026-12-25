@@ -320,6 +320,7 @@ private:
 
     ProjectData& p_;
     bool ok_ = true;
+    uint8_t hasPattern_ = 0;  // bit per track whose record says which pattern it is on
 };
 
 void Reader::Knob(const std::string& text, float& value, const Choice* c) {
@@ -462,6 +463,9 @@ void Reader::Target(const Field& f, Macro& macro) {
 
 // Without a rest position, the macros have put the knob where the file says it is.
 void Reader::Finish() {
+    // A track that does not say is on the pattern of the current scene.
+    for (int t = 0; t < kNumTracks; ++t)
+        if (!(hasPattern_ >> t & 1)) p_.tracks[t].activePattern = p_.scenes[p_.activeScene].patternIdx[t];
     for (Macro& macro : p_.macros)
         for (int i = 0; i < macro.count; ++i) {
             MacroTarget& t = macro.targets[i];
@@ -600,6 +604,7 @@ void Reader::ReadLine(const std::string& line) {
         }
         for (const Field& f : r.fields) {
             if (key == "track") {
+                if (f.name == "pattern") hasPattern_ |= uint8_t(1u << (r.which[0] - 1));
                 Track(f, track);
             } else if (key == "file") {
                 File(f, track);
