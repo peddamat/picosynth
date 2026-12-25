@@ -182,6 +182,31 @@ int main() {
         words += (pad == 0 ? "'" : pad == 8 ? ",\n  '" : ", '") + std::string(ShiftPadOf(pad).printed) + "'";
     CHECK(std::string(kWebUiHtml).find(words + "];") != std::string::npos, "%s", words.c_str());
 
+    // Only our own page may talk to it, under an address or a name of our own.
+    for (const char* host : {"192.168.1.5", "192.168.1.5:8080", "172.32.0.93", "[fe80::1]:80", "LocalHost:8080", "picosynth", "picosynth.local"})
+        CHECK(OwnHost(host), "%s", host);
+    for (const char* host : {"", ":80", "evil.example", "evil.example:80", "192.168.1.5.evil.example", "picosynth.local.evil.example",
+                             "localhost:", "localhost:80:80", "localhost:x", "[fe80::1", "[evil]", "192.168.1.5@evil.example"})
+        CHECK(!OwnHost(host), "%s", host);
+    const auto answer = [&](const std::string& path, const std::string& headers) {
+        const int fd = ConnectLoopback(port);
+        SendText(fd, "GET " + path + " HTTP/1.1\r\n" + headers + "\r\n");
+        std::vector<uint8_t> got;
+        while (std::string(got.begin(), got.end()).find("\r\n\r\n") == std::string::npos) CHECK(RecvMore(fd, got, 2000));
+        ::close(fd);
+        return std::string(got.begin(), got.end()).substr(9, 3);
+    };
+    const std::string key = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n", at = "127.0.0.1:" + std::to_string(port);
+    CHECK(answer("/", "Host: " + at + "\r\n") == "200");
+    CHECK(answer("/", "Host: evil.example\r\n") == "403" && answer("/", "") == "403");
+    CHECK(answer("/ws", "Host: " + at + "\r\n" + key) == "101", "a program");
+    CHECK(answer("/ws", "host: " + at + "\r\norigin: http://" + at + "\r\n" + key) == "101", "our page");
+    for (const std::string& origin : {std::string("http://evil.example"), std::string("null"), std::string("http://127.0.0.1"),
+                                      "https://" + at, "http://" + at + ".evil.example"})
+        CHECK(answer("/ws", "Host: " + at + "\r\nOrigin: " + origin + "\r\n" + key) == "403", "%s", origin.c_str());
+    // A foreign name that was pointed at our address.
+    CHECK(answer("/ws", "Host: evil.example\r\nOrigin: http://evil.example\r\n" + key) == "403");
+
     // 5. Blit 8x4 test rect on screen 1 + ShowPanel, verify both WS frames arrive.
     uint16_t pixels[8 * 4];
     for (int i = 0; i < 8 * 4; ++i) {

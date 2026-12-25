@@ -159,7 +159,9 @@ sent in chunks of 16 KB.
 ### Web protocol
 
 The page is in `WebUiHtml.h`, and `WebMk3` serves it on `/` and the WebSocket on `/ws`. There is no login, so use it only
-in a network you trust.
+in a network you trust. A web site that is open in the same browser is kept out: `Host` must be a name of ours or an IP
+address (`OwnHost`), and `Origin` must be the page itself (`OwnOrigin`). Otherwise the answer is 403. If the board gets
+another name, add it to `OwnHost`.
 
 From the server:
 
