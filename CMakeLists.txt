@@ -54,6 +54,7 @@ add_library(monad_core STATIC
     src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
+    src/app/Arpeggio.cpp src/ui/ArpView.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp

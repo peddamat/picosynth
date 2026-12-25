@@ -40,7 +40,8 @@ void Sequencer::Reset() {
     repeatGateRemaining_ = 0;
     repeatActiveTrack_ = 0;
     repeatActiveCount_ = 0;
-    for (int i = 0; i < 4; ++i) repeatActiveNotes_[i] = 0;
+    for (uint8_t& note : repeatActiveNotes_) note = 0;
+    repeatStep_ = 0;
 }
 
 const StepLock* FindLock(const SeqStep& step, int slot) {
@@ -429,6 +430,47 @@ double RepeatRateSteps(RepeatRate rate) {
     };
     const int idx = ClampInt(int(rate), 0, int(RepeatRate::Count) - 1);
     return kSteps[idx];
+}
+
+bool operator==(const ArpSettings& a, const ArpSettings& b) {
+    return a.on == b.on && a.order == b.order && a.octaves == b.octaves && a.hold == b.hold && a.strumMs == b.strumMs &&
+           a.strumDown == b.strumDown;
+}
+
+const char* ArpOrderName(ArpOrder order) {
+    static constexpr const char* const kNames[int(ArpOrder::Count)] = {"UP", "DOWN", "UP DOWN", "RANDOM", "PLAYED"};
+    return kNames[ClampInt(int(order), 0, int(ArpOrder::Count) - 1)];
+}
+
+uint8_t ArpNote(const uint8_t* notes, int count, const ArpSettings& arp, uint32_t step) {
+    count = ClampInt(count, 0, kRepeatNotes);
+    if (count == 0) return 0;
+    uint8_t sorted[kRepeatNotes];
+    for (int i = 0; i < count; ++i) {
+        int at = i;
+        if (arp.order != ArpOrder::Played)
+            for (; at > 0 && sorted[at - 1] > notes[i]; --at) sorted[at] = sorted[at - 1];
+        sorted[at] = notes[i];
+    }
+    const uint32_t total = uint32_t(count * ClampInt(int(arp.octaves), 1, kMaxArpOctaves));
+    uint32_t i = step % total;
+    if (arp.order == ArpOrder::Down) i = total - 1 - i;
+    if (arp.order == ArpOrder::UpDown && total > 1) {  // the ends are not played twice
+        i = step % (2 * total - 2);
+        if (i >= total) i = 2 * total - 2 - i;
+    }
+    if (arp.order == ArpOrder::Random) {
+        const auto pick = [total](uint32_t x) {
+            x = (x + 1) * 2654435761u;
+            x = (x ^ x >> 15) * 2246822519u;
+            return (x ^ x >> 13) % total;
+        };
+        i = pick(step);
+        if (total > 1 && step > 0 && i == pick(step - 1)) i = (i + 1) % total;
+    }
+    int note = int(sorted[i % uint32_t(count)]) + 12 * int(i / uint32_t(count));
+    while (note > 127) note -= 12;
+    return uint8_t(note);
 }
 
 const char* StripModeName(StripMode mode) {

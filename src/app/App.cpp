@@ -12,6 +12,7 @@
 
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
+#include "ui/ArpView.h"
 #include "ui/AutomationView.h"
 #include "ui/ShiftButtons.h"
 #include "ui/BrowserView.h"
@@ -470,16 +471,9 @@ void App::HandlePadHit(int pad, float velocity) {
     if (velocity <= 0.0f) {
         EndRecordedNote(pad);
         StepPadUp(pad);
-        const uint8_t count = padHeldCount_[pad];
-        for (uint8_t i = 0; i < count; ++i) {
-            SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
-        }
-        padHeldCount_[pad] = 0;
+        EndChord(pad);
         model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) & ~(1u << pad)), relaxed);
-        if (pattern_.repeat.enabled && pattern_.repeat.noteCount > 0) {
-            pattern_.repeat.noteCount = 0;
-            PublishPattern();
-        }
+        RepeatPadUp(pad);
         return;
     }
 
@@ -559,10 +553,7 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 
     // Release any stale notes on this pad before starting new ones.
-    for (uint8_t i = 0; i < padHeldCount_[pad]; ++i) {
-        SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
-    }
-    padHeldCount_[pad] = 0;
+    EndChord(pad);
 
     const int octave = model_.octave.load(relaxed);
     const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
@@ -598,17 +589,10 @@ void App::HandlePadHit(int pad, float velocity) {
         padHeldNotes_[pad][i] = notes[i];
     }
 
-    if (pattern_.repeat.enabled) {
-        pattern_.repeat.track = uint8_t(track);
-        pattern_.repeat.noteCount = uint8_t(count);
-        pattern_.repeat.velocity = vel;
-        for (int i = 0; i < count; ++i) pattern_.repeat.notes[i] = notes[i];
-        PublishPattern();
-    } else {
-        for (int i = 0; i < count; ++i) {
-            SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), notes[i], vel});
-        }
-    }
+    if (pattern_.repeat.enabled)
+        RepeatPadDown(pad, vel);
+    else
+        StartChord(pad, vel);
 }
 
 // Hold for the pad effects, tap for the strip mode of the same name. SHIFT keeps the effects on the pads
@@ -1566,6 +1550,8 @@ ProjectData App::CollectProject() const {
     p.repeatRate = pattern_.repeat.rate;
     p.repeatGate = pattern_.repeat.gate;
     p.repeatVelocity = pattern_.repeat.velocity;
+    p.arp = pattern_.repeat.arp;
+    p.arp.on = false;
     p.brain = brain_;
     p.muted = model_.muted.load(relaxed);
     p.activeScene = bank_.activeScene & 7u;
@@ -1617,6 +1603,10 @@ void App::ApplyProject(const ProjectData& p) {
     pattern_.repeat.rate = p.repeatRate;
     pattern_.repeat.gate = p.repeatGate;
     pattern_.repeat.velocity = p.repeatVelocity;
+    pattern_.repeat.arp = p.arp;
+    pattern_.repeat.arp.on = false;
+    strumCount_ = 0;
+    model_.arp.store(pattern_.repeat.arp, relaxed);
     model_.noteRepeat.store(false, relaxed);
     model_.repeatRate.store(uint8_t(p.repeatRate), relaxed);
     model_.repeatGate.store(p.repeatGate, relaxed);
@@ -2139,10 +2129,11 @@ void App::ServicePage() {
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
-        if (mk3_.ReadInput(event, 20)) {
+        if (mk3_.ReadInput(event, strumCount_ > 0 ? 1 : 20)) {
             Handle(event);
             KeepHistory(&event);
         }
+        ServiceStrum();
         ServicePerform();
         ServicePatternQueue();
         ServiceBrain();
@@ -2185,6 +2176,34 @@ void App::TurnSnapshotKnob(int slot, float change) {
         snapshotKnobs_[1] -= float(steps) * kBrowserStep;
         if (steps != 0) ScrollSnapshot(steps);
     }
+}
+
+void App::TurnArpKnob(int slot, float change) {
+    if (change == 0.0f || slot < 0 || slot >= kNumEncoders) return;
+    NoteRepeatState& r = pattern_.repeat;
+    const auto turned = [&](int value, int steps) {
+        return int(TurnStepped(arpKnobs_[slot], float(value) / float(steps), steps, change) * float(steps) + 0.5f);
+    };
+    switch (slot) {
+        case arp::kOrder: r.arp.order = ArpOrder(turned(int(r.arp.order), int(ArpOrder::Count) - 1)); break;
+        case arp::kOctaves: r.arp.octaves = uint8_t(1 + turned(r.arp.octaves - 1, kMaxArpOctaves - 1)); break;
+        case arp::kHold:
+            r.arp.hold = change > 0.0f;
+            if (!r.arp.hold) CollectRepeatNotes();
+            break;
+        case arp::kRate:
+            r.rate = RepeatRate(turned(int(r.rate), int(RepeatRate::Count) - 1));
+            model_.repeatRate.store(uint8_t(r.rate), std::memory_order_relaxed);
+            break;
+        case arp::kGate:
+            r.gate = std::min(0.95f, std::max(0.1f, r.gate + change));
+            model_.repeatGate.store(r.gate, std::memory_order_relaxed);
+            break;
+        case arp::kStrumTime: r.arp.strumMs = uint8_t(turned(r.arp.strumMs, kMaxStrumMs)); break;
+        case arp::kStrumOrder: r.arp.strumDown = change > 0.0f; break;
+        default: return;
+    }
+    PublishArp();
 }
 
 // The knobs of the Song page. They change the chosen scene, which is often not the one that plays.
@@ -2717,6 +2736,10 @@ void App::Handle(const InputEvent& e) {
                 }
                 break;
             }
+            if (overlay == Overlay::Arpeggio) {
+                TurnArpKnob(slot, e.value);
+                break;
+            }
             if (overlay == Overlay::Song) {
                 TurnSceneKnob(slot, e.value);
                 break;
@@ -2921,6 +2944,10 @@ void App::Handle(const InputEvent& e) {
                     model_.repeatRate.store(uint8_t(next), relaxed);
                     PublishPattern();
                 }
+            } else if (overlay == Overlay::Arpeggio) {
+                ArpSettings& arp = pattern_.repeat.arp;
+                arp.order = ArpOrder(std::min(int(ArpOrder::Count) - 1, std::max(0, int(arp.order) + dir)));
+                PublishArp();
             } else if (overlay == Overlay::Missing) {
                 SelectChoice(dir);
             } else if (overlay == Overlay::Browser) {
@@ -3004,7 +3031,9 @@ void App::Handle(const InputEvent& e) {
                 hasLastStop_ = true;
                 pattern_.playing = false;
                 model_.rec.store(false, relaxed);
+                if (pattern_.repeat.arp.on && pattern_.repeat.arp.hold) CollectRepeatNotes();  // the held pads go on
                 if (doubleTap) {
+                    strumCount_ = 0;
                     for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
                     model_.padsHeld.store(0, relaxed);
                     EndStepHold();
@@ -3096,15 +3125,7 @@ void App::Handle(const InputEvent& e) {
                     model_.overlay.store(uint8_t(Overlay::Transport), relaxed);
                 }
             } else if (e.index == uint8_t(Button::NoteRepeat)) {
-                const bool next = !pattern_.repeat.enabled;
-                pattern_.repeat.enabled = next;
-                if (!next) pattern_.repeat.noteCount = 0;
-                model_.noteRepeat.store(next, relaxed);
-                if (next) {
-                    model_.transportFocus.store(3, relaxed);
-                    model_.overlay.store(uint8_t(Overlay::Transport), relaxed);
-                }
-                PublishPattern();
+                ToggleRepeat(shiftHeld_);
             } else if (e.index == uint8_t(Button::StripPitch) || e.index == uint8_t(Button::StripMod) ||
                        e.index == uint8_t(Button::StripNotes)) {
                 const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
@@ -3172,6 +3193,8 @@ void App::Handle(const InputEvent& e) {
                     model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
                 } else if (overlay == Overlay::Transport) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+                } else if (overlay == Overlay::Arpeggio) {
+                    TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
                 } else if (overlay == Overlay::File) {
                     RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
                 } else if (overlay == Overlay::Versions) {
@@ -3273,6 +3296,7 @@ void App::ReadUi(UiState& s) {
     s.repeatRate = RepeatRate(model_.repeatRate.load(relaxed));
     s.repeatGate = model_.repeatGate.load(relaxed);
     s.repeatVel = model_.repeatVel.load(relaxed);
+    s.arp = model_.arp.load(relaxed);
     s.stripMode = StripMode(model_.stripMode.load(relaxed));
     s.stripPos = model_.stripPos.load(relaxed);
     s.masterVolume = model_.masterVolume.load(relaxed);

@@ -109,6 +109,7 @@ private:
         std::atomic<uint8_t> repeatRate{uint8_t(RepeatRate::Sixteenth)};
         std::atomic<float> repeatGate{0.65f};
         std::atomic<float> repeatVel{0.88f};
+        std::atomic<ArpSettings> arp{ArpSettings{}};
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
@@ -168,6 +169,16 @@ private:
     bool PlainSound(int track) const;
     const SeqTrackPattern& PatternIn(int track, int slot) const;
     void KeepOverwritten(int track, int slot, const SeqTrackPattern& old);
+    // Arpeggio.cpp.
+    void RepeatPadDown(int pad, float velocity);
+    void RepeatPadUp(int pad);
+    void CollectRepeatNotes();
+    void PublishArp();
+    void ToggleRepeat(bool arp);
+    void TurnArpKnob(int slot, float change);
+    void StartChord(int pad, float velocity);
+    void EndChord(int pad);
+    void ServiceStrum();
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();
@@ -579,6 +590,17 @@ private:
     };
     KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    uint8_t padOrder_[16]{};  // pads of NOTE REPEAT, in the order they were hit
+    int padOrderCount_ = 0;
+    uint16_t padRepeats_ = 0;  // held pads whose notes come from NOTE REPEAT
+    struct StrumNote {
+        AudioEvent on;
+        std::chrono::steady_clock::time_point at;
+    };
+    static constexpr int kStrumNotes = 16;
+    StrumNote strum_[kStrumNotes];  // notes of chords that wait for their turn
+    int strumCount_ = 0;
+    float arpKnobs_[kNumEncoders]{};
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer

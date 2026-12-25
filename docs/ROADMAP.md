@@ -12,7 +12,7 @@ Each task should keep all tests passing and add tests of its own.
 | 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | The owner's bench | **Passed** on 24 December 2026. Short USB drops unexplained |
 | 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
-| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: arpeggiator |
+| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Done** |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
@@ -33,7 +33,7 @@ Each task should keep all tests passing and add tests of its own.
    All tasks of that milestone are merged.
 4. **6b**: the owner reviews the decisions in section 9 of `docs/IMAGE_PLAN.md`, flashes an image and tries what section 8
    lists as written.
-5. The open parts of 3b and 4, when the owner wants them.
+5. The open part of 4, when the owner wants it.
 
 ## Milestone 1: Desktop scaffold (done)
 
@@ -118,7 +118,7 @@ Later milestones (3b to 3d, 4 to 6b) build on the shared `Button` / `InputEvent`
 `src/core/Events.h` so every wired control works identically across `Mk3Usb`, `WebMk3`, and `SdlMk3`.
 Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
-### 3b. Core MK3 ergonomics & full Web UI (mostly done)
+### 3b. Core MK3 ergonomics & full Web UI (done)
 
 - **Pad Mode row (`PAD MODE`, `KEYBOARD`, `CHORDS`, `STEP`):**
   - `PAD MODE`: chromatic / drum hits.
@@ -141,7 +141,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   `followBrain` flag per track (drums opt out) plus chord strum / basic arpeggiator pairing with
   `KEYBOARD` and `CHORDS` modes. With `BRAIN` on, tracks that follow play their
   patterns in the key, and `LEAD` moves them through its chords from the pads (`DECISIONS.md`). To be tried on the
-  board. **Open:** there is no arpeggiator.
+  board. The arpeggiator belongs to `NOTE REPEAT` and the strum to `CHORDS`, on the page of `SHIFT` + `NOTE REPEAT`.
 
 ### 3c. Live transport & Smart Strip (done)
 

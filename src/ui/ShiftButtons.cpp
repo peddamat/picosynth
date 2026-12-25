@@ -30,6 +30,7 @@ const ShiftButton& ShiftButtonAt(int i) {
         {Button::Auto, "AUTO", "see automation", Always},
         {Button::StripPerform, "PERFORM", "keep on the pads", Always},
         {Button::Macro, "MACRO", "assign knobs", Always},
+        {Button::NoteRepeat, "NOTE REPEAT", "arpeggio", Always},
         {Button::Browser, "BROWSER", "hear the file", InBrowser},
         {Button::PagePrev, "< >", "octave", [](const UiState& s) { return Pages(s) && s.octave > 0; }},
         {Button::PageNext, "< >", "octave", [](const UiState& s) { return Pages(s) && s.octave < 7; }},

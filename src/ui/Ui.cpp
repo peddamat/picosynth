@@ -4,6 +4,7 @@
 #include <initializer_list>
 
 #include "hal/Mk3Backend.h"
+#include "ui/ArpView.h"
 #include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/CopyView.h"
@@ -198,6 +199,11 @@ uint64_t TempoKey(const UiState& s, int) {
 uint64_t MasterKey(const UiState& s, int) { return Key().Add(s.track).Add(s.masterVolume); }
 uint64_t FollowKey(const UiState& s, int) { return Key().Add(s.rec).Add(s.follow); }
 uint64_t RatesKey(const UiState& s, int) { return Key().Add(s.track).Add(s.repeatRate); }
+uint64_t ArpOrdersKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.order); }
+uint64_t ArpShapeKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.arp.on && s.noteRepeat).Add(s.arp.order).Add(s.arp.octaves).Add(s.repeatGate);
+}
+uint64_t StrumKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.strumMs).Add(s.arp.strumDown); }
 uint64_t PulsesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.noteRepeat).Add(s.repeatRate).Add(s.repeatGate).Add(s.repeatVel);
 }
@@ -514,6 +520,12 @@ const Page& PageFor(const UiState& state, int screen) {
                                                             {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
                                                             {transport::kStrip, transport::DrawStrip, StripKey, 0}}),
     };
+    static const Page arpPages[2] = {
+        MakePage<arp::TitleOf, arp::KnobOf>(0, {{arp::kOrders, arp::DrawOrders, ArpOrdersKey, 0},
+                                                {arp::kShape, arp::DrawShape, ArpShapeKey, 0}}),
+        MakePage<arp::TitleOf, arp::KnobOf>(1, {{transport::kRates, transport::DrawRates, RatesKey, 0},
+                                                {arp::kStrum, arp::DrawStrum, StrumKey, 0}}),
+    };
     static const Page patternPages[2] = {
         MakePage<pat::TitleOf, pat::KnobOf>(0, {{pat::kPatterns, pat::DrawPatterns, PatternsKey, 0}}),
         MakePage<pat::TitleOf, pat::KnobOf>(1, {{pat::kScenes, pat::DrawScenes, ScenesKey, 0},
@@ -660,6 +672,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Settings: return settingsPages[screen];
         case Overlay::NoCard:
         case Overlay::Goodbye: break;  // above
+        case Overlay::Arpeggio: return arpPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -690,6 +703,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Settings: return settings::KnobOf;
         case Overlay::NoCard:
         case Overlay::Goodbye: return NoKnob;
+        case Overlay::Arpeggio: return arp::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

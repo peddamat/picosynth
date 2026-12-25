@@ -159,6 +159,7 @@ Three more flows are described where they belong:
 
 | Function | Work |
 |---|---|
+| `ServiceStrum` | Plays the notes of a strummed chord that are still to come. While there are some, the loop waits 1 ms, not 20 |
 | `ServicePerform` | Turns a long press of `PERFORM` into the pad effects page |
 | `ServicePatternQueue` | Plans pattern and scene changes, and follows the song chain |
 | `ServiceBrain` | Plans the key that tracks follow, and which tracks do |
