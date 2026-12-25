@@ -103,6 +103,10 @@ While `PERFORM` is held, the 16 pads are effects that last as long as the pad is
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
 
+With `BRAIN` on, on the page of the pad modes, the patterns of all tracks with `FOLLOW` are heard in the key of `ROOT` and
+`SCALE`. The steps keep their own notes, and drums and sliced samples stay as they are. `LEAD` puts the chords of the
+scale on the pads: a hit moves these tracks to that chord, at the bar or wherever `CHANGE AT` on the Song page says.
+
 On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
 
 `LOCK` keeps all knobs of the sounds, the mixer, the effects and the macros as they are. Change what you like, and press

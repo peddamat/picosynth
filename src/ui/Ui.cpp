@@ -185,6 +185,7 @@ uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
+    k.Add(s.brain.leading).Add(s.brain.degree).Add(s.brain.cue);
     if (s.padMode == PadMode::Step) k.Add(s.seqPage).Add(theme::PatternOf(s).tracks[s.track].length);
     if (s.padMode == PadMode::Step)
         for (const SeqStep& step : theme::PatternOf(s).tracks[s.track].steps) k.Add(step.active);
@@ -424,7 +425,8 @@ uint64_t CopyKey(const UiState& s, int) {
 uint64_t EraseKey(const UiState& s, int) {
     const SeqTrackPattern& pattern = theme::PatternOf(s).tracks[s.track];
     Key k;
-    k.Add(s.view).Add(s.under).Add(s.engine).Add(LockedSlots(pattern));
+    k.Add(s.view).Add(s.under).Add(s.engine);
+    for (int i = 0; i < 8; ++i) k.Add(erase::KnobOf(s, i).name[0] != 0);  // also locks beyond the end of the pattern
     k.Add(s.track).Add(s.bank.activePat[s.track]).Add(s.seqPage).Add(pattern.length).Add(copy::NotesIn(pattern))
         .Add(copy::LocksIn(pattern));
     for (int i = 0; i < kPageSteps; ++i) {

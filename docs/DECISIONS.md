@@ -690,6 +690,24 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
   less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
 
+## Tracks that follow the key (BRAIN, Milestone 3b)
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **`BRAIN` is one switch, and it is off** in new projects and in those that exist. `FOLLOW` was on for all tracks in many of
+  them without doing anything, so it could not start to change notes by itself. It chooses the tracks once `BRAIN` is on.
+- **The patterns keep their notes.** What is heard is worked out when a step plays: the nearest note of the scale, then
+  moved to the chord that leads. Turned off, everything is as it was written.
+- **Notes move by steps of the scale, and at most half an octave.** The lower chords go up and the upper ones down, so a
+  bass line does not jump away from its register.
+- **Drums and sliced samples never follow**, because their notes choose a sound. The `FOLLOW` knob says `DRUMS` there.
+- **Chords, `ROOT` and `SCALE` change where `CHANGE AT` says**, like patterns and scenes, and exactly on the step. A note
+  that already sounds keeps its pitch.
+- **`LEAD` is a key on the pad mode page**, and only there the pads choose chords instead of playing. The page names them
+  and shows which one waits, which no other page does.
+- **The chord is not saved.** It is played, like a mute that is not stored in a scene. A project opens on the first one.
+- **What is played by hand, and `NOTE REPEAT`, does not follow.** `KEYBOARD` and `CHORDS` are in the key already.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but

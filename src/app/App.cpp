@@ -80,6 +80,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
 }
 
 void App::PublishBrain() {
+    shownBrain_ = brain_;
     uiBrain_.Back() = brain_;
     uiBrain_.Publish();
 }
@@ -357,8 +358,7 @@ void App::ScenesChanged() {
 // What the next bar line, half or quarter will bring, if anything.
 App::PlannedSwitch App::PlanSwitch() const {
     PlannedSwitch plan;
-    // Without CHANGE AT, only the song is left here, and it moves on at a bar.
-    const uint32_t every = bank_.quantize == QuantizeMode::Quarter ? 4u : bank_.quantize == QuantizeMode::Half ? 8u : 16u;
+    const uint32_t every = QuantizeSteps(bank_.quantize);
     plan.atStep = (core_.SeqStep() / every + 1u) * every;
     plan.revision = pattern_.revision + scenesRevision_;
     plan.solo = model_.solo.load(std::memory_order_relaxed);
@@ -532,6 +532,11 @@ void App::HandlePadHit(int pad, float velocity) {
 
     if (overlay == Overlay::Automation) {
         AutomationPadDown(pad);
+        return;
+    }
+
+    if (overlay == Overlay::Pad && brain_.leading) {
+        LeadTo(pad);
         return;
     }
 
@@ -1619,6 +1624,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.rec.store(false, relaxed);
     SetLockActive(false);  // the knobs of another project are no snapshot of this one
     brain_ = p.brain;
+    pattern_.brain = {};  // ServiceBrain fills it in
     PublishBrain();
     std::memcpy(projectTitle_, p.title, sizeof projectTitle_);
     std::memcpy(projectAuthor_, p.author, sizeof projectAuthor_);
@@ -2139,6 +2145,7 @@ void App::InputLoop() {
         }
         ServicePerform();
         ServicePatternQueue();
+        ServiceBrain();
         ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
         KeepHistory(nullptr);
         ServicePage();
@@ -2550,6 +2557,7 @@ void App::RunAction(Action action) {
         case Action::DefaultSettings:
         case Action::ShutDown:
         case Action::CloseSettings: SettingsAction(action); break;
+        case Action::Lead: SetLeading(!brain_.leading); break;
         case Action::Count: break;
     }
 }
@@ -2657,7 +2665,8 @@ void App::Handle(const InputEvent& e) {
                     const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + dir));
                     model_.octave.store(oct, relaxed);
                 } else if (slot == 5) {
-                    brain_.followMask = (dir > 0) ? 0xFF : 0x00;
+                    brain_.on = dir > 0;
+                    if (!brain_.on) SetLeading(false);
                     PublishBrain();
                 } else if (slot == 6) {
                     const uint8_t bit = uint8_t(1u << track);

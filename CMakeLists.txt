@@ -53,6 +53,7 @@ add_library(monad_core STATIC
     src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
     src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
+    src/app/Brain.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp

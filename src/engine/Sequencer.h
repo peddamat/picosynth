@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "core/Config.h"
+#include "engine/Harmony.h"
 #include "engine/Params.h"
 
 namespace monad {
@@ -25,6 +26,11 @@ enum class QuantizeMode : uint8_t {
     Quarter = 3,
     Count = 4
 };
+
+// Changes that wait start at a multiple of this. Without waiting, only the song asks, and it moves on at a bar.
+constexpr uint32_t QuantizeSteps(QuantizeMode mode) {
+    return mode == QuantizeMode::Quarter ? 4u : mode == QuantizeMode::Half ? 8u : 16u;
+}
 
 struct SceneSlot {
     uint8_t mutedMask = 0;
@@ -123,6 +129,14 @@ struct NoteRepeatState {
     uint8_t notes[4] = {};
 };
 
+// The key that patterns are heard in. The patterns themselves keep their notes.
+struct BrainPlay {
+    uint8_t tracks = 0;  // bit per track that follows
+    BrainKey key;
+    BrainKey next;                 // takes over at nextAt, exactly on the step
+    uint32_t nextAt = UINT32_MAX;  // never
+};
+
 // Plain-data pattern snapshot shared from UI/input to the audio thread via Snapshot<PatternState>.
 struct PatternState {
     SeqTrackPattern tracks[kNumTracks];
@@ -134,6 +148,7 @@ struct PatternState {
     uint32_t switchId = 0;  // the last PatternSwitch that is part of this
     uint8_t source[kNumTracks] = {};  // changes when a track gets another pattern, which ends its note
     NoteRepeatState repeat{};
+    BrainPlay brain{};
 };
 
 // Patterns that take over at a step that has not come yet. The input thread hands them over ahead of time, because
@@ -358,7 +373,7 @@ public:
                         if (activeNote_[t] != 255) {
                             emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
                         }
-                        const uint8_t note = uint8_t(step.note & 127);
+                        const uint8_t note = Heard(pattern.brain, t, uint8_t(step.note & 127));
                         const float vel = float(step.velocity) / 127.0f;
                         const double length = double(std::max(1, std::min(kMaxGate, int(step.gate)))) / kGateUnits;
                         const int rCount = std::max(1, std::min(4, int(step.ratchet)));
@@ -407,6 +422,11 @@ public:
 private:
     bool FromSwitch(const PatternState& pattern, const PatternSwitch& next, int track) const {
         return next.id == switchedId_ && int32_t(next.id - pattern.switchId) > 0 && (next.trackMask >> track & 1);
+    }
+
+    uint8_t Heard(const BrainPlay& brain, int track, uint8_t note) const {
+        if ((brain.tracks >> track & 1) == 0) return note;
+        return FollowNote(note, globalStep_ >= brain.nextAt ? brain.next : brain.key);
     }
 
     // A note can outlast its step by a long time, but not the step itself or the pattern it is in.

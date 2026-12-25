@@ -1082,6 +1082,26 @@ static void TestSequencer() {
     CHECK(a == b && b == d, "sequencer audio must not depend on sound-card period size");
 }
 
+// Tracks that follow change to the next key exactly on its step. A note that started before ends as it began.
+static void TestFollow() {
+    Sequencer seq;
+    PatternState pat;
+    pat.playing = true;
+    for (int t : {0, 1})
+        for (int s : {3, 4}) {
+            pat.tracks[t].steps[s].active = true;
+            pat.tracks[t].steps[s].note = 48;
+            pat.tracks[t].steps[s].gate = 16;
+        }
+    pat.brain = {0x02, {0, ScaleId::Minor, 0}, {0, ScaleId::Minor, 3}, 4};
+    std::vector<int> played[2];
+    for (int i = 0; i < 3000; ++i)
+        seq.AdvanceBlock(pat, kControlFrames,
+                         [&](const Sequencer::Trigger& tr) { played[tr.track].push_back(tr.noteOn ? tr.note : -tr.note); });
+    CHECK((played[0] == std::vector<int>{48, -48, 48, -48}));
+    CHECK((played[1] == std::vector<int>{48, -48, 53, -53}));
+}
+
 static void TestDx7() {
     auto makeDx7 = [](int algo = 4, float index = 0.5f, float decay = 0.55f) {
         Core c = std::make_unique<AudioCore>();
@@ -1200,6 +1220,22 @@ static void TestHarmony() {
     // QuantizeToScale snaps C# (37) to C (36) in C Minor (tie prefers lower).
     CHECK(QuantizeToScale(37, 0, ScaleId::Minor) == 36);
     CHECK(QuantizeToScale(39, 0, ScaleId::Minor) == 39);
+
+    // Following: always a note of the scale, in key it stays where it is, and it never moves far.
+    for (int s = 0; s < int(ScaleId::Count); ++s)
+        for (int root = 0; root < 12; ++root)
+            for (int degree = 0; degree < ScaleSize(ScaleId(s)); ++degree)
+                for (int note = 0; note < 128; ++note) {
+                    const BrainKey key{uint8_t(root), ScaleId(s), uint8_t(degree)};
+                    const int out = FollowNote(uint8_t(note), key), in = QuantizeToScale(uint8_t(note), key.root, key.scale);
+                    CHECK(out <= 127 && QuantizeToScale(uint8_t(out), key.root, key.scale) == out, "%d", out);
+                    if (degree == 0) CHECK(out == in);
+                    if (note >= 12 && note < 116) CHECK(std::abs(out - in) <= 8, "%d to %d, degree %d", in, out, degree);
+                }
+    CHECK(FollowNote(48, {0, ScaleId::Minor, 3}) == 53);  // up a fourth
+    CHECK(FollowNote(48, {0, ScaleId::Minor, 5}) == 44);  // and down to A flat
+    CHECK(FollowNote(51, {0, ScaleId::Minor, 5}) == 48 && FollowNote(55, {0, ScaleId::Minor, 5}) == 51);
+    CHECK(FollowNote(49, {0, ScaleId::Major, 0}) == 48);
 
     // FormatPadLabel works across all 4 modes.
     BrainState brain{};
@@ -2194,6 +2230,7 @@ int main() {
     TestLongNotes();
     TestDoublePattern();
     TestHarmony();
+    TestFollow();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();

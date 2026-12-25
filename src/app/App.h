@@ -226,6 +226,10 @@ private:
     void PlanMutes(PlannedSwitch& plan) const;
     void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
+    // The key that tracks follow, see Brain.cpp.
+    void ServiceBrain();
+    void SetLeading(bool on);
+    void LeadTo(int pad);
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
@@ -483,7 +487,7 @@ private:
     Model model_;
     PatternState pattern_;
     Snapshot<PatternState> uiPattern_;
-    BrainState brain_;
+    BrainState brain_, shownBrain_;
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];

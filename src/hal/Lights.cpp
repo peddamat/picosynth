@@ -218,6 +218,11 @@ Light Pad(const PanelState& s, Held held, int pad) {
     const bool chooses = slots && pad < (OnSceneScreen(s) ? kNumScenes : kPatternSlots);
     if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
     if (chooses) return SlotPad(s, pad);
+    if (s.overlay == Overlay::Pad && s.brain.leading) {  // the chords of the scale
+        if (pad >= ScaleSize(s.brain.scale)) return {};
+        if (pad == s.brain.cue) return {track, s.beat ? Light::Bright : Light::Off};
+        return pad == s.brain.degree ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
+    }
     if (s.overlay == Overlay::Automation) return AutomationPad(s, pad);
     if (step) return slots ? Light{} : StepPad(s, pad);
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
