@@ -59,7 +59,9 @@ int Chips(const UiState& s, Chip chips[6]) {
         ++n;
     };
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
-    if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !AboutProjects(s)) add(kRaised, kText, "OCT %d", s.octave);
+    const bool held = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;  // the pads are tracks
+    if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !held && !AboutProjects(s))
+        add(kRaised, kText, "OCT %d", s.octave);
     if (s.lockActive) add(kText, kBlack, "LOCK", 0);
     if (LocksKnobs(s) && s.overlay != Overlay::Step) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
     if (s.macros.assigning) {

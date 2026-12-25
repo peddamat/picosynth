@@ -89,6 +89,12 @@ A short press of `MUTE` or `SOLO` is about the selected track and takes effect w
 them is held, both screens show all eight tracks and pads 1 to 8 change any of them, at once (`NOW`) or all together at
 the next bar (`NEXT BAR`). Changes that wait stay when the button is let go, and a second hit takes one back. `ALL ON`
 ends every mute and solo.
+While `DUPLICATE` is held, the screens show what is copied and what each target holds. Pads 1 to 4 copy the pattern to
+another pattern of the track, as before. A group button copies to another track: the pattern to the pattern of the same
+number (`PATTERN`), the sound (`SOUND`: engine, its knobs, filter, decay, trim, sample, SoundFont or DX7 voice) or
+both (`BOTH`). Level, pan, sends and pump stay with each track. Replacing a sound that was changed wants a second press,
+and `SHIFT` + pad 1 brings a replaced pattern back once it plays. While `ERASE` is held, the screens show which steps
+of the page a pad would empty and which knobs have a recording to clear.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
@@ -134,7 +140,7 @@ A bundle is a folder with a project and all of its samples, to hand on or to bac
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.
-Three demo songs are in `demos`. Start with `--bundles demos` from the main folder of the source, then `P` lists them.
+18 demo songs are in `demos` ([what each one shows](docs/DEMOS.md)). Start with `--bundles demos` from the main folder of the source, then `P` lists them.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.

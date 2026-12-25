@@ -194,6 +194,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                 case 15:
                     s.fixedVel = !s.fixedVel;
                     s.fixedVelocity = 0.1f + float(random(91)) * 0.01f;
+                    s.padSensitivity = float(random(101)) * 0.01f;
                     break;
                 case 16:
                     s.brain.root = uint8_t(random(12));
@@ -385,15 +386,6 @@ static void TestRandom(unsigned seed, Overlay stay) {
                 case 47:
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
-                    break;
-                case 49:
-                    switch (random(4)) {
-                        case 0: s.copy.what = CopyWhat(random(3)); break;
-                        case 1: s.copy.changes = uint8_t(random(256)); break;
-                        case 2: s.copy.asks = int8_t(random(9) - 1); break;
-                        default: s.under = Overlay(random(2) ? 0 : random(int(Overlay::Erase) + 1)); break;
-                    }
-                    if (random(3) == 0) s.asked = random(2) ? Action::None : Action::CopySound;
                     break;
                 case 49:
                     switch (random(4)) {
@@ -598,6 +590,10 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::Pad;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/spad_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/spad_right.ppm", panel.screens[1]);
     s.asked = Action::None;
     VersionState& v = g_sampler.versions;
     std::snprintf(v.name, sizeof v.name, "Night Bus.monad");

@@ -49,8 +49,8 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
                 src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
-    src/app/App.cpp src/app/CopyHold.cpp src/app/MixHold.cpp src/app/Checksum.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/SampleLoader.cpp
-    src/app/Versions.cpp src/app/AppNames.cpp
+    src/app/App.cpp src/app/AppNames.cpp src/app/Checksum.cpp src/app/CopyHold.cpp src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp
+    src/app/SampleLoader.cpp src/app/Versions.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp

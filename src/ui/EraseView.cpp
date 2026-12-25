@@ -57,7 +57,7 @@ void DrawSteps(Framebuffer& fb, const UiState& s, int) {
     fb.Fill(kPicture, kBlack);
     const SeqTrackPattern& pattern = PatternOf(s).tracks[s.track];
     const Color accent = Accent(s);
-    Caption(fb, kLeft, 70, "FROM");
+    Caption(fb, kLeft, 70, "THIS PAGE");
     fb.RoundFill({kLeft, 80, kWidth, 72}, kRadius, Shade(accent, 22));
     char name[40], detail[40];
     std::snprintf(name, sizeof name, "Track %d, pattern %d", s.track + 1, (s.bank.activePat[s.track] & 3) + 1);
@@ -70,7 +70,10 @@ void DrawSteps(Framebuffer& fb, const UiState& s, int) {
         const int w = kWidth - 22, left = i * w / kPageSteps, right = (i + 1) * w / kPageSteps - 2;
         fb.Fill({kLeft + 12 + left, 118, right - left, 20}, PadClears(s, i) ? accent : Shade(accent, 35));
     }
-    fb.Text(kFontBody, kLeft, 172, "A knob with a name below loses its recording when turned.", kDim);
+    bool knobs = false;
+    for (int i = 0; i < 8; ++i) knobs = knobs || KnobOf(s, i).name[0] != 0;
+    fb.Text(kFontBody, kLeft, 172,
+            knobs ? "A knob with a name below loses its recording when turned." : "A pad takes the note and the locks.", kDim);
 }
 
 // Pad 1 is at the bottom left, as on the controller.

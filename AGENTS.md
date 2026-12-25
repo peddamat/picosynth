@@ -66,15 +66,15 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
 | `src/engine` | `VoiceEngine` interface and the engines: `DaisyVoice`, `PlaitsVoice`, `DaisyDrumVoice`, `Dx7Voice`, `SampleVoice`, `SoundFont`. `Sample`, `WavReader` and `Dx7Bank` (files in RAM, never allocated on the audio thread), `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope, meters), `Sequencer` (patterns, step locks, clock), `Harmony` (scales and chords), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
-| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `Actions` (what the keys above the right screen do on each page), `ShiftPads` (what `SHIFT` + pad does), `SoundView`, `SeqView`, `StepView`, `SamplerView`, `MixView`, `PadView`, `TransportView`, `PatternView`, `SongView`, `BrowserView`, `FileView`, `VersionsView`, `MacroView`, `PerformView`, `MuteView`, `NameView` and the editor `NameEdit`, baked font |
+| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `Actions` (what the keys above the right screen do on each page), `ShiftPads` (what `SHIFT` + pad does), `SoundView`, `SeqView`, `StepView`, `SamplerView`, `MixView`, `PadView`, `TransportView`, `PatternView`, `SongView`, `BrowserView`, `FileView`, `VersionsView`, `MacroView`, `PerformView`, `MuteView`, `CopyView`, `EraseView`, `NameView` and the editor `NameEdit`, baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces, `AudioFallback` (silence while the sound card is unplugged), `Lights` (what every light on the controller shows). `desktop/` has the SDL2 and PortAudio versions, `linux/` has ALSA, the MK3 over USB (`Mk3Usb`, `Mk3Protocol`) and the web controller (`WebMk3`) |
 | `src/app` | `App`: starts the input and UI threads and connects everything. `PatternHistory`: undo and redo. `ButtonHold` and `MixHold.cpp`: `MUTE` and `SOLO` while held. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one. `Versions`: compares older saves. `Sounds`: the factory sounds, text in `presets/factory.sounds` |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
 | `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test`, and on Linux `mk3_test` and `web_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
-| `demos` | Demo songs, each a bundle. Made by `tools/make_demos.py`, do not edit them by hand |
-| `tools/make_demos.py` | Composes the demo songs and computes their samples. `demo_test FOLDER` renders them as WAV files |
+| `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
+| `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 
 ## Rules

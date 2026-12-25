@@ -448,7 +448,8 @@ void TestPadReports() {
 
         dec.Feed(p.data(), p.size(), false, ev);
         CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 && Near(ev[0].value, 0.05f));
+        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 &&
+              Near(ev[0].value, float(0x0042) / 4095.0f));
         CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 0 &&
               Near(ev[1].value, float(0x0800) / 4095.0f));
 

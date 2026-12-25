@@ -28,8 +28,8 @@ enum class Action : uint8_t {
     CopyStep, PasteStep, ClearStep, CloseStep,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
-    RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     AllOn, ChangeNow, ChangeNextBar,
+    RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     Count
@@ -87,6 +87,7 @@ struct UiState {
     Overlay overlay = Overlay::None;
     bool fixedVel = false;
     float fixedVelocity = 110.0f / 127.0f;
+    float padSensitivity = kDefaultPadSensitivity;
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;

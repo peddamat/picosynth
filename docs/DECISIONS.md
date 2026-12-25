@@ -438,6 +438,30 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Bright pads are tracks that are not muted**, on the `SOLO` page the soloed ones. `MUTE` or `SOLO` blinks while such a
   change waits.
 
+## Copy and erase, held (Milestone 11j, 24 December 2026)
+
+- **The pages work like that of `MUTE`**: they show after 250 ms or with the first pad or key, `DUPLICATE` and `ERASE`
+  work from the moment they are down, and nothing has to be restored. `ERASE` goes first if both are held.
+- **Pads are always the patterns of this track**, also with `SOUND` chosen, so that `DUPLICATE` + pad does what it did.
+- **A group button is another track.** `PATTERN` writes the pattern of the same number there. A track that plays
+  another pattern goes on with it. `BOTH` is the sound and that pattern.
+- **A sound is the engine, its knobs, cutoff, resonance, decay, trim and the sample, SoundFont or DX7 voice.** `LEVEL`,
+  `PAN`, both sends and `PUMP` are how the track sits in the mix and stay, as in the factory sounds. Samples are shared,
+  not copied. Macros stay with the knobs they move.
+- **Replacing a sound that was worked on wants the same group button twice**, because sounds have no undo. An engine
+  with its default knobs and no file is replaced at once. The button blinks and its tile says `AGAIN`. Any other key or
+  pad, or letting go, means no. If the engine changes, `ENGINE` on the target brings the old knobs back, not the file.
+- **A copy over a pattern can be undone** once that slot plays, also with the pads, which could not be undone before.
+  There is one history for each track, so it replaces the history of the pattern that was edited last, and the next edit
+  of another pattern of that track drops it.
+- **Step locks are copied as they are.** On a track with another engine, the first four knobs mean something else.
+  `BOTH` brings the engine along.
+- **`ERASE` does what it did.** Its page shows the 16 steps of the page as the pads are lit, and on `SOUND`, `SAMPLER`
+  and `MIX / FX` the knobs that have a recording. Knobs that would not clear anything do nothing while the page shows,
+  because what they change is hidden. A group button clears nothing and still selects its track.
+- **The pages stay away where the buttons are about something else**: the Song page (scenes), the Name page and while
+  `PERFORM` is on. `ERASE` also on the Step and Macro pages and while knobs are locked to a step.
+
 ## Last song and older versions (Milestone 11f, 24 December 2026)
 
 - **`.last` in the project folder holds the name of the project** that was last opened or saved. It is with the projects,
@@ -526,6 +550,27 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   to 0.5 instead of 0 to 1, and it passes a filter resonance of 3 to 9 where its `Svf` takes 0 to 1. A closed hat fell
   40 dB in 5 ms. Now it takes 40 to 180 ms, and an open hat 0.3 to 1.6 s.
 
+## Names, rename and delete (Milestone 11g, 24 December 2026)
+
+- **`RENAME` and `DELETE` are about the chosen entry of the list, like `OPEN`**, not about what is open. They are
+  `SHIFT` + keys 3 and 4, as in `file.png`.
+- **The pads type as on an old phone.** A second hit on the same pad within one second gives its next letter. A pad with
+  one character adds it again. While the page is open, the pads do nothing else, also with a button held.
+- **The sides of the 4D encoder move the cursor**, as they move in lists. Before, they changed the track or the octave unseen.
+- **The cursor stands behind the chosen letter**, so `DELETE` removes what is highlighted, and `PLACE` 0 is before the
+  first letter. `CASE` changes the chosen letter and those to come.
+- **A name is at most 32 characters and has to work on Windows**, so that the card can go to a PC. A name that a project
+  or a bundle has is refused, without regard to case.
+- **A project and the bundle of the same name are two entries.** Renaming or deleting one leaves the other.
+- **A rename has one step that decides it**: renaming the project file, or the folder of a bundle. What goes with it (the
+  older saves, the project in a bundle) is copied before and removed after. A failure or a power cut leaves a whole
+  project under one of the names. A change of case alone takes two steps, through a name with `.renaming`.
+- **Older saves that another project left under the new name are not written over.** The name is refused.
+- **`DELETE` of a bundle takes its samples**, and hides the folder first, so that the list never shows half of one. A
+  project that was saved from the bundle and plays samples from it loses them.
+- **Deleting the open project leaves it in memory.** It counts as not saved, so `OPEN` and `NEW` ask, and `SAVE` makes a
+  new file.
+
 ## First notes from UI testing (24 December 2026)
 
 - **A new tempo counts from where the music is.** The sequencer counted samples since the first step and compared them
@@ -544,23 +589,3 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   another engine than before keeps it, and the locked knobs of the old one wait there.
 - **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
   less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
-
-## Names, rename and delete (Milestone 11g, 24 December 2026)
-
-- **`RENAME` and `DELETE` are about the chosen entry of the list, like `OPEN`**, not about what is open. They are
-  `SHIFT` + keys 3 and 4, as in `file.png`.
-- **The pads type as on an old phone.** A second hit on the same pad within one second gives its next letter. A pad with
-  one character adds it again. While the page is open, the pads do nothing else, also with a button held.
-- **The cursor stands behind the chosen letter**, so `DELETE` removes what is highlighted, and `PLACE` 0 is before the
-  first letter. `CASE` changes the chosen letter and those to come.
-- **A name is at most 32 characters and has to work on Windows**, so that the card can go to a PC. A name that a project
-  or a bundle has is refused, without regard to case.
-- **A project and the bundle of the same name are two entries.** Renaming or deleting one leaves the other.
-- **A rename has one step that decides it**: renaming the project file, or the folder of a bundle. What goes with it (the
-  older saves, the project in a bundle) is copied before and removed after. A failure or a power cut leaves a whole
-  project under one of the names. A change of case alone takes two steps, through a name with `.renaming`.
-- **Older saves that another project left under the new name are not written over.** The name is refused.
-- **`DELETE` of a bundle takes its samples**, and hides the folder first, so that the list never shows half of one. A
-  project that was saved from the bundle and plays samples from it loses them.
-- **Deleting the open project leaves it in memory.** It counts as not saved, so `OPEN` and `NEW` ask, and `SAVE` makes a
-  new file.

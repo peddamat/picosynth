@@ -173,7 +173,7 @@ uint64_t PadKeyKey(const UiState& s, int) {
 uint64_t PadChordKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.padMode).Add(s.octave).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
 }
-uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s.fixedVel).Add(s.fixedVelocity); }
+uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s.fixedVel).Add(s.fixedVelocity).Add(s.padSensitivity); }
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
@@ -354,7 +354,7 @@ uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 
 uint64_t CopyKey(const UiState& s, int) {
     Key k;
-    k.Add(s.track).Add(s.copy.what).Add(s.copy.changes).Add(s.copy.asks).Add(s.asked == Action::CopySound);
+    k.Add(s.track).Add(s.engine).Add(s.copy.what).Add(s.copy.changes).Add(s.copy.asks).Add(s.asked == Action::CopySound);
     for (int t = 0; t < kNumTracks; ++t) {
         const ProjectState::Track& track = sampler::StateOf(s).project.tracks[t];
         k.Add(s.engines[t]).Add(track.file).Add(s.bank.activePat[t]);
@@ -366,6 +366,7 @@ uint64_t CopyKey(const UiState& s, int) {
 uint64_t EraseKey(const UiState& s, int) {
     const SeqTrackPattern& pattern = theme::PatternOf(s).tracks[s.track];
     Key k;
+    k.Add(s.view).Add(s.under).Add(s.engine).Add(LockedSlots(pattern));
     k.Add(s.track).Add(s.bank.activePat[s.track]).Add(s.seqPage).Add(pattern.length).Add(copy::NotesIn(pattern))
         .Add(copy::LocksIn(pattern));
     for (int i = 0; i < kPageSteps; ++i) {
@@ -523,11 +524,11 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
         case Overlay::Versions: return versionPages[screen];
+        case Overlay::Name: return namePages[screen];
         case Overlay::Mute:
         case Overlay::Solo:
         case Overlay::Copy:
         case Overlay::Erase: break;  // above
-        case Overlay::Name: return namePages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -547,11 +548,11 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
         case Overlay::Versions: return versions::KnobOf;
+        case Overlay::Name: return naming::KnobOf;
         case Overlay::Mute:
         case Overlay::Solo:
         case Overlay::Copy: return NoKnob;
         case Overlay::Erase: return erase::KnobOf;
-        case Overlay::Name: return naming::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }
