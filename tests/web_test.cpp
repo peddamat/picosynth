@@ -1,4 +1,5 @@
 #include "check.h"
+#include "hal/linux/Card.h"
 #include "hal/linux/WebMk3.h"
 #include "hal/linux/WebUiHtml.h"
 #include "ui/ShiftPads.h"
@@ -119,6 +120,10 @@ int main() {
 
     // 1. RFC 6455 test vector.
     CHECK(WebSocketAcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+
+    // A folder on another file system than / is on a card. One that is not there counts as its parent.
+    CHECK(OnMountedCard("/proc") && OnMountedCard("/proc/no such folder/PROJECTS"));
+    CHECK(!OnMountedCard("/") && !OnMountedCard("/no such folder/PROJECTS") && !OnMountedCard("no such folder"));
 
     // 2. Start on ephemeral port.
     WebMk3 mk3(0);

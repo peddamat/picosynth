@@ -39,6 +39,7 @@ Title TitleOf(const UiState& s, int screen) {
         case ProjectState::Status::Renamed: status = "Renamed", t.color = kPlay; break;
         case ProjectState::Status::Deleting: status = "Deleting", t.color = kNotice; break;
         case ProjectState::Status::Deleted: status = "Deleted", t.color = kPlay; break;
+        case ProjectState::Status::Recovered: status = "Unsaved changes are back. SAVE keeps them.", t.color = kNotice; break;
         case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
     if (s.asked == Action::OpenProject) status = "Changes are not saved! Press OPEN again.", t.color = kNotice;

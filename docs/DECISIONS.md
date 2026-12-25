@@ -111,6 +111,10 @@ prevent it, and it can do damage.
   says once what is missing.
 - **An MK3 that is on USB without controls gets up to three port resets, 20 s apart, and is then left alone.** The cause of
   that state is not known (`HARDWARE.md`). A reset is the strongest thing software can do, as the 5 V cannot be switched.
+- **Unsaved work is opened again without a question.** It is what was there when the power went. `NEW` or `OPEN` gives it
+  up, after the usual second press. The page for projects says `Unsaved changes are back`.
+- **A copy that makes the program fail is tried three times**, then put aside as `.recovery.bad` and not deleted.
+- **Without a card nothing is written at all**, also not to the flash. A page says so once, and `PLAY` goes on.
 - **U-Boot has no prompt.** Without it no serial noise can stop the boot. What is given up is repair from the prompt, which
   `BOOT` with `RKDevTool` does as well.
 

@@ -2007,6 +2007,12 @@ struct AppProbe {
     static void TestEraseHold(const std::string& folder);
     static void TestMix(const std::string& folder);
     static void TestMissingPage(const std::string& folder);
+    static void KeepUnsavedFast(App& app) {
+        app.SetKeepUnsaved(true);
+        app.recovery_.quiet = std::chrono::milliseconds(60);
+        app.recovery_.look = std::chrono::milliseconds(20);
+    }
+    static ProjectState::Status StatusOf(App& app) { return app.sampler_.project.status; }  // after Stop
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -2556,6 +2562,7 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
         if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
     }
     if (pageHeld) return;  // a button is held already
+    if (setup.overlay == Overlay::NoCard) return;  // a held button is ignored there, so PLAY is no function of its own
     for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
         const auto together = pressAll(held, held == Button::Erase);
         for (int input = 0; input < kButtons + 16; ++input) {
@@ -4304,11 +4311,207 @@ static void TestNames() {
     fs::remove_all(folder);
 }
 
+// Unsaved work comes back after the program ended without SAVE, in whatever way it ended.
+static void TestRecovery() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_recovery_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    const fs::path copy = folder / ".recovery";
+    const auto textOf = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); };
+    int number = 0;
+    // powerCut: afterwards the folder is as it was while the program ran, without what Stop does.
+    const auto session = [&](auto use, bool powerCut = false) {
+        ++number;
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder(folder.u8string());
+        app->SetProjectFolder(folder.u8string());
+        app->SetBundleFolder((folder / "bundles").u8string());
+        app->SetContinueLast(true);
+        AppProbe::KeepUnsavedFast(*app);
+        std::atomic<bool> running{true};
+        std::thread audio([&] {
+            float out[kAudioFrames * 2];
+            while (running) {
+                App::AudioCallback(app.get(), out, kAudioFrames);
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
+        });
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "session %d, timed out: %s", number, what);
+        };
+        use(mk3, waitFor);
+        const fs::path asItWas = folder.u8string() + "_cut";
+        if (powerCut) settle();  // the loader must not rename anything meanwhile
+        if (powerCut) fs::copy(folder, asItWas, fs::copy_options::recursive);
+        app->Stop();
+        running = false;
+        audio.join();
+        if (powerCut) {
+            fs::remove_all(folder);
+            fs::rename(asItWas, folder);
+        }
+    };
+    const auto key = [](QueueMk3& mk3, int i) { mk3.Press(Button(int(Button::Action1) + i)); };
+    const auto openFiles = [](QueueMk3& mk3, auto& waitFor) {
+        mk3.Press(Button::File);
+        waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[1] == ActionKey::Ready; });
+    };
+    const auto nothingKept = [&] {
+        for (const char* name : {".recovery", ".recovery.1", ".recovery.2", ".recovery.bad"})
+            if (fs::exists(folder / name)) return false;
+        return true;
+    };
+
+    // Nothing was changed, so there is nothing to keep.
+    session([&](QueueMk3&, auto&) { settle(); });
+    CHECK(nothingKept());
+
+    // A new project that was never saved, and a normal end that comes before the copy.
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        mk3.Tap(Button::Mute);
+        waitFor("muted", [&] { return mk3.muted == 1; });
+    });
+    CHECK(textOf(copy).rfind("monad-recovery 1 same  \n", 0) == 0);
+    // It is back, SAVE gives it a name, and the copy goes.
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the unsaved work", [&] { return mk3.muted == 1; });
+        CHECK(mk3.overlay == int(Overlay::None), "that needs no page");
+        openFiles(mk3, waitFor);
+        key(mk3, 1);
+        waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_001.monad" && nothingKept(); });
+        settle();
+        CHECK(nothingKept());
+    });
+    CHECK(nothingKept());
+    const std::string saved = textOf(folder / "PROJECT_001.monad");
+
+    // The power fails after a change of a saved project.
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the project", [&] { return mk3.muted == 1; });
+        mk3.Press(Button(int(Button::Track1) + 2));
+        mk3.Tap(Button::Mute);
+        waitFor("a copy", [&] { return mk3.muted == 5 && fs::exists(copy); });
+    }, true);
+    CHECK(textOf(folder / "PROJECT_001.monad") == saved, "never over a project");
+    CHECK(textOf(copy).rfind("monad-recovery 1 same  PROJECT_001.monad\n", 0) == 0);
+    const std::string kept = textOf(copy);
+
+    // Opening it keeps it until there is a new copy, also if the power fails again.
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the unsaved work", [&] { return mk3.muted == 5; });
+        waitFor("a new copy", [&] { return textOf(copy) == kept && !fs::exists(folder / ".recovery.1"); });
+    }, true);
+    // It counts as changed, and SAVE goes where it would have gone.
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the unsaved work", [&] { return mk3.muted == 5; });
+        openFiles(mk3, waitFor);
+        key(mk3, 2);
+        waitFor("the question", [&] { return mk3.key[2] == ActionKey::Asks; });
+    });
+    CHECK(fs::exists(copy));
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the unsaved work", [&] { return mk3.muted == 5; });
+        openFiles(mk3, waitFor);
+        key(mk3, 1);
+        waitFor("saved", [&] { return textOf(folder / "PROJECT_001.monad") != saved && nothingKept(); });
+    });
+    CHECK(nothingKept() && !fs::exists(folder / "PROJECT_002.monad"));
+    CHECK(textOf(folder / ".history" / "PROJECT_001.1.monad") == saved);
+    const std::string second = textOf(folder / "PROJECT_001.monad");
+    CHECK(kept.substr(kept.find('\n') + 1) == second);
+
+    // Changes that were given up, and one that was taken back.
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the project", [&] { return mk3.muted == 5; });
+        mk3.Tap(Button::Mute);
+        waitFor("a copy", [&] { return mk3.muted == 4 && fs::exists(copy); });
+        mk3.Tap(Button::Mute);
+        waitFor("no copy", [&] { return mk3.muted == 5 && nothingKept(); });
+        mk3.Tap(Button::Mute);
+        waitFor("a copy", [&] { return mk3.muted == 4 && fs::exists(copy); });
+        openFiles(mk3, waitFor);
+        key(mk3, 0);
+        waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
+        key(mk3, 0);
+        waitFor("the project again", [&] { return mk3.muted == 5 && nothingKept(); });
+    });
+    CHECK(nothingKept());
+
+    // A copy that cannot be read is put aside, and the last project opens as usual.
+    std::ofstream(copy, std::ios::binary) << kept.substr(0, kept.size() / 2);
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the last project", [&] { return mk3.muted == 5; });
+        settle();
+    });
+    CHECK(!fs::exists(copy) && fs::exists(folder / ".recovery.bad"));
+    fs::remove(folder / ".recovery.bad");
+
+    // One that makes the program fail each time, before it writes a new copy, is left out after three tries.
+    const std::string other = "monad-recovery 1 same  ../PROJECT_001.monad\n" + kept.substr(kept.find('\n') + 1);
+    std::ofstream(folder / ".recovery.2", std::ios::binary) << other;
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the last try", [&] { return fs::exists(folder / ".recovery.bad"); });
+        waitFor("the work", [&] { return mk3.muted == 5; });
+    }, true);
+    for (const char* name : {".recovery", ".recovery.1", ".recovery.2"}) fs::remove(folder / name);
+    session([&](QueueMk3& mk3, auto& waitFor) { waitFor("the last project", [&] { return mk3.muted == 5; }); });
+    CHECK(textOf(folder / ".recovery.bad") == other && textOf(folder / "PROJECT_001.monad") == second);
+    fs::remove_all(folder);
+}
+
+// The folder for projects is not on a card: a page says so, and nothing is written.
+static void TestNoCard() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_no_card_test_" + std::to_string(std::random_device()()));
+    for (const bool card : {false, true}) {
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder(folder.u8string());
+        app->SetProjectFolder((folder / "projects").u8string());
+        app->SetBundleFolder((folder / "bundles").u8string());
+        app->SetContinueLast(true);
+        AppProbe::KeepUnsavedFast(*app);
+        app->SetCardCheck(card ? +[](const std::string&) { return true; } : +[](const std::string&) { return false; });
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "timed out: %s", what);
+        };
+        if (!card) {
+            waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
+            mk3.Press(Button::File);  // only PLAY goes on
+            mk3.Press(Button::Play);
+            waitFor("the page below", [&] { return mk3.overlay == int(Overlay::None); });
+            CHECK(!mk3.playing);
+        }
+        mk3.Tap(Button::Mute);
+        waitFor("muted", [&] { return mk3.muted == 1; });
+        mk3.Press(Button::File);
+        waitFor("SAVE", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[1] == ActionKey::Ready; });
+        mk3.Press(Button(int(Button::Action1) + 1));
+        mk3.Tap(Button::Mute);  // when this is seen, SAVE was handled. It may be too fast to be seen busy
+        waitFor("not muted", [&] { return mk3.muted == 0; });
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("done", [&] { return mk3.key[1] == ActionKey::Ready; });
+        app->Stop();
+        CHECK(AppProbe::StatusOf(*app) == (card ? ProjectState::Status::Saved : ProjectState::Status::Error));
+        CHECK(fs::exists(folder) == card, "nothing may be written without a card");
+    }
+    fs::remove_all(folder);
+}
+
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Missing); ++o)
+        for (int o = 1; o <= int(Overlay::NoCard); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -4469,7 +4672,8 @@ int main(int argc, char** argv) {
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
-        {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes}};
+        {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
+        {"recovery", TestRecovery}, {"no card", TestNoCard}};
     for (const auto& test : tests) {
         if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();

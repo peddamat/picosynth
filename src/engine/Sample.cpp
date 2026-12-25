@@ -21,6 +21,7 @@ const char* LoadErrorText(LoadError error) {
         case LoadError::WriteFailed: return "CANNOT WRITE FILE";
         case LoadError::FileMissing: return "A SAMPLE IS MISSING";
         case LoadError::Cancelled: return "CANCELLED";
+        case LoadError::NoCard: return "THERE IS NO CARD";
     }
     return "";
 }

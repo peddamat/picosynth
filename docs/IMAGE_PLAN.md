@@ -178,8 +178,8 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 
 | Task | Result | Needs | Tested by |
 |---|---|---|---|
-| 6b-1 | The image starts the groovebox on the MK3. Start script, program in the image and the workflow, kept log, U-Boot that serial input cannot stop | Luckfox, MK3, one flash | A new shell test of the script with a stand-in program, in `ctest`. Owner: 10 power cycles, `kill -SEGV`, `stop`, `no_autostart`, start without the MK3 and plug it in |
-| 6b-2 | Recovery copy, and `No card` | Desktop, then the board | `app_test`: stop without saving and start again; damaged copy; no mount. `ui_test`. Owner: pull the power while playing and while saving, 20 times |
+| 6b-1 (written) | The image starts the groovebox on the MK3. Start script, program in the image and the workflow, kept log, U-Boot that serial input cannot stop | Luckfox, MK3, one flash | A new shell test of the script with a stand-in program, in `ctest`. Owner: 10 power cycles, `kill -SEGV`, `stop`, `no_autostart`, start without the MK3 and plug it in |
+| 6b-2 (written) | Recovery copy, and `No card` | Desktop, then the board | `app_test`: stop without saving and start again; damaged copy; no mount. `ui_test`. Owner: pull the power while playing and while saving, 20 times |
 | 6b-3 | Device settings and the `SETTINGS` page | Desktop, then MK3 | `app_test` with a stand-in `System`, `TestLights`, `ui_test`, `mk3_test` for the backlight bytes. Owner: buffer and backlight |
 | 6b-4 | `SHUT DOWN` | Desktop, then board and MK3 | `app_test`: order of save, unmount, draw, exit status. Owner: the screens after `poweroff`, and the card on a PC (not dirty) |
 | 6b-5 | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
@@ -205,6 +205,12 @@ are done and are not repeated.
   so and resets the USB port up to three times.
 - U-Boot takes no serial input any more and has no prompt. If it cannot load the kernel it restarts. `BOOT` with
   `RKDevTool` recovers the board as before.
+
+**6b-2.** For the owner to try: pull the power while playing and while saving, 20 times, and a start without a card.
+
+- `PROJECTS/.recovery`, as in section 5. How it works is under "Unsaved work" in `STORAGE.md`. The simulator does it too.
+- `No card`, with `--require-mount`, which `S99picosynth` passes. **A `monad-pico` from before this in `/root` does not know
+  that option and will not start with the new script**, so replace both.
 
 ## 9. Decisions
 
