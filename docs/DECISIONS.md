@@ -57,6 +57,37 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **Not tried yet.** The supply has to carry both devices. What the MK3 takes has not been measured, so 2 A is a guess
   with a margin.
 
+## What is on the USB-C port decides the mode (24 December 2026, not built yet)
+
+The owner's decision. It belongs to Milestone 6b.
+
+- **The groovebox finds out by itself whether a PC or an MK3 is on its USB-C port.** There is no setting, no command and
+  no change of the boot partition.
+- **MK3: it starts with the UI on the MK3's screens**, with the MK3 as controller and sound card.
+- **PC: it shows up as a network device, and the groovebox is used over that network**, with the web page that exists
+  already (`WebMk3`, port 8080).
+
+What this needs:
+
+- **The USB port must change its role while running.** Today `dr_mode` in the device tree fixes it to `host` (MK3) or
+  `peripheral` (PC). The plan is `otg`, with the role set at start-up. Whether our kernel does that reliably has to be
+  tried first, because everything else depends on it.
+- **A way to tell the two apart.** Proposed: start as host and look for the MK3, which answered 0.6 s after the kernel
+  started. If none is found in a few seconds, become a network device. Keep looking after that, so that the cable can
+  be changed later.
+- **A network without set-up on the PC.** Today the PC needs a fixed address by hand (`172.32.0.100`), so the board has
+  to hand out addresses.
+- **Starting at power-on, and reconnecting.** `monad-pico --auto` already takes the MK3 if it is there and the web page
+  if not, but only once, at its start. After a short loss of USB it does not use the MK3 again until it is restarted.
+
+**The power is not detected, and it can do damage.** The PC feeds 5 V into the same wire as header pin 1, and software
+cannot switch that. So the supply on pin 1 must be off or unplugged before a PC is connected, or the hardware must keep
+the two apart. How is still open: a switch in the supply's wire, a cable to the PC without its 5 V wire, or a circuit
+that picks one source.
+
+Also open: which PCs have to work (the network device is RNDIS now, which macOS does not support), and where the sound
+goes with a PC (the image can also show up as a USB sound card).
+
 ## Architecture
 
 - **Three threads.** Audio at `SCHED_FIFO` 85. Input (HID, then events to audio) above the UI. UI at
