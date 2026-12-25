@@ -105,6 +105,15 @@ prevent it, and it can do damage.
 - **Once a computer has answered it stays a device**, also while the computer sleeps or restarts. Unplugging it cuts the
   power anyway.
 
+### Starting up (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **`--mk3` waits for the MK3 instead of ending.** The start script then restarts only what really failed, and the log
+  says once what is missing.
+- **An MK3 that is on USB without controls gets up to three port resets, 20 s apart, and is then left alone.** The cause of
+  that state is not known (`HARDWARE.md`). A reset is the strongest thing software can do, as the 5 V cannot be switched.
+- **U-Boot has no prompt.** Without it no serial noise can stop the boot. What is given up is repair from the prompt, which
+  `BOOT` with `RKDevTool` does as well.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
