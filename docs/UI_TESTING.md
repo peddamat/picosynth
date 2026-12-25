@@ -28,7 +28,7 @@ tools/ui.py pad 5 --with duplicate  # hold a button meanwhile
 tools/ui.py close
 ```
 
-The board keeps its state between runs. Restart `monad-pico` for a known starting point, and do not
+The board keeps its state between runs. Restart `monad-pico` with `--new` for a known starting point, and do not
 save over projects (`shift` + `file`) unless the task is about saving.
 
 Without a board, run the Linux build and `open http://localhost:8931/`. It needs no sound card, and

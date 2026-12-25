@@ -23,6 +23,7 @@ constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit onl
 constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
+constexpr auto kCompareAgain = std::chrono::milliseconds(500);  // the VERSIONS page, while one goes on playing
 constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
 constexpr int kFontPreviewNote = 60;
 constexpr float kFontPreviewSeconds = 1.5f;
@@ -822,6 +823,12 @@ void App::PublishPattern() {
 void App::Start() {
     if (running_.exchange(true)) return;
     loader_.Start();
+    bool filesGiven = false;
+    for (const LoadedFile& file : trackFile_) filesGiven = filesGiven || bool(file);
+    if (continueLast_ && !filesGiven) {  // before the lists, which can take long
+        projectBusy_ = loader_.RequestLastProject();
+        if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
+    }
     loader_.RequestList();
     loader_.RequestProjectList();
     savedProject_ = WriteProject(CollectProject());
@@ -1531,10 +1538,98 @@ void App::MakeBundle() {
 
 void App::LoadSelectedProject() {
     if (projectBusy_ || selectedProjectName_[0] == 0) return;
-    if (WriteProject(CollectProject()) != savedProject_ && !Confirmed(Action::OpenProject)) return;
+    if (Unsaved() && !Confirmed(Action::OpenProject)) return;
     projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
     PublishSampler();
+}
+
+// Opens something that has no file of its own yet, so that SAVE makes one.
+void App::StartUnnamed(const ProjectData& project, ProjectState::Status status) {
+    ApplyProject(project);
+    projectName_[0] = 0;
+    savedProject_ = WriteProject(CollectProject());
+    sampler_.project.status = status;
+    PublishSampler();
+}
+
+// Every track with the first engine, and no notes and scenes. What plays after the start is only a greeting.
+void App::NewProject() {
+    if (projectBusy_ || (Unsaved() && !Confirmed(Action::NewProject))) return;
+    const auto project = std::make_unique<ProjectData>();
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int i = 0; i < kNumParams; ++i) project->tracks[t].params[i] = DefaultParam(project->tracks[t].engine, t, i);
+    std::fill(project->scenes, project->scenes + kNumScenes, EmptyScene());
+    StartUnnamed(*project, ProjectState::Status::New);
+}
+
+// The open project, or the chosen one of the list if the open one has no file. That also helps with a project whose
+// file is damaged. Bundles have no older versions.
+const char* App::VersionsName() const {
+    const char* name = projectName_[0] ? projectName_ : selectedProjectName_;
+    return IsBundleName(name) ? "" : name;
+}
+
+void App::ShowVersions() {
+    const char* name = VersionsName();
+    if (projectBusy_ || name[0] == 0 || !loader_.RequestVersions(name)) return;
+    std::memcpy(versionsAsked_, name, sizeof versionsAsked_);
+    versions_.reset();
+    sampler_.versions = {};
+    sampler_.versions.selected = 1;  // the last save
+    std::snprintf(sampler_.versions.name, sizeof sampler_.versions.name, "%.39s", name);
+    model_.overlay.store(uint8_t(Overlay::Versions), std::memory_order_relaxed);
+    PublishSampler();
+}
+
+void App::SelectVersion(int direction) {
+    VersionState& v = sampler_.versions;
+    if (!versions_ || v.count == 0) return;
+    v.selected = std::min(v.count - 1, std::max(0, v.selected + direction));
+    CompareVersion();
+}
+
+void App::OpenVersion() {
+    const VersionState& v = sampler_.versions;
+    if (!versions_ || projectBusy_ || v.selected >= v.count || v.rows[v.selected].ago == 0) return;
+    const ProjectData* project = versions_->saves[v.rows[v.selected].ago - 1].project.get();
+    if (!project || (Unsaved() && !Confirmed(Action::OpenVersion))) return;
+    StartUnnamed(*project, ProjectState::Status::OpenedCopy);
+    model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);
+}
+
+void App::CompareVersion() {
+    VersionState& v = sampler_.versions;
+    versionsCompared_ = Clock::now();
+    const std::string text = WriteProject(CollectProject());
+    v.unsaved = text != savedProject_ || projectName_[0] == 0;
+    v.count = 0;
+    v.rows[v.count++] = {0, false, pattern_.bpm};
+    for (int n = 0; n <= kProjectVersions; ++n) {
+        const ProjectVersions::Save& save = versions_->saves[n];
+        if (save.error == LoadError::CannotOpen) continue;
+        v.rows[v.count++] = {uint8_t(n + 1), save.project != nullptr, save.project ? save.project->bpm : 0.0f};
+    }
+    v.selected = std::min(v.selected, v.count - 1);
+    std::memset(v.tracks, 0, sizeof v.tracks);
+    std::memset(v.song, 0, sizeof v.song);
+    const int ago = v.rows[v.selected].ago;
+    const auto now = std::make_unique<ProjectData>();
+    if (ago > 0 && versions_->saves[ago - 1].project && ReadProject(text, *now) == LoadError::None)
+        DescribeChanges(*versions_->saves[ago - 1].project, *now, v);
+    PublishSampler();
+}
+
+void App::ServiceVersions() {
+    const bool open = Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Versions;
+    if (!open) versions_.reset();
+    bool compare = open && versions_ && Clock::now() - versionsCompared_ >= kCompareAgain;
+    while (std::unique_ptr<ProjectVersions> read = loader_.PopVersions()) {
+        if (!open || std::strcmp(read->name, versionsAsked_) != 0) continue;  // the page was left since
+        versions_ = std::move(read);
+        compare = true;
+    }
+    if (compare) CompareVersion();
 }
 
 void App::ServiceProjects() {
@@ -1545,6 +1640,20 @@ void App::ServiceProjects() {
         const std::unique_ptr<ProjectData> project(result.project);
         projectBusy_ = false;
         changed = true;
+        if (result.atStart && result.name[0] == 0) {
+            state.status = ProjectState::Status::Idle;
+            continue;
+        }
+        if (result.atStart && result.error != LoadError::None) {
+            // The list says why nothing was opened, and stands on the project, whose older versions may be good.
+            state.status = ProjectState::Status::Error;
+            std::snprintf(state.message, sizeof state.message, "%.30s: %s", result.name, LoadErrorText(result.error));
+            std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+            seenProjects_ = 0;
+            if (Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::None)
+                model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);
+            continue;
+        }
         if (result.error != LoadError::None) {
             state.status = ProjectState::Status::Error;
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
@@ -1598,6 +1707,7 @@ void App::PublishProject() {
     const FileList& list = loader_.Projects();
     ShowProjectName(p.name, projectName_);
     ShowPath(p.folder, loader_.ProjectFolder());
+    p.hasVersions = VersionsName()[0] != 0;
     p.listRead = list.revision != 0;
     p.count = list.count;
     p.selected = std::min(selectedProject_, std::max(0, list.count - 1));
@@ -1816,6 +1926,7 @@ void App::InputLoop() {
         ServiceEngineSwaps();
         ServiceLoader();
         ServiceProjects();
+        ServiceVersions();
     }
 }
 
@@ -2119,6 +2230,10 @@ void App::RunAction(Action action) {
         case Action::SaveProject: SaveProject(false); break;
         case Action::MakeBundle: MakeBundle(); break;
         case Action::SaveAsNew: SaveProject(true); break;
+        case Action::NewProject: NewProject(); break;
+        case Action::ShowVersions: ShowVersions(); break;
+        case Action::OpenVersion: OpenVersion(); break;
+        case Action::BackToFiles: model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); break;
         case Action::MixPatterns: MixPatterns(); break;
         case Action::CopyStep:
         case Action::PasteStep:
@@ -2197,13 +2312,17 @@ void App::Handle(const InputEvent& e) {
                 HandleBrowserEncoder(slot, e.value);
                 break;
             }
-            if (overlay == Overlay::File) {
+            if (overlay == Overlay::File || overlay == Overlay::Versions) {
                 if (slot != 0) break;
                 browserTurn_ = browserTurnSlot_ == kNumEncoders ? browserTurn_ + e.value : e.value;
                 browserTurnSlot_ = kNumEncoders;  // not one of the browser's knobs
                 const int steps = int(browserTurn_ / kBrowserStep);
                 browserTurn_ -= float(steps) * kBrowserStep;
-                if (steps != 0) SelectProject(steps);
+                if (steps == 0) break;
+                if (overlay == Overlay::File)
+                    SelectProject(steps);
+                else
+                    SelectVersion(steps);
                 break;
             }
             if (overlay == Overlay::Pad) {
@@ -2484,6 +2603,8 @@ void App::Handle(const InputEvent& e) {
                     SelectBrowserFile(dir);
             } else if (overlay == Overlay::File) {
                 SelectProject(dir);
+            } else if (overlay == Overlay::Versions) {
+                SelectVersion(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -2727,6 +2848,8 @@ void App::Handle(const InputEvent& e) {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
                 } else if (overlay == Overlay::File) {
                     RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
+                } else if (overlay == Overlay::Versions) {
+                    RunAction(Action::OpenVersion);
                 } else if (overlay == Overlay::Browser && sampler_.browser.type == BrowserState::Dx7) {
                     if (BankReady()) {
                         sources_[track].patch = dx7Bank_->voices[voice_];

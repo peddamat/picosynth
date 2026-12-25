@@ -15,14 +15,16 @@ struct Page {
 };
 
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
-constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::None, Action::None},
+constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
                         {Action::MakeBundle, Action::SaveAsNew, Action::None, Action::None}};
+constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::File) return kFile;
+    if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
@@ -38,6 +40,10 @@ const char* NameOf(Action action) {
         case Action::SaveProject: return "SAVE";
         case Action::MakeBundle: return "BUNDLE";
         case Action::SaveAsNew: return "SAVE AS NEW";
+        case Action::NewProject: return "NEW";
+        case Action::ShowVersions: return "VERSIONS";
+        case Action::OpenVersion: return "OPEN COPY";
+        case Action::BackToFiles: return "BACK";
         case Action::MixPatterns: return "MIX";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
@@ -76,6 +82,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
     switch (k.action) {
         case Action::None:
         case Action::Count:
+        case Action::BackToFiles:
         case Action::Engine: break;
         case Action::Play: on = theme::Playing(s); break;
         case Action::Mute:
@@ -85,11 +92,19 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::OpenProject:
         case Action::SaveProject:
         case Action::MakeBundle:
-        case Action::SaveAsNew: {
+        case Action::SaveAsNew:
+        case Action::NewProject:
+        case Action::ShowVersions:
+        case Action::OpenVersion: {
             const ProjectState& p = sampler::StateOf(s).project;
             works = p.status != ProjectState::Status::Loading && p.status != ProjectState::Status::Saving &&
                     p.status != ProjectState::Status::Bundling;
             if (k.action == Action::OpenProject) works = works && p.count > 0;
+            if (k.action == Action::ShowVersions) works = works && p.hasVersions;
+            if (k.action == Action::OpenVersion) {
+                const VersionState& v = sampler::StateOf(s).versions;
+                works = works && v.selected < v.count && v.rows[v.selected].good;
+            }
             break;
         }
         case Action::CopyStep:

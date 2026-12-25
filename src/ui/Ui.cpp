@@ -17,6 +17,7 @@
 #include "ui/SoundView.h"
 #include "ui/StepView.h"
 #include "ui/TransportView.h"
+#include "ui/VersionsView.h"
 
 namespace monad {
 
@@ -274,6 +275,24 @@ uint64_t ProjectTracksKey(const UiState& s, int) {
     return k;
 }
 
+uint64_t VersionListKey(const UiState& s, int) {
+    const VersionState& v = sampler::StateOf(s).versions;
+    Key k;
+    k.Add(s.track).Add(v.count).Add(v.selected).Add(v.unsaved);
+    for (int i = 0; i < v.count; ++i) k.Add(v.rows[i].ago).Add(v.rows[i].good).Add(v.rows[i].bpm);
+    return k;
+}
+// Both parts of the comparison. Whether there is one depends on the chosen row.
+Key VersionKey(const UiState& s) {
+    const VersionState& v = sampler::StateOf(s).versions;
+    Key k;
+    k.Add(v.selected < v.count);
+    if (v.selected < v.count) k.Add(v.rows[v.selected].ago).Add(v.rows[v.selected].good);
+    return k;
+}
+uint64_t VersionTracksKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.tracks); }
+uint64_t VersionSongKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.song); }
+
 uint64_t ChannelKey(const UiState& s, int track) {
     const mix::Channel c = mix::ChannelOf(s, track);
     return Key().Add(c.meter).Add(c.level).Add(c.pan).Add(c.selected).Add(c.silent).Add(c.muted).Add(c.solo);
@@ -375,6 +394,11 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<file::TitleOf, NoKnob>(1, {{file::kTracks, file::DrawTracks, ProjectTracksKey, 0},
                                             {file::kHelp, file::DrawHelp, FixedKey, 0}}),
     };
+    static const Page versionPages[2] = {
+        MakePage<versions::TitleOf, versions::KnobOf>(0, {{versions::kList, versions::DrawList, VersionListKey, 0}}),
+        MakePage<versions::TitleOf, NoKnob>(1, {{versions::kTracks, versions::DrawTracks, VersionTracksKey, 0},
+                                                {versions::kSong, versions::DrawSong, VersionSongKey, 0}}),
+    };
     static const Page macroPages[2] = {
         MakePage<macro::TitleOf, macro::KnobOf>(0, {{macro::ColumnRect(0), macro::DrawColumn, MacroColumnKey, 0},
                                                     {macro::ColumnRect(1), macro::DrawColumn, MacroColumnKey, 1},
@@ -418,6 +442,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Macro: return macroPages[screen];
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
+        case Overlay::Versions: return versionPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -436,6 +461,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Macro: return macro::KnobOf;
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
+        case Overlay::Versions: return versions::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

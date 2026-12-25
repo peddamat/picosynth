@@ -33,9 +33,12 @@ Title TitleOf(const UiState& s, int screen) {
         case ProjectState::Status::Saved: status = "Saved", t.color = kPlay; break;
         case ProjectState::Status::Bundling: status = "Making a bundle", t.color = kNotice; break;
         case ProjectState::Status::Bundled: status = "Bundle made", t.color = kPlay; break;
+        case ProjectState::Status::New: status = "New project", t.color = kPlay; break;
+        case ProjectState::Status::OpenedCopy: status = "Older version. Saves as a new project.", t.color = kPlay; break;
         case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
     if (s.asked == Action::OpenProject) status = "Changes are not saved! Press OPEN again.", t.color = kNotice;
+    if (s.asked == Action::NewProject) status = "Changes are not saved! Press NEW again.", t.color = kNotice;
     std::snprintf(t.detail, sizeof t.detail, "%s", status);
     return t;
 }

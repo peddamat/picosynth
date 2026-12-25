@@ -117,7 +117,11 @@ another subfolder is found by its name and checksum, and `NOT THE SAME FILE` mar
 project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
 next free number. If something is not saved, `OPEN` wants a second press. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
 `/mnt/sd/PROJECTS`). To give one another name, rename its file.
-The last 5 versions before the current one stay in `.history` in that folder. To go back to one, copy it out of there.
+The project that was last opened or saved opens by itself at the start, unless `--new` or `--wav` is given. `NEW` in the
+project list starts an empty one.
+The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
+and what is different in each, track by track. `OPEN COPY` opens the chosen one as a new project, so no file is replaced.
+If the open project was never saved, `VERSIONS` is about the one chosen in the list.
 A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from

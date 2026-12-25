@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/Project.h"
+#include "app/Versions.h"
 #include "core/Snapshot.h"
 #include "core/SpscRing.h"
 #include "engine/AudioCore.h"
@@ -24,7 +25,6 @@
 namespace monad {
 
 constexpr int kMaxFiles = 512;  // with those in subfolders
-constexpr int kProjectVersions = 5;  // older ones that are kept of each project
 constexpr int kPreviewSeconds = 4;  // of a WAV file. A SoundFont is useless until all of it is in RAM
 
 struct SampleFile {
@@ -79,6 +79,7 @@ struct ProjectResult {
     char name[kMaxFileName];
     ProjectData* project;  // after loading. Owned by whoever pops it, null on error
     bool bundled;          // a bundle was made, and name is that of the bundle
+    bool atStart = false;  // the answer to RequestLastProject. The name is empty if there was no last one
 };
 
 // A bundle is a folder with a project and all of its files. In the list of projects its name ends with "/".
@@ -115,6 +116,11 @@ public:
     bool PopBank(BankResult& result) { return banksRead_.Pop(result); }
     // Also opens bundles.
     bool RequestLoadProject(const char* name) { return requests_.Push(Make(Kind::LoadProject, name)); }
+    // The project or bundle that was last loaded or saved.
+    bool RequestLastProject() { return requests_.Push(Make(Kind::LastProject)); }
+    // Reads a project file and its older versions. The caller owns what PopVersions gives, null if there is nothing.
+    bool RequestVersions(const char* name) { return requests_.Push(Make(Kind::Versions, name)); }
+    std::unique_ptr<ProjectVersions> PopVersions();
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
@@ -127,7 +133,7 @@ public:
     int Percent() const { return percent_.load(std::memory_order_relaxed); }  // of the current file
 
 private:
-    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle };
+    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions };
     struct Request {
         Kind kind;
         bool downmix;
@@ -153,7 +159,10 @@ private:
     void ListFolder();
     void ListProjects();
     void ReadBank(const Request& request);
-    void LoadProject(const Request& request);
+    void LoadProject(const Request& request, bool atStart = false);
+    void LoadLastProject();
+    void RememberProject(const std::string& name);
+    void ReadVersions(const Request& request);
     void SaveProject(const Request& request);
     void MakeBundle(const Request& request);
     LoadError WriteBundle(const std::string& name, const std::string& text);
@@ -182,6 +191,7 @@ private:
     SpscRing<LoadResult, 16> results_;
     SpscRing<BankResult, 4> banksRead_;
     SpscRing<ProjectResult, 4> projectsDone_;
+    SpscRing<ProjectVersions*, 4> versionsRead_;
     Snapshot<FileList> files_, banks_, projects_;
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
