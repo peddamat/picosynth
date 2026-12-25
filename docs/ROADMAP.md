@@ -23,13 +23,13 @@ Each task should keep all tests passing and add tests of its own.
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11f and 11k are done, 11g is next |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11g, 11i and 11k are done |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
-3. **11g**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
+3. **11h to 11m**, the other tasks of `docs/UI_PLAN.md`. They need no hardware.
 4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
@@ -230,7 +230,16 @@ It was built before Milestone 3:
 
 ### 6b. Auto-boot groovebox image (not started)
 
-Boots straight into `monad-pico`, with the final flash layout.
+Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
+computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
+
+1. Try on the board whether the USB port changes its role while running. Everything below depends on it. Done with the
+   MK3 (it works), open with a computer.
+2. Network (NCM), stereo sound and ADB on Windows 11, macOS and Linux, at `http://picosynth.local` without set-up.
+3. Start at power-on, find the MK3 or the computer, and take the MK3 back after a loose cable.
+4. A recovery copy of unsaved work, opened at the next start. After 11f.
+5. USB MIDI.
+6. Upload and download of the card's files in the web page. The check of `Origin` comes first.
 
 - **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown).

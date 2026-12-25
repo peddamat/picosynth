@@ -16,11 +16,13 @@ struct Page {
 
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
-                        {Action::MakeBundle, Action::SaveAsNew, Action::None, Action::None}};
+                        {Action::MakeBundle, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
+constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, Action::NameCancel}, {}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
+constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
@@ -29,8 +31,10 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
+    if (overlay == Overlay::Name) return kName;
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
+    if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
 }
@@ -48,6 +52,12 @@ const char* NameOf(Action action) {
         case Action::ShowVersions: return "VERSIONS";
         case Action::OpenVersion: return "OPEN COPY";
         case Action::BackToFiles: return "BACK";
+        case Action::RenameProject: return "RENAME";
+        case Action::DeleteProject: return "DELETE";
+        case Action::NameOk: return "OK";
+        case Action::NameSpace: return "SPACE";
+        case Action::NameDelete: return "DELETE";
+        case Action::NameCancel: return "CANCEL";
         case Action::MixPatterns: return "MIX";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
@@ -57,6 +67,9 @@ const char* NameOf(Action action) {
         case Action::CopyScene: return "COPY";
         case Action::ClearScene: return "CLEAR";
         case Action::PlaySong: return "SONG";
+        case Action::AllOn: return "ALL ON";
+        case Action::ChangeNow: return "NOW";
+        case Action::ChangeNextBar: return "NEXT BAR";
         case Action::ClearKnob: return "CLEAR KNOB";
         case Action::ClearKnobs: return "CLEAR ALL";
         case Action::UndoChange: return "UNDO";
@@ -107,11 +120,16 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::SaveAsNew:
         case Action::NewProject:
         case Action::ShowVersions:
-        case Action::OpenVersion: {
+        case Action::OpenVersion:
+        case Action::RenameProject:
+        case Action::DeleteProject: {
             const ProjectState& p = sampler::StateOf(s).project;
             works = p.status != ProjectState::Status::Loading && p.status != ProjectState::Status::Saving &&
-                    p.status != ProjectState::Status::Bundling;
-            if (k.action == Action::OpenProject) works = works && p.count > 0;
+                    p.status != ProjectState::Status::Bundling && p.status != ProjectState::Status::Renaming &&
+                    p.status != ProjectState::Status::Deleting;
+            if (k.action == Action::OpenProject || k.action == Action::RenameProject ||
+                k.action == Action::DeleteProject)
+                works = works && p.count > 0;
             if (k.action == Action::ShowVersions) works = works && p.hasVersions;
             if (k.action == Action::OpenVersion) {
                 const VersionState& v = sampler::StateOf(s).versions;
@@ -119,6 +137,17 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             }
             break;
         }
+        case Action::NameOk:
+        case Action::NameSpace:
+        case Action::NameDelete: {
+            const NameState& n = sampler::StateOf(s).naming;
+            works = !n.busy;
+            if (k.action == Action::NameOk) works = on = works && n.text[0] != 0;
+            if (k.action == Action::NameSpace) works = works && NameLength(n) < kNameChars;
+            if (k.action == Action::NameDelete) works = works && n.place > 0;
+            break;
+        }
+        case Action::NameCancel: break;
         case Action::CopyStep:
         case Action::ClearStep: {
             const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
@@ -136,6 +165,9 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             on = s.bank.songChain;
             if (on) std::snprintf(k.name, sizeof k.name, "SONG ON");
             break;
+        case Action::AllOn: works = (s.mutedTracks | s.soloTracks) != 0 || s.waiting.Any(); break;
+        case Action::ChangeNow: on = !s.mixAtBar; break;
+        case Action::ChangeNextBar: on = s.mixAtBar; break;
         case Action::MixPatterns: {
             const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
             works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&

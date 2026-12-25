@@ -24,6 +24,8 @@ public:
     void Reset();
     void Feed(const uint8_t* data, size_t len, bool seqView, std::vector<InputEvent>& out);
     void Feed(const uint8_t* data, size_t len, std::vector<InputEvent>& out) { Feed(data, len, false, out); }
+    // The controller is gone: lets go of everything that is held, and starts over.
+    void ReleaseAll(std::vector<InputEvent>& out);
     int Octave() const { return octave_; }
 
 private:

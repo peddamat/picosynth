@@ -9,6 +9,8 @@
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
 #include "ui/MixView.h"
+#include "ui/MuteView.h"
+#include "ui/NameView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
@@ -294,6 +296,19 @@ Key VersionKey(const UiState& s) {
 uint64_t VersionTracksKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.tracks); }
 uint64_t VersionSongKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.song); }
 
+uint64_t NameFieldKey(const UiState& s, int) {
+    const NameState& n = sampler::StateOf(s).naming;
+    return Key().Add(s.track).Add(n.text).Add(n.place);
+}
+uint64_t NameStripKey(const UiState& s, int) {
+    const NameState& n = sampler::StateOf(s).naming;
+    return Key().Add(s.track).Add(NameChosen(n)).Add(n.lower);
+}
+uint64_t NamePadsKey(const UiState& s, int) {
+    const NameState& n = sampler::StateOf(s).naming;
+    return Key().Add(s.track).Add(NamePadOf(n)).Add(n.lower);
+}
+
 uint64_t AutomationKey(const UiState& s, int screen) {
     const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
     const int slot = automation::ShownSlot(track, s.autoSlot);
@@ -339,6 +354,15 @@ uint64_t MacroTargetKey(const UiState& s, int target) {
     const MacroTarget& t = s.macros.macros[s.macros.selected].targets[target];
     return Key().Add(range.used).Add(range.knob).Add(range.from).Add(range.to).Add(t.track).Add(t.slot).Add(s.engines[t.track]);
 }
+
+uint64_t MuteTileKey(const UiState& s, int track) {
+    return Key().Add(s.overlay).Add(s.mutedTracks).Add(s.soloTracks).Add(s.waiting).Add(s.engines[track]).Add(s.level[track]);
+}
+uint64_t MuteWaitingKey(const UiState& s, int) {
+    const int beat = theme::Playing(s) ? int(s.audio->seqStep / 4 % 4) : -1;
+    return Key().Add(s.waiting).Add(s.mixAtBar).Add(beat);
+}
+uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 
 uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
@@ -413,6 +437,11 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<versions::TitleOf, NoKnob>(1, {{versions::kTracks, versions::DrawTracks, VersionTracksKey, 0},
                                                 {versions::kSong, versions::DrawSong, VersionSongKey, 0}}),
     };
+    static const Page namePages[2] = {
+        MakePage<naming::TitleOf, naming::KnobOf>(0, {{naming::kField, naming::DrawField, NameFieldKey, 0},
+                                                      {naming::kStrip, naming::DrawStrip, NameStripKey, 0}}),
+        MakePage<naming::TitleOf, NoKnob>(1, {{naming::kPads, naming::DrawPads, NamePadsKey, 0}}),
+    };
     static const Page macroPages[2] = {
         MakePage<macro::TitleOf, macro::KnobOf>(0, {{macro::ColumnRect(0), macro::DrawColumn, MacroColumnKey, 0},
                                                     {macro::ColumnRect(1), macro::DrawColumn, MacroColumnKey, 1},
@@ -438,6 +467,18 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<song::TitleOf, song::KnobOf>(0, {{song::kScenes, song::DrawScenes, SongKey, 0}}),
         MakePage<song::TitleOf, song::KnobOf>(1, {{song::kTracks, song::DrawTracks, SceneTracksKey, 0}}),
     };
+    static const Page mutePages[2] = {
+        MakePage<mute::TitleOf, NoKnob>(0, {{mute::TileRect(0), mute::DrawTile, MuteTileKey, 0},
+                                            {mute::TileRect(1), mute::DrawTile, MuteTileKey, 1},
+                                            {mute::TileRect(2), mute::DrawTile, MuteTileKey, 2},
+                                            {mute::TileRect(3), mute::DrawTile, MuteTileKey, 3},
+                                            {mute::TileRect(4), mute::DrawTile, MuteTileKey, 4},
+                                            {mute::TileRect(5), mute::DrawTile, MuteTileKey, 5},
+                                            {mute::TileRect(6), mute::DrawTile, MuteTileKey, 6},
+                                            {mute::TileRect(7), mute::DrawTile, MuteTileKey, 7}}),
+        MakePage<mute::TitleOf, NoKnob>(1, {{mute::kWaiting, mute::DrawWaiting, MuteWaitingKey, 0},
+                                            {mute::kHints, mute::DrawHints, MuteHintsKey, 0}}),
+    };
     static const Page automationPages[2] = {
         MakePage<automation::TitleOf, automation::KnobOf>(0, {{automation::kGraph, automation::DrawGraph, AutomationKey, 0}}),
         MakePage<automation::TitleOf, NoKnob>(1, {{automation::kList, automation::DrawList, AutomationKey, 1}}),
@@ -449,6 +490,8 @@ const Page& PageFor(const UiState& state, int screen) {
         return page;
     }();
 
+    // While MUTE or SOLO is held, its page is over everything.
+    if (state.overlay == Overlay::Mute || state.overlay == Overlay::Solo) return mutePages[screen];
     if (state.perform && screen == 1) return performPage;
     switch (state.overlay) {
         case Overlay::None: break;
@@ -461,6 +504,9 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
         case Overlay::Versions: return versionPages[screen];
+        case Overlay::Mute:
+        case Overlay::Solo: break;  // above
+        case Overlay::Name: return namePages[screen];
         case Overlay::Automation: return automationPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
@@ -481,6 +527,9 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
         case Overlay::Versions: return versions::KnobOf;
+        case Overlay::Mute:
+        case Overlay::Solo: return NoKnob;
+        case Overlay::Name: return naming::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;

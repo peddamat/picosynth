@@ -4,6 +4,7 @@
 
 #include "engine/Params.h"
 #include "engine/Sample.h"
+#include "ui/NameEdit.h"
 
 namespace monad {
 
@@ -38,7 +39,8 @@ struct BrowserState {
 // The FILE overlay: projects.
 struct ProjectState {
     // LoadedPart: a later version wrote the file, and some of it means nothing here.
-    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Error, Bundling, Bundled, New, OpenedCopy };
+    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Error, Bundling, Bundled, New, OpenedCopy,
+                                  Renaming, Renamed, Deleting, Deleted };
     // Changed: there is a file of that name, but not the one the project was made with.
     enum class Load : uint8_t { None, Waiting, Done, Missing, Changed };
     struct Track {
@@ -109,6 +111,7 @@ struct SamplerState {
     BrowserState browser;
     ProjectState project;
     VersionState versions;
+    NameState naming;
 };
 
 }  // namespace monad

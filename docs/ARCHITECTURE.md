@@ -197,6 +197,11 @@ mainly files, projects, SoundFont voices and the web controller's buffers, and n
 
 Audio runs before the other threads, which is safe because an empty queue means silence.
 
+**If the MK3 is unplugged**, nothing has to be restarted. The input thread notices it (`Mk3Usb::ReadInput`), lets go of
+every held pad and button, and looks for the MK3 about three times a second. `Mk3Backend::Connection` then has a new
+number, which tells the UI thread to send both screens and all lights again. The main thread sees that the sound card
+is gone (`AudioFallback`): until the same card is back, the song goes on with `LinuxNullAudioBackend`.
+
 It stops in the opposite order: `App::Stop` joins the input and UI threads and then the loader, which still
 writes a project that was waiting to be saved. Then audio stops, then the controller. `SIGINT` and `SIGTERM` both
 do this. The simulator does the same when its window closes.

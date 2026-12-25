@@ -16,6 +16,11 @@ public:
     virtual void Stop() = 0;
     virtual const char* Error() const = 0;
     virtual const char* Description() const = 0;
+
+    // For AudioFallback. Lost: the card was unplugged while it played, so the callback is not called any more.
+    // Present: the card that played before is connected, so that Start is worth trying.
+    virtual bool Lost() const { return false; }
+    virtual bool Present() const { return true; }
 };
 
 }  // namespace monad

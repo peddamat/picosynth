@@ -293,6 +293,8 @@ int main(int argc, char** argv) {
         const int result = TestMk3();
         Say("\nReport saved in /tmp/boardtest.txt\n");
         return result;
+    } else if (command == "role") {
+        return TestRole(argc > 2 ? std::max(1, std::atoi(argv[2])) : 10);
     } else if (command == "files") {
         FullSpeed speed;
         const int result = TestFiles(argc > 2 ? argv[2] : "/mnt/sd/SAMPLES");
@@ -313,6 +315,7 @@ int main(int argc, char** argv) {
                     "boardtest usb       show what is on the USB port\n"
                     "boardtest sound [s] play quiet notes on a USB sound card and count dropouts\n"
                     "boardtest mk3       check a Maschine MK3 step by step, about 10 minutes\n"
+                    "boardtest role [n]  change the USB port between host and device n times, and see who answers\n"
                     "boardtest files [f] time loading the samples in a folder, with and without checksums\n");
         return 1;
     }

@@ -118,6 +118,22 @@ void Mk3HidDecoder::Feed(const uint8_t* data, size_t len, bool seqView, std::vec
     }
 }
 
+void Mk3HidDecoder::ReleaseAll(std::vector<InputEvent>& out) {
+    if (hasBaseline_) {
+        // A report with nothing pressed and all knobs where they were.
+        uint8_t report[42] = {0x01};
+        report[11] = prevNav_;
+        for (size_t i = 0; i < prevEnc_.size(); ++i) {
+            report[12 + i * 2] = uint8_t(prevEnc_[i]);
+            report[13 + i * 2] = uint8_t(prevEnc_[i] >> 8);
+        }
+        DecodeControls(report, out);
+    }
+    for (int note : heldPadNote_)
+        if (note >= 0) out.push_back({InputEvent::Type::PadHit, uint8_t(note), 0.0f});
+    Reset();
+}
+
 void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>& out) {
     auto rising = [&](int byteIdx) -> uint8_t {
         return uint8_t(data[byteIdx] & uint8_t(~prevButtons_[size_t(byteIdx - 1)]));
@@ -178,8 +194,10 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r5 & 0x80u) != 0) PushButton(Button::StripMod, out);
 
     if ((r7 & 0x20u) != 0) PushButton(Button::Engine, out);
-    if ((r5 & 0x20u) != 0) PushButton(Button::Mute, out);
-    if ((r5 & 0x10u) != 0) PushButton(Button::Solo, out);
+    if ((r5 & 0x20u) != 0) PushButton(Button::Mute, out, 1.0f);
+    if ((f5 & 0x20u) != 0) PushButton(Button::Mute, out, 0.0f);
+    if ((r5 & 0x10u) != 0) PushButton(Button::Solo, out, 1.0f);
+    if ((f5 & 0x10u) != 0) PushButton(Button::Solo, out, 0.0f);
     if ((r8 & 0x01u) != 0) PushButton(Button::ViewSound, out);    // CHANNEL
     if ((r7 & 0x10u) != 0) PushButton(Button::ViewMix, out);      // MIXER
     if ((r7 & 0x08u) != 0) PushButton(Button::ViewSampler, out);  // SAMPLING

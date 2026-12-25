@@ -437,6 +437,7 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.5f + 0.5f * float((i / 32) & 1)});
             c->Send({AudioEvent::Type::PitchBend, uint8_t((i / 32) & 7), 0, float((i / 32) % 5 - 2)});
             c->Send({AudioEvent::Type::ModOffset, uint8_t((i / 32) & 7), 0, (float((i / 32) % 5) - 2.0f) * 0.2f});
+            c->Send({AudioEvent::Type::ModVibrato, uint8_t((i / 32) & 7), 0, float((i / 32) % 3) * 0.5f});
         }
         c->Send({AudioEvent::Type::TrackPump, uint8_t(i & 7), 0, float(i % 3) * 0.5f});
         c->Send({AudioEvent::Type::TrackTrim, uint8_t(i & 7), 0, float(i % 25) - 12.0f});
@@ -1200,6 +1201,58 @@ static void TestTransportAndStrip() {
         CHECK(diff / double(wLow.size()) > 0.02, "ModOffset must change filter output");
     }
 
+    // MOD is heard with an open filter too: vibrato. It ends with the finger.
+    {
+        Core plain = std::make_unique<AudioCore>(), mod = std::make_unique<AudioCore>();
+        const auto difference = [&] {
+            const auto a = Render(*plain, 9600), b = Render(*mod, 9600);
+            double sum = 0.0;
+            for (size_t i = 0; i < a.size(); ++i) sum += std::fabs(double(a[i] - b[i]));
+            return sum / double(a.size());
+        };
+        for (AudioCore* c : {plain.get(), mod.get()}) {
+            Param(*c, 0, kCutoff, 1.0f);
+            Param(*c, 0, kDecay, 1.0f);
+            Note(*c, 0, 48, true);
+        }
+        CHECK(difference() == 0.0);
+        CHECK(mod->Send({AudioEvent::Type::ModVibrato, 0, 0, 1.0f}));
+        CHECK(difference() > 0.02, "MOD must be heard");
+        CHECK(mod->Send({AudioEvent::Type::ModVibrato, 0, 0, 0.0f}));
+        Render(*mod, 4800);
+        const double cents = 1200.0 * std::log2(MeasureHz(Render(*mod, 38400), 130.813) / 130.813);
+        CHECK(std::fabs(cents) < 5.0, "still bent by %.1f cents", cents);
+    }
+
+    // Another tempo counts from here, not from the first step. Before, slowing down stopped the music for seconds, and
+    // speeding up played all the steps at once that it was behind.
+    {
+        PatternState p{};
+        InitDefaultPatterns(p);
+        p.playing = true;
+        p.swing = 0.0f;
+        Sequencer seq;
+        double beats = 0.0;
+        uint32_t last = 0;
+        const auto play = [&](float bpm, double seconds) {
+            p.bpm = bpm;
+            const int blocks = int(seconds * double(kSampleRate) / double(kControlFrames));
+            for (int i = 0; i < blocks; ++i) {
+                seq.AdvanceBlock(p, kControlFrames, [](const Sequencer::Trigger&) {});
+                beats += double(kControlFrames) / double(kSampleRate) * double(bpm) / 15.0;  // steps
+                CHECK(seq.StepCount() - last <= 1u, "steps %u to %u at once", last, seq.StepCount());
+                last = seq.StepCount();
+                CHECK(std::fabs(seq.Position() - beats) < 0.01, "at step %.3f, not %.3f", seq.Position(), beats);
+                CHECK(std::fabs(double(last) + 0.5 - beats) < 0.51, "step %u at %.3f", last, beats);
+            }
+        };
+        play(124.0f, 60.0);
+        play(60.0f, 2.0);
+        play(200.0f, 2.0);
+        for (int i = 0; i < 300; ++i) play(60.0f + float(i % 140), 0.01);  // turning the knob
+        play(124.0f, 2.0);
+    }
+
     // 5. Sequencer restartCounter resets global step back to 0.
     {
         Sequencer seq;
@@ -1961,6 +2014,62 @@ static void TestStepLocks() {
     }
 }
 
+// Mutes that wait for their bar switch on its first sample, before the notes that start there.
+static void TestMuteAtBar() {
+    constexpr size_t kBar = 16 * 6000;  // at 120 BPM
+    const auto state = std::make_unique<PatternState>();
+    PatternState& pat = *state;
+    pat.playing = true;
+    pat.bpm = 120.0f;
+    for (SeqTrackPattern& track : pat.tracks) track = {};
+    // bar: a note on the first step of the second bar, or one that lasts through both.
+    const auto render = [&](bool bar, int track, uint8_t before, uint8_t after) {
+        for (int t = 0; t < 3; ++t) {
+            SeqTrackPattern& p = pat.tracks[t];
+            p = {};
+            p.length = 32;
+            if (track >= 0 && t != track) continue;
+            SeqStep& step = p.steps[bar ? 16 : 0];
+            step.active = true;
+            step.note = uint8_t(45 + 7 * t);
+            step.gate = uint16_t(bar ? kGateUnits : kMaxGate);
+        }
+        Core c = std::make_unique<AudioCore>();
+        for (int t = 0; t < 3; ++t) {
+            Param(*c, t, kDecay, 1.0f);
+            Param(*c, t, kFxSend, 0.0f);
+            CHECK(c->Send({AudioEvent::Type::Mute, uint8_t(t), 0, before >> t & 1 ? 1.0f : 0.0f}));
+        }
+        c->SetPattern(pat);
+        auto next = std::make_unique<PatternSwitch>();
+        next->muteId = 1, next->muteAtStep = 16, next->silent = after;
+        c->SetPatternSwitch(*next);
+        std::vector<float> out = Render(*c, kBar + 6000);
+        CHECK(c->SwitchedMuteId() == 1 && c->SwitchedId() == 0);
+        return out;
+    };
+    const auto first = [](const std::vector<float>& a, const std::vector<float>& b) {
+        size_t i = 0;
+        while (i < a.size() && a[i] == b[i]) ++i;
+        return i;
+    };
+
+    // Three tracks that sound go out at the bar. Each on its own, so that none hides another.
+    size_t at[3];
+    for (int t = 0; t < 3; ++t) {
+        const auto held = render(false, t, 0, 0), muted = render(false, t, 0, 0x07);
+        CHECK(Peak(held) > 0.01f);
+        at[t] = first(held, muted);
+        CHECK(at[t] >= kBar && at[t] < kBar + 64, "track %d changes at %zu", t + 1, at[t]);  // 48 of the limiter
+    }
+    CHECK(at[0] == at[1] && at[1] == at[2], "%zu %zu %zu", at[0], at[1], at[2]);
+    // Notes that start on the bar: nothing of them is heard from tracks that go out, all of them from
+    // tracks that come in.
+    CHECK(Peak(render(true, -1, 0, 0x07)) == 0.0f);
+    const auto in = render(true, -1, 0x07, 0), on = render(true, -1, 0, 0);
+    CHECK(Peak(on) > 0.01f && first(in, on) == in.size(), "differs at %zu", first(in, on));
+}
+
 int main() {
     EnableFlushToZero();
     TestPitch();
@@ -1976,6 +2085,7 @@ int main() {
     TestDx7();
     TestSequencer();
     TestPatternSwitch();
+    TestMuteAtBar();
     TestLongNotes();
     TestDoublePattern();
     TestHarmony();

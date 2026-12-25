@@ -24,6 +24,9 @@ struct PanelState {
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
+    Overlay holding = Overlay::None;  // MUTE or SOLO is down
+    uint8_t waitingTracks = 0;        // whose MUTE or SOLO changes at the next bar
+    bool waitingMute = false, waitingSolo = false;
     PadMode padMode = PadMode::Pad;
     Overlay overlay = Overlay::None;
     bool fixedVel = false;
@@ -52,9 +55,13 @@ struct PanelState {
     bool macroAssign = false;
     bool dupHeld = false;
     uint16_t padsHeld = 0;    // that play a note or hold a step
+    int8_t namePad = -1;      // on the Name page, the pad with the chosen letter
     bool tapped = false;      // for a moment after each TAP
     bool beat = true;         // the first half of a beat, for lights that blink
     uint16_t shiftPads = 0;   // with SHIFT, these do something. See ui/ShiftPads.h
+    // The 4D encoder pushed to a side moves in a list. Sideways only on some pages, elsewhere that is the track.
+    bool listOpen = false, listSideways = false;
+    bool listUp = false, listDown = false, listLeft = false, listRight = false;  // there is something to go to
     bool canPreview = false;  // the browser has a file to play
     uint8_t activePat = 0;
     int8_t queuedPat = -1;
@@ -95,6 +102,10 @@ public:
 
     // UI thread.
     virtual void ShowPanel(const PanelState& state) = 0;
+
+    // Any thread. 0 while no controller is connected, otherwise a number that is new after each connection: the screens
+    // and lights have to be sent again then.
+    virtual int Connection() const { return 1; }
 };
 
 }  // namespace monad
