@@ -825,3 +825,37 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
   the open one is listed.
 - **With the pad effects on the pads there is no page**, because the right screen shows the effects. On the Name page
   all pads are dim, as their lights are off.
+
+## Sound page (Milestone 10b and 10c): decided overnight, not yet reviewed by the owner
+
+25 December 2026. `docs/PRESETS.md` has the page. What it left open:
+
+- **`PLUG-IN` opens the sound page** and no longer steps through the engines. `ENGINE` above the screen and a push of the
+  4D encoder on `SOUND` still do.
+- **The `TRACK` knob of the old browser is gone.** The track buttons choose the track, and choosing one brings back what
+  was only tried out.
+- **The DX7 list shows one bank at a time** below the factory voices, because only the bank of the highlighted voice is
+  in RAM. Scrolling past its last voice loads the next one.
+- **A sound that is only tried out is not saved.** The project gets the sound that was kept.
+
+## Saved sounds (Milestone 10i): decided overnight, not yet reviewed by the owner
+
+25 December 2026.
+
+- **All saved sounds are in one file, `SOUNDS/mine.sounds`,** in the format of the factory sounds. One write keeps it
+  whole, and it can be copied to another card or edited on a PC.
+- **A saved sound may not have the name of a factory sound of its engine.** A name that is already saved is replaced
+  after a second `OK`.
+- **`FAVOURITE` is only for factory sounds.** Saved sounds are on `MINE` anyway, and a voice of a `.syx` bank has to be
+  saved to be kept.
+- **A `mine.sounds` with something this version does not know is not written over.**
+
+## Pattern files and export (Milestone 8e): decided overnight, not yet reviewed by the owner
+
+25 December 2026.
+
+- **`BUNDLE` moved one step down,** into a new `EXPORT` page with `MIDI` and `STEMS`, because the keys of the `FILE` page
+  were all taken.
+- **No list to load patterns from:** `LOAD FILE` steps through them, which needed no new page.
+- **Stems are rendered on the device,** by a second `AudioCore` on a thread of its own with the loader's low priority.
+  It is written to the card while it renders, so a long song needs no more RAM than a short one.

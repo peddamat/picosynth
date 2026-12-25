@@ -133,7 +133,7 @@ void App::EraseTouched(int encoder) {
     const EngineId engine = EngineId(model_.engine[track].load(relaxed));
     if (view == View::Sampler && engine != EngineId::Sampler && engine != EngineId::SoundFont) return;
     static constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
-    TurnTrackKnob(view == View::Mix ? kMixSlots[encoder] : encoder, encoder, 0.0f);  // ERASE is held, so it clears
+    TurnTrackKnob(view == View::Mix ? kMixSlots[encoder] : SoundKnob(encoder), encoder, 0.0f);  // ERASE is held, so it clears
 }
 
 }  // namespace monad

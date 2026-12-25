@@ -59,7 +59,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |
 | `F10` | `NOTE REPEAT`. `Shift`+`F10`: as an arpeggio |
-| `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
+| `B` | Open or close the sound page. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
@@ -87,11 +87,12 @@ playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRE
 the mixer. `REC` starts at once, with the next sound, or at the next bar, and ends by itself after a number of bars if one
 is set. `KEEP` writes the take to `TAKES` in the sample folder and loads it on the chosen track, cut into slices if you
 like. `DISCARD` drops it. The simulator uses the default input of the computer.
-The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV files,
-SoundFonts and DX7 voices separately and plays each one you stop at before you load it: the first 4 seconds of
-a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`
-banks in the same folder. Up / Down goes through the voices, and the `FILE` knob through the banks. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
-preview on or off, its level, the track, and stereo or mono.
+The sound page (`B`, on the controller `BROWSER` or `PLUG-IN`) works in every view. It has a tab for each of the
+four synth engines, with factory sounds, and a `SAMPLER` tab with WAV files and SoundFonts. DX7 voices from 32-voice
+`.syx` banks in the sample folder are on the `DX7` tab, below the factory voices. Turning to a sound puts it on the
+track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
+and so does leaving the page without keeping it. Files are played as a preview and loaded by `USE IT`. Left / Right
+changes the tab. `docs/PRESETS.md` has the rest.
 The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
 selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
@@ -171,7 +172,7 @@ project list starts an empty one.
 The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
 and what is different in each, track by track. `OPEN COPY` opens the chosen one as a new project, so no file is replaced.
 If the open project was never saved, `VERSIONS` is about the one chosen in the list.
-A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `EXPORT`, then `BUNDLE`, in the
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.

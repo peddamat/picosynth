@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <new>
 #include <sstream>
@@ -132,7 +134,7 @@ static void TestKnobs() {
         Note(*c, 0, 45, true);
         return Render(*c, 24000);
     };
-    for (int slot = 0; slot < kNumParams; ++slot) {
+    for (int slot = 0; slot <= kFxSend; ++slot) {
         const auto low = render(slot, 0.1f), high = render(slot, 0.9f);
         std::vector<float> difference(low.size());
         for (size_t i = 0; i < low.size(); ++i) difference[i] = low[i] - high[i];
@@ -309,6 +311,59 @@ static void TestEngineSwapClicks() {
 }
 
 // The trim of a sound works on top of the mixer's level.
+// The second knob page of DAISY VA. Off, it must not change a single sample.
+static void TestAnalogKnobs() {
+    const auto render = [](float envAmt, float envDecay, float glide, float vel, float velocity, int second = 0) {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kCutoff, 0.35f);
+        Param(*c, 0, kDecay, 1.0f);
+        Param(*c, 0, kEnvAmt, envAmt);
+        Param(*c, 0, kEnvDecay, envDecay);
+        Param(*c, 0, kGlide, glide);
+        Param(*c, 0, kVel, vel);
+        Note(*c, 0, 45, true, velocity);
+        std::vector<float> out = Render(*c, 24000);
+        if (second) {
+            Note(*c, 0, second, true, velocity);
+            out = Render(*c, 4800);
+        }
+        return out;
+    };
+    const auto plain = render(0.0f, kDefaultEnvDecay, 0.0f, 0.0f, 0.8f);
+    CHECK(render(0.0f, 0.9f, 0.0f, 0.0f, 0.8f) == plain, "ENV DECAY alone changes nothing");
+    const auto part = [](const std::vector<float>& x, size_t from) {
+        return std::vector<float>(x.begin() + from, x.begin() + from + 2400);
+    };
+    const auto opened = render(0.6f, 0.2f, 0.0f, 0.0f, 0.8f);
+    // How much of it is high up: the step from sample to sample, compared with the level.
+    const auto bright = [](const std::vector<float>& x) {
+        std::vector<float> d(x.size() - 2);
+        for (size_t i = 0; i < d.size(); ++i) d[i] = x[i + 2] - x[i];  // interleaved stereo
+        return Rms(d) / Rms(x);
+    };
+    CHECK(bright(part(opened, 480)) > 1.3 * bright(part(plain, 480)), "ENV AMT opens the filter");
+    CHECK(std::fabs(Rms(part(opened, 21000)) / Rms(part(plain, 21000)) - 1.0) < 0.05, "and it closes again");
+    CHECK(bright(part(render(0.0f, 0.2f, 0.0f, 0.8f, 1.0f), 480)) >
+          1.2 * bright(part(render(0.0f, 0.2f, 0.0f, 0.8f, 0.2f), 480)), "VEL opens it with velocity");
+    // An octave up: with GLIDE the pitch is still on its way shortly after.
+    const auto pitch = [&](float glide) {
+        Core c = std::make_unique<AudioCore>();
+        const float settings[kNumParams] = {0.33f, 0.0f, 0.0f, 0.0f, 0.8f, 0.0f, 1.0f, 0.0f};
+        for (int p = 0; p <= kFxSend; ++p) Param(*c, 0, p, settings[p]);
+        Param(*c, 0, kGlide, glide);
+        Note(*c, 0, 45, true);
+        const double first = MeasureHz(Render(*c, 24000), 110.0);
+        CHECK(std::fabs(first - 110.0) < 1.0, "the first note does not slide");
+        Note(*c, 0, 45, false);
+        Note(*c, 0, 57, true);
+        Render(*c, 48000);
+        return MeasureHz(Render(*c, 24000), 220.0);
+    };
+    CHECK(std::fabs(pitch(1.0f) - 220.0) < 2.0, "it arrives");
+    const auto slid = render(0.0f, 0.2f, 1.0f, 0.0f, 0.8f, 57), jumped = render(0.0f, 0.2f, 0.0f, 0.0f, 0.8f, 57);
+    CHECK(slid != jumped, "GLIDE slides");
+}
+
 static void TestTrim() {
     const auto level = [](float trimDb) {
         Core c = std::make_unique<AudioCore>();
@@ -323,7 +378,8 @@ static void TestTrim() {
 }
 
 // The loudest 400 ms of a sound in dB, and its highest sample.
-static void Measure(const Sound& sound, double& loudness, float& peak) {
+static void Measure(const Sound& sound, double& loudness, float& peak, std::vector<float>* heard = nullptr,
+                    double* tail = nullptr) {
     Core c = std::make_unique<AudioCore>();
     if (sound.hasPatch)
         CHECK(c->BeginSwap<Dx7Voice>(0, sound.params, sound.patch));
@@ -346,10 +402,52 @@ static void Measure(const Sound& sound, double& loudness, float& peak) {
         out.insert(out.end(), off.begin(), off.end());
     }
     peak = Peak(out);
+    if (tail) {  // seconds until the last note has fallen below -60 dB, 6 if it has not by then
+        const std::vector<float> rest = Render(*c, 6 * kSampleRate);
+        size_t last = 0;
+        for (size_t i = 0; i < rest.size(); ++i)
+            if (std::fabs(rest[i]) > 0.001f) last = i;
+        *tail = double(last) / kSampleRate;
+        out.insert(out.end(), rest.begin(), rest.begin() + std::min(rest.size(), last + 4800));
+    }
+    if (heard) *heard = out;
     double most = 0.0;
     for (size_t at = 0; at + 19200 <= out.size(); at += 2400)
         most = std::max(most, Rms(std::vector<float>(out.begin() + at, out.begin() + at + 19200)));
     loudness = 20.0 * std::log10(most + 1e-12);
+}
+
+// audio_test sounds FOLDER: every factory sound as a WAV file, to listen to, and a line with its level. The
+// levels are what tools/make_sounds.py sets the trims from.
+static int RenderSounds(const std::string& folder) {
+    SoundList list;
+    CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None);
+    std::filesystem::create_directories(std::filesystem::u8path(folder));
+    for (const Sound& s : list.sounds) {
+        double loudness = 0.0, tail = 0.0;
+        float peak = 0.0f;
+        std::vector<float> heard;
+        Measure(s, loudness, peak, &heard, &tail);
+        const char* const engine = s.engine == EngineId::DaisyVa     ? "daisy"
+                                   : s.engine == EngineId::Plaits    ? "plaits"
+                                   : s.engine == EngineId::DaisyDrum ? "drum"
+                                                                     : "dx7";
+        std::printf("level\t%s\t%s\t%.2f\t%.4f\t%g\ttail %.2f s\n", engine, s.name.c_str(), loudness, double(peak),
+                    double(s.trim), tail);
+        std::string wav = "RIFF";
+        const auto put = [&](uint32_t value, int bytes) {
+            for (int i = 0; i < bytes; ++i) wav += char(value >> (8 * i) & 255);
+        };
+        put(uint32_t(36 + heard.size() * 2), 4);
+        wav += "WAVEfmt ";
+        put(16, 4), put(1, 2), put(1, 2), put(kSampleRate, 4), put(kSampleRate * 2, 4), put(2, 2), put(16, 2);
+        wav += "data";
+        put(uint32_t(heard.size() * 2), 4);
+        for (float v : heard) put(uint32_t(int(std::lround(std::max(-1.0f, std::min(1.0f, v)) * 32767.0f))), 2);
+        const auto path = std::filesystem::u8path(folder) / std::filesystem::u8path(std::string(engine) + " " + s.name + ".wav");
+        std::ofstream(path, std::ios::binary) << wav;
+    }
+    return 0;
 }
 
 // Every factory sound is audible, does not clip, and is about as loud as the others, so that auditioning
@@ -368,7 +466,8 @@ static void TestFactorySounds() {
         float peak = 0.0f;
         Measure(s, loudness, peak);
         const std::string what = std::string(EngineName(s.engine)) + " " + s.name;
-        CHECK(loudness > kQuietest && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
+        // A short knock cannot be turned up further once its peak is near full scale.
+        CHECK(loudness > kQuietest - (peak > 0.8f ? 3.0 : 0.0) && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
         CHECK(peak < 0.89f, "%s peaks at %.2f", what.c_str(), double(peak));
     }
     for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::DaisyDrum, EngineId::MsfaDx7})
@@ -2556,8 +2655,10 @@ static void TestTestTone() {
     CHECK(peak[2][0] == 0.0f && peak[2][1] == 0.0f);
 }
 
-int main() {
+int main(int argc, char** argv) {
     EnableFlushToZero();
+    if (argc == 3 && std::strcmp(argv[1], "sounds") == 0) return RenderSounds(argv[2]);
+    TestFactorySounds();  // first, as `sounds` renders them: the noise of the physical models starts the same
     TestTestTone();
     TestPitch();
     TestKnobs();
@@ -2567,6 +2668,7 @@ int main() {
     TestEngineSwap();
     TestEngineSwapClicks();
     TestEngineSwapThreaded();
+    TestAnalogKnobs();
     TestPlaits();
     TestSixOpNames();
     TestChiptuneEnds();
@@ -2591,7 +2693,6 @@ int main() {
     TestClouds();
     TestMixer();
     TestTrim();
-    TestFactorySounds();
     TestStringLoudness();
     TestPump();
     TestMasterThrows();

@@ -259,7 +259,7 @@ void App::MissingAction(Action action) {
         skipped_ |= tracks;
     } else if (missingChoice_ >= missingCount_) {
         // Through all files. What is loaded there on this track settles it.
-        SetBrowserType(IsSoundFontName(missingName_) ? BrowserState::Sf2 : BrowserState::Wav);
+        SetSoundTab(BrowserState::Files);
         model_.overlay.store(uint8_t(Overlay::Browser), std::memory_order_relaxed);
         bankName_[0] = 0;
         PublishSampler();

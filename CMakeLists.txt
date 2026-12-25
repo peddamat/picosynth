@@ -50,8 +50,9 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp
-    src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
-    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp
+    src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp
+    src/app/StemRender.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
+    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp src/app/SoundPage.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
     src/app/Arpeggio.cpp src/ui/ArpView.cpp

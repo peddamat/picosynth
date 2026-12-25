@@ -87,7 +87,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     for (int v = 0; v < 4; ++v)
         light(Button(int(Button::ViewSound) + v), (s.overlay == Overlay::None || heldPage) && s.view == v);
     light(Button::Browser, s.overlay == Overlay::Browser);
-    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions ||
+    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Export || s.overlay == Overlay::Versions ||
                             s.overlay == Overlay::Name || s.overlay == Overlay::Missing);
     light(Button::Settings, s.overlay == Overlay::Settings);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
@@ -121,7 +121,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Duplicate);
     light(Button::Select, s.songChain);
     light(Button::Shift);
-    light(Button::Engine);
+    light(Button::Engine, s.overlay == Overlay::Browser);
     light(Button::Mute, (s.mutedTracks & track) != 0);
     light(Button::Solo, (s.soloTracks & track) != 0);
     // A change that waits for the bar, after the button was let go.

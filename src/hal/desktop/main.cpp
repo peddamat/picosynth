@@ -22,6 +22,9 @@ static int Usage() {
         "  --no-audio        run without a sound card\n"
         "  --samples FOLDER  where the SAMPLER view looks for WAV and SF2 files (default: samples)\n"
         "  --projects FOLDER where projects are saved (default: projects)\n"
+        "  --export FOLDER   where MIDI and stems are exported to (default: exports)\n"
+        "  --patterns FOLDER where pattern files are (default: patterns)\n"
+        "  --sounds FOLDER   where saved sounds are kept (default: sounds)\n"
         "  --bundles FOLDER  where bundles are made: a project with its samples (default: bundles)\n"
         "  --settings FILE   where the settings of the SETTINGS page are kept (default: monad-pico.conf)\n"
         "  --new             start with a new project, not with the last one\n"
@@ -39,6 +42,9 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "samples";
     std::string projects = "projects";
+    std::string sounds = "sounds";
+    std::string exports = "exports";
+    std::string patterns = "patterns";
     bool continueLast = true;
     std::string bundles = "bundles", settings = "monad-pico.conf";
     for (int i = 1; i < argc; ++i) {
@@ -52,6 +58,12 @@ int main(int argc, char** argv) {
             samples = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
             projects = argv[++i];
+        } else if (is("--export") && i + 1 < argc) {
+            exports = argv[++i];
+        } else if (is("--patterns") && i + 1 < argc) {
+            patterns = argv[++i];
+        } else if (is("--sounds") && i + 1 < argc) {
+            sounds = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
         } else if (is("--settings") && i + 1 < argc) {
@@ -83,6 +95,9 @@ int main(int argc, char** argv) {
     auto app = std::make_unique<App>(mk3);
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
+    app->SetSoundFolder(sounds);
+    app->SetExportFolder(exports);
+    app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);

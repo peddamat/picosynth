@@ -852,6 +852,8 @@ static std::string DescribeProject(const ProjectData& p) {
         const ProjectTrack& track = p.tracks[t];
         add("track %d %s pattern %d", t + 1, EngineName(track.engine), track.activePattern + 1);
         for (int i = 0; i < kNumParams; ++i) {
+            // As the file has it, so that projects from before these knobs read as they did.
+            if (i >= kEnvAmt && track.params[i] == DefaultParam(track.engine, t, i)) continue;
             FormatParam(track.engine, i, track.params[i], text, sizeof text);
             add(", %s %s", ParamName(track.engine, i), text);
         }
@@ -940,6 +942,12 @@ static void TestProjectFormat() {
         const std::string again = WriteProject(*read);
         CHECK(ReadProject(again, *read) == LoadError::None && WriteProject(*read) == again);
     }
+
+    // The name of the sound of a track.
+    std::snprintf(back->tracks[4].sound, sizeof back->tracks[4].sound, "Rubber \"Bass\"");
+    auto named = std::make_unique<ProjectData>();
+    CHECK(ReadProject(WriteProject(*back), *named) == LoadError::None && !named->fromNewer);
+    CHECK(std::string(named->tracks[4].sound) == "Rubber \"Bass\"");
 
     const std::string head = "monad-project 1\n";
     const auto read = [&](const std::string& lines) { return ReadProject(lines, *back); };
@@ -1048,6 +1056,17 @@ static void TestProjectFormat() {
     CHECK(std::fabs(back->macros[0].targets[0].rest - 0.6f) < 1e-6f && std::fabs(back->macros[1].targets[0].rest - 0.6f) < 1e-6f);
     CHECK(back->macros[0].targets[1].slot == kLockLevel && back->macros[0].targets[1].rest == 0.2f);
     CHECK(WriteProject(ProjectData()).find("macro") == std::string::npos, "older programs can save a project without macros");
+
+    // The second knobs of DAISY VA are left out while off, and locks on them come back.
+    auto second = std::make_unique<ProjectData>();
+    CHECK(WriteProject(*second).find("envamt") == std::string::npos);
+    second->tracks[0].params[kEnvAmt] = 0.5f;
+    second->tracks[0].params[kGlide] = 0.25f;
+    SetLock(second->tracks[0].patterns[0].steps[0], kVel, 0.2f);
+    auto again = std::make_unique<ProjectData>();
+    CHECK(ReadProject(WriteProject(*second), *again) == LoadError::None && !again->fromNewer);
+    CHECK(again->tracks[0].params[kEnvAmt] == 0.5f && again->tracks[0].params[kGlide] == 0.25f);
+    CHECK(FindLock(again->tracks[0].patterns[0].steps[0], kVel));
 
     // Every step of every knob that has steps comes back as the same one.
     for (int engine = 0; engine < kNumEngines; ++engine)

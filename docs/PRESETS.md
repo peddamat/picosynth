@@ -57,7 +57,9 @@ flowchart LR
 | Knob `ENGINE` | The tabs: `ANALOG`, `PLAITS`, `DRUM`, `DX7`, `SAMPLER`, `MINE` |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
 | Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |
-| `SAVE MINE`, `FAVOURITE`, tab `MINE` | Dim until 10i |
+| `SAVE MINE` | Keeps the sound of the track (also what was only tried out) and asks for its name. It is then on `MINE` |
+| `SHIFT` + `FAVOURITE` | Puts a factory sound on `MINE` too, or takes it off |
+| `SHIFT` + `DELETE`, twice | On `MINE`, deletes a saved sound. Tracks that have it keep their knobs |
 
 - **The lists.** Each synth tab lists its sounds. `PLAITS` lists our sounds first and the 24 models below them, each
   model a sound with default knobs. `DX7` lists our voices, then the voices of the `.syx` banks under the bank's name.
@@ -107,8 +109,9 @@ The first line is `monad-sounds 1` and the last `end`. `PROJECT_FORMAT.md` has t
 sound engine=plaits category=bass name="Rubber Bass" model=modal harmonics=0.4 timbre=0.55 morph=0.3 cutoff=0.8 reso=0.2 decay=0.5 trim=-3 about="Short and round."
 ```
 
-`category` is shown beside the name in the list, and `about` is the line on the right screen. A DX7 sound adds `dx7=` with the 128 bytes, as the `patch` record does. User sounds (later) are the same lines in files
-under `SOUNDS/`.
+`category` is shown beside the name in the list, and `about` is the line on the right screen. A DX7 sound adds `dx7=` with the 128 bytes, as the `patch` record does. Saved sounds are the same lines in
+`SOUNDS/mine.sounds` (`/mnt/sd/SOUNDS` on the device, `sounds` in the simulator, or `--sounds`), and the favourites are
+in `SOUNDS/favourites.txt`, one `engine number, tab, name` per line.
 
 A project adds `sound="Rubber Bass"` and `trim=-3` to its `track` record. The name is only for the title and the
 list's dot. The knobs stay in `param` and the trim in `track`, so a changed or removed factory sound never changes a song. An older program loads such a project, says that it
@@ -129,9 +132,9 @@ does not know everything in it, and saves a new file.
    built-in factory list with an `Init` sound per synth engine, and the render test (`audio_test`), which wants the
    loudest 400 ms within -21.5 dB ± 3 and peaks below -1 dB. It measures plain RMS, so a low bass counts as louder
    than it is heard: 10h has to judge the trims by ear too.
-2. **10b.** The sound page with the synth tabs: audition, `USE IT`, `UNDO`, `DONE`, name on the `SOUND` view and in
-   projects. Needs 11b.
-3. **10c.** The `SAMPLER` tab and the `.syx` voices. The page replaces the old `BROWSER`.
+2. **10b. Done** (25 December 2026). The sound page with the synth tabs: audition, `USE IT`, `UNDO`, `DONE`, name on
+   the `SOUND` view and in projects. The logic is in `src/app/SoundPage.cpp`. **Not tried on the MK3.**
+3. **10c. Done** (25 December 2026). The `SAMPLER` tab and the `.syx` voices. The page replaces the old `BROWSER`.
 4. **10d. Done** ([PR #47](https://github.com/peddamat/picosynth/pull/47), merged 24 December 2026). The `DAISY DRUM`
    kick was a click because DaisySP's port scales two of its values wrongly. It is now Plaits' 808 kick. The closed
    and open hi-hat had the same kind of fault and are now Plaits' too. The snare is unchanged: its filter values look
@@ -140,13 +143,13 @@ does not know everything in it, and saves a new file.
 6. **10f. Done** (25 December 2026). Plaits `CHIPTUNE` notes ended neither by themselves nor when let go: the wrapper
    left the speed of the model's own envelope at 0. It now follows `DECAY`, with a short release. Existing songs that
    use `CHIPTUNE` sound different. **Not yet heard.**
-7. **10g.** Upgrade `DAISY VA` (below).
+7. **10g. Done** (25 December 2026). `DAISY VA` has `ENV AMT`, `ENV DECAY`, `GLIDE` and `VEL` (below). Projects
+   leave them out while they are off. **Not yet heard**, and the CPU cost on the board is not measured.
 8. **10h.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
    them to WAV files, and the texts for the 24 Plaits models. Claude writes and measures the sounds, but cannot hear
    them. **The owner listens and rejects.** Comes after 10e to 10g, which change what the sounds can do. Kits tried
    before 10d have to be redone.
-9. **10i. Later:** `SAVE MINE`, the `MINE` tab and `FAVOURITE`. Saved sounds go to `SOUNDS/`, named on the name page of
-   task 11g.
+9. **10i. Done** (25 December 2026). `SAVE MINE`, the `MINE` tab, `FAVOURITE` and `DELETE`. **Not tried on the MK3.**
 
 10d changed how existing projects and demo songs sound, and 10f will too. 10g must not.
 

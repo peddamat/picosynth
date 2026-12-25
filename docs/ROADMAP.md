@@ -22,7 +22,7 @@ Each task should keep all tests passing and add tests of its own.
 | 7. Tracker synth engines | Tables and new engines (`TRACKER_ENGINES_PLAN.md`) | The owner's answer | Not started, plan proposed |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
-| 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
+| 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a to 10g and 10i done |
 | 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done**, 11a to 11m of `UI_PLAN.md`, all merged. To be tried on the MK3 (section 5 there) |
 
 ## What is next
@@ -193,7 +193,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    `BANK` / `PRESET` / `DETUNE` / `STEREO`. `.sf2` files load like WAV files, and the left screen lists
    their presets. Measured on the board in 16-frame blocks: 4 notes with two filtered layers each take
    4.8 % CPU (8.7 % peak), 1 note 2.1 % (3.1 % peak).
-4. **4d. `BROWSER` overlay:** **Done.** Separate `WAV` and `SF2` lists, and a preview while scrolling.
+4. **4d. `BROWSER` overlay:** **Done.** Since Milestone 10 it is the sound page (`docs/PRESETS.md`): WAV and SF2 files are
+   its `SAMPLER` tab, with a preview while scrolling, and `.syx` voices are on the `DX7` tab.
    Pushing the 4D encoder loads the file on the current track and leaves the browser open.
    `SHIFT` + `BROWSER` plays the preview again. Works on the MK3, the web page and the simulator (`B`).
    This task also corrected the button LED table, whose byte numbers from 3b were wrong
@@ -281,7 +282,9 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
    The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
    found and is not fixed yet. 6b-5 copies them to the card.
-5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
+5. **8e. Done** (25 December 2026): saved sounds (10i), pattern files with `SAVE FILE` and `LOAD FILE` on the
+   `PATTERN` page, and `EXPORT` on the `FILE` page: `BUNDLE`, `MIDI` and `STEMS` (`PROJECT_FORMAT.md`, "Export").
+   **To be tried on the board:** how long stems take, and that the sound does not drop out meanwhile.
 
 ## Milestone 9: Longer patterns and notes (in progress, one PR per task)
 

@@ -33,6 +33,7 @@ constexpr const char* kEngineParams[][4] = {
     {"tune", "length", "punch", "noise"},      {"algo", "ratio", "index", "feedback"},
     {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"}};
 constexpr const char* kTrackParams[] = {"cutoff", "reso", "decay", "fxsend"};
+constexpr const char* kSecondParams[] = {"envamt", "envdecay", "glide", "vel"};
 constexpr const char* kMixerLocks[] = {"level", "pan", "sendb"};
 constexpr const char* kFx[] = {
     "clouds.position", "clouds.size", "clouds.density", "clouds.texture", "clouds.mode", "clouds.pitch",
@@ -63,7 +64,7 @@ constexpr const char* kScales[] = {"chromatic", "major", "minor", "dorian", "min
                                    "harmonic-minor"};
 constexpr const char* kChords[] = {"triad", "7th", "sus2", "sus4", "power"};
 static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof kEngineParams[0] == size_t(kNumEngines) &&
-                  4 + CountOf(kTrackParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
+                  4 + CountOf(kTrackParams) + CountOf(kSecondParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
                   CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
                   CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
                   CountOf(kRates) == int(RepeatRate::Count) && CountOf(kArpOrders) == int(ArpOrder::Count) &&
@@ -75,6 +76,7 @@ static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof 
 
 const char* SlotName(EngineId engine, int slot) {
     if (slot >= kNumParams) return kMixerLocks[slot - kNumParams];
+    if (slot >= kEnvAmt) return kSecondParams[slot - kEnvAmt];
     return slot >= 4 ? kTrackParams[slot - 4] : kEngineParams[int(engine)][slot];
 }
 
@@ -391,6 +393,7 @@ void Reader::Track(const Field& f, ProjectTrack& track) {
     else if (f.name == "sendb") Float(f.value, track.sendB, 0.0f, 1.0f);
     else if (f.name == "pump") Float(f.value, track.pump, 0.0f, 1.0f);
     else if (f.name == "trim") Float(f.value, track.trim, -kMaxTrimDb, kMaxTrimDb);
+    else if (f.name == "sound") Text(f.value, track.sound);
     else Newer();
 }
 
@@ -713,7 +716,7 @@ bool ReadSound(const std::string& line, SoundList& list) {
         sound.patch = track.patch;
         sound.hasPatch = true;
     }
-    for (int i = 0; i < kFxSend; ++i)
+    for (int i = 0; i < kNumParams; ++i)
         sound.params[i] = patch && i < 4 ? Dx7PatchParam(sound.patch, i) : DefaultParam(sound.engine, 0, i);
 
     bool good = true;
@@ -728,9 +731,9 @@ bool ReadSound(const std::string& line, SoundList& list) {
             good &= ParseFloat(f.value, sound.trim, -kMaxTrimDb, kMaxTrimDb);
         } else {
             int slot = 0;
-            while (slot < kFxSend && f.name != SlotName(sound.engine, slot)) ++slot;
+            while (slot < kNumParams && (slot == kFxSend || f.name != SlotName(sound.engine, slot))) ++slot;
             Choice choice;
-            if (slot == kFxSend) list.fromNewer = true;
+            if (slot == kNumParams) list.fromNewer = true;
             else if (!ChoiceOf(sound.engine, slot, choice)) good &= ParseFloat(f.value, sound.params[slot], 0.0f, 1.0f);
             else {
                 // The reader of projects knows how choices are stored.
@@ -897,11 +900,14 @@ std::string WriteProject(const ProjectData& p) {
             line.Float("sendb", track.sendB);
             line.Float("pump", track.pump);
             if (track.trim != 0.0f) line.Float("trim", track.trim);  // so older programs still know everything
+            if (track.sound[0]) line.Text("sound", track.sound);
         }
         {
             LineWriter line(out, "param", {t + 1});
             for (int i = 0; i < kNumParams; ++i) {
                 Choice choice;
+                // So that older programs still know everything in a file that does not use them.
+                if (i >= kEnvAmt && track.params[i] == DefaultParam(track.engine, t, i)) continue;
                 if (ChoiceOf(track.engine, i, choice)) line.Pick(SlotName(track.engine, i), choice, track.params[i]);
                 else line.Float(SlotName(track.engine, i), track.params[i]);
             }
@@ -954,6 +960,34 @@ LoadError ReadSounds(const std::string& text, SoundList& list) {
         return LoadError::BadProject;
     list = std::move(parsed);
     return LoadError::None;
+}
+
+std::string WriteSounds(const SoundList& list) {
+    std::string out = "monad-sounds " + std::to_string(kSoundsVersion) + "\n";
+    for (const Sound& sound : list.sounds) {
+        LineWriter line(out, "sound");
+        line.Add("engine", kEngines[int(sound.engine)]);
+        if (!sound.category.empty()) line.Text("category", sound.category.c_str());
+        line.Text("name", sound.name.c_str());
+        for (int i = 0; i < kNumParams; ++i) {
+            Choice choice;
+            if (i == kFxSend) continue;
+            if (i >= kEnvAmt && sound.params[i] == DefaultParam(sound.engine, 0, i)) continue;
+            if (ChoiceOf(sound.engine, i, choice)) line.Pick(SlotName(sound.engine, i), choice, sound.params[i]);
+            else line.Float(SlotName(sound.engine, i), sound.params[i]);
+        }
+        if (sound.trim != 0.0f) line.Float("trim", sound.trim);
+        if (sound.hasPatch) {
+            std::string hex;
+            for (uint8_t b : sound.patch.bytes) {
+                hex += "0123456789abcdef"[b >> 4];
+                hex += "0123456789abcdef"[b & 15];
+            }
+            line.Add("dx7", hex);
+        }
+        if (!sound.about.empty()) line.Text("about", sound.about.c_str());
+    }
+    return out + "end\n";
 }
 
 LoadError ReadProject(const std::string& text, ProjectData& project) {

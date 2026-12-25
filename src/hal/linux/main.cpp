@@ -88,6 +88,9 @@ int Usage(FILE* out) {
                  "  --periods N   audio buffer, 2-8 periods of 128 frames (default: shortest that opens)\n"
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
+                 "  --export DIR  where MIDI and stems are exported to (default /mnt/sd/EXPORT)\n"
+                 "  --patterns DIR where pattern files are (default /mnt/sd/PATTERNS)\n"
+                 "  --sounds DIR  where saved sounds are kept (default /mnt/sd/SOUNDS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
                  "  --demos DIR   demo songs that are copied into the folder of the bundles once\n"
                  "                (default /usr/share/picosynth/demos, which only the image has)\n"
@@ -113,6 +116,9 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
+    std::string sounds = "/mnt/sd/SOUNDS";
+    std::string exports = "/mnt/sd/EXPORT";
+    std::string patterns = "/mnt/sd/PATTERNS";
     bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
     std::string demos = "/usr/share/picosynth/demos";
@@ -150,6 +156,12 @@ int main(int argc, char** argv) {
             samples = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
             projects = argv[++i];
+        } else if (is("--export") && i + 1 < argc) {
+            exports = argv[++i];
+        } else if (is("--patterns") && i + 1 < argc) {
+            patterns = argv[++i];
+        } else if (is("--sounds") && i + 1 < argc) {
+            sounds = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
         } else if (is("--demos") && i + 1 < argc) {
@@ -216,6 +228,9 @@ int main(int argc, char** argv) {
     auto app = std::make_unique<App>(*backend);
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
+    app->SetSoundFolder(sounds);
+    app->SetExportFolder(exports);
+    app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
     app->SetDemoFolder(demos);
     app->SetContinueLast(continueLast);

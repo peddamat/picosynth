@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "core/Config.h"
 #include "engine/Params.h"
 
 namespace monad {
@@ -20,19 +21,25 @@ void DaisyVoice::Init(float sampleRate) {
     detune_.Reset(0.0f);
     fold_.Reset(0.0f);
     subLevel_.Reset(0.0f);
-    note_ = 45.0f;
+    note_ = gliding_ = 45.0f;
     pitchBend_ = 0.0f;
     noteHz_ = 110.0f;
+    glide_ = 0.0f;
+    played_ = false;
 }
+
+void DaisyVoice::UpdatePitch() { noteHz_ = 440.0f * std::exp2((gliding_ + pitchBend_ - 69.0f) / 12.0f); }
 
 void DaisyVoice::NoteOn(uint8_t note, float) {
     note_ = float(note);
-    noteHz_ = 440.0f * std::exp2((note_ + pitchBend_ - 69.0f) / 12.0f);
+    if (!played_ || GlideSeconds(glide_) <= 0.0f) gliding_ = note_;
+    played_ = true;
+    UpdatePitch();
 }
 
 void DaisyVoice::SetPitchBend(float semitones) {
     pitchBend_ = semitones;
-    noteHz_ = 440.0f * std::exp2((note_ + pitchBend_ - 69.0f) / 12.0f);
+    UpdatePitch();
 }
 
 // The envelope in TrackStrip ends the note. The oscillators run freely.
@@ -44,11 +51,20 @@ void DaisyVoice::SetParam(int slot, float v) {
         case kDetune: detune_.Set(v); break;
         case kFold: fold_.Set(v); break;
         case kSub: subLevel_.Set(v); break;
+        case kGlide: glide_ = v; break;
         default: break;
     }
 }
 
 void DaisyVoice::Process(float* out, size_t frames) {
+    if (gliding_ != note_) {
+        const float seconds = GlideSeconds(glide_);
+        // A third of the time as time constant: 95 % of the way is done when GLIDE says.
+        const float part = seconds > 0.0f ? 1.0f - std::exp(-3.0f * float(frames) / (seconds * float(kSampleRate))) : 1.0f;
+        gliding_ += (note_ - gliding_) * part;
+        if (std::fabs(note_ - gliding_) < 0.01f) gliding_ = note_;
+        UpdatePitch();
+    }
     // SHAPE sweeps triangle -> saw -> square -> narrow pulse without a jump.
     const float shape = shape_.Step();
     const float waveshape = std::fmin(shape * 1.5f, 1.0f);

@@ -75,6 +75,10 @@ void App::NameArrow(int direction) {
 
 void App::NameAction(Action action) {
     NameState& naming = sampler_.naming;
+    if (naming.saving) {
+        SaveNamed(action);
+        return;
+    }
     const auto close = [this] { model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); };
     if (action == Action::NameCancel) {
         close();

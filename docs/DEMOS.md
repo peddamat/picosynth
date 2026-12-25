@@ -56,7 +56,7 @@ by itself: to stay in one place, switch `SONG` off.
 | Ninety-Cent Strut | `KEYBOARD` on track 7 to solo. `STEP` on track 3 edits the drums. Smart Strip `MOD` on track 4 as a wah. `TAP` |
 | Zinc Roof Relay | `KEYBOARD` on track 5, Smart Strip `PITCH`. Turn up `SEND B` on the chords. Transpose the bass with `SHIFT` + pads 13-16 |
 | Slow Lanterns | `SCENE` + pads, with `CHANGE AT` off. `PATTERN` on tracks 4 and 5, which have odd lengths. `STORE NOW`, then save |
-| Veranda Season | Change scenes at the half bar. `COPY` and `MOVE TO` on the Song page. Load another SoundFont in `BROWSER`. `SHIFT` + `BUNDLE` |
+| Veranda Season | Change scenes at the half bar. `COPY` and `MOVE TO` on the Song page. Load another SoundFont in `BROWSER`. `BUNDLE` (under `SHIFT` + `EXPORT`) |
 | Mango Pulse | Jump between build and chorus at the quarter note. Load DX7 `.syx` voices in `BROWSER`. `DUPLICATE` + pad on `PATTERN` |
 | Masquerade of Moths | Scenes 7 and 8 are not in the chain. Turn `BANK` on track 6. `LOCK`, change knobs, `LOCK` again |
 | Velvet Turnstile | Scene 8 is not in the chain. `BANK` on track 4. Another `ENGINE` on track 3. Another WAV on track 2 keeps the rhythm |

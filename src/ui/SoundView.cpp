@@ -28,11 +28,12 @@ Color Ink(const UiState& s) { return s.muted ? kFaint : Accent(s); }
 // A finger on a knob names it and says what else moves it.
 Title TouchedTitle(const UiState& s) {
     const Knob knob = KnobOf(s, s.touchedEncoder);
+    const int slot = SoundSlot(s.view, s.engine, s.soundPage, s.touchedEncoder);
     const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
     int steps = 0, macros = 0, macro = 0;
-    for (int i = 0; i < kSeqSteps && i < track.length; ++i) steps += FindLock(track.steps[i], s.touchedEncoder) != nullptr;
+    for (int i = 0; i < kSeqSteps && i < track.length; ++i) steps += FindLock(track.steps[i], slot) != nullptr;
     for (int i = 0; i < kNumMacros; ++i)
-        if (FindTarget(s.macros.macros[i], s.track, s.touchedEncoder) >= 0) ++macros, macro = i + 1;
+        if (FindTarget(s.macros.macros[i], s.track, slot) >= 0) ++macros, macro = i + 1;
     char byMacro[24] = "";
     if (macros == 1) std::snprintf(byMacro, sizeof byMacro, "macro %d", macro);
     if (macros > 1) std::snprintf(byMacro, sizeof byMacro, "%d macros", macros);
@@ -71,6 +72,18 @@ Title TitleOf(const UiState& s, int screen) {
     }
     std::snprintf(t.text, sizeof t.text, "%s", EngineTitle(s.engine));
     const SamplerState* files = s.sampler;
+    // A sound that was chosen names the track, with * once a knob has been turned.
+    const bool named = files && files->soundName[0];
+    bool edited = false;
+    for (int p = 0; named && files->soundKnown && p < kNumParams; ++p)
+        edited |= p != kFxSend && std::fabs(files->soundParams[p] - s.params[p]) > 0.002f;
+    const char* const star = edited ? " *" : "";
+    if (s.engine == EngineId::DaisyVa && s.view == View::Sound)
+        std::snprintf(t.detail, sizeof t.detail, "%s%s%s%d of 2", named ? files->soundName : "knobs ", star,
+                      named ? "  " : "", s.soundPage + 1);
+    else if (named)
+        std::snprintf(t.detail, sizeof t.detail, "%s%s", files->soundName, star);
+    if (named) return t;
     if (s.engine == EngineId::Plaits)
         std::snprintf(t.detail, sizeof t.detail, "%s", PlaitsModelName(PlaitsModelIndex(s.params[0])));
     else if (files && s.engine == EngineId::MsfaDx7)
@@ -83,9 +96,10 @@ Title TitleOf(const UiState& s, int screen) {
     return t;
 }
 
-Knob KnobOf(const UiState& s, int slot) {
+Knob KnobOf(const UiState& s, int encoder) {
     // On the SAMPLER view the knobs only work on an engine that plays files.
     if (s.view == View::Sampler && s.engine != EngineId::Sampler && s.engine != EngineId::SoundFont) return {};
+    const int slot = SoundSlot(s.view, s.engine, s.soundPage, encoder);
     Knob k = slot < 4 ? MakeKnob(ParamName(s.engine, slot), s.params[slot], Steps(s.engine, slot), Bipolar(s.engine, slot))
                       : MakeKnob(ParamName(s.engine, slot), s.params[slot]);
     if (s.engine == EngineId::SoundFont && s.sampler)
@@ -159,6 +173,19 @@ void DrawFilter(Framebuffer& fb, const UiState& s, int) {
     for (int i = 0; i < kPoints; ++i)
         points[i] = {float(kFilter.x) + float(i) * 2.0f, height(20.0f * std::pow(1000.0f, float(i) / float(kPoints - 1)))};
     Curve(fb, points, kPoints, kFloor, Ink(s));
+    // Where the filter envelope opens to at full velocity.
+    const float amount = s.engine == EngineId::DaisyVa ? std::min(1.0f, s.params[kEnvAmt] + s.params[kVel]) : 0.0f;
+    if (amount > 0.0f) {
+        const float opened = CutoffHz(std::min(1.0f, s.params[kCutoff] + amount));
+        Point open[kPoints];
+        for (int i = 0; i < kPoints; ++i) {
+            const float hz = 20.0f * std::pow(1000.0f, float(i) / float(kPoints - 1));
+            const float w = hz / opened, a = 1.0f - w * w, b = damping * w;
+            const float db = -10.0f * std::log10(a * a + b * b);
+            open[i] = {points[i].x, std::min(kFloor + 2.0f, std::max(float(kFilter.y) + 24.0f, kFlat - db * kPxPerDb))};
+        }
+        fb.Polyline(open, kPoints, 1.5f, kDim);
+    }
     fb.RoundCorners(kFilter, kRadius, kBlack);
     fb.Disc(column(cutoff), height(cutoff), 6.0f, kPanel);
     fb.Disc(column(cutoff), height(cutoff), 4.0f, kText);
@@ -176,6 +203,11 @@ void DrawEnvelope(Framebuffer& fb, const UiState& s, int) {
     const float end = holds ? kEnd : std::min(kEnd, kStart + DecaySeconds(s.params[kDecay]) * kPxPerSecond);
     const Point line[2] = {{kStart, kPeak}, {end, holds ? kPeak : kFloor}};
     Curve(fb, line, 2, kFloor, Ink(s));
+    if (s.engine == EngineId::DaisyVa && s.params[kEnvAmt] + s.params[kVel] > 0.0f) {  // how fast the filter closes
+        const float closed = std::min(kEnd, kStart + DecaySeconds(s.params[kEnvDecay]) * kPxPerSecond);
+        const Point filter[2] = {{kStart, kPeak}, {closed, kFloor}};
+        fb.Polyline(filter, 2, 1.5f, kText);
+    }
     fb.RoundCorners(kEnvelope, kRadius, kBlack);
 }
 

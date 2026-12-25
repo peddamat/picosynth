@@ -35,6 +35,7 @@ void TrackStrip::Reset() {
         f->SetDrive(0.3f);
     }
     envelope_ = 0.0f;
+    filterEnv_ = 0.0f;
     peak_ = 0.0f;
     attackStep_ = 0.0f;
     released_ = false;
@@ -50,6 +51,8 @@ void TrackStrip::NoteOn(float velocity) {
     attackStep_ = std::fabs(peak_ - envelope_) / (kAttackSeconds * sampleRate_) + 1e-6f;
     released_ = false;
     stage_ = Stage::Attack;
+    velocity_ = velocity;
+    filterEnv_ = 1.0f;
 }
 
 void TrackStrip::NoteOff() {
@@ -63,6 +66,9 @@ void TrackStrip::SetParam(int slot, float v) {
         case kReso: reso_.Set(v); break;
         case kDecay: decayCoef_ = DecayHolds(v) ? 1.0f : CoefFor(DecaySeconds(v), sampleRate_); break;
         case kFxSend: fxSend_ = v; break;
+        case kEnvAmt: envAmt_ = v; break;
+        case kEnvDecay: filterEnvSeconds_ = DecaySeconds(v); break;
+        case kVel: velAmt_ = v; break;
         default: break;
     }
     if (!bypassEnvelope_ && !Active()) JumpToTargets();
@@ -91,7 +97,14 @@ void TrackStrip::Process(float* left, float* right, size_t frames) {
     const float reso = reso_.Step();
     filter_.SetRes(Resonance(reso));
     const float rawCutoff = cutoff_.Step() + modOffset_;
-    const float effCutoff = rawCutoff < 0.0f ? 0.0f : (rawCutoff > 1.0f ? 1.0f : rawCutoff);
+    float opened = rawCutoff;
+    const float amount = envAmt_ + velAmt_ * velocity_;
+    if (amount > 0.0f && filterEnv_ > 0.0f) {  // untouched while off, so that older songs sound as before
+        opened += (amount > 1.0f ? 1.0f : amount) * filterEnv_;
+        filterEnv_ *= std::exp(-6.9078f * float(frames) / (filterEnvSeconds_ * sampleRate_));
+        if (filterEnv_ < kSilence) filterEnv_ = 0.0f;
+    }
+    const float effCutoff = opened < 0.0f ? 0.0f : (opened > 1.0f ? 1.0f : opened);
     const float hz = CutoffHz(effCutoff);
     filter_.SetFreq(hz);
     if (right) {

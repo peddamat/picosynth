@@ -29,6 +29,9 @@ struct SoundList {
 // All or nothing: on failure list is unchanged. A sound of an engine that is not known here is left out.
 LoadError ReadSounds(const std::string& text, SoundList& list);
 
+// What ReadSounds reads back.
+std::string WriteSounds(const SoundList& list);
+
 // presets/factory.sounds, built into the program.
 const char* FactorySoundsText();
 

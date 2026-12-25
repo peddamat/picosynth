@@ -115,9 +115,13 @@ uint64_t ScopeKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
 }
 uint64_t FilterKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.muted).Add(s.params[kCutoff]).Add(s.params[kReso]);
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kCutoff]).Add(s.params[kReso])
+        .Add(s.params[kEnvAmt]).Add(s.params[kVel]);
 }
-uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kDecay]); }
+uint64_t EnvelopeKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kDecay]).Add(s.params[kEnvAmt])
+        .Add(s.params[kVel]).Add(s.params[kEnvDecay]);
+}
 uint64_t SendKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kFxSend]); }
 
 uint64_t StepGridKey(const UiState& s, int) {
@@ -281,29 +285,30 @@ uint64_t PoolKey(const UiState& s, int browser) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     return Key().Add(p.poolUsed).Add(p.poolLimit).Add(p.status).Add(p.loadTrack).Add(p.percent).Add(p.message)
-        .Add(browser ? b.selected : p.selectedFile).Add(browser ? b.count[b.type] : p.fileCount);
+        .Add(browser ? b.selected : p.selectedFile).Add(browser ? b.count : p.fileCount);
 }
 
 uint64_t BrowserListKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.type).Add(b.count[b.type] > 0)
-        .Add(b.rowCount).Add(b.selectedRow);
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow);
     if (b.rowCount == 0) k.Add(b.preview).Add(b.message);
-    for (int i = 0; i < b.rowCount; ++i) k.Add(b.rows[i].name).Add(b.rows[i].bytes);
+    for (int i = 0; i < b.rowCount; ++i)
+        k.Add(b.rows[i].name).Add(b.rows[i].bytes).Add(b.rows[i].note).Add(b.rows[i].mark);
     return k;
 }
 uint64_t BrowserDetailsKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.engine).Add(p.name).Add(p.frames).Add(p.font.count).Add(p.patch);
-    k.Add(b.preview).Add(b.message).Add(b.rowCount).Add(b.selectedRow);
-    if (b.selectedRow < b.rowCount) k.Add(b.rows[b.selectedRow].name).Add(b.rows[b.selectedRow].bytes);
+    k.Add(s.track).Add(b.tab).Add(s.engine).Add(p.name).Add(p.frames).Add(p.font.count).Add(p.patch);
+    k.Add(b.preview).Add(b.message).Add(b.rowCount).Add(b.selectedRow).Add(b.count > 0);
+    k.Add(b.name).Add(b.about).Add(b.engine).Add(b.knobs).Add(b.values).Add(b.pending).Add(b.locksWarn);
+    if (b.selectedRow >= 0 && b.selectedRow < b.rowCount) k.Add(b.rows[b.selectedRow].name).Add(b.rows[b.selectedRow].bytes);
+    if (b.tab == BrowserState::Files) k.Add(PoolKey(s, 1)).Add(b.selected).Add(b.count);
     return k;
 }
-
 uint64_t ProjectsKey(const UiState& s, int) {
     const ProjectState& p = sampler::StateOf(s).project;
     Key k;
@@ -566,8 +571,7 @@ const Page& PageFor(const UiState& state, int screen) {
     };
     static const Page browserPages[2] = {
         MakePage<browser::TitleOf, browser::KnobOf>(0, {{browser::kList, browser::DrawList, BrowserListKey, 0}}),
-        MakePage<browser::TitleOf, browser::KnobOf>(1, {{browser::kDetails, browser::DrawDetails, BrowserDetailsKey, 0},
-                                                        {sampler::kPool, sampler::DrawPool, PoolKey, 1}}),
+        MakePage<browser::TitleOf, browser::KnobOf>(1, {{browser::kDetails, browser::DrawDetails, BrowserDetailsKey, 0}}),
     };
     static const Page filePages[2] = {
         MakePage<file::TitleOf, file::KnobOf>(0, {{file::kList, file::DrawList, ProjectsKey, 0}}),
@@ -689,6 +693,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Transport: return transportPages[screen];
         case Overlay::Pattern: return patternPages[screen];
         case Overlay::Browser: return browserPages[screen];
+        case Overlay::Export:
         case Overlay::File: return filePages[screen];
         case Overlay::Macro: return macroPages[screen];
         case Overlay::Step: return stepPages[screen];
@@ -721,6 +726,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Transport: return transport::KnobOf;
         case Overlay::Pattern: return pat::KnobOf;
         case Overlay::Browser: return browser::KnobOf;
+        case Overlay::Export:
         case Overlay::File: return file::KnobOf;
         case Overlay::Macro: return macro::KnobOf;
         case Overlay::Step: return step::KnobOf;

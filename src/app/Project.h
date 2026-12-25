@@ -19,6 +19,7 @@ struct ProjectTrack {
     float params[kNumParams] = {};
     float level = kDefaultLevel, pan = kDefaultPan, sendB = 0.0f, pump = 0.0f;
     float trim = 0.0f;  // dB, of the sound the track has
+    char sound[24] = {};  // the name of that sound, empty if none was chosen
     char file[kMaxFileName] = {};  // path below the sample folder, empty if none
     FileCheck check;               // of that file. Not known in projects from before 8b
     bool downmix = false;
@@ -51,6 +52,7 @@ struct ProjectData {
 
     ProjectData() {
         for (int i = 0; i < kNumFxParams; ++i) fx[i] = DefaultFxParam(i);
+        for (ProjectTrack& track : tracks) track.params[kEnvDecay] = kDefaultEnvDecay;  // the only one not off at 0
     }
 };
 

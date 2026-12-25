@@ -23,8 +23,9 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Copy = 15, Erase = 16,  // only while their button is held
                                Missing = 17,
                                NoCard = 18,  // a message, see ui/MessageView.h
-                               Settings = 19,
-                               Goodbye = 20,  // a message too, the last one
+                               Export = 19,    // a part of FILE
+                               Settings = 20,
+                               Goodbye = 21,  // a message too
                                Arpeggio, Sampling };
 constexpr int kNumOverlays = int(Overlay::Sampling) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
@@ -40,6 +41,7 @@ inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages)
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
+    SavePattern, LoadPattern, ShowExport, ExportMidi, ExportStems, CloseExport,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,
@@ -49,6 +51,7 @@ enum class Action : uint8_t {
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
+    UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
     TestTone, DefaultSettings, ShutDown, CloseSettings,
     KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
@@ -73,12 +76,18 @@ struct CopyState {
     int8_t asks = -1;     // the track whose sound is only replaced after a second press
 };
 
+// Which knob of the track an encoder turns. DAISY VA has a second page of them on the left of the SOUND view.
+inline int SoundSlot(View view, EngineId engine, int soundPage, int encoder) {
+    const bool second = view == View::Sound && engine == EngineId::DaisyVa && soundPage == 1 && encoder < 4;
+    return second ? kEnvAmt + encoder : encoder;
+}
+
 // The knob or fader of a track that ERASE + this knob clears the recording of, -1 if it does nothing of the kind.
 // under: the overlay below the page of ERASE.
-inline int EraseSlotOf(View view, Overlay under, EngineId engine, int knob) {
+inline int EraseSlotOf(View view, Overlay under, EngineId engine, int soundPage, int knob) {
     if (under != Overlay::None || view == View::Seq || knob < 0 || knob >= 8) return -1;
     if (view == View::Sampler && engine != EngineId::Sampler && engine != EngineId::SoundFont) return -1;
-    if (view != View::Mix) return knob;
+    if (view != View::Mix) return SoundSlot(view, engine, soundPage, knob);
     constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
     return knob < 4 ? kMixSlots[knob] : -1;
 }
@@ -103,6 +112,7 @@ struct UiState {
     bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
+    int soundPage = 0;  // of the knobs of DAISY VA, 0 or 1
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP
     Overlay overlay = Overlay::None;

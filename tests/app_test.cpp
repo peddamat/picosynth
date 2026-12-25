@@ -18,6 +18,7 @@
 
 #include "MakeSoundFont.h"
 #include "app/App.h"
+#include "app/Export.h"
 #include "app/DemoCopy.h"
 #include "app/DeviceSettings.h"
 #include "check.h"
@@ -82,7 +83,7 @@ struct ScriptedMk3 final : Mk3Backend {
         else if (i % 97 == 0) e = {T::Button, uint8_t(int(Button::Track1) + i / 97 % 8), 1.0f};
         else if (i % 89 == 0) e = {T::Button, uint8_t(Button::Mute), 1.0f};
         else if (i % 89 == 1) e = {T::Button, uint8_t(Button::Mute), 0.0f};
-        else if (i % 73 == 0) e = {T::Button, uint8_t(Button::Engine), 1.0f};
+        else if (i % 73 == 0) e = {T::Button, uint8_t(int(Button::Action1) + 1), 1.0f};  // ENGINE
         else if (i % 8 == 0) e = {T::NoteOn, uint8_t(40 + i / 8 % 24), 0.9f};
         else if (i % 8 == 6) e = {T::NoteOff, uint8_t(40 + i / 8 % 24), 0.0f};
         else if (i % 8 == 3) e = {T::EncoderTouch, uint8_t(i / 8 % 8), 1.0f};
@@ -99,6 +100,8 @@ struct ScriptedMk3 final : Mk3Backend {
 };
 
 // Input comes from the test, one event at a time.
+constexpr Button kEngineKey = Button(int(Button::Action1) + 1);  // on the pages of the views
+
 struct QueueMk3 final : Mk3Backend {
     std::mutex mutex;
     std::vector<InputEvent> events;
@@ -164,6 +167,13 @@ struct QueueMk3 final : Mk3Backend {
         scenesSeen |= 1 << p.activeScene;
     }
 };
+
+// The key for ENGINE is one of the views, so the FILE page is closed for it and opened again.
+static void PressEngine(QueueMk3& mk3) {
+    mk3.Press(Button::File);
+    mk3.Press(kEngineKey);
+    mk3.Press(Button::File);
+}
 
 // 16-bit mono at a constant level, which passes through the low-pass filter unchanged.
 static void WriteLevelWav(const std::filesystem::path& path, int16_t level, uint32_t frames) {
@@ -280,6 +290,8 @@ static void TestBrowser() {
     };
     mk3.Press(Button::Browser);
     waitFor("browser", browserIs(true));
+    for (int i = 0; i < BrowserState::Files; ++i) mk3.Press(Button::NextTrack);  // from ANALOG to SAMPLER
+    waitFor("the files", [&] { return std::fabs(mk3.knob[0] - 0.8f) < 0.01f; });
     waitFor("second WAV file", [&] {
         if (mk3.knob[1] > 0.99f) return true;
         mk3.Press(Button::OctaveDown);  // the 4D encoder pushed down
@@ -314,8 +326,9 @@ static void TestBrowser() {
         return last < -0.1f;
     });
 
-    mk3.Press(Button::NextTrack);  // pushed to the right
-    waitFor("SF2 list", [&] { return mk3.knob[0] > 0.4f; });
+    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);  // the SoundFont is the first of the files
+    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    waitFor("the SoundFont", [&] { return mk3.knob[1] < 0.01f; });
     mk3.Press(Button::NavPush);
     waitFor("SoundFont on the track", [&] { return mk3.engine == int(EngineId::SoundFont); });
     app->Stop();
@@ -379,12 +392,20 @@ static void TestProjects() {
         if (round == 0) {
             // Track 1: a DX7 voice from the bank. Track 2: the second WAV file.
             mk3.Press(Button::Browser);
-            waitFor("DX7 list", [&] {
-                if (mk3.overlay == int(Overlay::Browser) && mk3.knob[0] > 0.9f) return true;
-                mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.03f);
+            for (int i = 0; i < 3; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // from ANALOG to DX7
+            waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - 0.6f) < 0.01f; });
+            // The eighth voice of the bank, which comes after the factory sounds.
+            SoundList factory;
+            ReadSounds(FactorySoundsText(), factory);
+            int builtIn = 0;
+            for (const Sound& sound : factory.sounds) builtIn += sound.engine == EngineId::MsfaDx7;
+            const float voice8 = float(builtIn + 7) / float(builtIn + kDx7BankVoices - 1);
+            waitFor("voice 8", [&] {
+                if (std::fabs(mk3.knob[1] - voice8) < 0.001f) return true;
+                mk3.Push(InputEvent::Type::NavTurn, 0, mk3.knob[1] < voice8 ? 1.0f : -1.0f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(30));
                 return false;
             });
-            for (int i = 0; i < 7; ++i) mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
             waitFor("preview of a voice", [&] { return std::fabs(last) > 0.001f; });
             waitFor("DX7 voice", [&] {
                 mk3.Press(Button::NavPush);
@@ -392,11 +413,8 @@ static void TestProjects() {
             });
             track(1);
             waitFor("track 2", engineIs(EngineId::DaisyVa));
-            waitFor("WAV list", [&] {
-                if (mk3.knob[0] < 0.1f) return true;
-                mk3.Push(InputEvent::Type::EncoderTurn, 0, -0.03f);
-                return false;
-            });
+            mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // and on to the files
+            waitFor("WAV list", [&] { return std::fabs(mk3.knob[0] - 0.8f) < 0.01f; });
             mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
             mk3.Press(Button::NavPush);
             waitFor("sampler", engineIs(EngineId::Sampler));
@@ -418,7 +436,7 @@ static void TestProjects() {
             waitFor("FILE after saving", [&] { return mk3.overlay == int(Overlay::File); });
 
             // Now spoil it. The first push only warns.
-            mk3.Press(Button::Engine);
+            PressEngine(mk3);  // from the FILE page
             waitFor("another engine", [&] { return mk3.engine != int(EngineId::Sampler); });
             const int changed = mk3.engine;
             mk3.Press(Button::NavPush);
@@ -573,7 +591,7 @@ static void TestTrim() {
     });
     mk3.Press(Button::File);
     waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
-    mk3.Press(Button::Engine);
+    mk3.Press(kEngineKey);
     waitFor("another engine", [&] { return mk3.engine != int(EngineId::Plaits); });
     saveUntil("saved without a trim", [](const std::string& t) {
         return !t.empty() && t.find("trim=") == std::string::npos;
@@ -1477,8 +1495,9 @@ static void TestBundle() {
         app->Start();
         const auto makeBundle = [&] {
             mk3.Press(Button::Shift);
-            mk3.Press(Button::Action1);
+            mk3.Press(Button::Action1);  // EXPORT
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+            mk3.Press(Button::Action1);  // BUNDLE
         };
         mk3.Press(Button::File);
         if (round == 0) {
@@ -1687,10 +1706,10 @@ static void TestLockAfterEngine() {
         CHECK(done(), "timed out: %s", what);
     };
     waitFor("sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
-    mk3.Press(Button::Engine);
+    mk3.Press(kEngineKey);
     waitFor("another engine", [&] { return mk3.engine == int(EngineId::DaisyVa); });
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.2f);
-    for (int i = 0; i < 4; ++i) mk3.Press(Button::Engine);
+    for (int i = 0; i < 4; ++i) mk3.Press(kEngineKey);
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
     mk3.Tap(Button::Solo);    // the other tracks would hide it
     mk3.Press(Button::Events);  // START of the first step
@@ -1957,6 +1976,7 @@ struct AppProbe {
         PadMode padMode = PadMode::Pad;
         int variant = 0;
     };
+    AppProbe() = default;
     // folder: for SHIFT + FILE. An App still saves what is waiting when it ends.
     AppProbe(const Setup& s, const std::string& folder) {
         app->SetProjectFolder(folder);
@@ -2065,7 +2085,7 @@ struct AppProbe {
         app->PublishSampler();
         // As if the loader had looked, and in one variant found a file.
         app->sampler_.listRead = true;
-        app->browserLists_[0].count = app->sampler_.browser.count[0] = s.variant == 1;
+        app->browserLists_[0].count = app->sampler_.browser.count = s.variant == 1;
         app->sampler_.project.count = s.variant == 1;
         app->uiSampler_.Back() = app->sampler_;
         app->uiSampler_.Publish();
@@ -2118,6 +2138,8 @@ struct AppProbe {
     static void TestKnobTap(const std::string& folder);
     static void TestAutomationPage(const std::string& folder);
     static void TestShiftPage(const std::string& folder);
+    static void TestSoundPage();
+    static void TestFiles();
     static void TestBrain(const std::string& folder);
     static void TestArp(const std::string& folder);
     static void TestSampling(const std::string& folder);
@@ -2144,10 +2166,11 @@ struct AppProbe {
             int(a.sampling_.take), int(a.sampling_.source), int(a.sampling_.start), a.takeSaving_,
             a.brain_.on, a.brain_.leading, a.brain_.degree, a.brain_.cue,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
-            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
+            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.tab,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
-            m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
+            m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
+            int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, int(a.favourites_.size())};
         // What LOCK has kept.
         float kept = 0.0f;
         for (int t = 0; t < kNumTracks; ++t)
@@ -4106,13 +4129,30 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     probe.Press(Button::Lock);
     probe.Turn(0, knob > 0.5f ? -0.2f : 0.2f);
     probe.Turn(kCutoff, -0.2f);
-    probe.Press(Button::Engine);
+    app.CycleEngine();
     const float other = app.Knob(0, 0), cutoff = before[kCutoff];
     UiState seen = app.SnapshotNow();
     CHECK(snapshot::MovedOnTrack(seen, 0) == 1 && snapshot::Differs(seen), "only the cutoff means the same");
     shiftLock();
     CHECK(app.Knob(0, 0) == other && app.Knob(0, kCutoff) == cutoff);
     CHECK(app.engineKnobs_[0][int(engine)][0] == knob);
+
+    // SOUND once more shows the second knobs of DAISY VA, and ENGINE keeps them like the first ones.
+    probe.Press(Button::Track1);
+    while (int(m.engine[0]) != int(EngineId::DaisyVa)) app.CycleEngine();
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 0);
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 1);
+    probe.Turn(0, 0.5f);
+    probe.Turn(2, 0.25f);
+    CHECK(app.Knob(0, kEnvAmt) > 0.4f && app.Knob(0, kGlide) > 0.2f);
+    app.CycleEngine();
+    CHECK(app.Knob(0, kEnvAmt) == 0.0f && app.Knob(0, kGlide) == 0.0f);
+    while (int(m.engine[0]) != int(EngineId::DaisyVa)) app.CycleEngine();
+    CHECK(app.Knob(0, kEnvAmt) > 0.4f && app.Knob(0, kGlide) > 0.2f);
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 0);
 
     // What the page counts, and what its keys do.
     const auto moved = [&](int track) { return snapshot::MovedOnTrack(app.SnapshotNow(), track); };
@@ -4218,12 +4258,14 @@ void monad::AppProbe::TestArrows(const std::string& folder) {
     CHECK(m.octave == octave + 1 && m.track == 1, "without a list");
     m.overlay.store(uint8_t(Overlay::Browser));
     BrowserState& browser = app.sampler_.browser;
+    const int tab = browser.tab;
     probe.Press(Button::PrevTrack);
-    CHECK(browser.type == 0 && m.track == 1);
+    CHECK(browser.tab == tab - 1 && m.track == 1);
     probe.Press(Button::NextTrack);
-    CHECK(browser.type == 1 && m.track == 1);
+    CHECK(browser.tab == tab && m.track == 1);
     probe.Press(Button::PrevTrack);
-    CHECK(browser.type == 0 && m.track == 1);
+    CHECK(browser.tab == tab - 1 && m.track == 1);
+    probe.Press(Button::NextTrack);
     // Up is towards the start of the list, which is the other way round than the octave.
     probe.Press(Button::OctaveUp);
     probe.Press(Button::OctaveDown);
@@ -4300,7 +4342,8 @@ static void TestActionKeys() {
     mk3.Press(Button::File);
     waitFor("the page", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[3] == ActionKey::Off; });
     CHECK(mk3.key[1] == ActionKey::Ready && mk3.key[0] == ActionKey::Off && mk3.key[2] == ActionKey::Ready, "there is nothing to open");
-    shifted(0);
+    shifted(0);  // EXPORT
+    key(3);      // and back
     key(1);
     waitFor("the first project", [&] { return count("projects") == 1 && mk3.key[0] == ActionKey::Ready; });
     CHECK(count("bundles") == 0, "it was not saved before");
@@ -4316,13 +4359,14 @@ static void TestActionKeys() {
     waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
     waitFor("the bundle", [&] {
         if (count("bundles") == 1) return mk3.key[1] == ActionKey::Ready;
-        shifted(0);  // again, because the file of the project is there a moment before the keys work again
+        shifted(0);  // EXPORT, and on its page BUNDLE. Again, because the file of the project is there a moment before
+        key(0);      // the keys work again
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
     });
 
     // The changed engine is not saved. One press only asks, and turning a knob means no.
-    mk3.Press(Button::Engine);
+    PressEngine(mk3);  // from the FILE page
     waitFor("another engine", [&] { return mk3.engine != int(EngineId::DaisyVa); });
     for (int round = 0; round < 2; ++round) {
         key(0);
@@ -4460,7 +4504,7 @@ static void TestContinue() {
             waitFor("VERSIONS", [&] { return mk3.key[3] == ActionKey::Ready; });
             if (save == 2) break;
             const int engine = mk3.engine;
-            mk3.Press(Button::Engine);
+            PressEngine(mk3);  // from the FILE page
             waitFor("another engine", [&] { return mk3.engine != engine; });
             (save == 0 ? second : third) = mk3.engine.load();
         }
@@ -4684,7 +4728,11 @@ static void TestNames() {
     page(Overlay::File);
     waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
     key(1);
-    waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_001.monad" && mk3.key[0] == ActionKey::Ready; });
+    // SAVE ignores a press until the save before it is over, which can be after the files are written.
+    waitFor("saved", [&] {
+        return textOf(folder / ".last") == "PROJECT_001.monad" && mk3.key[0] == ActionKey::Ready &&
+               mk3.key[1] == ActionKey::Ready;
+    });
     mk3.Tap(Button::Mute);
     waitFor("muted", [&] { return mk3.muted == 1; });
     key(1);
@@ -5427,12 +5475,181 @@ static void TestAudioFallback() {
 }
 
 // With names of tests, only those run.
+// The sound page: a sound is put on the track to be heard, and only USE IT keeps it.
+void AppProbe::TestSoundPage() {
+    AppProbe probe;
+    App& app = *probe.app;
+    const auto knobs = [&] {
+        std::vector<float> v{float(app.model_.engine[0].load())};
+        for (int p = 0; p < kNumParams; ++p) v.push_back(app.model_.params[0][p].load());
+        return v;
+    };
+    const auto turn = [&](float direction) {  // and wait until it has rested
+        probe.Send(InputEvent::Type::NavTurn, 0, direction);
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        app.ServiceSounds();
+    };
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    const std::vector<float> before = knobs();
+    probe.Press(Button::Browser);
+    CHECK(app.sampler_.browser.tab == BrowserState::Analog, "the tab of the engine");
+    turn(1.0f);
+    const std::vector<float> first = knobs();
+    CHECK(app.audition_.pending && first != before, "tried out");
+    ProjectData saved = app.CollectProject();
+    CHECK(saved.tracks[0].sound[0] == 0, "a sound that is only tried out is not saved");
+    key(2);  // UNDO
+    CHECK(!app.audition_.pending && knobs() == before);
+
+    turn(1.0f);
+    probe.Press(Button::Browser);
+    CHECK(knobs() == before, "leaving brings the old sound back");
+
+    probe.Press(Button::Browser);
+    turn(-1.0f);
+    probe.Press(Button(int(Button::Track1) + 1));
+    CHECK(knobs() == before, "so does another track");
+    probe.Press(Button::Track1);
+
+    turn(1.0f);
+    const std::vector<float> chosen = knobs();
+    key(0);  // USE IT
+    key(3);  // DONE
+    CHECK(app.model_.overlay == uint8_t(Overlay::None) && knobs() == chosen && app.soundName_[0][0]);
+    saved = app.CollectProject();
+    CHECK(std::strcmp(saved.tracks[0].sound, app.soundName_[0]) == 0);
+
+    // SAVE MINE asks for a name, FAVOURITE and DELETE work on the MINE tab, and it all comes back.
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_sounds_test_" + std::to_string(std::random_device()()));
+    const std::string where = folder.u8string();
+    const std::vector<float> mine = knobs();
+    const auto onCard = [&](AppProbe& other) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        other.app->SetSoundFolder(where);
+        return other.app->mine_.sounds.size();
+    };
+    app.loader_.SetSoundFolder(where);
+    app.loader_.Start();
+    probe.Press(Button::Browser);
+    key(1);  // SAVE MINE
+    CHECK(app.model_.overlay == uint8_t(Overlay::Name) && app.sampler_.naming.saving);
+    key(0);  // OK: the name of a factory sound is taken
+    CHECK(app.model_.overlay == uint8_t(Overlay::Name) && app.sampler_.naming.message[0]);
+    StartName(app.sampler_.naming, "Night One", "");
+    app.sampler_.naming.saving = true;
+    key(0);
+    CHECK(app.model_.overlay == uint8_t(Overlay::Browser) && app.sampler_.browser.tab == BrowserState::Mine);
+    CHECK(app.mine_.sounds.size() == 1 && app.mine_.sounds[0].name == "Night One" && knobs() == mine);
+    {
+        AppProbe other;
+        CHECK(onCard(other) == 1 && other.app->mine_.sounds[0].engine == app.mine_.sounds[0].engine);
+        CHECK(WriteSounds(other.app->mine_) == WriteSounds(app.mine_));
+    }
+    probe.Press(Button::PrevTrack);
+    while (app.sampler_.browser.tab != BrowserState::Analog) probe.Press(Button::PrevTrack);
+    turn(-1.0f);
+    probe.Press(Button::Shift);
+    key(0);  // FAVOURITE
+    probe.Press(Button::Shift, false);
+    CHECK(app.favourites_.size() == 1 && app.SoundCount(BrowserState::Mine) == 2);
+    while (app.sampler_.browser.tab != BrowserState::Mine) probe.Press(Button::NextTrack);
+    for (int i = 0; i < 4; ++i) turn(-1.0f);
+    probe.Press(Button::Shift);
+    key(1);  // DELETE asks first
+    CHECK(app.mine_.sounds.size() == 1);
+    key(1);
+    probe.Press(Button::Shift, false);
+    CHECK(app.mine_.sounds.empty() && app.SoundCount(BrowserState::Mine) == 1);
+    {
+        AppProbe other;
+        CHECK(onCard(other) == 0 && other.app->favourites_ == app.favourites_);
+    }
+    app.loader_.Stop();
+    std::filesystem::remove_all(folder);
+}
+
+// MIDI export, and a pattern to a file and back into another track.
+void AppProbe::TestFiles() {
+    ProjectData project;
+    SeqTrackPattern& pattern = project.tracks[0].patterns[0];
+    pattern.steps[0].active = true;
+    pattern.steps[1].active = true;
+    pattern.steps[1].ratchet = 2;
+    pattern.steps[2].active = true;
+    pattern.steps[2].condB = 2;
+    project.swing = 0.5f;
+    project.bpm = 120.0f;
+    CHECK(ExportParts(project).size() == 1 && ExportParts(project)[0].bars == 4);
+    const std::string midi = WriteMidi(project);
+    CHECK(midi.compare(0, 4, "MThd") == 0 && uint8_t(midi[11]) == 1 + kNumTracks && uint8_t(midi[13]) == 96);
+    const size_t count = [&] {
+        size_t n = 0;
+        for (size_t at = 14; at + 8 <= midi.size(); ++n) {
+            CHECK(midi.compare(at, 4, "MTrk") == 0);
+            const size_t length = (size_t(uint8_t(midi[at + 6])) << 8) | uint8_t(midi[at + 7]);
+            CHECK(midi.compare(at + 8 + length - 3, 3, std::string("\xFF\x2F\x00", 3)) == 0);
+            at += 8 + length;
+        }
+        return n;
+    }();
+    CHECK(count == 1 + kNumTracks);
+    project.songChain = true;
+    for (int i = 0; i < kNumScenes; ++i) project.scenes[i].inChain = i < 4;
+    CHECK(ExportParts(project).size() == 4, "the four scenes of the song");
+
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_files_test_" + std::to_string(std::random_device()()));
+    AppProbe probe;
+    App& app = *probe.app;
+    app.SetPatternFolder((folder / "patterns").u8string());
+    app.SetExportFolder((folder / "export").u8string());
+    app.loader_.Start();
+    const auto settle = [&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        app.ServiceFiles();
+    };
+    app.pattern_.tracks[0] = project.tracks[0].patterns[0];
+    app.PublishPattern();
+    app.SavePatternFile();
+    settle();
+    CHECK(std::filesystem::exists(folder / "patterns" / "PATTERN_001.pattern"));
+    probe.Press(Button(int(Button::Track1) + 1));
+    app.patternFile_[0] = 0;
+    app.LoadPatternFile();
+    settle();
+    CHECK(SamePattern(app.pattern_.tracks[1], project.tracks[0].patterns[0]));
+    app.Undo(1, false);
+    CHECK(!SamePattern(app.pattern_.tracks[1], project.tracks[0].patterns[0]), "UNDO takes it back");
+    app.ExportMidi();
+    settle();
+    CHECK(std::filesystem::exists(folder / "export" / "UNTITLED" / "UNTITLED.mid"));
+    CHECK(app.sampler_.project.status == ProjectState::Status::Exported);
+
+    // Stems: a file for each track with notes, as long as the song and its tail. Silent tracks get none.
+    app.ExportStems();
+    for (int i = 0; i < 1200 && app.stems_; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        app.ServiceFiles();
+    }
+    CHECK(!app.stems_ && app.sampler_.project.status == ProjectState::Status::Exported);
+    const std::filesystem::path stem = folder / "export" / "UNTITLED" / "track1.wav";
+    CHECK(std::filesystem::exists(stem) && std::filesystem::file_size(stem) > 44 + 48000 * 4);
+    std::ifstream wav(stem, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(wav)), {});
+    CHECK(bytes.compare(0, 4, "RIFF") == 0 && std::count(bytes.begin() + 44, bytes.end(), '\0') < std::ptrdiff_t(bytes.size() * 9 / 10),
+          "it is not silent");
+    wav.close();
+    app.loader_.Stop();
+    std::filesystem::remove_all(folder);
+}
+
 int main(int argc, char** argv) {
     std::set_terminate(WhatEnded);
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}, {"names", TestNames},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},

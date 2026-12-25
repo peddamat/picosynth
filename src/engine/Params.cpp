@@ -20,7 +20,9 @@ bool EngineAvailable(EngineId engine) {
 
 const char* ParamName(EngineId engine, int slot) {
     static const char* const common[4] = {"CUTOFF", "RESO", "DECAY", "FX SEND"};
-    if (slot >= 4 && slot < kNumParams) return common[slot - 4];
+    if (slot >= 4 && slot <= kFxSend) return common[slot - 4];
+    static const char* const second[4] = {"ENV AMT", "ENV DECAY", "GLIDE", "VEL"};
+    if (slot >= kEnvAmt && slot < kNumParams) return second[slot - kEnvAmt];
     static const char* const engineNames[kNumEngines][4] = {
         {"SHAPE", "DETUNE", "FOLD", "SUB"},
         {"MODEL", "HARMONICS", "TIMBRE", "MORPH"},
@@ -38,6 +40,7 @@ float Resonance(float v) { return 0.93f * v; }
 float DecaySeconds(float v) { return 0.020f + 1.8f * v; }
 bool DecayHolds(float v) { return v >= 0.999f; }
 float DetuneCents(float v) { return 50.0f * v * v; }
+float GlideSeconds(float v) { return 0.5f * v * v; }
 float DrumTuneSemitones(float v) { return (v - 0.5f) * 24.0f; }
 
 int Dx7AlgoIndex(float v) {
@@ -239,6 +242,17 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
             std::snprintf(text, size, "%dms", int(DecaySeconds(v) * 1000.0f + 0.5f));
         return;
     }
+    if (slot == kEnvDecay) {
+        std::snprintf(text, size, "%dms", int(DecaySeconds(v) * 1000.0f + 0.5f));
+        return;
+    }
+    if (slot == kGlide) {
+        if (v <= 0.0f)
+            std::snprintf(text, size, "OFF");
+        else
+            std::snprintf(text, size, "%dms", int(GlideSeconds(v) * 1000.0f + 0.5f));
+        return;
+    }
     if (engine == EngineId::DaisyVa) {
         if (slot == kShape) {
             static const char* const shapes[4] = {"TRI", "SAW", "SQR", "PULSE"};
@@ -285,6 +299,7 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
 }
 
 float DefaultParam(EngineId engine, int track, int slot) {
+    if (slot >= kEnvAmt) return slot == kEnvDecay ? kDefaultEnvDecay : 0.0f;
     if (engine == EngineId::Plaits) {
         const float values[kNumParams] = {8.0f / 23.0f, 0.35f, 0.50f, 0.35f, 0.85f, 0.15f, 0.55f, 0.0f};
         return values[slot];
