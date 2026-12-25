@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "app/DemoCopy.h"
 #include "app/Project.h"
 #include "app/Versions.h"
 #include "core/Snapshot.h"
@@ -112,6 +113,8 @@ public:
     void SetProjectFolder(const std::string& utf8) { projectFolder_ = utf8; }  // before Start
     const std::string& ProjectFolder() const { return projectFolder_; }
     void SetBundleFolder(const std::string& utf8) { bundleFolder_ = utf8; }  // before Start
+    // Songs that are copied into the bundle folder while there is nothing else to do, see DemoCopy.h. Before Start.
+    void SetDemoFolder(const std::string& utf8) { demoFolder_ = utf8; }
     // Called after a project was written, to get it out of the system's cache. Before Start.
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Without a card nothing is written, so that nothing lands in the folder the card would cover. Before Start.
@@ -190,6 +193,7 @@ private:
     };
 
     void Loop();
+    void CopyDemos();
     void ListFolder();
     void ListProjects();
     void ReadBank(const Request& request);
@@ -238,7 +242,8 @@ private:
     Snapshot<FileList> files_, banks_, projects_;
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
-    std::string settingsFile_;
+    std::string settingsFile_, demoFolder_;
+    std::unique_ptr<DemoCopy> demos_;  // loader thread, while it is not done
     bool noCard_ = false;
     FileCheck recoveryKept_;  // of the copy on the card, not known if there is none or it is an old one
     FileCheck projectKept_;   // of the project text that was last saved

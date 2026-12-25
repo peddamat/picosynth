@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -16,6 +17,7 @@
 
 #include "MakeSoundFont.h"
 #include "app/App.h"
+#include "app/DemoCopy.h"
 #include "app/DeviceSettings.h"
 #include "check.h"
 #include "hal/AudioFallback.h"
@@ -4671,6 +4673,76 @@ static void TestShutDown() {
     RemoveFolder(folder);
 }
 
+// The demo songs of the image: each is copied once, and nothing that is there is touched.
+static void TestDemoCopy() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_demo_copy_test_" + std::to_string(std::random_device()()));
+    const std::string from = (folder / "image").u8string(), to = (folder / "card").u8string();
+    const auto write = [](const fs::path& path, const std::string& text) {
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+    };
+    const auto read = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto song = [&](const std::string& name) {
+        write(fs::u8path(from + "/" + name + "/" + name + ".monad"), "song " + name);
+        write(fs::u8path(from + "/" + name + "/samples/deep/a.wav"), "sample " + name);
+    };
+    const auto whole = [&](const std::string& name) {
+        return read(fs::u8path(to + "/" + name + "/" + name + ".monad")) == "song " + name &&
+               read(fs::u8path(to + "/" + name + "/samples/deep/a.wav")) == "sample " + name;
+    };
+    // How many songs it added. most: steps before the power fails.
+    const auto copy = [&](int most) {
+        DemoCopy demos(from, to, nullptr);
+        for (int step = 0; step < most && demos.Step(); ++step) {}
+        return demos.Added();
+    };
+    CHECK(copy(1000) == 0, "without demos");
+    for (const char* name : {"Alpha", "Beta", "Gamma"}) song(name);
+    write(fs::u8path(to + "/Beta/mine.monad"), "my own");
+
+    // After any number of steps a song is whole or not in the list, and the next start finishes the rest.
+    for (int steps = 0; steps < 14; ++steps) {
+        copy(steps);
+        for (const char* name : {"Alpha", "Gamma"}) CHECK(!fs::exists(fs::u8path(to + "/" + name)) || whole(name));
+        copy(1000);
+        CHECK(whole("Alpha") && whole("Gamma"), "%d steps", steps);
+        CHECK(read(fs::u8path(to + "/Beta/mine.monad")) == "my own" && !fs::exists(fs::u8path(to + "/Beta/Beta.monad")));
+        CHECK(!fs::exists(fs::u8path(to + "/.Alpha.demo")) && !fs::exists(fs::u8path(to + "/.Gamma.demo")));
+        if (steps < 13)
+            for (const char* name : {"/Alpha", "/Gamma", "/.demos"}) RemoveFolder(fs::u8path(to + name));
+    }
+    // Deleted stays deleted, and a newer image adds what is new.
+    for (const char* name : {"/Alpha", "/Beta"}) RemoveFolder(fs::u8path(to + name));
+    song("Delta");
+    CHECK(copy(1000) == 1 && whole("Delta") && !fs::exists(fs::u8path(to + "/Alpha")) && !fs::exists(fs::u8path(to + "/Beta")));
+    CHECK(copy(1000) == 0);
+
+    // The card cannot be written: nothing is left, and the next start tries again.
+    RemoveFolder(fs::u8path(to));
+    write(fs::u8path(to), "a file where the folder should be");
+    CHECK(copy(1000) == 0);
+    fs::remove(fs::u8path(to));
+
+    // In the program: they appear in the list by themselves.
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetProjectFolder((folder / "projects").u8string());
+    app->SetBundleFolder(to);
+    app->SetDemoFolder(from);
+    app->Start();
+    for (int i = 0; i < 4000 && !(whole("Gamma") && fs::exists(fs::u8path(to + "/.demos"))); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    mk3.Press(Button::File);
+    for (int i = 0; i < 4000 && mk3.listDown == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(mk3.listDown == 1);
+    app->Stop();
+    RemoveFolder(folder);
+}
+
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
@@ -4848,7 +4920,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
-        {"settings", TestSettings}, {"shut down", TestShutDown}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
+        {"settings", TestSettings}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
     for (const auto& test : tests) {
         if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();

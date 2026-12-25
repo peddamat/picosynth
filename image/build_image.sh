@@ -122,6 +122,9 @@ cp -a "${SCRIPT_DIR}/overlay/." "${OVERLAY_DST}/"
 chmod 755 "${OVERLAY_DST}"/etc/init.d/S*
 install -m 755 "${BOARDTEST_BIN}" "${OVERLAY_DST}/usr/local/bin/boardtest"
 install -m 755 "${MONAD_BIN}" "${OVERLAY_DST}/usr/local/bin/monad-pico"
+# monad-pico copies them to the card, each one once.
+mkdir -p "${OVERLAY_DST}/usr/share/picosynth"
+cp -r "${REPO_ROOT}/demos" "${OVERLAY_DST}/usr/share/picosynth/"
 
 echo "==> Building U-Boot, kernel, and minimal Buildroot rootfs (skipping camera media/app)"
 # Buildroot rejects PATH entries containing whitespace (e.g. Windows Program Files on WSL2).
