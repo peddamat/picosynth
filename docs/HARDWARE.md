@@ -168,6 +168,10 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
   115200 baud. In host mode this is the only way in.
 - `luckfox-config`, then Advanced Options, USB, `host`, then reboot. It rewrites the device tree's
   `dr_mode`. The current mode is in `/sys/devices/platform/ff3e0000.usb2-phy/otg_mode`.
+- With `dr_mode = "otg"` (`image/usb-mode.sh`), writing `host` or `peripheral` to that file changes the port while
+  running. Measured with the MK3 connected (`boardtest role`, 24 December 2026): 10 of 10 changes each way, host after
+  0.13 s, MK3 found after 0.7 s, device after 0.14 s, no kernel errors. `monad-pico --mk3` ran normally afterwards.
+  Not measured with a PC yet.
 
 ### SDK defaults that must change for the product (Milestone 6a)
 

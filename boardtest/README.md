@@ -167,7 +167,8 @@ To go back, choose `peripheral` in `luckfox-config`, power off, and only then re
 ## Part 4: can the USB port change sides while running? (about 10 minutes)
 
 picosynth is meant to find out by itself whether a PC or an MK3 is on its USB port. For that the port has to change
-between host and device without a restart. The kernel has a switch for it, but nobody has tried it on this board.
+between host and device without a restart. The kernel has a switch for it. With the MK3 it worked 10 of 10 times
+(24 December 2026, `docs/HARDWARE.md`). The PC, step 2, has not been tried yet.
 `boardtest role` changes the port 10 times each way and measures how long the PC or the MK3 takes to answer.
 
 ### Know this first

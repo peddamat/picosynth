@@ -45,6 +45,9 @@ cat "$boot" > "$before" || fail "no room for a copy of the boot partition in /tm
 kernel=$(position /tmp/boot-head.dtb kernel) || fail "no kernel in the boot partition"
 echo "USB mode now: $old"
 
+# luckfox-config refuses to start without this tool. Only its pin menu uses it, and our image does not have it.
+command -v iomux > /dev/null || iomux() { :; }
+
 # In a subshell, because luckfox-config exits on errors.
 (luckfox_config_init && luckfox_usb_app "$mode") > /tmp/luckfox.log 2>&1
 sync
