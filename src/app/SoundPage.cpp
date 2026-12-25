@@ -547,7 +547,7 @@ void App::FillSoundState(SamplerState& s) {
     b.pending = audition_.pending;
     b.canUndo = audition_.haveBase &&
                 (audition_.pending || !SameSounds(audition_.kept, audition_.opened));
-    b.canSave = false;
+    b.canSave = int(engine) < kFirstSynthTabs;
     b.locksWarn = false;
     b.favourite = false;
     b.canFavourite = false;
@@ -566,8 +566,6 @@ void App::FillSoundState(SamplerState& s) {
         }
         return;
     }
-    b.canSave = int(engine) < kFirstSynthTabs;
-
     // The rows. Of the DX7 banks only the selected one is in RAM, so a page of the list does not leave it.
     const std::vector<const Sound*> sounds = SoundsOfTab(tab);
     const int builtIn = int(sounds.size());

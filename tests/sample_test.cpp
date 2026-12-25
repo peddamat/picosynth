@@ -829,6 +829,8 @@ static std::string DescribeProject(const ProjectData& p) {
         const ProjectTrack& track = p.tracks[t];
         add("track %d %s pattern %d", t + 1, EngineName(track.engine), track.activePattern + 1);
         for (int i = 0; i < kNumParams; ++i) {
+            // As the file has it, so that projects from before these knobs read as they did.
+            if (i >= kEnvAmt && track.params[i] == DefaultParam(track.engine, t, i)) continue;
             FormatParam(track.engine, i, track.params[i], text, sizeof text);
             add(", %s %s", ParamName(track.engine, i), text);
         }
