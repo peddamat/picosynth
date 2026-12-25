@@ -769,6 +769,18 @@ static void TestPages() {
     waitFor("EUCLID 5", shows(6, 5.0f / float(kSeqSteps)));
     for (int i = 0; i < 50; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 7, 0.1f / 1.5f / float(kSeqSteps - 1));
     waitFor("ROTATE 5", shows(7, 5.0f / float(kSeqSteps - 1)));
+
+    // Knob 4 of the pad page has two values, and each one stays while the other is shown.
+    mk3.Press(Button::PadMode);
+    waitFor("the sensitivity", shows(3, kDefaultPadSensitivity));
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.1f);
+    waitFor("more sensitive", shows(3, kDefaultPadSensitivity + 0.1f));
+    mk3.Press(Button::FixedVel);
+    waitFor("the fixed velocity", shows(3, 110.0f / 127.0f));
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, -0.2f);
+    waitFor("a lower fixed velocity", shows(3, 110.0f / 127.0f - 0.2f));
+    mk3.Press(Button::FixedVel);
+    waitFor("the sensitivity again", shows(3, kDefaultPadSensitivity + 0.1f));
     app->Stop();
     running = false;
     audio.join();

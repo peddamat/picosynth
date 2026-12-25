@@ -538,7 +538,7 @@ void App::HandlePadHit(int pad, float velocity) {
 
     const int octave = model_.octave.load(relaxed);
     const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
-                                                     : std::min(1.0f, std::max(0.05f, velocity));
+                                                     : PadVelocity(velocity, model_.padSensitivity.load(relaxed));
     uint8_t notes[4] = {};
     int count = PadNotes(mode, pad, octave, brain_, notes);
 
@@ -2373,6 +2373,9 @@ void App::Handle(const InputEvent& e) {
                     const int n = int(ChordType::Count);
                     brain_.chord = ChordType((int(brain_.chord) + dir + n) % n);
                     PublishBrain();
+                } else if (slot == 3 && !model_.fixedVel.load(relaxed)) {
+                    const float sens = model_.padSensitivity.load(relaxed) + e.value;
+                    model_.padSensitivity.store(std::min(1.0f, std::max(0.0f, sens)), relaxed);
                 } else if (slot == 3) {
                     const float fv = std::min(1.0f, std::max(0.1f, model_.fixedVelocity.load(relaxed) + e.value));
                     model_.fixedVelocity.store(fv, relaxed);
@@ -2960,6 +2963,7 @@ void App::ReadUi(UiState& s) {
     s.overlay = Overlay(model_.overlay.load(relaxed));
     s.fixedVel = model_.fixedVel.load(relaxed);
     s.fixedVelocity = model_.fixedVelocity.load(relaxed);
+    s.padSensitivity = model_.padSensitivity.load(relaxed);
     s.octave = model_.octave.load(relaxed);
     s.rec = model_.rec.load(relaxed);
     s.follow = model_.follow.load(relaxed);
