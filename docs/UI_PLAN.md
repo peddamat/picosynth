@@ -1,6 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11f are done, 11g is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g and
+11i are done, 11h is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -67,7 +68,7 @@ table.
 | 11d | The printed `SHIFT` words | 11b, 11c | L | Done |
 | 11e | Song page | 11b | L | Done |
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Done |
-| 11g | Name page, `RENAME`, `DELETE` | 11b | M | Next |
+| 11g | Name page, `RENAME`, `DELETE` | 11b | M | Done |
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | Done |
 | 11j | Copy and erase, held | 11a | M | |
@@ -137,10 +138,12 @@ versions" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` restarts with the last project, also when its file is gone or damaged, and opens an older save.
 
-### 11g. Name page, `RENAME`, `DELETE` (`name.png`)
+### 11g. Name page, `RENAME`, `DELETE` (`name.png`) (done)
 
-Letters from the pads as on an old phone, or from a knob. Also for saved sounds and recorded samples later. The history
-of a project moves with its name. `DELETE` wants a second press.
+`SHIFT` + the third and fourth key of the `FILE` page, for the chosen project or bundle. Letters from the pads as on an
+old phone, or from a knob. The editor (`src/ui/NameEdit.cpp`) is for saved sounds and recorded samples too, later. The
+history of a project moves with its name. `DELETE` wants a second press. The reasons are under "Names, rename and
+delete" in `docs/DECISIONS.md`.
 
 **Done when:** `sample_test` renames and deletes a project with its history, and refuses a name that exists or that
 Windows does not allow.

@@ -123,11 +123,12 @@ int SdlMk3::ButtonAt(int x, int y) const {
     return -1;
 }
 
-void SdlMk3::Touch(int encoder) {
-    if (encoder == touched_) return;
+void SdlMk3::Touch(int encoder, bool held) {
+    if (encoder == touched_ && held == touchHeld_) return;
     if (touched_ >= 0) Push(InputEvent::Type::EncoderTouch, touched_, 0.0f);
     touched_ = encoder;
-    if (encoder >= 0) Push(InputEvent::Type::EncoderTouch, encoder, 1.0f);
+    touchHeld_ = held;
+    if (encoder >= 0) Push(InputEvent::Type::EncoderTouch, encoder, held ? 1.0f : kHoverTouch);
 }
 
 // The pads and the strip are on the right screen while PERFORM is held.
@@ -321,7 +322,7 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             if (e.button.button != SDL_BUTTON_LEFT || PressPerformPage(e.button.x, e.button.y)) break;
             const int knob = EncoderAt(e.button.x, e.button.y);
             if (knob >= 0) {
-                Touch(knob);
+                Touch(knob, true);
                 dragging_ = knob;
                 dragY_ = e.button.y;
                 SDL_CaptureMouse(SDL_TRUE);

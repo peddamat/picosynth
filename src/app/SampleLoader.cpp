@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <fstream>
 
+#include "ui/NameEdit.h"
+
 namespace monad {
 
 namespace fs = std::filesystem;
@@ -20,6 +22,13 @@ constexpr const char* kLastProject = ".last";  // holds the name of a project, h
 constexpr size_t kMaxProjectBytes = 1 << 20;
 
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
+
+bool SameIgnoringCase(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (Lower(a[i]) != Lower(b[i])) return false;
+    return true;
+}
 
 bool EndsWith(const std::string& name, const std::string& extension) {  // extension in lower case
     if (name.size() <= extension.size()) return false;
@@ -80,7 +89,7 @@ void SampleLoader::Stop() {
     Request request{};
     while (requests_.Pop(request)) {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
-        if (request.kind == Kind::Bundle) delete request.text;
+        if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
 }
 
@@ -155,6 +164,8 @@ void SampleLoader::Loop() {
             case Kind::Bundle: MakeBundle(request); break;
             case Kind::LastProject: LoadLastProject(); break;
             case Kind::Versions: ReadVersions(request); break;
+            case Kind::Rename: Rename(request); break;
+            case Kind::Delete: Delete(request); break;
         }
     }
 }
@@ -578,6 +589,243 @@ void SampleLoader::Load(const Request& request) {
     result.changed = file && wanted.known && result.check != wanted;
     if (file) result.file = new LoadedFile(std::move(file));
     if (!Deliver(results_, result)) delete result.file;
+}
+
+const char* NameProblem(const std::string& name) {
+    if (name.empty()) return "A NAME IS NEEDED";
+    size_t length = 0;
+    for (char c : name) length += (uint8_t(c) & 0xC0) != 0x80;
+    if (length > size_t(kNameChars) || name.size() >= size_t(kNameBytes) - 16) return "THE NAME IS TOO LONG";
+    if (name[0] == '.') return "NO DOT AT THE START";
+    if (name.back() == '.' || name.back() == ' ') return "NO DOT OR SPACE AT THE END";
+    for (char c : name)
+        if (uint8_t(c) < 32 || std::strchr("<>:\"/\\|?*", c)) return "A SIGN THAT IS NOT ALLOWED";
+    // Devices, also with an extension.
+    std::string base = name.substr(0, name.find('.'));
+    while (!base.empty() && base.back() == ' ') base.pop_back();
+    for (const char* reserved : {"con", "prn", "aux", "nul", "conin$", "conout$"})
+        if (SameIgnoringCase(base, reserved)) return "WINDOWS KEEPS THAT NAME";
+    if (base.size() == 4 && (SameIgnoringCase(base.substr(0, 3), "com") || SameIgnoringCase(base.substr(0, 3), "lpt")) &&
+        base[3] >= '1' && base[3] <= '9')
+        return "WINDOWS KEEPS THAT NAME";
+    return nullptr;
+}
+
+namespace {
+
+// The name of a project or bundle without ".monad" or "/". Empty if it is not one of the list, so that nothing
+// outside the two folders is ever touched.
+std::string StemOf(const std::string& name) {
+    const bool bundle = IsBundleName(name);
+    if (!bundle && !IsProjectFile(name)) return {};
+    const std::string stem = name.substr(0, name.size() - (bundle ? 1 : std::strlen(kProjectExtension)));
+    return IsPlainFileName(stem) && stem[0] != '.' ? stem : std::string();
+}
+
+// Also when only the case of the letters changes, which some file systems do not take in one step.
+bool MoveTo(const fs::path& from, const fs::path& to, bool onlyCase) {
+    std::error_code error;
+    if (!onlyCase) {
+        fs::rename(from, to, error);
+        return !error;
+    }
+    fs::path between = from;
+    between += ".renaming";
+    if (fs::exists(between, error)) return false;
+    fs::rename(from, between, error);
+    if (error) return false;
+    fs::rename(between, to, error);
+    if (!error) return true;
+    std::error_code ignored;
+    fs::rename(between, from, ignored);
+    return false;
+}
+
+// True if there is an entry that differs from `name` at most in case, other than `own`.
+bool HasEntry(const std::string& folder, const std::string& name, const std::string& own) {
+    std::error_code error;
+    fs::directory_iterator it(fs::u8path(folder), error);
+    for (; !error && it != fs::directory_iterator(); it.increment(error)) {
+        const std::string other = it->path().filename().u8string();
+        if (other != own && SameIgnoringCase(other, name)) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+bool SampleLoader::Exists(const std::string& name) const {
+    const std::string stem = StemOf(name);
+    std::error_code error;
+    if (stem.empty()) return false;
+    if (IsBundleName(name)) {
+        const fs::path folder = fs::u8path(bundleFolder_) / fs::u8path(stem);
+        return fs::is_directory(folder, error) && fs::is_regular_file(ProjectIn(folder, stem), error);
+    }
+    return fs::is_regular_file(fs::u8path(projectFolder_) / fs::u8path(name), error);
+}
+
+// By a project or a bundle. A project and the bundle made from it share a name, which a change of case keeps.
+bool SampleLoader::Taken(const std::string& name, const std::string& to) const {
+    const bool bundle = IsBundleName(name);
+    const std::string stem = StemOf(name);
+    const bool onlyCase = SameIgnoringCase(stem, to);
+    const std::string file = to + kProjectExtension;
+    if (bundle) return HasEntry(bundleFolder_, to, stem) || (!onlyCase && HasEntry(projectFolder_, file, ""));
+    return HasEntry(projectFolder_, file, name) || (!onlyCase && HasEntry(bundleFolder_, to, ""));
+}
+
+// The older saves move with the name. Until the project file has its new name, which is one step, they are only
+// copied, so a failure or a power cut leaves the project with all of them.
+const char* SampleLoader::RenameProject(const std::string& from, const std::string& to) {
+    const std::string file = to + kProjectExtension;
+    const bool onlyCase = SameIgnoringCase(StemOf(from), to);
+    const fs::path projects = fs::u8path(projectFolder_);
+    std::error_code error;
+    bool copied[kProjectVersions + 1] = {}, had[kProjectVersions + 1] = {};
+    const auto undo = [&] {
+        for (int n = 1; n <= kProjectVersions; ++n)
+            if (copied[n]) fs::remove(VersionPath(projectFolder_, file, n), error);
+    };
+    for (int n = 1; n <= kProjectVersions; ++n) {
+        had[n] = fs::exists(VersionPath(projectFolder_, from, n), error);
+        if (onlyCase || !fs::exists(VersionPath(projectFolder_, file, n), error)) continue;
+        // Saves that are left under this name belong to another project, unless an earlier try made them.
+        std::string mine, other;
+        if (!had[n] || !ReadText(VersionPath(projectFolder_, from, n), mine) ||
+            !ReadText(VersionPath(projectFolder_, file, n), other) || mine != other)
+            return "THAT NAME HAS OLDER SAVES";
+    }
+    for (int n = 1; n <= kProjectVersions && !onlyCase; ++n) {
+        if (!had[n]) continue;
+        const fs::path target = VersionPath(projectFolder_, file, n);
+        copied[n] = !fs::exists(target, error);
+        error.clear();
+        fs::copy_file(VersionPath(projectFolder_, from, n), target, fs::copy_options::overwrite_existing, error);
+        if (error) {
+            undo();
+            return "CANNOT RENAME";
+        }
+    }
+    if (flush_) flush_();
+    if (!MoveTo(projects / fs::u8path(from), projects / fs::u8path(file), onlyCase)) {
+        undo();
+        return "CANNOT RENAME";
+    }
+    if (flush_) flush_();
+    for (int n = 1; n <= kProjectVersions; ++n) {
+        if (!had[n]) continue;
+        if (onlyCase)
+            MoveTo(VersionPath(projectFolder_, from, n), VersionPath(projectFolder_, file, n), true);
+        else
+            fs::remove(VersionPath(projectFolder_, from, n), error);
+    }
+    if (flush_) flush_();
+    return nullptr;
+}
+
+// A bundle needs a project called like its folder. So the project is there under both names while the folder is
+// renamed, which is one step.
+const char* SampleLoader::RenameBundle(const std::string& from, const std::string& to) {
+    const std::string stem = StemOf(from);
+    const bool onlyCase = SameIgnoringCase(stem, to);
+    const fs::path bundles = fs::u8path(bundleFolder_), folder = bundles / fs::u8path(stem), target = bundles / fs::u8path(to);
+    const fs::path inner = ProjectIn(folder, stem), renamed = ProjectIn(folder, to);
+    std::error_code error;
+    if (onlyCase) {
+        if (!MoveTo(inner, renamed, true)) return "CANNOT RENAME";
+        if (!MoveTo(folder, target, true)) {
+            MoveTo(renamed, inner, true);
+            return "CANNOT RENAME";
+        }
+    } else {
+        if (fs::exists(renamed, error)) {
+            std::string mine, other;
+            if (!ReadText(inner, mine) || !ReadText(renamed, other) || mine != other) return "THAT NAME IS TAKEN";
+        }
+        fs::copy_file(inner, renamed, fs::copy_options::overwrite_existing, error);
+        if (!error) {
+            if (flush_) flush_();
+            fs::rename(folder, target, error);
+        }
+        if (error) {
+            fs::remove(renamed, error);
+            return "CANNOT RENAME";
+        }
+        if (flush_) flush_();
+        fs::remove(ProjectIn(target, stem), error);
+    }
+    if (flush_) flush_();
+    return nullptr;
+}
+
+void SampleLoader::Rename(const Request& request) {
+    const std::unique_ptr<std::string> to(request.text);
+    const std::string from = request.name;
+    const bool bundle = IsBundleName(from);
+    ProjectResult result{};
+    result.change = ProjectResult::Change::Renamed;
+    std::memcpy(result.from, request.name, sizeof result.from);
+    result.why = NameProblem(*to);
+    if (!result.why && !Exists(from)) result.why = "IT IS NOT THERE ANY MORE";
+    if (!result.why && Taken(from, *to)) result.why = "THAT NAME IS TAKEN";
+    if (!result.why) result.why = bundle ? RenameBundle(from, *to) : RenameProject(from, *to);
+    if (!result.why) {
+        result.done = true;
+        std::snprintf(result.name, sizeof result.name, "%s%s", to->c_str(), bundle ? "/" : kProjectExtension);
+        std::string last;
+        if (ReadText(fs::u8path(projectFolder_) / kLastProject, last) && last == from) RememberProject(result.name);
+    }
+    ListProjects();
+    Deliver(projectsDone_, result);
+}
+
+// Only the chosen one: a project file with its older saves, or the folder of a bundle. A bundle that was made from a
+// project is another entry of the list, and stays.
+void SampleLoader::Delete(const Request& request) {
+    const std::string name = request.name, stem = StemOf(name);
+    ProjectResult result{};
+    result.change = ProjectResult::Change::Deleted;
+    std::memcpy(result.from, request.name, sizeof result.from);
+    std::error_code error;
+    if (!Exists(name)) {
+        result.why = "IT IS NOT THERE ANY MORE";
+    } else if (IsBundleName(name)) {
+        // Hidden first, which is one step, so that the list never shows half a bundle.
+        const fs::path bundles = fs::u8path(bundleFolder_), hidden = bundles / fs::u8path("." + stem + ".deleted");
+        fs::remove_all(hidden, error);
+        error.clear();
+        fs::rename(bundles / fs::u8path(stem), hidden, error);
+        if (error) {
+            result.why = "CANNOT DELETE";
+        } else {
+            result.done = true;
+            fs::remove_all(hidden, error);  // does not follow links out of the folder
+            if (error) result.why = "DELETED, BUT FILES ARE LEFT";
+            for (const char* rest : {".old", ".new"}) fs::remove_all(bundles / fs::u8path("." + stem + rest), error);
+        }
+    } else {
+        // The older saves first, so that the project is still there if one of them cannot go.
+        for (int n = kProjectVersions; n >= 1 && !result.why; --n) {
+            error.clear();
+            fs::remove(VersionPath(projectFolder_, name, n), error);
+            if (error) result.why = "CANNOT DELETE";
+        }
+        if (!result.why) {
+            error.clear();
+            fs::remove(fs::u8path(projectFolder_) / fs::u8path(name), error);
+            if (error) result.why = "CANNOT DELETE";
+            result.done = !error;
+        }
+    }
+    if (result.done) {
+        std::string last;
+        if (ReadText(fs::u8path(projectFolder_) / kLastProject, last) && last == name)
+            fs::remove(fs::u8path(projectFolder_) / kLastProject, error);
+        if (flush_) flush_();
+    }
+    ListProjects();
+    Deliver(projectsDone_, result);
 }
 
 }  // namespace monad

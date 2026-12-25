@@ -1,5 +1,6 @@
 // Software renderer for RGB565. No allocation after construction.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 

@@ -14,7 +14,14 @@ namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
-                               Versions = 9, Mute = 10, Solo = 11 };  // the last two only while their button is held
+                               Versions = 9, Name = 10,
+                               Mute = 11, Solo = 12 };  // only while their button is held
+// < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
+// else, and with SHIFT, they are the octave.
+inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
+    const bool shown = overlay == Overlay::Step || (overlay == Overlay::None && view == View::Seq);
+    return pages > 1 && (shown || pads == PadMode::Step);
+}
 // Of the keys above the right screen, see ui/Actions.h.
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
@@ -22,6 +29,7 @@ enum class Action : uint8_t {
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,
+    RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     Count
 };
 
@@ -58,6 +66,7 @@ struct UiState {
     Overlay overlay = Overlay::None;
     bool fixedVel = false;
     float fixedVelocity = 110.0f / 127.0f;
+    float padSensitivity = kDefaultPadSensitivity;
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;

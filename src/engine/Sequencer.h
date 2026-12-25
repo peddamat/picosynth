@@ -268,6 +268,19 @@ public:
         // Clock-synced Note Repeat runs independently of sequencer playback.
         AdvanceRepeat(pattern.repeat, stepSamples, frames, emit);
 
+        // The clock counts samples since the first step. At another tempo those stand for another number of steps,
+        // so the count is converted. Otherwise the next step waits for everything played so far at the new tempo.
+        if (stepSamples != stepSamples_ && stepSamples_ > 0.0) {
+            const double ratio = stepSamples / stepSamples_;
+            sampleCursor_ *= ratio;
+            nextStepSample_ *= ratio;
+            for (int t = 0; t < kNumTracks; ++t) {
+                ratchetCountdown_[t] *= ratio;
+                ratchetPeriod_[t] *= ratio;
+            }
+        }
+        stepSamples_ = stepSamples;
+
         if (pattern.restartCounter != lastRestartCounter_) {
             lastRestartCounter_ = pattern.restartCounter;
             ReleaseAllTracks(emit);
@@ -493,6 +506,7 @@ private:
     uint32_t globalStep_ = 0;
     uint32_t stepDisplay_ = 0;
     uint32_t lastRestartCounter_ = 0;
+    double stepSamples_ = 0.0;  // at the tempo of the last block
     double sampleCursor_ = 0.0;
     double blockStart_ = -1.0;
     double position_ = 0.0;
