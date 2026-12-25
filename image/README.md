@@ -11,16 +11,16 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
   `CONFIG_IKCONFIG_PROC=y`.
 - **Rootfs (`monad_pico_defconfig`):** drops Samba (12 MB RAM), Python3, webbee, camera/rkipc,
   and Wi-Fi firmware; keeps BusyBox, `luckfox-config` (`bash`, `dialog`, `dtc`/`fdtput`),
-  `dropbear`, `evtest`, and adds `monad-pico` and `boardtest` in `/usr/local/bin`.
+  `dropbear`, `evtest`, and adds `udhcpd` (an address for the computer), `avahi-daemon` (`picosynth.local`), `monad-pico` and `boardtest` in `/usr/local/bin`.
 - **Start:** `/etc/init.d/S99picosynth` starts `monad-pico --mk3` and restarts it if it fails. `S99picosynth stop` ends it,
   `touch /userdata/no_autostart` keeps it off. Logs: `/tmp/picosynth.log`, `.first` (first failure) and `.old`.
 - **U-Boot (`monad-pico-uboot.config`, `uboot-ignore-serial.patch`):** takes no input from the serial line and has no `=>`
   prompt, so noise on `UART2` cannot stop the boot. **Not yet tried on the board.**
-- **USB (`dts-usb-host.patch` & `S55uac2`):** `--usb-mode host` (default for device use) sets
-  `&usbdrd_dwc3` to `dr_mode = "host"`. Pass `--usb-mode peripheral` to boot with **ADB + RNDIS +
-  48 kHz stereo UAC2 USB audio gadget (`MONAD-PICO Audio`)** over USB-C so you can verify Part 1
+- **USB (`dts-usb-host.patch` & `S50usbdevice`):** `--usb-mode host` (default for device use) sets
+  `&usbdrd_dwc3` to `dr_mode = "host"`. Pass `--usb-mode peripheral` to boot with **network (NCM), a 48 kHz
+  stereo sound card, MIDI and ADB, all named `picosynth`,** over USB-C so you can verify Part 1
   (`boardtest`) and listen to Luckfox audio on your PC speakers with no UART adapter or external
-  sound card. On Windows, open `mmsys.cpl` → **Recording** → **Microphone (MONAD-PICO Audio)** →
+  sound card. On Windows, open `mmsys.cpl` → **Recording** → **picosynth** →
   **Properties** → **Listen** → check **Listen to this device**, then run
   `/usr/local/bin/boardtest sound` over ADB. `--usb-mode otg` starts the same way, but the port can become a
   host while running (`echo host > /sys/devices/platform/ff3e0000.usb2-phy/otg_mode`). That works with

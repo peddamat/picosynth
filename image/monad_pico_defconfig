@@ -16,7 +16,7 @@ BR2_TOOLCHAIN_EXTERNAL_CXX=y
 BR2_PRIMARY_SITE="http://sources.buildroot.net"
 BR2_OPTIMIZE_3=y
 
-BR2_TARGET_GENERIC_HOSTNAME="monad-pico"
+BR2_TARGET_GENERIC_HOSTNAME="picosynth"
 BR2_TARGET_GENERIC_ISSUE="Welcome to MONAD-PICO (Luckfox Pico Mini B)"
 BR2_TARGET_GENERIC_ROOT_PASSWD="luckfox"
 
@@ -32,3 +32,9 @@ BR2_PACKAGE_HOST_DTC=y
 BR2_PACKAGE_DROPBEAR=y
 BR2_PACKAGE_EVTEST=y
 BR2_PACKAGE_UTIL_LINUX_LIBMOUNT=y
+
+# For a computer on the USB cable: udhcpd in BusyBox, and "picosynth.local". Without D-Bus, which nothing here needs.
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="../../../tools/board/buildroot/monad-pico-busybox.config"
+BR2_PACKAGE_AVAHI=y
+# BR2_PACKAGE_AVAHI_AUTOIPD is not set
+BR2_PACKAGE_AVAHI_DAEMON=y

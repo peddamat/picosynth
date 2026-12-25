@@ -70,10 +70,12 @@ rm -f "$before" "$functions"
 
 # A board with an older image does not have these two yet.
 if [ "$mode" = "otg" ]; then
-    for script in S49usbrole S90usb0; do
+    for script in S49usbrole S50usbdevice; do
         [ -f "$(dirname "$0")/$script" ] || continue
         cp "$(dirname "$0")/$script" /etc/init.d/ && chmod 755 "/etc/init.d/$script" && echo "Installed $script"
     done
+    # S50usbdevice does what these two did.
+    [ ! -f "$(dirname "$0")/S50usbdevice" ] || rm -f /etc/init.d/S55uac2 /etc/init.d/S90usb0
     [ -x /etc/init.d/S49usbrole ] || echo "WARNING: /etc/init.d/S49usbrole is missing. Copy it next to this script."
 fi
 sync

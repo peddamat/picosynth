@@ -20,6 +20,7 @@
 
 #include "core/Config.h"
 #include "engine/AudioCore.h"
+#include "hal/linux/GadgetPace.h"
 
 namespace monad {
 
@@ -285,6 +286,24 @@ void AlsaBackend::Run() {
 
     float mix[kAudioFrames * 2] = {};
     std::vector<uint8_t> out(kAudioFrames * size_t(channels_) * size_t(formatBytes_));
+    // Linux calls our own USB gadget so. A card that is plugged into us always takes the sound.
+    const bool toComputer = CardId().find("UAC2") != std::string::npos;
+    GadgetPace pace(1000000000LL * int(kAudioFrames) / rate_, periods_);
+    const auto roomForBlock = [&] {
+        return pace.RoomForBlock(
+            [this](int ms) { return pcm_wait(pcm_, ms) != 0; },  // errors are for the write below
+            [] {
+                timespec ts{};
+                clock_gettime(CLOCK_MONOTONIC, &ts);
+                return int64_t(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+            },
+            [](int64_t ns) {
+                timespec ts{};
+                ts.tv_sec = time_t(ns / 1000000000LL);
+                ts.tv_nsec = long(ns % 1000000000LL);
+                clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
+            });
+    };
 
     while (running_.load(std::memory_order_acquire)) {
         callback_(user_, mix, kAudioFrames);
@@ -293,6 +312,8 @@ void AlsaBackend::Run() {
                 Store(&out[(n * channels_ + c) * size_t(formatBytes_)], formatBytes_, mix[2 * n + (c & 1u)]);
             }
         }
+
+        if (toComputer && !roomForBlock()) continue;
 
         int failures = 0, underruns = 0;
         while (running_.load(std::memory_order_relaxed)) {

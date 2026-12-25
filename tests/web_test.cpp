@@ -1,5 +1,6 @@
 #include "check.h"
 #include "hal/linux/Card.h"
+#include "hal/linux/GadgetPace.h"
 #include "hal/linux/WebMk3.h"
 #include "hal/linux/WebUiHtml.h"
 #include "ui/ShiftPads.h"
@@ -10,6 +11,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -115,8 +117,55 @@ uint16_t ReadLe16(const uint8_t* p) {
 
 }  // namespace
 
+// A computer that stops recording and goes on later. The song has to take as long as the clock says.
+static void TestGadgetPace() {
+    constexpr int64_t kPeriod = 2666666;
+    constexpr int kPeriods = 2;
+    int64_t time = 1000000000;
+    int queued = 0;
+    int64_t taken = time;  // when the computer last took a block
+    bool recording = true;
+    const auto advance = [&](int64_t to) {
+        time = to;
+        if (!recording || queued == 0) taken = time;
+        while (recording && queued > 0 && taken + kPeriod <= time) taken += kPeriod, --queued;
+    };
+    const auto wait = [&](int ms) {
+        const int64_t until = time + int64_t(ms) * 1000000;
+        while (queued == kPeriods && time < until) advance(std::min(until, time + kPeriod / 8));
+        return queued < kPeriods;
+    };
+    monad::GadgetPace pace(kPeriod, kPeriods);
+    const auto play = [&](int blocks) {
+        int written = 0;
+        for (int i = 0; i < blocks; ++i) {
+            if (!pace.RoomForBlock(wait, [&] { return time; }, [&](int64_t ns) { advance(ns); })) continue;
+            ++queued;
+            ++written;
+        }
+        return written;
+    };
+    const auto passed = [&](int64_t since) { return double(time - since) / double(kPeriod); };
+
+    int64_t start = time;
+    CHECK(play(100) == 100 && pace.Listening());
+    CHECK(passed(start) > 96 && passed(start) < 101, "%f", passed(start));
+
+    recording = false;
+    start = time;
+    CHECK(play(1000) <= kPeriods && !pace.Listening());
+    CHECK(passed(start) > 995 && passed(start) < 1008, "%f", passed(start));
+
+    recording = true;
+    start = time;
+    CHECK(play(1000) > 990 && pace.Listening());
+    CHECK(passed(start) > 990 && passed(start) < 1005, "%f", passed(start));
+}
+
 int main() {
     using namespace monad;
+
+    TestGadgetPace();
 
     // 1. RFC 6455 test vector.
     CHECK(WebSocketAcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");

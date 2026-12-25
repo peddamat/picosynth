@@ -159,16 +159,21 @@ if(MONAD_TESTS)
         set_tests_properties(mk3_test PROPERTIES TIMEOUT 60)
 
         if(NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
-            set(START_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/image/overlay/etc/init.d/S99picosynth)
-            add_test(NAME start_script_test
-                     COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/start_script_test.sh ${START_SCRIPT})
-            set_tests_properties(start_script_test PROPERTIES TIMEOUT 120)
             find_program(BUSYBOX busybox)  # the board's shell
-            if(BUSYBOX)
-                add_test(NAME start_script_test_busybox
-                         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/start_script_test.sh ${START_SCRIPT} "busybox sh")
-                set_tests_properties(start_script_test_busybox PROPERTIES TIMEOUT 120)
-            endif()
+            set(INIT_D ${CMAKE_CURRENT_SOURCE_DIR}/image/overlay/etc/init.d)
+            foreach(test IN ITEMS start_script_test:S99picosynth usb_script_test:S50usbdevice)
+                string(REPLACE ":" ";" test ${test})
+                list(GET test 0 name)
+                list(GET test 1 script)
+                add_test(NAME ${name}
+                         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/${name}.sh ${INIT_D}/${script})
+                set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+                if(BUSYBOX)
+                    add_test(NAME ${name}_busybox
+                             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/${name}.sh ${INIT_D}/${script} "busybox sh")
+                    set_tests_properties(${name}_busybox PROPERTIES TIMEOUT 120)
+                endif()
+            endforeach()
         endif()
     endif()
 endif()

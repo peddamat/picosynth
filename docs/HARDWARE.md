@@ -147,7 +147,7 @@ flat areas. Verified (maschine-fl, in daily use).
   Luckfox Buildroot, login `root` / `luckfox`, `preempt no`, `MemTotal 32.8 MB` / `MemAvailable
   14.2 MB` (`CmaTotal 24.0 MB`, `CmaFree 0.0 MB`), Samba (`smbd`/`nmbd`) using ~12 MB, `hid yes`,
   `/dev/hidraw*` absent, `usb sound NO`, `usb host yes`. Over the USB cable the board is at
-  `172.32.0.93` (RNDIS), with SSH and ADB.
+  `172.32.0.93` (RNDIS), with SSH and ADB. Our image will use NCM instead (6b-7, not tried yet).
 - The SDK compiler is `arm-rockchip830-linux-uclibcgnueabihf`. This project builds with Debian's
   `arm-linux-gnueabihf` and links statically, which runs on the stock system.
 

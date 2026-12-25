@@ -134,6 +134,14 @@ prevent it, and it can do damage.
   board's address, and its page would then have the "right" origin.
 - **Any IP address is accepted as `Host`**, because no foreign name is involved then, and the board's address may change.
 
+### The gadget (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **The computer gets an address from `172.32.0.101` to `.110`, and the mask is `255.255.255.0`.** The mask was
+  `255.255.0.0`. `172.32` belongs to the public internet, so the smaller the part we take the better. A computer with the
+  old fixed address `172.32.0.100` still works.
+- **The board is called `picosynth`**, not `monad-pico`.
+- **Without room for all functions, ADB goes first, then MIDI**, and the script finds that out by trying.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the

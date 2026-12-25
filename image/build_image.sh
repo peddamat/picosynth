@@ -86,6 +86,7 @@ ln -sf "project/cfg/BoardConfig_IPC/BoardConfig-monad-pico-nand.mk" "${SDK_DIR}/
 
 cp "${SCRIPT_DIR}/monad-pico.config" "${SDK_DIR}/sysdrv/source/kernel/arch/arm/configs/monad-pico.config"
 cp "${SCRIPT_DIR}/monad_pico_defconfig" "${SDK_DIR}/${BR_DEFCONFIG_REL}"
+cp "${SCRIPT_DIR}/monad-pico-busybox.config" "$(dirname "${SDK_DIR}/${BR_DEFCONFIG_REL}")/"
 grep -v '^#' "${SDK_DIR}/${UBOOT_REL}/configs/rk-sfc.config" | grep . | while read -r line; do
     grep -qx "${line}" "${SCRIPT_DIR}/monad-pico-uboot.config" || { echo "ERROR: ${line} missing in monad-pico-uboot.config" >&2; exit 1; }
 done
@@ -175,6 +176,10 @@ REQUIRED_SYMBOLS=(
     "CONFIG_USB_XHCI_HCD=y"
     "CONFIG_USB_DWC3=y"
     "CONFIG_USB_DWC3_DUAL_ROLE=y"
+    "CONFIG_USB_CONFIGFS_NCM=y"
+    "CONFIG_USB_CONFIGFS_F_UAC2=y"
+    "CONFIG_USB_CONFIGFS_F_MIDI=y"
+    "CONFIG_USB_CONFIGFS_F_FS=y"
     "CONFIG_IKCONFIG_PROC=y"
 )
 missing=0
@@ -195,6 +200,14 @@ for sym in "CONFIG_BOOTDELAY=-2" "CONFIG_CONSOLE_DISABLE_CLI=y" "CONFIG_ROCKCHIP
 done
 echo "    U-Boot does not stop for serial input"
 echo "    All ${#REQUIRED_SYMBOLS[@]} required kernel options verified in ${KERNEL_CFG}"
+
+ROOTFS_DIR="${SDK_DIR}/sysdrv/source/buildroot/buildroot-2023.02.6/output/target"
+for file in usr/sbin/udhcpd usr/sbin/avahi-daemon; do
+    if [ ! -e "${ROOTFS_DIR}/${file}" ]; then
+        echo "ERROR: ${file} is missing in the root file system" >&2
+        exit 1
+    fi
+done
 
 echo "==> Packaging SPI NAND partition images and update.img"
 (
