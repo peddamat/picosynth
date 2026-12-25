@@ -35,6 +35,21 @@ Each task should keep all tests passing and add tests of its own.
    lists as written.
 5. `SAMPLING` on the MK3: the owner records from the line input. What to look for is in `docs/HARDWARE.md`.
 
+## Proposed next (25 December 2026, not yet approved)
+
+| # | Item | What it gives | Needs |
+|---|---|---|---|
+| 1 | Hardware acceptance | Flash the 6b image, work through "Before a release" in `image/README.md`, the MK3 pages, and CPU figures for the new effects, `DAISY VA` knobs, stem export and 64-step patterns | The owner |
+| 2 | Start and run reliability | Find the cause of the MK3 `-110` at power-up, a watchdog for a hanging program, measure and shorten the boot time | Board, MK3 |
+| 3 | MIDI sync and DIN | Clock and start/stop from a computer, `REC` of incoming notes, the MK3's DIN MIDI input | Computer, a DIN MIDI source |
+| 4 | Loudness matching | The same level across engines, Plaits models and factory sounds, checked by a test | The owner's ears |
+| 5 | Recording workflow | Input monitoring, count-in and click, names for takes, resampling a track with its effects | 4 tried on the MK3 first |
+| 6 | CPU meter and overload guard | Audio load on the screen, and a defined behaviour (voice or effect limit) before the output drops out | Board |
+| 7 | Sound library | Search or categories, rename and reorder saved sounds, browsing a whole DX7 bank | Desktop |
+| 8 | Chords and melody in the sequencer | More than one note per step, writing the arpeggio into steps, recording chord changes for `BRAIN` | Desktop, needs a plan (project format) |
+| 9 | Computer round trip | MIDI import, whole bundles as one download, delete and rename in the files page | Desktop |
+| 10 | Updates without a PC | Update the program from a file on the card, keeping the previous one to fall back to | Board |
+
 ## Milestone 1: Desktop scaffold (done)
 
 - Three threads (input, UI, audio) joined by a lock-free queue, a triple buffer and atomics.
