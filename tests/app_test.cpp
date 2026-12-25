@@ -775,6 +775,18 @@ static void TestPages() {
     waitFor("EUCLID 5", shows(6, 5.0f / float(kSeqSteps)));
     for (int i = 0; i < 50; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 7, 0.1f / 1.5f / float(kSeqSteps - 1));
     waitFor("ROTATE 5", shows(7, 5.0f / float(kSeqSteps - 1)));
+
+    // Knob 4 of the pad page has two values, and each one stays while the other is shown.
+    mk3.Press(Button::PadMode);
+    waitFor("the sensitivity", shows(3, kDefaultPadSensitivity));
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.1f);
+    waitFor("more sensitive", shows(3, kDefaultPadSensitivity + 0.1f));
+    mk3.Press(Button::FixedVel);
+    waitFor("the fixed velocity", shows(3, 110.0f / 127.0f));
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, -0.2f);
+    waitFor("a lower fixed velocity", shows(3, 110.0f / 127.0f - 0.2f));
+    mk3.Press(Button::FixedVel);
+    waitFor("the sensitivity again", shows(3, kDefaultPadSensitivity + 0.1f));
     app->Stop();
     running = false;
     audio.join();
@@ -1787,16 +1799,16 @@ struct AppProbe {
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
     static void TestSong(const std::string& folder);
-    static void TestLock(const std::string& folder);
-    static void TestArrows(const std::string& folder);
-    static void TestKnobTap(const std::string& folder);
-    static void TestNamePage(const std::string& folder);
     static void TestMuteHold(const std::string& folder);
     // As if MUTE or SOLO had been down for so long.
     void WaitHeld(int ms) {
         for (ButtonHold::Entry& e : app->hold_.held) e.since -= std::chrono::milliseconds(ms);
         app->ServiceHold();
     }
+    static void TestNamePage(const std::string& folder);
+    static void TestLock(const std::string& folder);
+    static void TestArrows(const std::string& folder);
+    static void TestKnobTap(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1881,16 +1893,6 @@ void monad::AppProbe::TestMuteHold(const std::string& folder) {
     CHECK(shown() == Overlay::Browser);
     probe.Press(Button::Shift, false);
     probe.Press(Button::Browser);
-
-    // The project list is hidden, so a tap on knob 1 must not open one.
-    probe.Press(Button::File);
-    probe.Press(Button::Mute);
-    probe.Send(InputEvent::Type::EncoderTouch, 0, 1.0f);
-    CHECK(app.tap_.knob == -1);
-    probe.Send(InputEvent::Type::EncoderTouch, 0, 0.0f);
-    probe.WaitHeld(300);
-    probe.Press(Button::Mute, false);
-    probe.Press(Button::File);
 
     // SOLO has the same page, and on top of MUTE it goes back to it.
     probe.Press(Button::Mute);
@@ -2797,6 +2799,10 @@ void monad::AppProbe::TestKnobTap(const std::string& folder) {
     CHECK(!asks() && !app.projectBusy_, "another knob");
     tap(0, 0.0f, 0, kHoverTouch);
     CHECK(!asks() && !app.projectBusy_, "a mouse that passes over it");
+    probe.Send(InputEvent::Type::Button, int(Button::Mute), 1.0f);
+    tap(0, 0.0f);
+    CHECK(!asks() && !app.projectBusy_, "the knobs do nothing while MUTE is held");
+    probe.Send(InputEvent::Type::Button, int(Button::Mute), 0.0f);
     tap(0, 0.0f);
     CHECK(asks() && !app.projectBusy_, "unsaved changes");
     tap(0, 0.0025f);
@@ -3317,11 +3323,11 @@ static void TestLights() {
     AppProbe::TestShiftPads(folder.u8string());
     AppProbe::TestHistory(folder.u8string());
     AppProbe::TestSong(folder.u8string());
+    AppProbe::TestMuteHold(folder.u8string());
+    AppProbe::TestNamePage(folder.u8string());
     AppProbe::TestLock(folder.u8string());
     AppProbe::TestArrows(folder.u8string());
     AppProbe::TestKnobTap(folder.u8string());
-    AppProbe::TestNamePage(folder.u8string());
-    AppProbe::TestMuteHold(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

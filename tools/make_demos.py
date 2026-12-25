@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Writes the demo songs in demos/: original music, with samples that are computed here and copied from nowhere.
 
-    python3 tools/make_demos.py [FOLDER]
+    python3 tools/make_demos.py [FOLDER [NAME...]]
 
 Every demo is a bundle (docs/PROJECT_FORMAT.md). Change the music here and run it again. `demo_test FOLDER` turns
 the demos into WAV files for listening.
+
+More songs are modules in tools/demo_songs: each imports what it needs from make_demos and has a function
+`song()` that returns a Song. NAME is the name of such a module, and then only those are written.
 """
-import math, os, random, shutil, struct, sys, zlib
+import importlib, math, os, pkgutil, random, shutil, struct, sys, zlib
 
 RATE = 48000
 
@@ -165,7 +168,12 @@ class Song:
             bars, patterns, muted = self.scenes[i] if i < len(self.scenes) else (4, (1,) * 8, "none")
             chain = "on" if i < len(self.scenes) else "off"
             lines.append(f"scene {i + 1} muted={muted} bars={bars} chain={chain} patterns={','.join(map(str, patterns))}")
-        text = "\n".join(lines + self.body + ["end"]) + "\n"
+        # The program starts a project on the patterns of its tracks, not on those of the first scene.
+        first = self.scenes[0][1]
+        body = [f"{line} pattern={first[int(line.split()[1]) - 1]}"
+                if line.startswith("track ") and " pattern=" not in line and first[int(line.split()[1]) - 1] != 1 else line
+                for line in self.body]
+        text = "\n".join(lines + body + ["end"]) + "\n"
         home = os.path.join(folder, self.name)
         shutil.rmtree(home, ignore_errors=True)
         for path, data in list({f"samples/{k}": v for k, v in self.files.items()}.items()) + [
@@ -341,9 +349,20 @@ def paper_weather():
     return s
 
 
-if __name__ == "__main__":
-    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "demos")
-    for make in (tidal_shelf, solder_and_salt, paper_weather):
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "..", "demos")
+    names = sys.argv[2:]
+    makers = [] if names else [tidal_shelf, solder_and_salt, paper_weather]
+    for name in names or sorted(m.name for m in pkgutil.iter_modules([os.path.join(here, "demo_songs")])):
+        makers.append(importlib.import_module("demo_songs." + name).song)
+    for make in makers:
         song = make()
         song.write(folder)
         print(song.name)
+
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    sys.modules["make_demos"] = sys.modules["__main__"]  # so a song module gets this one, not a second copy
+    main()

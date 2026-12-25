@@ -36,10 +36,12 @@ Title TitleOf(const UiState& s, int screen) {
 
 Knob KnobOf(const UiState& s, int slot) {
     static constexpr int steps[kNumEncoders] = {12, int(ScaleId::Count), int(ChordType::Count), 0, 8, 2, 2, kNumEngines};
-    Knob k = MakeKnob(PadOverlayParamName(slot),
-                      PadOverlayEncoderValue(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity, s.engine),
+    Knob k = MakeKnob(PadOverlayParamName(slot, s.fixedVel),
+                      PadOverlayEncoderValue(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity,
+                                             s.padSensitivity, s.engine),
                       steps[slot]);
-    FormatPadOverlayParam(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity, s.engine, k.text, sizeof k.text);
+    FormatPadOverlayParam(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity, s.padSensitivity, s.engine,
+                          k.text, sizeof k.text);
     if (slot == 4) std::snprintf(k.text, sizeof k.text, "%d", s.octave);
     if (slot == 6) std::snprintf(k.text, sizeof k.text, "%s", (s.brain.followMask >> s.track & 1) != 0 ? "ON" : "OFF");
     if (slot == 7) std::snprintf(k.text, sizeof k.text, "%s", EngineLabel(s.engine));
@@ -98,10 +100,16 @@ void DrawVelocity(Framebuffer& fb, const UiState& s, int) {
         return;
     }
     Panel(fb, kVelocity, "AS YOU HIT");
-    const float bottom = float(kVelocity.y + kVelocity.h);
-    const Point line[2] = {{float(kVelocity.x), bottom}, {float(kVelocity.x + kVelocity.w), float(kVelocity.y + kHeadH + 2)}};
-    fb.Area(line, 2, bottom, Accent(s), 72);
-    fb.Polyline(line, 2, 2.0f, Accent(s));
+    const float top = float(kVelocity.y + kHeadH + 2), bottom = float(kVelocity.y + kVelocity.h);
+    constexpr int kPoints = 25;  // from the softest hit on the left to the hardest
+    Point line[kPoints];
+    for (int i = 0; i < kPoints; ++i) {
+        const float strength = float(i) / float(kPoints - 1);
+        line[i] = {float(kVelocity.x) + strength * float(kVelocity.w),
+                   bottom - PadVelocity(strength, s.padSensitivity) * (bottom - top)};
+    }
+    fb.Area(line, kPoints, bottom, Accent(s), 72);
+    fb.Polyline(line, kPoints, 2.0f, Accent(s));
     fb.RoundCorners(kVelocity, kRadius, kBlack);
 }
 

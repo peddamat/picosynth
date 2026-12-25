@@ -1,0 +1,449 @@
+monad-project 2
+meta title="Gold Dust Taxi" author="picosynth"
+tempo bpm=112 swing=0.18
+key root=c# scale=minor chord=7th follow=6,7
+fx clouds.mode=loop clouds.position=0.3 clouds.size=0.55 clouds.density=0.45 clouds.texture=0.6 clouds.pitch=0 clouds.feedback=0.3 clouds.reverb=0.62 clouds.level=0.62
+fx delay.time=1/16 delay.feedback=0.56 delay.tone=0.4 delay.width=0.9 delay.level=0.64
+fx pump.source=1 pump.release=0.45
+macro 1 value=0 index=4:0.35 cutoff=4:0.25
+macro 2 value=0 cutoff=5:-0.4 sendb=6:0.5
+song scene=1 quantize=bar chain=on muted=2,4,6,8
+scene 1 muted=2,4,6,8 bars=4 chain=on patterns=1,1,1,2,2,1,1,1
+scene 2 muted=6 bars=8 chain=on patterns=1,1,2,2,1,1,1,1
+scene 3 muted=7 bars=7 chain=on patterns=1,2,2,2,3,2,1,1
+scene 4 muted=4,5,7,8 bars=1 chain=on patterns=3,3,4,2,1,4,1,1
+scene 5 muted=7 bars=8 chain=on patterns=2,2,3,1,1,1,1,1
+scene 6 muted=1,4 bars=4 chain=on patterns=1,3,4,2,2,1,2,2
+scene 7 muted=none bars=8 chain=on patterns=2,2,3,3,1,3,1,1
+scene 8 muted=5,6,7,8 bars=8 chain=off patterns=2,2,3,3,1,4,1,1
+track 1 engine=drum level=0.83
+param 1 tune=0.5 length=0.34 punch=0.42 noise=0.2 cutoff=0.8 reso=0 decay=0.5 fxsend=0
+step 1 1 1 note=36 vel=104
+step 1 1 5 note=36 vel=92
+step 1 1 9 note=36 vel=100
+step 1 1 13 note=36 vel=92
+pattern 1 2 length=64
+step 1 2 1 note=36 vel=104
+step 1 2 5 note=36 vel=92
+step 1 2 9 note=36 vel=100
+step 1 2 13 note=36 vel=92
+step 1 2 17 note=36 vel=104
+step 1 2 21 note=36 vel=92
+step 1 2 25 note=36 vel=100
+step 1 2 29 note=36 vel=92
+step 1 2 33 note=36 vel=104
+step 1 2 37 note=36 vel=92
+step 1 2 41 note=36 vel=100
+step 1 2 45 note=36 vel=92
+step 1 2 49 note=36 vel=104
+step 1 2 51 note=36 vel=104 lock.tune=0.9988 lock.length=0.62 lock.punch=0.25
+step 1 2 53 note=36 vel=100 lock.tune=0.8321 lock.length=0.62 lock.punch=0.25
+step 1 2 54 note=36 vel=88 lock.tune=0.8321 lock.length=0.62 lock.punch=0.25
+step 1 2 56 note=36 vel=104 lock.tune=0.7071 lock.length=0.62 lock.punch=0.25
+step 1 2 58 note=36 vel=100 lock.tune=0.6238 lock.length=0.62 lock.punch=0.25
+step 1 2 59 note=36 vel=88 lock.tune=0.6238 lock.length=0.62 lock.punch=0.25
+step 1 2 61 note=36 vel=112 lock.tune=0.4988 lock.length=0.62 lock.punch=0.25
+step 1 2 63 note=36 vel=104 lock.tune=0.7071 lock.length=0.62 lock.punch=0.25
+step 1 3 1 note=36 vel=116 lock.tune=0.7071 lock.length=0.9
+step 1 3 7 note=36 vel=96 lock.tune=0.9988 lock.length=0.62 lock.punch=0.25
+step 1 3 8 note=36 vel=80 lock.tune=0.9988 lock.length=0.62 lock.punch=0.25
+step 1 3 9 note=36 vel=100 lock.tune=0.8321 lock.length=0.62 lock.punch=0.25
+step 1 3 11 note=36 vel=100 lock.tune=0.9155 lock.length=0.62 lock.punch=0.25
+step 1 3 12 note=36 vel=88 lock.tune=0.8321 lock.length=0.62 lock.punch=0.25
+step 1 3 13 note=36 vel=108 lock.tune=0.7071 lock.length=0.62 lock.punch=0.25
+step 1 3 15 note=36 vel=104 lock.tune=0.6238 lock.length=0.62 lock.punch=0.25
+step 1 3 16 note=36 vel=100 lock.tune=0.5405 lock.length=0.62 lock.punch=0.25
+track 2 engine=drum level=0.8 pan=0.46 sendb=0.04
+param 2 tune=0.62 length=0.16 punch=0.55 noise=0.62 cutoff=1 reso=0 decay=0.5 fxsend=0.04
+step 2 1 3 note=42 vel=74
+step 2 1 4 note=40 vel=64 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 1 7 note=40 vel=72 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 1 8 note=42 vel=44
+step 2 1 10 note=38 vel=50 lock.length=0.05
+step 2 1 11 note=46 vel=74 lock.length=0.4
+step 2 1 12 note=42 vel=56
+step 2 1 13 note=38 vel=84
+step 2 1 15 note=42 vel=70
+step 2 1 16 note=40 vel=58 prob=70 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+pattern 2 2 length=32
+step 2 2 3 note=42 vel=74
+step 2 2 4 note=40 vel=64 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 2 7 note=40 vel=72 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 2 8 note=42 vel=44
+step 2 2 10 note=38 vel=50 lock.length=0.05
+step 2 2 11 note=46 vel=74 lock.length=0.4
+step 2 2 12 note=42 vel=56
+step 2 2 13 note=38 vel=84
+step 2 2 15 note=42 vel=70
+step 2 2 16 note=40 vel=58 prob=70 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 2 19 note=42 vel=74
+step 2 2 20 note=40 vel=64 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 2 23 note=40 vel=72 lock.tune=1 lock.length=0 lock.punch=1 lock.noise=0
+step 2 2 24 note=42 vel=44
+step 2 2 26 note=38 vel=54 lock.length=0.05
+step 2 2 27 note=46 vel=78 lock.length=0.4
+step 2 2 28 note=42 vel=56
+step 2 2 29 note=38 vel=88
+step 2 2 30 note=38 vel=46 ratchet=2 lock.length=0.05
+step 2 2 31 note=38 vel=74 lock.tune=0.78 cond=2:2
+step 2 2 32 note=38 vel=80 ratchet=3 lock.tune=0.9 lock.length=0.04 cond=2:2
+step 2 3 5 note=42 vel=60
+step 2 3 13 note=46 vel=60 lock.length=0.7 lock.noise=0.9
+track 3 engine=sampler level=0.92 pan=0.55 sendb=0.06
+param 3 start=0 end=1 slices=16 pitch=0 cutoff=1 reso=0 decay=1 fxsend=0.05
+file 3 path="loops/taxi shakers.wav" mono=off bytes=307244 crc32=5d76218d
+step 3 1 1 note=36 vel=74
+step 3 1 2 note=37 vel=64
+step 3 1 3 note=36 vel=100
+step 3 1 4 note=37 vel=64
+step 3 1 5 note=36 vel=74
+step 3 1 6 note=37 vel=64
+step 3 1 7 note=36 vel=100
+step 3 1 8 note=37 vel=64
+step 3 1 9 note=36 vel=74
+step 3 1 10 note=37 vel=64
+step 3 1 11 note=36 vel=100
+step 3 1 12 note=37 vel=64
+step 3 1 13 note=36 vel=74
+step 3 1 14 note=37 vel=64
+step 3 1 15 note=36 vel=100
+step 3 1 16 note=37 vel=64
+step 3 2 1 note=47 vel=96
+step 3 2 2 note=37 vel=64
+step 3 2 3 note=36 vel=100
+step 3 2 4 note=39 vel=84 lock.pan=0.28
+step 3 2 5 note=36 vel=74
+step 3 2 6 note=37 vel=64
+step 3 2 7 note=39 vel=90 lock.pan=0.28
+step 3 2 8 note=44 vel=88 lock.pan=0.74
+step 3 2 9 note=36 vel=74
+step 3 2 10 note=37 vel=64
+step 3 2 11 note=40 vel=84 lock.pan=0.28
+step 3 2 12 note=37 vel=64
+step 3 2 13 note=36 vel=74
+step 3 2 14 note=45 vel=96 lock.pan=0.74
+step 3 2 15 note=36 vel=100
+step 3 2 16 note=43 vel=78 lock.pan=0.74
+pattern 3 3 length=32
+step 3 3 1 note=47 vel=96
+step 3 3 2 note=37 vel=64
+step 3 3 3 note=36 vel=100
+step 3 3 4 note=41 vel=80 lock.pan=0.28
+step 3 3 5 note=36 vel=74
+step 3 3 6 note=41 vel=66 lock.pan=0.28
+step 3 3 7 note=42 vel=88 lock.pan=0.28
+step 3 3 8 note=44 vel=88 lock.pan=0.74
+step 3 3 9 note=36 vel=74
+step 3 3 10 note=41 vel=76 lock.pan=0.28
+step 3 3 11 note=36 vel=100
+step 3 3 12 note=43 vel=80 lock.pan=0.74
+step 3 3 13 note=50 vel=92
+step 3 3 14 note=45 vel=96 lock.pan=0.74
+step 3 3 15 note=36 vel=100
+step 3 3 16 note=43 vel=78 lock.pan=0.74
+step 3 3 17 note=47 vel=96
+step 3 3 18 note=37 vel=64
+step 3 3 19 note=36 vel=100
+step 3 3 20 note=41 vel=80 lock.pan=0.28
+step 3 3 21 note=36 vel=74
+step 3 3 22 note=37 vel=64
+step 3 3 23 note=42 vel=88 lock.pan=0.28
+step 3 3 24 note=44 vel=88 lock.pan=0.74
+step 3 3 25 note=36 vel=74
+step 3 3 26 note=42 vel=76 lock.pan=0.28
+step 3 3 27 note=41 vel=84 lock.pan=0.28
+step 3 3 28 note=37 vel=64
+step 3 3 29 note=50 vel=96
+step 3 3 30 note=45 vel=90 lock.pan=0.74
+step 3 3 31 note=44 vel=94 lock.pan=0.74
+step 3 3 32 note=43 vel=96 ratchet=2 lock.pan=0.74
+step 3 4 1 note=51 vel=100 lock.sendb=0.4
+step 3 4 5 note=48 vel=88
+step 3 4 13 note=48 vel=92
+step 3 4 15 note=46 vel=70 prob=60
+track 4 engine=dx7 level=1 pan=0.5 pattern=2
+param 4 algo=5 ratio=0.5 index=0.5 feedback=4 cutoff=0.62 reso=0.1 decay=0.5 fxsend=0
+patch 4 dx7=6352464063140000270000003918300a006332283e63500000270000003908580200634a3c40632800002700000039143c0600633c30406346000027000000390c520400633e2a3c633e00002700000039104a0200632e263e63560000270000003908630200634e636340323232040c2300000000184c4f47204452554d2020
+pattern 4 1 length=64
+step 4 1 4 note=33 vel=100 gate=1.875
+step 4 1 7 note=33 vel=100 gate=0.9375
+step 4 1 8 note=45 vel=114 gate=1.875
+step 4 1 11 note=40 vel=100 gate=1.875
+step 4 1 14 note=33 vel=100 gate=0.9375
+step 4 1 15 note=35 vel=100 gate=0.9375
+step 4 1 17 note=35 vel=104 gate=1.875
+step 4 1 20 note=35 vel=100 gate=1.875
+step 4 1 23 note=35 vel=100 gate=0.9375
+step 4 1 24 note=47 vel=114 gate=1.875
+step 4 1 27 note=42 vel=100 gate=1.875
+step 4 1 30 note=35 vel=100 gate=0.9375
+step 4 1 31 note=33 vel=100 gate=0.9375
+step 4 1 33 note=32 vel=104 gate=1.875
+step 4 1 36 note=32 vel=100 gate=1.875
+step 4 1 39 note=32 vel=100 gate=0.9375
+step 4 1 40 note=44 vel=114 gate=1.875
+step 4 1 43 note=39 vel=100 gate=1.875
+step 4 1 46 note=42 vel=100 gate=0.9375
+step 4 1 47 note=44 vel=100 gate=0.9375
+step 4 1 49 note=37 vel=104 gate=1.875
+step 4 1 52 note=37 vel=100 gate=1.875
+step 4 1 55 note=37 vel=100 gate=0.9375
+step 4 1 56 note=49 vel=114 gate=1.875
+step 4 1 59 note=44 vel=100 gate=0.9375
+step 4 1 60 note=44 vel=100 gate=0.9375
+step 4 1 61 note=44 vel=104 gate=0.9375
+step 4 1 62 note=40 vel=100 gate=0.9375
+step 4 1 63 note=37 vel=100 gate=0.9375
+pattern 4 2 length=64
+step 4 2 4 note=33 vel=106 gate=2.875
+step 4 2 9 note=33 vel=106 gate=1.875
+step 4 2 20 note=35 vel=106 gate=2.875
+step 4 2 25 note=35 vel=106 gate=1.875
+step 4 2 36 note=32 vel=106 gate=2.875
+step 4 2 41 note=32 vel=106 gate=1.875
+step 4 2 52 note=37 vel=106 gate=2.875
+step 4 2 57 note=37 vel=106 gate=1.875
+step 4 2 61 note=35 vel=106 gate=1.875
+pattern 4 3 length=64
+step 4 3 4 note=33 vel=106 gate=1.875
+step 4 3 7 note=33 vel=106 gate=0.9375
+step 4 3 8 note=45 vel=120 gate=1.875
+step 4 3 11 note=40 vel=106 gate=1.875
+step 4 3 14 note=33 vel=106 gate=0.9375 ratchet=2
+step 4 3 15 note=35 vel=106 gate=0.9375 ratchet=3 lock.index=0.8
+step 4 3 17 note=35 vel=110 gate=1.875
+step 4 3 20 note=35 vel=106 gate=1.875
+step 4 3 23 note=35 vel=106 gate=0.9375
+step 4 3 24 note=47 vel=120 gate=1.875
+step 4 3 27 note=42 vel=106 gate=1.875
+step 4 3 30 note=35 vel=106 gate=0.9375
+step 4 3 31 note=33 vel=106 gate=0.9375
+step 4 3 33 note=32 vel=110 gate=1.875
+step 4 3 36 note=32 vel=106 gate=1.875
+step 4 3 39 note=32 vel=106 gate=0.9375
+step 4 3 40 note=44 vel=120 gate=1.875
+step 4 3 43 note=39 vel=106 gate=1.875
+step 4 3 46 note=42 vel=106 gate=0.9375
+step 4 3 47 note=44 vel=106 gate=0.9375
+step 4 3 49 note=37 vel=110 gate=1.875
+step 4 3 52 note=37 vel=106 gate=1.875
+step 4 3 55 note=37 vel=106 gate=0.9375
+step 4 3 56 note=49 vel=120 gate=1.875
+step 4 3 59 note=44 vel=106 gate=0.9375 lock.index=0.65
+step 4 3 60 note=44 vel=106 gate=0.9375 lock.index=0.75
+step 4 3 61 note=44 vel=110 gate=0.9375 ratchet=4 lock.index=0.85
+step 4 3 62 note=40 vel=106 gate=0.9375 lock.index=0.9
+step 4 3 63 note=37 vel=106 gate=0.9375
+track 5 engine=soundfont level=0.7 pan=0.44 sendb=0.08 pump=0.25 pattern=2
+param 5 bank=0.3333 preset=0 detune=0.5 stereo=1 cutoff=0.86 reso=0 decay=1 fxsend=0.24
+file 5 path="taxi band.sf2" mono=off bytes=387640 crc32=d1617862
+pattern 5 1 length=64
+step 5 1 1 note=56 vel=92 gate=5.5 lock.preset=0.0
+step 5 1 8 note=56 vel=78 gate=2 lock.preset=0.0
+step 5 1 11 note=56 vel=88 gate=4 lock.preset=0.0
+step 5 1 17 note=57 vel=90 gate=2.5 lock.preset=0.3333
+step 5 1 20 note=57 vel=76 gate=1 lock.preset=0.3333
+step 5 1 23 note=57 vel=88 gate=3 lock.preset=0.3333
+step 5 1 28 note=57 vel=80 gate=2 lock.preset=0.3333
+step 5 1 31 note=57 vel=70 gate=1 lock.preset=0.3333
+step 5 1 33 note=54 vel=92 gate=5.5 lock.preset=0.6667
+step 5 1 40 note=54 vel=78 gate=2 lock.preset=0.6667
+step 5 1 43 note=54 vel=88 gate=4 lock.preset=0.6667
+step 5 1 49 note=52 vel=90 gate=2.5 lock.preset=1.0
+step 5 1 52 note=52 vel=76 gate=1 lock.preset=1.0
+step 5 1 55 note=52 vel=88 gate=3 lock.preset=1.0
+step 5 1 60 note=52 vel=80 gate=2 lock.preset=1.0
+step 5 1 63 note=52 vel=70 gate=1 lock.preset=1.0
+pattern 5 2 length=64
+step 5 2 1 note=56 vel=90 gate=14 lock.preset=0.0
+step 5 2 17 note=57 vel=86 gate=10 lock.preset=0.3333
+step 5 2 28 note=57 vel=72 gate=4 lock.preset=0.3333
+step 5 2 33 note=54 vel=90 gate=14 lock.preset=0.6667
+step 5 2 49 note=52 vel=86 gate=10 lock.preset=1.0
+step 5 2 60 note=52 vel=72 gate=4 lock.preset=1.0
+pattern 5 3 length=64
+step 5 3 3 note=56 vel=94 gate=1 lock.preset=0.0
+step 5 3 6 note=56 vel=80 gate=1 lock.preset=0.0
+step 5 3 9 note=56 vel=96 gate=2 lock.preset=0.0
+step 5 3 14 note=56 vel=84 gate=1 lock.preset=0.0
+step 5 3 17 note=57 vel=92 gate=1 lock.preset=0.3333
+step 5 3 20 note=57 vel=80 gate=1 lock.preset=0.3333
+step 5 3 23 note=57 vel=94 gate=2 lock.preset=0.3333
+step 5 3 27 note=57 vel=90 gate=1 lock.preset=0.3333
+step 5 3 30 note=57 vel=84 gate=1 lock.preset=0.3333
+step 5 3 35 note=54 vel=94 gate=1 lock.preset=0.6667
+step 5 3 38 note=54 vel=80 gate=1 lock.preset=0.6667
+step 5 3 41 note=54 vel=96 gate=2 lock.preset=0.6667
+step 5 3 46 note=54 vel=84 gate=1 lock.preset=0.6667
+step 5 3 49 note=52 vel=92 gate=1 lock.preset=1.0
+step 5 3 52 note=52 vel=80 gate=1 lock.preset=1.0
+step 5 3 55 note=52 vel=94 gate=2 lock.preset=1.0
+step 5 3 59 note=52 vel=90 gate=1 lock.preset=1.0
+step 5 3 62 note=52 vel=84 gate=1 lock.preset=1.0
+track 6 engine=soundfont level=0.8 pan=0.56 sendb=0.26
+param 6 bank=0 preset=0.6667 detune=0.5 stereo=1 cutoff=0.95 reso=0 decay=1 fxsend=0.22
+file 6 path="taxi band.sf2" mono=off bytes=387640 crc32=d1617862
+pattern 6 1 length=64
+step 6 1 3 note=80 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 5 note=83 vel=118 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 8 note=80 vel=104 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 1 9 note=76 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 12 note=78 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 14 note=80 vel=104 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 17 note=78 vel=118 gate=3.8125 lock.bank=0.0 lock.preset=0.6667
+step 6 1 23 note=76 vel=104 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 1 24 note=78 vel=104 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 1 25 note=76 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 27 note=73 vel=104 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 35 note=71 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 37 note=75 vel=118 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 40 note=78 vel=104 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 1 41 note=75 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 44 note=71 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 46 note=73 vel=104 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 49 note=76 vel=118 gate=3.8125 lock.bank=0.0 lock.preset=0.6667
+step 6 1 55 note=75 vel=104 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 1 56 note=76 vel=104 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 1 57 note=75 vel=104 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 1 59 note=71 vel=104 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+pattern 6 2 length=64
+step 6 2 1 note=64 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 3 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 4 note=71 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 6 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 8 note=73 vel=106 gate=2 lock.bank=0.0 lock.preset=0.3333
+step 6 2 11 note=71 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 13 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 15 note=71 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 17 note=64 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 19 note=66 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 20 note=69 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 22 note=66 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 24 note=73 vel=106 gate=2 lock.bank=0.0 lock.preset=0.3333
+step 6 2 27 note=71 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 29 note=69 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 33 note=63 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 35 note=66 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 36 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 38 note=66 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 40 note=71 vel=106 gate=2 lock.bank=0.0 lock.preset=0.3333
+step 6 2 43 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 45 note=66 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 47 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 49 note=64 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 51 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 52 note=71 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 54 note=68 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 56 note=75 vel=106 gate=2 lock.bank=0.0 lock.preset=0.3333
+step 6 2 59 note=73 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+step 6 2 61 note=71 vel=92 gate=1 lock.bank=0.0 lock.preset=0.3333
+pattern 6 3 length=64
+step 6 3 3 note=80 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 5 note=83 vel=122 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 8 note=80 vel=108 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 3 9 note=76 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 12 note=78 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 14 note=80 vel=108 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 17 note=78 vel=122 gate=3.8125 lock.bank=0.0 lock.preset=0.6667
+step 6 3 23 note=76 vel=108 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 3 24 note=78 vel=108 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 3 25 note=76 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 27 note=73 vel=108 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 30 note=85 vel=80 gate=1 cond=2:2 lock.bank=0.0 lock.preset=0.6667
+step 6 3 31 note=83 vel=84 gate=1 cond=2:2 lock.bank=0.0 lock.preset=0.6667
+step 6 3 32 note=80 vel=88 gate=1 cond=2:2 lock.bank=0.0 lock.preset=0.6667
+step 6 3 35 note=71 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 37 note=75 vel=122 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 40 note=78 vel=108 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 3 41 note=75 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 44 note=71 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 46 note=73 vel=108 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 49 note=76 vel=122 gate=3.8125 lock.bank=0.0 lock.preset=0.6667
+step 6 3 55 note=75 vel=108 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 3 56 note=76 vel=108 gate=0.9375 lock.bank=0.0 lock.preset=0.6667
+step 6 3 57 note=75 vel=108 gate=1.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 59 note=71 vel=108 gate=2.875 lock.bank=0.0 lock.preset=0.6667
+step 6 3 62 note=76 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.6667
+step 6 3 63 note=78 vel=88 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.6667
+step 6 3 64 note=80 vel=92 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.6667
+step 6 4 5 note=64 vel=108 gate=1.5 lock.sendb=0.7 lock.bank=0.0 lock.preset=1.0
+step 6 4 11 note=64 vel=96 gate=1 lock.sendb=0.7 lock.bank=0.0 lock.preset=1.0
+step 6 4 13 note=68 vel=112 gate=2 lock.sendb=0.7 lock.bank=0.0 lock.preset=1.0
+track 7 engine=plaits level=1 pan=0.3 sendb=0.22 pump=0.15
+param 7 model=string harmonics=0.38 timbre=0.55 morph=0.3 cutoff=0.9 reso=0 decay=0.4 fxsend=0.18
+pattern 7 1 length=12
+step 7 1 1 note=78 vel=88
+step 7 1 3 note=71 vel=66
+step 7 1 4 note=80 vel=80
+step 7 1 6 note=71 vel=62
+step 7 1 7 note=73 vel=84
+step 7 1 9 note=68 vel=64 prob=80
+step 7 1 10 note=71 vel=78
+step 7 1 12 note=78 vel=60 lock.timbre=0.8
+pattern 7 2 length=64
+step 7 2 1 note=73 vel=88 gate=1
+step 7 2 2 note=76 vel=78 gate=1
+step 7 2 4 note=80 vel=78 gate=1
+step 7 2 6 note=76 vel=78 gate=1
+step 7 2 7 note=80 vel=78 gate=1
+step 7 2 9 note=73 vel=88 gate=1
+step 7 2 10 note=76 vel=78 gate=1
+step 7 2 12 note=80 vel=78 gate=1
+step 7 2 14 note=76 vel=78 gate=1
+step 7 2 15 note=73 vel=78 gate=1
+step 7 2 17 note=73 vel=88 gate=1
+step 7 2 18 note=76 vel=78 gate=1
+step 7 2 20 note=78 vel=78 gate=1
+step 7 2 22 note=76 vel=78 gate=1
+step 7 2 23 note=78 vel=78 gate=1
+step 7 2 25 note=73 vel=88 gate=1
+step 7 2 26 note=76 vel=78 gate=1
+step 7 2 28 note=78 vel=78 gate=1
+step 7 2 30 note=76 vel=78 gate=1
+step 7 2 31 note=73 vel=78 gate=1
+step 7 2 33 note=71 vel=88 gate=1
+step 7 2 34 note=75 vel=78 gate=1
+step 7 2 36 note=78 vel=78 gate=1
+step 7 2 38 note=75 vel=78 gate=1
+step 7 2 39 note=78 vel=78 gate=1
+step 7 2 41 note=71 vel=88 gate=1
+step 7 2 42 note=75 vel=78 gate=1
+step 7 2 44 note=78 vel=78 gate=1
+step 7 2 46 note=75 vel=78 gate=1
+step 7 2 47 note=71 vel=78 gate=1
+step 7 2 49 note=71 vel=88 gate=1
+step 7 2 50 note=76 vel=78 gate=1
+step 7 2 52 note=80 vel=78 gate=1
+step 7 2 54 note=76 vel=78 gate=1
+step 7 2 55 note=80 vel=78 gate=1
+step 7 2 57 note=71 vel=88 gate=1
+step 7 2 58 note=76 vel=78 gate=1
+step 7 2 60 note=80 vel=78 gate=1
+step 7 2 62 note=76 vel=78 gate=1
+step 7 2 63 note=71 vel=78 gate=1
+track 8 engine=soundfont level=0.6 pump=0.6
+param 8 bank=1 preset=0 detune=0.5 stereo=1 cutoff=0.82 reso=0 decay=1 fxsend=0.34
+file 8 path="taxi band.sf2" mono=off bytes=387640 crc32=d1617862
+pattern 8 1 length=64
+step 8 1 1 note=56 vel=88 gate=15.5 lock.preset=0.0
+step 8 1 17 note=57 vel=88 gate=15.5 lock.preset=0.3333
+step 8 1 33 note=54 vel=88 gate=15.5 lock.preset=0.6667
+step 8 1 49 note=52 vel=88 gate=15.5 lock.preset=1.0
+pattern 8 2 length=64
+step 8 2 1 note=56 vel=98 gate=15.5 lock.preset=0.0
+step 8 2 17 note=57 vel=98 gate=15.5 lock.preset=0.3333
+step 8 2 33 note=54 vel=98 gate=15.5 lock.preset=0.6667
+step 8 2 49 note=52 vel=98 gate=15.5 lock.preset=1.0
+step 8 2 5 active=off note=48 vel=108 lock.cutoff=0.4825
+step 8 2 9 active=off note=48 vel=108 lock.cutoff=0.5085
+step 8 2 13 active=off note=48 vel=108 lock.cutoff=0.5345
+step 8 2 21 active=off note=48 vel=108 lock.cutoff=0.5865
+step 8 2 25 active=off note=48 vel=108 lock.cutoff=0.6125
+step 8 2 29 active=off note=48 vel=108 lock.cutoff=0.6385
+step 8 2 37 active=off note=48 vel=108 lock.cutoff=0.6905
+step 8 2 41 active=off note=48 vel=108 lock.cutoff=0.7165
+step 8 2 45 active=off note=48 vel=108 lock.cutoff=0.7425
+step 8 2 53 active=off note=48 vel=108 lock.cutoff=0.7945
+step 8 2 57 active=off note=48 vel=108 lock.cutoff=0.8205
+step 8 2 61 active=off note=48 vel=108 lock.cutoff=0.8465
+end
