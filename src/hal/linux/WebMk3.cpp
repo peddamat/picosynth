@@ -1067,8 +1067,9 @@ void WebMk3::HandleTextCommandLocked(Client& client, const std::string& msg, std
         }
     } else if (cmd == "ec") {
         int touched = -1;
-        if (idx >= 0 && idx < kNumEncoders && ParseIntStrict(arg2, touched) && (touched == 0 || touched == 1)) {
-            parsedEvents.push_back({InputEvent::Type::EncoderTouch, uint8_t(idx), float(touched)});
+        if (idx >= 0 && idx < kNumEncoders && ParseIntStrict(arg2, touched) && touched >= 0 && touched <= 2) {
+            const float value = touched == 2 ? kHoverTouch : float(touched);
+            parsedEvents.push_back({InputEvent::Type::EncoderTouch, uint8_t(idx), value});
         }
     } else if (cmd == "on") {
         float vel = 0.0f;

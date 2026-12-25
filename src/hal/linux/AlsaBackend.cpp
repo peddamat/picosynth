@@ -56,6 +56,19 @@ std::string ReadSmallText(const std::string& path) {
 
 bool FileExists(const std::string& path) { return access(path.c_str(), F_OK) == 0; }
 
+// The same for the same device, whatever number it gets. Empty if there is no such card.
+std::string CardName(int card) {
+    const std::string folder = "/proc/asound/card" + std::to_string(card);
+    const std::string usbid = ReadSmallText(folder + "/usbid");
+    return usbid.empty() ? ReadSmallText(folder + "/id") : usbid;
+}
+
+int FindCard(const std::string& name) {
+    for (int card = 0; card < 8; ++card)
+        if (CardName(card) == name) return card;
+    return -1;
+}
+
 int DiscoverCard() {
     for (int card = 0; card < 8; ++card) {
         const std::string usbid = ReadSmallText("/proc/asound/card" + std::to_string(card) + "/usbid");
@@ -117,15 +130,18 @@ AlsaBackend::AlsaBackend(int cardOverride, unsigned periods) : cardOverride_(car
 
 AlsaBackend::~AlsaBackend() { Stop(); }
 
+bool AlsaBackend::Present() const {
+    return cardOverride_ >= 0 ? !CardName(cardOverride_).empty() : !cardName_.empty() && FindCard(cardName_) >= 0;
+}
+
 bool AlsaBackend::Start(Callback callback, void* user) {
     Stop();
     error_.clear();
     description_.clear();
-    xruns_.store(0, std::memory_order_relaxed);
     callback_ = callback;
     user_ = user;
 
-    const int card = cardOverride_ >= 0 ? cardOverride_ : DiscoverCard();
+    const int card = cardOverride_ >= 0 ? cardOverride_ : cardName_.empty() ? DiscoverCard() : FindCard(cardName_);
     if (card < 0) {
         error_ = "no ALSA playback device found";
         return false;
@@ -201,6 +217,7 @@ bool AlsaBackend::Start(Callback callback, void* user) {
     }
     pthread_attr_setstacksize(&attr, kAudioStackBytes);
 
+    lost_.store(false, std::memory_order_relaxed);
     running_.store(true, std::memory_order_release);
     const int rc = pthread_create(&thread_, &attr, &AlsaBackend::ThreadEntry, this);
     pthread_attr_destroy(&attr);
@@ -234,6 +251,7 @@ bool AlsaBackend::Start(Callback callback, void* user) {
                       openedFormat.name, periods_, unsigned(kAudioFrames), latencyMs, realTime ? "" : " (no RT)");
     }
     description_ = desc;
+    if (cardName_.empty()) cardName_ = CardName(card);
     return true;
 }
 
@@ -268,24 +286,24 @@ void AlsaBackend::Run() {
             }
         }
 
-        int failures = 0;
+        int failures = 0, underruns = 0;
         while (running_.load(std::memory_order_relaxed)) {
             const int rc = pcm_writei(pcm_, out.data(), kAudioFrames);
             if (rc >= 0) break;
             if (!running_.load(std::memory_order_relaxed)) break;
-            if (++failures > kMaxConsecutiveErrors) {
-                running_.store(false, std::memory_order_relaxed);
-                break;
+            // A card that is gone may say EPIPE too, and those are no dropouts.
+            if (++failures > kMaxConsecutiveErrors || errno == ENODEV) {
+                xruns_.fetch_sub(underruns, std::memory_order_relaxed);
+                lost_.store(true, std::memory_order_release);
+                return;
             }
             if (errno == EPIPE) {
+                ++underruns;
                 xruns_.fetch_add(1, std::memory_order_relaxed);
                 pcm_prepare(pcm_);
             } else if (errno == ESTRPIPE) {
                 pcm_prepare(pcm_);
                 SleepMilliseconds(5);
-            } else if (errno == ENODEV) {
-                running_.store(false, std::memory_order_relaxed);
-                break;
             } else {
                 SleepMilliseconds(2);
             }

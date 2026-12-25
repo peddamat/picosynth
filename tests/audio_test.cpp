@@ -437,6 +437,7 @@ static void TestNoHeap() {
             c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.5f + 0.5f * float((i / 32) & 1)});
             c->Send({AudioEvent::Type::PitchBend, uint8_t((i / 32) & 7), 0, float((i / 32) % 5 - 2)});
             c->Send({AudioEvent::Type::ModOffset, uint8_t((i / 32) & 7), 0, (float((i / 32) % 5) - 2.0f) * 0.2f});
+            c->Send({AudioEvent::Type::ModVibrato, uint8_t((i / 32) & 7), 0, float((i / 32) % 3) * 0.5f});
         }
         c->Send({AudioEvent::Type::TrackPump, uint8_t(i & 7), 0, float(i % 3) * 0.5f});
         c->Send({AudioEvent::Type::TrackTrim, uint8_t(i & 7), 0, float(i % 25) - 12.0f});
@@ -1114,6 +1115,14 @@ static void TestDx7() {
 
 static void TestHarmony() {
     // Minor scale notes on root C (0) octave 2 start at C3 (36 -> wait: (2+1)*12=36 = C2).
+    for (float sensitivity : {0.0f, 0.4f, kDefaultPadSensitivity, 1.0f}) {
+        CHECK(PadVelocity(0.0f, sensitivity) == 0.05f && PadVelocity(1.0f, sensitivity) == 1.0f);
+        for (int i = 0; i < 100; ++i)
+            CHECK(PadVelocity(float(i + 1) * 0.01f, sensitivity) >= PadVelocity(float(i) * 0.01f, sensitivity));
+    }
+    CHECK(std::fabs(PadVelocity(0.4f, 0.0f) - 0.4f) < 1e-6f);  // a straight line
+    CHECK(PadVelocity(0.05f, kDefaultPadSensitivity) > 0.25f);  // a soft hit on the MK3 must be heard
+
     CHECK(PadScaleNote(0, 2, 0, ScaleId::Minor) == 36);
     CHECK(PadScaleNote(1, 2, 0, ScaleId::Minor) == 38);
     CHECK(PadScaleNote(2, 2, 0, ScaleId::Minor) == 39);
@@ -1198,6 +1207,58 @@ static void TestTransportAndStrip() {
         double diff = 0.0;
         for (size_t i = 0; i < wLow.size(); ++i) diff += std::fabs(double(wHigh[i] - wLow[i]));
         CHECK(diff / double(wLow.size()) > 0.02, "ModOffset must change filter output");
+    }
+
+    // MOD is heard with an open filter too: vibrato. It ends with the finger.
+    {
+        Core plain = std::make_unique<AudioCore>(), mod = std::make_unique<AudioCore>();
+        const auto difference = [&] {
+            const auto a = Render(*plain, 9600), b = Render(*mod, 9600);
+            double sum = 0.0;
+            for (size_t i = 0; i < a.size(); ++i) sum += std::fabs(double(a[i] - b[i]));
+            return sum / double(a.size());
+        };
+        for (AudioCore* c : {plain.get(), mod.get()}) {
+            Param(*c, 0, kCutoff, 1.0f);
+            Param(*c, 0, kDecay, 1.0f);
+            Note(*c, 0, 48, true);
+        }
+        CHECK(difference() == 0.0);
+        CHECK(mod->Send({AudioEvent::Type::ModVibrato, 0, 0, 1.0f}));
+        CHECK(difference() > 0.02, "MOD must be heard");
+        CHECK(mod->Send({AudioEvent::Type::ModVibrato, 0, 0, 0.0f}));
+        Render(*mod, 4800);
+        const double cents = 1200.0 * std::log2(MeasureHz(Render(*mod, 38400), 130.813) / 130.813);
+        CHECK(std::fabs(cents) < 5.0, "still bent by %.1f cents", cents);
+    }
+
+    // Another tempo counts from here, not from the first step. Before, slowing down stopped the music for seconds, and
+    // speeding up played all the steps at once that it was behind.
+    {
+        PatternState p{};
+        InitDefaultPatterns(p);
+        p.playing = true;
+        p.swing = 0.0f;
+        Sequencer seq;
+        double beats = 0.0;
+        uint32_t last = 0;
+        const auto play = [&](float bpm, double seconds) {
+            p.bpm = bpm;
+            const int blocks = int(seconds * double(kSampleRate) / double(kControlFrames));
+            for (int i = 0; i < blocks; ++i) {
+                seq.AdvanceBlock(p, kControlFrames, [](const Sequencer::Trigger&) {});
+                beats += double(kControlFrames) / double(kSampleRate) * double(bpm) / 15.0;  // steps
+                CHECK(seq.StepCount() - last <= 1u, "steps %u to %u at once", last, seq.StepCount());
+                last = seq.StepCount();
+                CHECK(std::fabs(seq.Position() - beats) < 0.01, "at step %.3f, not %.3f", seq.Position(), beats);
+                CHECK(std::fabs(double(last) + 0.5 - beats) < 0.51, "step %u at %.3f", last, beats);
+            }
+        };
+        play(124.0f, 60.0);
+        play(60.0f, 2.0);
+        play(200.0f, 2.0);
+        for (int i = 0; i < 300; ++i) play(60.0f + float(i % 140), 0.01);  // turning the knob
+        play(124.0f, 2.0);
     }
 
     // 5. Sequencer restartCounter resets global step back to 0.

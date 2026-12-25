@@ -1,0 +1,23 @@
+#!/bin/sh
+# With dr_mode "otg" the USB port can change between host and device while running. Nothing senses which one is
+# needed, because the RV1103 has no ID pin. So start as a device: S50usbdevice needs that to set up the network.
+# "echo host > /sys/devices/platform/ff3e0000.usb2-phy/otg_mode" turns it around later.
+
+case "$1" in
+start)
+    mode_file="/proc/device-tree/usbdrd/usb@ffb00000/dr_mode"
+    [ -r "$mode_file" ] || exit 0
+    [ "$(tr -d '\0\n' < "$mode_file")" = "otg" ] || exit 0
+
+    echo peripheral > /sys/devices/platform/ff3e0000.usb2-phy/otg_mode
+    for _ in 1 2 3; do
+        [ -n "$(ls /sys/class/udc 2>/dev/null)" ] && exit 0
+        sleep 1
+    done
+    ;;
+stop)
+    ;;
+*)
+    exit 1
+    ;;
+esac

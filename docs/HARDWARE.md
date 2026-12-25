@@ -75,6 +75,11 @@ value's bits 7-0. Values are 12-bit.
 The list ends at the first all-zero entry `[0, 0, 0]`. Bytes after it are stale. `[0, 0, v]` with
 `v != 0` is a real event for pad 0. Verified (maschine-fl, matching NI's own driver).
 
+Measured on the owner's MK3 (24 December 2026, 184 hits): soft hits send 100-420, normal playing 200-1500 and only hard
+hits 3000-4056. All of these are type 1. Type 0 is a very light or slow touch, with a strength of only 4-93 even if the
+pressure then rises to 400. `PadVelocity` raises the low values, or all but hard hits would be almost silent. Every
+release is followed by a pressure of 0. No 128-byte packets were seen in 1064 reports.
+
 Encdr reports that some packets are 128 bytes with two 64-byte halves, and that a release can appear
 only in the second half. Decode both halves in order if a 128-byte read ever arrives.
 
@@ -162,12 +167,26 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
 - Never connect two 5 V sources at once: not pin 1 while a PC is plugged in, and not pin 1 with a
   hub that feeds power back up its cable.
 
+### If the MK3 drops out
+
+The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB disconnect"`).
+
+- **The Luckfox goes on running, and the MK3 is back after about 0.5 s:** seen twice within 4 s when the MK3 was lifted,
+  with soldered 5 V leads (24 December 2026). The Luckfox did not restart, so the connection between the two is more
+  likely than the supply. The cause is not found: wiggling each plug afterwards did nothing. The program takes the MK3
+  back by itself.
+- **Again and again, every 2 s:** seen with the supply limited to 1 A. 2.5 A is enough.
+
 ### Console and USB host mode
 
 - Serial console on header pin 4 (`UART2_TX`), pin 5 (`UART2_RX`), pin 2 (GND), 3.3 V levels,
   115200 baud. In host mode this is the only way in.
 - `luckfox-config`, then Advanced Options, USB, `host`, then reboot. It rewrites the device tree's
   `dr_mode`. The current mode is in `/sys/devices/platform/ff3e0000.usb2-phy/otg_mode`.
+- With `dr_mode = "otg"` (`image/usb-mode.sh`), writing `host` or `peripheral` to that file changes the port while
+  running. Measured with the MK3 connected (`boardtest role`, 24 December 2026): 10 of 10 changes each way, host after
+  0.13 s, MK3 found after 0.7 s, device after 0.14 s, no kernel errors. `monad-pico --mk3` ran normally afterwards.
+  Not measured with a PC yet.
 
 ### SDK defaults that must change for the product (Milestone 6a)
 

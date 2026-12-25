@@ -170,7 +170,7 @@ uint64_t PadKeyKey(const UiState& s, int) {
 uint64_t PadChordKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.padMode).Add(s.octave).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
 }
-uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s.fixedVel).Add(s.fixedVelocity); }
+uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s.fixedVel).Add(s.fixedVelocity).Add(s.padSensitivity); }
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);

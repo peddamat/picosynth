@@ -441,7 +441,8 @@ void TestPadReports() {
 
         dec.Feed(p.data(), p.size(), false, ev);
         CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 && Near(ev[0].value, 0.05f));
+        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 &&
+              Near(ev[0].value, float(0x0042) / 4095.0f));
         CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 0 &&
               Near(ev[1].value, float(0x0800) / 4095.0f));
 
@@ -472,6 +473,45 @@ void TestPadReports() {
         CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 3 && Near(ev[0].value, 1.0f));
         CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 3 && Near(ev[1].value, 0.0f));
     }
+}
+
+// The MK3 is unplugged with a pad, SHIFT, a knob and the strip held.
+void TestReleaseAll() {
+    using T = monad::InputEvent::Type;
+    monad::Mk3HidDecoder dec;
+    std::vector<monad::InputEvent> ev;
+    dec.ReleaseAll(ev);
+    CHECK(ev.empty());
+
+    auto r = MakeControlReport();
+    r[11] = 5;
+    for (int i = 0; i < 8; ++i) SetEncoder(r, i, uint16_t(100 * i + 77));
+    dec.Feed(r.data(), r.size(), ev);
+    r[1] = 0x40;   // SHIFT
+    r[10] = 0x80;  // knob 1 touched
+    r[30] = 200;   // strip
+    dec.Feed(r.data(), r.size(), ev);
+    std::array<uint8_t, 64> pad{};
+    pad[0] = 0x02;
+    SetPadEntry(pad.data(), 0, 0, 1, 0x0800);  // mus 12
+    dec.Feed(pad.data(), pad.size(), ev);
+
+    ev.clear();
+    dec.ReleaseAll(ev);
+    int shift = 0, touch = 0, strip = 0, pads = 0;
+    for (const monad::InputEvent& e : ev) {
+        shift += e.type == T::Button && e.index == uint8_t(monad::Button::Shift) && e.value == 0.0f;
+        touch += e.type == T::EncoderTouch && e.index == 0 && e.value == 0.0f;
+        strip += e.type == T::StripTouch && e.value < 0.0f;
+        pads += e.type == T::PadHit && e.index == 12 && e.value == 0.0f;
+    }
+    CHECK(ev.size() == 4 && shift == 1 && touch == 1 && strip == 1 && pads == 1);
+
+    // The first report after it was plugged in again has other knob positions, which nobody turned.
+    ev.clear();
+    dec.ReleaseAll(ev);
+    dec.Feed(MakeControlReport().data(), 42, ev);
+    CHECK(ev.empty());
 }
 
 void TestScreenEncoder() {
@@ -736,14 +776,26 @@ void TestButtonLights() {
     s.fixedVel = s.lockActive = s.eventsMode = s.automation = true;
     s.keys[0].state = ActionKey::On;
     // Arranger, display keys 2 and 5, play, solo, chords, fixed velocity, lock, events, auto, pitch, follow.
-    // Dim: channel, display key 1, rec, pad mode, mute, tap, shift, erase, around the 4D encoder. No other page.
-    check(s, {3, 14, 17, 42, 57, 49, 46, 25, 53, 11, 26, 41}, {1, 13, 43, 47, 58, 40, 45, 39, 59, 60, 61, 62}, {7, 8});
+    // Dim: channel, display key 1, rec, pad mode, mute, tap, shift, erase, around the 4D encoder, and < and >, which are the octave.
+    check(s, {3, 14, 17, 42, 57, 49, 46, 25, 53, 11, 26, 41}, {1, 13, 43, 47, 58, 40, 45, 39, 59, 60, 61, 62, 7, 8}, {});
     s.tapped = true;
     check(s, {40}, {}, {});
     s.octave = 7;
-    check(s, {}, {60, 61, 62}, {59});
+    check(s, {}, {60, 61, 62, 7}, {59, 8});
     s.octave = 0;
-    check(s, {}, {59}, {62});
+    check(s, {}, {59, 8}, {62, 7});
+    s.seqPages = 2;  // on SEQ they turn the pages of a longer pattern
+    check(s, {}, {8}, {7});
+    s.seqPage = 1;
+    check(s, {}, {7}, {8});
+    s.seqPages = 1;
+    s.seqPage = 0;
+    // In a list, around the 4D encoder is what there is to go to.
+    s.overlay = Overlay::Browser;
+    s.listOpen = s.listSideways = s.listDown = s.listRight = true;
+    check(s, {}, {61, 62}, {59, 60});
+    s.overlay = Overlay::None;
+    s.listOpen = s.listSideways = s.listDown = s.listRight = false;
 
     // The keys above the right screen, also with SHIFT.
     s.keys[1].state = ActionKey::Ready;
@@ -778,6 +830,7 @@ void TestButtonLights() {
     check(s, {}, {}, {12});  // waits for a knob
 
     s = PanelState();
+    s.view = 1;
     s.seqPages = 4;
     check(s, {}, {8}, {7});
     s.seqPage = 2;
@@ -799,6 +852,7 @@ void TestButtonLights() {
     s = PanelState();
     s.playing = true;
     s.eraseHeld = true;
+    s.view = 1;
     s.seqPages = 2;
     check(s, {39, 8, 30}, {31}, {7, 42, 17, 47, 45, 1});
     s.eraseHeld = false;
@@ -816,6 +870,7 @@ void TestButtonLights() {
 int main() {
     TestControlReports();
     TestPadReports();
+    TestReleaseAll();
     TestScreenEncoder();
     TestPadLights();
     TestStripLights();
