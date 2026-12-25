@@ -182,7 +182,7 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 | 6b-2 (written) | Recovery copy, and `No card` | Desktop, then the board | `app_test`: stop without saving and start again; damaged copy; no mount. `ui_test`. Owner: pull the power while playing and while saving, 20 times |
 | 6b-3 (written) | Device settings and the `SETTINGS` page | Desktop, then MK3 | `app_test` with a stand-in `System`, `TestLights`, `ui_test`, `mk3_test` for the backlight bytes. Owner: buffer and backlight |
 | 6b-4 (written) | `SHUT DOWN` | Desktop, then board and MK3 | `app_test`: order of save, unmount, draw, exit status. Owner: the screens after `poweroff`, and the card on a PC (not dirty) |
-| 6b-5 | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
+| 6b-5 (written) | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
 | 6b-6 | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
 | 6b-7 | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
 | 6b-8 | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
@@ -228,6 +228,12 @@ are done and are not repeated.
   card out of the system, says so on the screens and ends with status 3. `S99picosynth` then runs `poweroff`.
 - The left screen says what became of the work: everything is saved, the changes are kept for the next start, or they
   could not be written.
+
+**6b-5.** For the owner to try: the first start with an empty card, and how long the copying takes.
+
+- The image has the demos in `/usr/share/picosynth/demos`. The loader thread copies the missing ones to `BUNDLES` while it
+  has nothing else to do, one file at a time.
+- `.demos` in that folder names those that were there once. Deleting a demo is final, deleting `.demos` brings all back.
 
 ## 9. Decisions
 

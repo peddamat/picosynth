@@ -87,6 +87,8 @@ int Usage(FILE* out) {
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
+                 "  --demos DIR   demo songs that are copied into the folder of the bundles once\n"
+                 "                (default /usr/share/picosynth/demos, which only the image has)\n"
                  "  --settings FILE  the settings of the SETTINGS page (default /userdata/picosynth.conf)\n"
                  "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
                  "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
@@ -111,6 +113,7 @@ int main(int argc, char** argv) {
     std::string projects = "/mnt/sd/PROJECTS";
     bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
+    std::string demos = "/usr/share/picosynth/demos";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -147,6 +150,8 @@ int main(int argc, char** argv) {
             projects = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
+        } else if (is("--demos") && i + 1 < argc) {
+            demos = argv[++i];
         } else if (is("--settings") && i + 1 < argc) {
             settings = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
@@ -209,6 +214,7 @@ int main(int argc, char** argv) {
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
     app->SetBundleFolder(bundles);
+    app->SetDemoFolder(demos);
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
     app->SetSettingsFile(settings);

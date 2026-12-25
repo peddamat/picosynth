@@ -38,6 +38,7 @@ public:
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
+    void SetDemoFolder(const std::string& utf8) { loader_.SetDemoFolder(utf8); }  // copied to the bundles, each once
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 

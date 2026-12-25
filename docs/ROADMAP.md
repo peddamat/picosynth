@@ -279,7 +279,7 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 4. **8d. Demo songs:** **To be heard by the owner.** 18 bundles in `demos/` that together use every engine, Plaits model
    and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
    The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
-   found and is not fixed yet. Copying them to the card is part of 6b.
+   found and is not fixed yet. 6b-5 copies them to the card.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
 ## Milestone 9: Longer patterns and notes (in progress, one PR per task)

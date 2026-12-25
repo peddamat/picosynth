@@ -163,9 +163,11 @@ bool SampleLoader::RequestPreview(const char* name, bool downmix) {
 
 void SampleLoader::Loop() {
     if (setup_) setup_();
+    if (!demoFolder_.empty() && !noCard_) demos_ = std::make_unique<DemoCopy>(demoFolder_, bundleFolder_, flush_);
     Request request{};
     while (running_) {
         if (!requests_.Pop(request)) {
+            if (demos_) CopyDemos();
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
@@ -188,6 +190,12 @@ void SampleLoader::Loop() {
             case Kind::SaveSettings: SaveSettings(*std::unique_ptr<std::string>(request.text)); break;
         }
     }
+}
+
+void SampleLoader::CopyDemos() {
+    if (demos_->Step()) return;
+    if (demos_->Added() > 0) ListProjects();
+    demos_.reset();
 }
 
 namespace {

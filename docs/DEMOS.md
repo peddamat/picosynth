@@ -13,6 +13,8 @@ Some modules import instruments from another one, so do not rename or delete one
 To hear them without the program: `demo_test FOLDER` renders every song as a WAV file. Without a folder, as in CI, it
 reads and loads all of them but only plays the three first ones.
 
+The image has them all and copies each one to the card once (`DemoCopy.cpp`). A deleted demo stays deleted.
+
 ## The songs
 
 | Song | Style | BPM | Key |
