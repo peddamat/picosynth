@@ -31,7 +31,7 @@ Each task should keep all tests passing and add tests of its own.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
 3. **11 on the real MK3**: the owner tries the pages, buttons and lights, with the questions in section 5 of `docs/UI_PLAN.md`.
    All tasks of that milestone are merged.
-4. **6b**: the owner decides on `docs/IMAGE_PLAN.md`, and runs `boardtest role` with a PC (step 0 there).
+4. **6b**: the owner decides on `docs/IMAGE_PLAN.md`. `boardtest role` with a PC (step 0 there) passed.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
 ## Milestone 1: Desktop scaffold (done)

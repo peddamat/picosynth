@@ -4,7 +4,7 @@ Status: proposed, waiting for the owner. Written against `dea9258` on 25 Decembe
 
 **Proposal:** an image that boots into `monad-pico` on whatever is on the USB-C port, keeps unsaved work through a
 power cut, and has a `SETTINGS` page with a clean shutdown. The MK3 half comes first, because it needs nothing that is
-still untried. The computer half waits for one test on the board (step 0).
+still untried. The test that the computer half waited for (step 0) passed on 25 December.
 
 The owner's decisions on the USB-C port are in "What is on the USB-C port decides the mode" in `DECISIONS.md`. This plan
 builds them and does not reopen them.
@@ -64,6 +64,8 @@ An earlier session wrote `S99picosynth` on 24 December and installed it on the o
 - To fix in 6b-1: the script keeps one old log, so after two failed restarts the log of the first failure is gone. Keep
   the first failure instead. `/tmp` does not survive a power cycle.
 - A program that hangs is not restarted. A watchdog is left out until a hang is seen.
+- **U-Boot can stop at its prompt at power-up** (`HARDWARE.md`, seen once). The script never runs then. 6b-1 builds
+  U-Boot so that serial input cannot stop the boot. `BOOT` with `RKDevTool` still recovers the board.
 
 ## 3. What is on the USB-C port
 
@@ -84,7 +86,6 @@ address on `usb0` without gateway or DNS server. `dropbear` stays. `172.32.0.93`
 
 Not verified, and each can change the design:
 
-- Changing the role with a computer connected (step 0). With the MK3 it worked 10 of 10 times.
 - Whether NCM, UAC2, MIDI and ADB fit the controller's endpoints, and whether Windows 11, macOS and Linux accept the mix.
   Windows 11 may need extra descriptors for NCM.
 - **What the sound card does while the computer records nothing.** The audio callback is the sequencer's clock. If the
@@ -170,19 +171,18 @@ The image workflow has to cross-build `monad-pico`, check it for ARMv8 instructi
 
 ## 8. Tasks, one PR each
 
-**Step 0, the owner, no code:** part 4, steps 1 and 2 of `boardtest/README.md` (`boardtest role` with a PC). The 5 V supply
-**must be off pin 1** while the PC is connected. Stop the groovebox first. Send back `/root/boardtest-role.txt`. It
-gates 6b-7 and 6b-8. The other tasks do not wait.
+**Step 0: passed** on 25 December 2026. `boardtest role` with the owner's Windows PC changed the port 10 of 10 times
+each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gated by it.
 
 | Task | Result | Needs | Tested by |
 |---|---|---|---|
-| 6b-1 | The image starts the groovebox on the MK3. Start script, program in the image and the workflow, kept log | Luckfox, MK3, one flash | A new shell test of the script with a stand-in program, in `ctest`. Owner: 10 power cycles, `kill -SEGV`, `stop`, `no_autostart`, start without the MK3 and plug it in |
+| 6b-1 | The image starts the groovebox on the MK3. Start script, program in the image and the workflow, kept log, U-Boot that serial input cannot stop | Luckfox, MK3, one flash | A new shell test of the script with a stand-in program, in `ctest`. Owner: 10 power cycles, `kill -SEGV`, `stop`, `no_autostart`, start without the MK3 and plug it in |
 | 6b-2 | Recovery copy, and `No card` | Desktop, then the board | `app_test`: stop without saving and start again; damaged copy; no mount. `ui_test`. Owner: pull the power while playing and while saving, 20 times |
 | 6b-3 | Device settings and the `SETTINGS` page | Desktop, then MK3 | `app_test` with a stand-in `System`, `TestLights`, `ui_test`, `mk3_test` for the backlight bytes. Owner: buffer and backlight |
 | 6b-4 | `SHUT DOWN` | Desktop, then board and MK3 | `app_test`: order of save, unmount, draw, exit status. Owner: the screens after `poweroff`, and the card on a PC (not dirty) |
 | 6b-5 | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
 | 6b-6 | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
-| 6b-7 | Network and sound card to a computer | Step 0; board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
+| 6b-7 | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
 | 6b-8 | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
 | 6b-9 | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
 | 6b-10 | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
@@ -206,4 +206,4 @@ are done and are not repeated.
 | 9 | Card format | Keep exFAT. `.history` and the recovery copy cover one bad save. FAT32 is no safer |
 | 10 | Root password | Keep `luckfox`. SSH is on the USB cable only |
 | 11 | `MIDI` channel: the MK3's DIN input too? | USB from the computer first. The DIN input of the MK3 later, as its own task |
-| 12 | Order | MK3 first (6b-1 to 6b-5), computer after step 0 |
+| 12 | Order | MK3 first (6b-1 to 6b-5), then the computer |
