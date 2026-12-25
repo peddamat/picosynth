@@ -536,6 +536,7 @@ void Reader::ReadLine(const std::string& line) {
             else if (f.name == "scale") Name(f.value, p_.brain.scale, kScales);
             else if (f.name == "chord") Name(f.value, p_.brain.chord, kChords);
             else if (f.name == "follow") Tracks(f.value, p_.brain.followMask);
+            else if (f.name == "brain") Name(f.value, p_.brain.on, kOffOn);
             else Newer();
         }
     } else if (key == "song") {
@@ -757,6 +758,7 @@ std::string WriteProject(const ProjectData& p) {
         line.Add("scale", kScales[int(p.brain.scale)]);
         line.Add("chord", kChords[int(p.brain.chord)]);
         line.Tracks("follow", p.brain.followMask);
+        if (p.brain.on) line.Add("brain", kOffOn[1]);  // left out, an older program can still save the project
     }
     {
         LineWriter line(out, "song");

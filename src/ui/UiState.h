@@ -48,6 +48,7 @@ enum class Action : uint8_t {
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
     TestTone, DefaultSettings, ShutDown, CloseSettings,
+    Lead,  // the pads choose the chord that the tracks follow
     Count
 };
 

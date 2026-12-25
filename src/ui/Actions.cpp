@@ -16,6 +16,7 @@ struct Page {
 };
 
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
+constexpr Page kPad = {{Action::Play, Action::Engine, Action::Mute, Action::Lead}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
                         {Action::MakeBundle, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
@@ -39,6 +40,7 @@ constexpr Page kAutomation = {
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Copy) return kHeldCopy;
     if (overlay == Overlay::Erase) return kHeldErase;
+    if (overlay == Overlay::Pad) return kPad;
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
@@ -103,6 +105,7 @@ const char* NameOf(Action action) {
         case Action::DefaultSettings: return "DEFAULTS";
         case Action::ShutDown: return "SHUT DOWN";
         case Action::CloseSettings: return "DONE";
+        case Action::Lead: return "LEAD";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -145,6 +148,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
         case Action::UndoChange: works = s.bank.undoCount > 0; break;
         case Action::Play: on = theme::Playing(s); break;
+        case Action::Lead: on = s.brain.leading; break;
         // One press is enough: the page shows what it does, and it is used while playing.
         case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;
         case Action::RestoreTrack: works = snapshot::MovedOnTrack(s, s.track) > 0; break;

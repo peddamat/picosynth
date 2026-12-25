@@ -760,6 +760,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
     if (pick(2)) std::snprintf(p.title, sizeof p.title, "A \"title\" \\ = %d \xC3\xBC", pick(100));
     if (pick(2)) std::snprintf(p.author, sizeof p.author, "Someone %d", pick(100));
     p.brain = {uint8_t(pick(12)), ScaleId(pick(int(ScaleId::Count))), ChordType(pick(int(ChordType::Count))), uint8_t(pick(256))};
+    p.brain.on = pick(2) == 1;
     p.muted = uint8_t(pick(256));
     p.activeScene = uint8_t(pick(kNumScenes));
     p.quantize = QuantizeMode(pick(int(QuantizeMode::Count)));
@@ -814,6 +815,7 @@ static std::string DescribeProject(const ProjectData& p) {
         double(p.repeatGate), double(p.repeatVelocity));
     add("key %s %s %s follow %02x\n", RootName(p.brain.root), ScaleName(p.brain.scale), ChordTypeName(p.brain.chord),
         unsigned(p.brain.followMask));
+    if (p.brain.on) add("brain on\n");
     add("scene %d quantize %s chain %d muted %02x\n", p.activeScene + 1, QuantizeModeName(p.quantize), int(p.songChain),
         unsigned(p.muted));
     for (const SceneSlot& s : p.scenes) {

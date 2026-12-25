@@ -1982,6 +1982,11 @@ struct AppProbe {
             app->bank_.songChain = true;
             app->bank_.activeScene = app->bank_.editScene = 1;
             app->scenes_[6].patternIdx[3] = 2;
+            if (s.overlay == Overlay::Pad) {
+                app->brain_.on = app->brain_.leading = true;
+                app->brain_.degree = 1;
+                app->PublishBrain();
+            }
         } else if (s.variant == 3) {  // a held step
             app->pattern_.tracks[0].length = 64;
             app->SelectStep(0, 20);
@@ -2080,6 +2085,7 @@ struct AppProbe {
     static void TestKnobTap(const std::string& folder);
     static void TestAutomationPage(const std::string& folder);
     static void TestShiftPage(const std::string& folder);
+    static void TestBrain(const std::string& folder);
     // As if SHIFT had been down for so long.
     void WaitShift(int ms) {
         for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
@@ -2098,6 +2104,7 @@ struct AppProbe {
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
+            a.brain_.on, a.brain_.leading, a.brain_.degree, a.brain_.cue,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
@@ -2763,6 +2770,88 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
     probe.Press(Button::Shift);
     probe.Press(Button::NavPush);
     CHECK(probe.app->model_.solo.load() == 0x01 && probe.app->model_.muted.load() == 0);
+}
+
+// Tracks that follow play other notes, but their patterns keep the old ones. A new chord waits for the bar.
+void monad::AppProbe::TestBrain(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Chords, 0}, folder);
+    App& app = *probe.app;
+    float out[kAudioFrames * 2];
+    const auto playTo = [&](uint32_t step) {
+        for (int i = 0; i < 4000 && app.core_.SeqStep() < step; ++i) App::AudioCallback(&app, out, kAudioFrames);
+        app.ServiceBrain();
+        CHECK(app.core_.SeqStep() == step);
+    };
+    const auto& brain = app.pattern_.brain;
+    const SeqTrackPattern before = app.pattern_.tracks[0];
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0, "off at the start, whatever FOLLOW says");
+
+    probe.Press(Button::Chords);
+    CHECK(app.model_.overlay == int(Overlay::Pad));
+    app.model_.engine[2] = uint8_t(EngineId::DaisyDrum);
+    app.model_.engine[4] = uint8_t(EngineId::Sampler);
+    app.model_.params[4][2] = 1.0f;  // slices
+    probe.Turn(5, 0.1f);
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0xEB, "all but drums and slices: %02x", brain.tracks);
+    probe.Turn(6, -0.1f);
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0xEA, "without the selected track");
+
+    // Stopped, a chord comes at once.
+    const int keys = int(Button::Action1);
+    probe.Press(Button(keys + 3));
+    CHECK(app.brain_.leading && probe.Panel().keys[3].state == ActionKey::On);
+    probe.Hit(3);
+    app.ServiceBrain();
+    CHECK(brain.key.degree == 3 && app.brain_.degree == 3 && app.brain_.cue == -1);
+    CHECK(app.padHeldCount_[3] == 0, "it plays no note");
+    probe.Hit(12);
+    CHECK(app.brain_.cue == -1, "a minor scale has seven chords");
+
+    // Playing, at the bar. Until then it can be taken back.
+    probe.Press(Button::Play);
+    playTo(5);
+    probe.Hit(4);
+    app.ServiceBrain();
+    CHECK(brain.key.degree == 3 && brain.next.degree == 4 && brain.nextAt == 16 && app.brain_.degree == 3);
+    PanelState panel = probe.Panel();
+    panel.beat = false;
+    CHECK(LightsFor(panel).pads[4].level == Light::Off && LightsFor(panel).pads[3].color == Light::kWhite);
+    probe.Hit(3);
+    app.ServiceBrain();
+    CHECK(brain.nextAt == UINT32_MAX && app.brain_.cue == -1, "taken back");
+    probe.Hit(5);
+    probe.Turn(0, 0.1f);  // ROOT waits too
+    app.ServiceBrain();
+    playTo(15);
+    CHECK(brain.key.degree == 3 && brain.key.root == 0);
+    playTo(16);
+    CHECK(brain.key.degree == 5 && brain.key.root == 1 && app.brain_.degree == 5 && app.brain_.cue == -1);
+    probe.Hit(0);
+    app.ServiceBrain();
+    CHECK(brain.nextAt == 32);
+    probe.Press(Button::Restart);
+    App::AudioCallback(&app, out, kAudioFrames);
+    app.ServiceBrain();
+    CHECK(brain.nextAt == 16, "RESTART counts from 0: %u", brain.nextAt);
+    probe.Press(Button::Stop);
+    app.ServiceBrain();
+    CHECK(brain.key.degree == 0 && brain.nextAt == UINT32_MAX);
+
+    // The pads play notes again, and everything is in the project except the chord.
+    probe.Press(Button(keys + 3));
+    probe.Hit(3);
+    CHECK(app.padHeldCount_[3] == 4 && app.brain_.degree == 0);
+    probe.Release(3);
+    CHECK(SamePattern(app.pattern_.tracks[0], before));
+    ProjectData loaded;
+    CHECK(ReadProject(WriteProject(app.CollectProject()), loaded) == LoadError::None && !loaded.fromNewer);
+    CHECK(loaded.brain.on && loaded.brain.followMask == 0xFE && loaded.brain.root == 1 && !loaded.brain.leading);
+    probe.Turn(5, -0.1f);
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0 && WriteProject(app.CollectProject()).find("brain=") == std::string::npos);
 }
 
 // SHIFT + AUTO: one step is changed and one knob cleared, and every other lock stays as it is.
@@ -4907,6 +4996,7 @@ static void TestLights() {
     AppProbe::TestKnobTap(folder.u8string());
     AppProbe::TestAutomationPage(folder.u8string());
     AppProbe::TestShiftPage(folder.u8string());
+    AppProbe::TestBrain(folder.u8string());
     RemoveAll(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

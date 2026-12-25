@@ -164,6 +164,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
     auto panel = std::make_unique<FakePanel>();
     UiState s = Default(0);
     s.overlay = stay;
+    int change = -1;
     for (int i = 0; i < 1500; ++i) {
         // The Shift page, over whatever the rest changes. Now and then it goes, to see that nothing of it stays.
         if (shiftPage && random(8) == 0) {
@@ -188,7 +189,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 else
                     SetLock(st, slot, float(random(256)) / 255.0f);
             }
-            switch (random(53)) {
+            switch (change = random(64)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -272,6 +273,14 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.brain.scale = ScaleId(random(int(ScaleId::Count)));
                     s.brain.chord = ChordType(random(int(ChordType::Count)));
                     s.brain.followMask = uint8_t(random(256));
+                    s.brain.on = random(2) == 1;
+                    if (random(2) == 0) s.brain.leading = !s.brain.leading;
+                    break;
+                case 60:
+                    if (random(2) == 0)
+                        s.brain.degree = uint8_t(random(12));
+                    else
+                        s.brain.cue = int8_t(random(13) - 1);
                     break;
                 case 17:
                     s.rec = !s.rec;
@@ -534,7 +543,9 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
         FakePanel fresh;
         CHECK(freshUi->Render(s, fresh));
         for (int screen = 0; screen < 2; ++screen)
-            CHECK(Same(panel->screens[screen], fresh.screens[screen]), "seed %u step %d screen %d", first, i, screen);
+            CHECK(Same(panel->screens[screen], fresh.screens[screen]),
+                  "seed %u step %d screen %d, view %d overlay %d perform %d, after change %d",
+                  first, i, screen, int(s.view), int(s.overlay), int(s.perform), change);
     }
 }
 

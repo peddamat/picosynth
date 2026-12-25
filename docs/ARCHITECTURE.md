@@ -161,6 +161,7 @@ Three more flows are described where they belong:
 |---|---|
 | `ServicePerform` | Turns a long press of `PERFORM` into the pad effects page |
 | `ServicePatternQueue` | Plans pattern and scene changes, and follows the song chain |
+| `ServiceBrain` | Plans the key that tracks follow, and which tracks do |
 | `ServiceAutomation` | Writes moving knobs into the step that is playing |
 | `ServicePage` | Lets the shown 16 steps follow the playhead |
 | `ServiceEngineSwaps` | Destroys retired engines, starts swaps that were waiting |
