@@ -206,7 +206,8 @@ anything puts the page away until `SHIFT` is pressed again. The reasons are unde
 | Sampling (`sampling.png`) | 4, with recording from the MK3 input |
 | Recording (`recording.png`): click, count-in, add or replace | 3c. Note length as played works already |
 | Settings and shut down (`settings.png`, `system.png`) | 6b |
-| Arpeggio, pad pressure, `16 Vel` | 3b |
+| Arpeggio, on `SHIFT` + `NOTE REPEAT` | 3b. **Done**, without a drawing by the owner |
+| Pad pressure, `16 Vel` | 3b |
 
 ## 5. To check on the real MK3
 

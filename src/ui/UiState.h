@@ -23,8 +23,9 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Missing = 17,
                                NoCard = 18,  // a message, see ui/MessageView.h
                                Settings = 19,
-                               Goodbye = 20 };  // a message too, the last one
-constexpr int kNumOverlays = 21;
+                               Goodbye = 20,  // a message too, the last one
+                               Arpeggio };
+constexpr int kNumOverlays = int(Overlay::Arpeggio) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -119,6 +120,7 @@ struct UiState {
     RepeatRate repeatRate = RepeatRate::Sixteenth;
     float repeatGate = 0.65f;
     float repeatVel = 0.88f;
+    ArpSettings arp{};
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
     bool perform = false;    // the right screen shows the pad effects

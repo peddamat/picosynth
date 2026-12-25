@@ -107,6 +107,11 @@ With `BRAIN` on, on the page of the pad modes, the patterns of all tracks with `
 `SCALE`. The steps keep their own notes, and drums and sliced samples stay as they are. `LEAD` puts the chords of the
 scale on the pads: a hit moves these tracks to that chord, at the bar or wherever `CHANGE AT` on the Song page says.
 
+`NOTE REPEAT` (`F10`) plays the held pads again and again. With one pad that is a roll, with several each of them repeats.
+`SHIFT` + `NOTE REPEAT` turns that into an arpeggio and opens its page: the notes come one after the other, in the order and
+over the octaves that the page sets, at the same rate and note length. With `HOLD` it goes on after the pads are let go,
+until the next pads or `STOP`. `STRUM` on the same page spreads the notes of a chord that is played by hand.
+
 On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
 
 `LOCK` keeps all knobs of the sounds, the mixer, the effects and the macros as they are. Change what you like, and press

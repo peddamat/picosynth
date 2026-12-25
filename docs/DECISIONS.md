@@ -708,6 +708,20 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 - **The chord is not saved.** It is played, like a mute that is not stored in a scene. A project opens on the first one.
 - **What is played by hand, and `NOTE REPEAT`, does not follow.** `KEYBOARD` and `CHORDS` are in the key already.
 
+## Arpeggio and strum (Milestone 3b)
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **The arpeggio is part of `NOTE REPEAT`**, with its rate and note length. One clock and one place to look, and the
+  pads work in any mode: single notes, `KEYBOARD` and `CHORDS`.
+- **`NOTE REPEAT` repeats every held pad**, up to 8 notes. Before, a second pad silenced the first one.
+- **While the sequencer plays, the arpeggio stands on its grid**, so the first note can be a moment later than the pad.
+  Stopped, it starts with the pad.
+- **`SHIFT` + `NOTE REPEAT` switches it**, and its page opens with it.
+- **`HOLD` and the octaves are saved, being switched on is not**, like `NOTE REPEAT` itself. A project never opens playing.
+- **Strum only for chords by hand**, 0 to 80 ms between two notes. The first note is not delayed. Steps hold one note.
+- **`REC` records the pads that start an arpeggio, not its notes.** Writing those into steps is an idea for later.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but

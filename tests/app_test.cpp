@@ -2086,6 +2086,7 @@ struct AppProbe {
     static void TestAutomationPage(const std::string& folder);
     static void TestShiftPage(const std::string& folder);
     static void TestBrain(const std::string& folder);
+    static void TestArp(const std::string& folder);
     // As if SHIFT had been down for so long.
     void WaitShift(int ms) {
         for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
@@ -2104,6 +2105,7 @@ struct AppProbe {
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
+            a.pattern_.repeat.arp.on, int(a.pattern_.repeat.arp.order), a.pattern_.repeat.arp.octaves, a.pattern_.repeat.arp.hold,
             a.brain_.on, a.brain_.leading, a.brain_.degree, a.brain_.cue,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
@@ -2770,6 +2772,90 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
     probe.Press(Button::Shift);
     probe.Press(Button::NavPush);
     CHECK(probe.app->model_.solo.load() == 0x01 && probe.app->model_.muted.load() == 0);
+}
+
+// The notes of held pads together, and a chord that is strummed.
+void monad::AppProbe::TestArp(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const NoteRepeatState& r = app.pattern_.repeat;
+    const auto pad = [&](int p, float v) { app.Handle({InputEvent::Type::PadHit, uint8_t(p), v}); };
+    const auto shifted = [&](Button b) {
+        app.Handle({InputEvent::Type::Button, uint8_t(Button::Shift), 1.0f});
+        probe.Press(b);
+        app.Handle({InputEvent::Type::Button, uint8_t(Button::Shift), 0.0f});
+    };
+    shifted(Button::NoteRepeat);
+    CHECK(r.enabled && r.arp.on && app.model_.overlay == int(Overlay::Arpeggio) && app.model_.noteRepeat);
+    pad(4, 0.8f);
+    const int first = r.notes[0];
+    pad(0, 0.8f);
+    pad(7, 0.8f);
+    CHECK(r.noteCount == 3 && r.notes[0] == first && r.notes[1] == first - 4 && r.notes[2] == first + 3);
+    pad(4, 0.0f);
+    CHECK(r.noteCount == 2 && r.notes[0] == first - 4 && r.notes[1] == first + 3);
+
+    // HOLD keeps what was held, until the next pad after all were let go.
+    probe.Turn(2, 0.1f);
+    CHECK(r.arp.hold);
+    pad(0, 0.0f);
+    pad(7, 0.0f);
+    CHECK(r.noteCount == 2);
+    pad(5, 0.8f);
+    CHECK(r.noteCount == 1 && r.notes[0] == first + 1);
+    pad(5, 0.0f);
+    CHECK(r.noteCount == 1);
+    probe.Press(Button::Stop);
+    CHECK(r.noteCount == 0 && r.enabled, "STOP ends what HOLD keeps");
+    pad(5, 0.8f);
+    pad(5, 0.0f);
+    CHECK(r.noteCount == 1);
+    probe.Turn(2, -0.1f);
+    CHECK(r.noteCount == 0, "HOLD off");
+
+    // Again closes and ends it. NOTE REPEAT alone plays all the notes at once, and ends an arpeggio.
+    shifted(Button::NoteRepeat);
+    CHECK(!r.enabled && !r.arp.on && app.model_.overlay == int(Overlay::None));
+    shifted(Button::NoteRepeat);
+    probe.Press(Button::ViewSeq);
+    shifted(Button::NoteRepeat);
+    CHECK(r.arp.on && app.model_.overlay == int(Overlay::Arpeggio), "from another page it only comes back");
+    probe.Press(Button::NoteRepeat);
+    CHECK(!r.enabled && !r.arp.on);
+
+    // A strummed chord: the first note at once, the others wait, and not longer than the pad is held.
+    float out[kAudioFrames * 2];
+    const auto render = [&] {
+        for (int i = 0; i < 4; ++i) App::AudioCallback(&app, out, kAudioFrames);
+    };
+    probe.Press(Button::Chords);
+    app.brain_.chord = ChordType::Triad;
+    app.pattern_.repeat.arp.strumMs = kMaxStrumMs;
+    pad(0, 0.8f);
+    CHECK(app.padHeldCount_[0] == 3 && app.strumCount_ == 2);
+    render();
+    const auto wait = [&](int ms) {
+        for (int i = 0; i < app.strumCount_; ++i) app.strum_[i].at -= std::chrono::milliseconds(ms);
+        app.ServiceStrum();
+        render();
+    };
+    wait(kMaxStrumMs);
+    CHECK(app.strumCount_ == 1 && app.strum_[0].on.index == app.padHeldNotes_[0][2]);
+    pad(0, 0.0f);
+    CHECK(app.strumCount_ == 0);
+    app.pattern_.repeat.arp.strumDown = true;
+    pad(0, 0.8f);
+    CHECK(app.strumCount_ == 2 && app.strum_[1].on.index == app.padHeldNotes_[0][0], "from the top");
+    wait(2 * kMaxStrumMs);
+    CHECK(app.strumCount_ == 0);
+    pad(0, 0.0f);
+
+    // A project keeps the settings, but does not start with it.
+    app.pattern_.repeat.arp.on = true;
+    ProjectData p = app.CollectProject();
+    CHECK(!p.arp.on && p.arp.strumDown && p.arp.strumMs == kMaxStrumMs);
+    app.ApplyProject(p);
+    CHECK(!r.enabled && !r.arp.on && r.arp.strumDown && app.model_.arp.load() == r.arp);
 }
 
 // Tracks that follow play other notes, but their patterns keep the old ones. A new chord waits for the bar.
@@ -4998,6 +5084,7 @@ static void TestLights() {
     AppProbe::TestAutomationPage(folder.u8string());
     AppProbe::TestShiftPage(folder.u8string());
     AppProbe::TestBrain(folder.u8string());
+    AppProbe::TestArp(folder.u8string());
     RemoveAll(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

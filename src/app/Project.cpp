@@ -47,6 +47,8 @@ constexpr const char* kDelayTimes[] = {"1/32", "1/16t", "1/16", "1/8t", "1/16d",
                                        "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2"};
 constexpr const char* kOffOn[] = {"off", "on"};
 constexpr const char* kRates[] = {"1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"};
+constexpr const char* kArpOrders[] = {"up", "down", "updown", "random", "played"};
+constexpr const char* kStrumOrders[] = {"up", "down"};
 constexpr const char* kQuantize[] = {"off", "bar", "1/2", "1/4"};
 constexpr const char* kRoots[] = {"c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"};
 constexpr const char* kScales[] = {"chromatic", "major", "minor", "dorian", "minor-pentatonic", "major-pentatonic",
@@ -56,7 +58,8 @@ static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof 
                   4 + CountOf(kTrackParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
                   CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
                   CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
-                  CountOf(kRates) == int(RepeatRate::Count) && CountOf(kQuantize) == int(QuantizeMode::Count) &&
+                  CountOf(kRates) == int(RepeatRate::Count) && CountOf(kArpOrders) == int(ArpOrder::Count) &&
+                  CountOf(kQuantize) == int(QuantizeMode::Count) &&
                   CountOf(kScales) == int(ScaleId::Count) && CountOf(kChords) == int(ChordType::Count),
               "name the new one here");
 
@@ -527,6 +530,11 @@ void Reader::ReadLine(const std::string& line) {
             if (f.name == "rate") Name(f.value, p_.repeatRate, kRates);
             else if (f.name == "gate") Float(f.value, p_.repeatGate, 0.0f, 1.0f);
             else if (f.name == "velocity") Float(f.value, p_.repeatVelocity, 0.0f, 1.0f);
+            else if (f.name == "order") Name(f.value, p_.arp.order, kArpOrders);
+            else if (f.name == "octaves") Int(f.value, p_.arp.octaves, 1, kMaxArpOctaves, Room);
+            else if (f.name == "hold") Name(f.value, p_.arp.hold, kOffOn);
+            else if (f.name == "strum") Int(f.value, p_.arp.strumMs, 0, kMaxStrumMs, Room);
+            else if (f.name == "strumorder") Name(f.value, p_.arp.strumDown, kStrumOrders);
             else Newer();
         }
     } else if (key == "key") {
@@ -751,6 +759,12 @@ std::string WriteProject(const ProjectData& p) {
         line.Add("rate", kRates[int(p.repeatRate)]);
         line.Float("gate", p.repeatGate);
         line.Float("velocity", p.repeatVelocity);
+        const ArpSettings usual;
+        if (p.arp.order != usual.order) line.Add("order", kArpOrders[int(p.arp.order)]);
+        if (p.arp.octaves != usual.octaves) line.Int("octaves", p.arp.octaves);
+        if (p.arp.hold) line.Add("hold", "on");
+        if (p.arp.strumMs != 0) line.Int("strum", p.arp.strumMs);
+        if (p.arp.strumDown) line.Add("strumorder", "down");
     }
     {
         LineWriter line(out, "key");

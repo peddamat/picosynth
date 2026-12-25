@@ -429,6 +429,8 @@ static void TestNoHeap() {
             pat.repeat.track = 0;
             pat.repeat.noteCount = 1;
             pat.repeat.notes[0] = 48;
+            pat.repeat.arp.on = ((i / 16) & 2) != 0;
+            pat.repeat.arp.order = ArpOrder(i / 16 % int(ArpOrder::Count));
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
@@ -1100,6 +1102,69 @@ static void TestFollow() {
                          [&](const Sequencer::Trigger& tr) { played[tr.track].push_back(tr.noteOn ? tr.note : -tr.note); });
     CHECK((played[0] == std::vector<int>{48, -48, 48, -48}));
     CHECK((played[1] == std::vector<int>{48, -48, 53, -53}));
+}
+
+static void TestArp() {
+    const uint8_t held[3] = {60, 67, 64};
+    const auto notes = [&](ArpOrder order, int octaves, int count) {
+        ArpSettings arp;
+        arp.order = order, arp.octaves = uint8_t(octaves);
+        std::vector<int> out;
+        for (int i = 0; i < count; ++i) out.push_back(ArpNote(held, 3, arp, uint32_t(i)));
+        return out;
+    };
+    CHECK((notes(ArpOrder::Up, 1, 4) == std::vector<int>{60, 64, 67, 60}));
+    CHECK((notes(ArpOrder::Up, 2, 7) == std::vector<int>{60, 64, 67, 72, 76, 79, 60}));
+    CHECK((notes(ArpOrder::Down, 1, 4) == std::vector<int>{67, 64, 60, 67}));
+    CHECK((notes(ArpOrder::UpDown, 1, 6) == std::vector<int>{60, 64, 67, 64, 60, 64}));
+    CHECK((notes(ArpOrder::Played, 1, 4) == std::vector<int>{60, 67, 64, 60}));
+    const std::vector<int> random = notes(ArpOrder::Random, 1, 300);
+    for (int note : held) {
+        const auto count = std::count(random.begin(), random.end(), note);
+        CHECK(count > 60 && count < 140, "%d comes %d times", note, int(count));
+    }
+    ArpSettings high;
+    high.octaves = kMaxArpOctaves;
+    const uint8_t top[1] = {120};
+    for (uint32_t i = 0; i < 8; ++i) CHECK(ArpNote(top, 1, high, i) <= 127 && ArpNote(top, 0, high, i) == 0);
+    for (int order = 0; order < int(ArpOrder::Count); ++order) {  // one note is all orders the same
+        high.order = ArpOrder(order), high.octaves = 1;
+        for (uint32_t i = 0; i < 8; ++i) CHECK(ArpNote(top, 1, high, i) == 120);
+    }
+
+    // One note at a time. A pad that is hit late falls in with the steps, and nothing hangs.
+    for (const bool playing : {false, true}) {
+        Sequencer seq;
+        PatternState pat;
+        pat.playing = playing;
+        pat.bpm = 120.0f;  // 6000 samples in a step
+        size_t now = 0;
+        std::vector<size_t> at;
+        std::vector<int> played;
+        int sounding = 0;
+        const auto run = [&](size_t until) {
+            for (; now < until; now += kControlFrames)
+                seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                    sounding += tr.noteOn ? 1 : -1;
+                    CHECK(sounding == 0 || sounding == 1);
+                    if (tr.noteOn) at.push_back(now), played.push_back(tr.note);
+                });
+        };
+        run(4000);
+        pat.repeat.enabled = pat.repeat.arp.on = true;
+        pat.repeat.noteCount = 3;
+        std::copy(held, held + 3, pat.repeat.notes);
+        run(40000);
+        CHECK((played.size() >= 5 && std::vector<int>(played.begin(), played.begin() + 4) == std::vector<int>{60, 64, 67, 60}));
+        CHECK(at[0] == 4000);
+        for (size_t i = 1; i < at.size(); ++i) {
+            const size_t due = playing ? 6000 * (i + 1) : 4000 + 6000 * i;
+            CHECK(at[i] >= due && at[i] < due + 2 * kControlFrames, "note %d at %d, not %d", int(i), int(at[i]), int(due));
+        }
+        pat.repeat.noteCount = 0;
+        run(41000);
+        CHECK(sounding == 0);
+    }
 }
 
 static void TestDx7() {
@@ -2231,6 +2296,7 @@ int main() {
     TestDoublePattern();
     TestHarmony();
     TestFollow();
+    TestArp();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();

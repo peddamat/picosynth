@@ -119,6 +119,27 @@ struct SeqTrackPattern {
     uint8_t euclidRotate = 0;
 };
 
+// The notes of held pads one after the other, at the rate of NOTE REPEAT. And how the notes of a chord are spread when
+// a pad plays them all.
+enum class ArpOrder : uint8_t { Up, Down, UpDown, Random, Played, Count };
+constexpr int kMaxArpOctaves = 4;
+constexpr int kMaxStrumMs = 80;  // from one note to the next
+struct ArpSettings {
+    bool on = false;
+    ArpOrder order = ArpOrder::Up;
+    uint8_t octaves = 1;  // 1..kMaxArpOctaves
+    bool hold = false;    // goes on after the pads were let go
+    uint8_t strumMs = 0;
+    bool strumDown = false;  // the highest note first
+    uint8_t unused[2] = {};  // 8 bytes, so std::atomic needs no lock
+};
+bool operator==(const ArpSettings& a, const ArpSettings& b);
+inline bool operator!=(const ArpSettings& a, const ArpSettings& b) { return !(a == b); }
+const char* ArpOrderName(ArpOrder order);
+// The note that the arpeggio plays at a step, counted from its start.
+uint8_t ArpNote(const uint8_t* notes, int count, const ArpSettings& arp, uint32_t step);
+
+constexpr int kRepeatNotes = 8;  // as many as a track holds at once
 struct NoteRepeatState {
     bool enabled = false;
     RepeatRate rate = RepeatRate::Sixteenth;
@@ -126,7 +147,8 @@ struct NoteRepeatState {
     float velocity = 0.88f;
     uint8_t track = 0;
     uint8_t noteCount = 0;
-    uint8_t notes[4] = {};
+    uint8_t notes[kRepeatNotes] = {};  // in the order they were played
+    ArpSettings arp;
 };
 
 // The key that patterns are heard in. The patterns themselves keep their notes.
@@ -477,6 +499,7 @@ private:
 
         if (!repeatWasActive_) {
             repeatWasActive_ = true;
+            repeatStep_ = 0;
             repeatCursor_ = 0.0;
             repeatNextSample_ = 0.0;
         }
@@ -491,7 +514,8 @@ private:
         const double period = std::max(double(kControlFrames) * 2.0, stepSamples * RepeatRateSteps(repeat.rate));
         const float gate = std::max(0.1f, std::min(0.95f, repeat.gate));
         const float vel = std::max(0.05f, std::min(1.0f, repeat.velocity));
-        const uint8_t count = std::min<uint8_t>(4u, repeat.noteCount);
+        const uint8_t held = std::min<uint8_t>(uint8_t(kRepeatNotes), repeat.noteCount);
+        const uint8_t count = repeat.arp.on ? uint8_t(1) : held;
         const uint8_t trk = repeat.track & (kNumTracks - 1);
 
         if (repeatCursor_ >= repeatNextSample_) {
@@ -499,13 +523,21 @@ private:
             repeatActiveTrack_ = trk;
             repeatActiveCount_ = count;
             for (uint8_t i = 0; i < count; ++i) {
-                const uint8_t note = uint8_t(repeat.notes[i] & 127);
+                const uint8_t note = uint8_t((repeat.arp.on ? ArpNote(repeat.notes, held, repeat.arp, repeatStep_)
+                                                         : repeat.notes[i]) & 127);
                 repeatActiveNotes_[i] = note;
                 emit(Trigger{trk, note, vel, true});
             }
             repeatGateRemaining_ = std::max(int(kControlFrames), int(period * double(gate)));
             repeatNextSample_ += period;
             if (repeatNextSample_ <= repeatCursor_) repeatNextSample_ = repeatCursor_ + period;
+            if (repeat.arp.on && wasPlaying_) {
+                // With the patterns, however late the pad was hit. Less than half a step would sound like a stumble.
+                double wait = period - std::fmod(sampleCursor_, period);
+                if (wait < period * 0.5) wait += period;
+                repeatNextSample_ = repeatCursor_ + wait;
+            }
+            ++repeatStep_;
         }
 
         repeatCursor_ += double(frames);
@@ -550,7 +582,8 @@ private:
     int repeatGateRemaining_ = 0;
     uint8_t repeatActiveTrack_ = 0;
     uint8_t repeatActiveCount_ = 0;
-    uint8_t repeatActiveNotes_[4]{};
+    uint8_t repeatActiveNotes_[kRepeatNotes]{};
+    uint32_t repeatStep_ = 0;  // of the arpeggio
 };
 
 }  // namespace monad

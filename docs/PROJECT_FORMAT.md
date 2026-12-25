@@ -86,7 +86,8 @@ end
 
 `pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64. `patch 1 dx7=...` holds the 128
 bytes of a DX7 voice. `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
-off. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
+off. `order=`, `octaves=`, `hold=`, `strum=` (ms) and `strumorder=` on the `repeat` record are the arpeggio and
+the strum, each written only if it is not the default. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
 written only when it is not 0. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
 that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
 can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows

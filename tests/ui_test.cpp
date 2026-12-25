@@ -282,6 +282,19 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     else
                         s.brain.cue = int8_t(random(13) - 1);
                     break;
+                case 61:
+                    s.noteRepeat = random(3) != 0;
+                    s.arp.on = random(3) != 0;
+                    break;
+                case 62:
+                    switch (random(5)) {
+                        case 0: s.arp.order = ArpOrder(random(int(ArpOrder::Count))); break;
+                        case 1: s.arp.octaves = uint8_t(1 + random(kMaxArpOctaves)); break;
+                        case 2: s.arp.hold = !s.arp.hold; break;
+                        case 3: s.arp.strumMs = uint8_t(random(kMaxStrumMs + 1)); break;
+                        default: s.arp.strumDown = !s.arp.strumDown; break;
+                    }
+                    break;
                 case 17:
                     s.rec = !s.rec;
                     s.follow = !s.follow;
@@ -743,6 +756,15 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/sname_long.ppm", panel.screens[0]);
     g_sampler.naming = {};
 
+    {
+        UiState a = s;
+        a.view = View::Sound, a.overlay = Overlay::Arpeggio, a.noteRepeat = a.arp.on = true;
+        a.arp.octaves = 2, a.arp.order = ArpOrder::UpDown, a.arp.strumMs = 24;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/arp_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/arp_right.ppm", panel.screens[1]);
+    }
+
     // As in missing.png, then eight files and no similar name.
     {
         MissingState& m = g_sampler.missing;
@@ -1053,13 +1075,13 @@ int main(int argc, char** argv) {
     TestTouchedTitle();
     TestCost();
     TestMissingTitle();
-    std::thread random[15];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[15] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    std::thread random[16];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[16] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
-                                          Overlay::Erase, Overlay::Missing, Overlay::None};
+                                          Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::None};
     // The last one has the Shift page.
-    for (unsigned i = 0; i < 15; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 14);
+    for (unsigned i = 0; i < 16; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 15);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

@@ -153,7 +153,8 @@ old preview and waits for `!PreviewBusy()`.
 - **Note length** is counted in sixteenths of a step, up to 64 steps, and follows the tempo.
 - **Per step:** note, velocity, length, probability, condition A:B (play on pass A out of B), ratchet (1 to 4
   hits) and four locks.
-- **Note repeat** uses its own clock and also runs while the sequencer is stopped.
+- **Note repeat** uses its own clock and also runs while the sequencer is stopped. An arpeggio uses that clock too, set to
+  the grid of the pattern while the sequencer plays.
 
 A pattern is changed while it plays, so a note can lose its origin. `EndOrphan` ends it when its step was cleared
 or is now behind the end, or when the track got another pattern. The latter is noticed by `source`, a number that

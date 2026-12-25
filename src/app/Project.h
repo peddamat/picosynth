@@ -33,6 +33,7 @@ struct ProjectData {
     float bpm = 124.0f, swing = 0.0f;
     RepeatRate repeatRate = RepeatRate::Sixteenth;
     float repeatGate = 0.65f, repeatVelocity = 0.88f;
+    ArpSettings arp;  // whether it is on is not saved, as with NOTE REPEAT
     BrainState brain;
     uint8_t muted = 0;
     uint8_t activeScene = 0;
