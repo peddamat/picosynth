@@ -375,6 +375,21 @@ static void TestFactorySounds() {
         CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));
 }
 
+// The two quietest Plaits models are raised by 8 dB. A plucked string dies away, so it still measures a little lower.
+static void TestStringLoudness() {
+    for (int model : {6, 19}) {
+        Sound s;
+        s.engine = EngineId::Plaits;
+        for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::Plaits, 0, p);
+        s.params[0] = float(model) / float(kNumPlaitsModels - 1);
+        double loudness = 0.0;
+        float peak = 0.0f;
+        Measure(s, loudness, peak);
+        CHECK(loudness > kQuietest - 2.0 && loudness < kLoudest && peak < 0.89f, "%s is at %.1f dB, peak %.2f",
+              PlaitsModelName(model), loudness, double(peak));
+    }
+}
+
 static void TestNoHeap() {
     SamplePool pool;
     std::shared_ptr<Sample> sample = pool.Allocate(9600, 2);
@@ -2187,6 +2202,7 @@ int main() {
     TestMixer();
     TestTrim();
     TestFactorySounds();
+    TestStringLoudness();
     TestPump();
     TestMasterThrows();
     TestThrows();
