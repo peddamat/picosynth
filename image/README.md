@@ -11,7 +11,11 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
   `CONFIG_IKCONFIG_PROC=y`.
 - **Rootfs (`monad_pico_defconfig`):** drops Samba (12 MB RAM), Python3, webbee, camera/rkipc,
   and Wi-Fi firmware; keeps BusyBox, `luckfox-config` (`bash`, `dialog`, `dtc`/`fdtput`),
-  `dropbear`, `evtest`, and `/usr/local/bin/boardtest`.
+  `dropbear`, `evtest`, and adds `monad-pico` and `boardtest` in `/usr/local/bin`.
+- **Start:** `/etc/init.d/S99picosynth` starts `monad-pico --mk3` and restarts it if it fails. `S99picosynth stop` ends it,
+  `touch /userdata/no_autostart` keeps it off. Logs: `/tmp/picosynth.log`, `.first` (first failure) and `.old`.
+- **U-Boot (`monad-pico-uboot.config`, `uboot-ignore-serial.patch`):** takes no input from the serial line and has no `=>`
+  prompt, so noise on `UART2` cannot stop the boot. **Not yet tried on the board.**
 - **USB (`dts-usb-host.patch` & `S55uac2`):** `--usb-mode host` (default for device use) sets
   `&usbdrd_dwc3` to `dr_mode = "host"`. Pass `--usb-mode peripheral` to boot with **ADB + RNDIS +
   48 kHz stereo UAC2 USB audio gadget (`MONAD-PICO Audio`)** over USB-C so you can verify Part 1
@@ -35,7 +39,7 @@ Run the **image** workflow (`Actions → image → Run workflow`) and download t
 
 ### Option B: Locally on Linux / WSL2
 
-First build `build-arm/boardtest/boardtest`, then run:
+First build `monad-pico` and `boardtest` for the Cortex-A7 (`arm` preset, or `build-arm`), then run:
 
 ```bash
 ./image/build_image.sh

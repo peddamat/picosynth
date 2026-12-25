@@ -1,5 +1,6 @@
 #include "check.h"
 #include "hal/linux/Mk3Protocol.h"
+#include "hal/linux/Mk3Watch.h"
 #include "ui/ShiftButtons.h"
 
 #include <array>
@@ -881,6 +882,49 @@ void TestButtonLights() {
     check(s, {55, 54, 30}, {31}, {7, 8, 42, 39});
 }
 
+// Waiting for an MK3 that is missing, slow, or on USB without answering.
+void TestWatch() {
+    using monad::Mk3Watch;
+    struct Seen {
+        int resets = 0, said = 0;
+    };
+    Mk3Watch watch;
+    Mk3Watch::Time now{};
+    const auto run = [&](bool onUsb, bool hidraw, double seconds) {
+        Seen seen;
+        for (int i = 0; i < int(seconds * 10); ++i) {
+            const Mk3Watch::Advice a = watch.Look(onUsb, hidraw, now);
+            seen.resets += a.reset;
+            seen.said += a.say != nullptr;
+            now += std::chrono::milliseconds(100);
+        }
+        return seen;
+    };
+
+    Seen s = run(false, false, 60);
+    CHECK(s.resets == 0 && s.said == 1, "%d resets, %d lines", s.resets, s.said);
+    s = run(true, false, 1.5);  // a normal start
+    CHECK(s.resets == 0 && s.said == 0, "%d resets, %d lines", s.resets, s.said);
+    s = run(true, true, 60);  // another reason, so no reset
+    CHECK(s.resets == 0 && s.said == 0, "%d resets, %d lines", s.resets, s.said);
+    watch.Opened();
+
+    s = run(true, false, 9.5);  // the kernel may still be trying
+    CHECK(s.resets == 0 && s.said == 1, "%d resets, %d lines", s.resets, s.said);
+    s = run(true, false, 1);
+    CHECK(s.resets == 1 && s.said == 1, "%d resets, %d lines", s.resets, s.said);
+    // A reset takes it off the bus for a moment. That must not start the count again.
+    run(false, false, 0.5);
+    s = run(true, false, 600);
+    CHECK(s.resets == Mk3Watch::kResets - 1, "%d resets", s.resets);
+    s = run(true, false, 600);  // given up, and quiet
+    CHECK(s.resets == 0 && s.said == 0, "%d resets, %d lines", s.resets, s.said);
+
+    run(false, false, 5);  // pulled and plugged in again
+    s = run(true, false, 600);
+    CHECK(s.resets == Mk3Watch::kResets, "%d resets", s.resets);
+}
+
 }  // namespace
 
 int main() {
@@ -891,6 +935,7 @@ int main() {
     TestPadLights();
     TestStripLights();
     TestButtonLights();
+    TestWatch();
     std::printf("mk3_test ok\n");
     return 0;
 }

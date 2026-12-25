@@ -70,7 +70,7 @@ int Usage(FILE* out) {
     std::fprintf(out,
                  "monad-pico (Linux)\n"
                  "  --auto        use MK3 USB if connected, else web UI (default)\n"
-                 "  --mk3         force Maschine MK3 USB (hidraw + usbdevfs)\n"
+                 "  --mk3         Maschine MK3 USB only (hidraw + usbdevfs), and wait until there is one\n"
                  "  --web         force web UI bridge\n"
                  "  --bgr565      swap R/B channels on MK3 screen packets\n"
                  "  --no-rle      disable run-length encoding on MK3 screens\n"
@@ -168,12 +168,16 @@ int main(int argc, char** argv) {
     if (wantMk3) {
         mk3Usb = std::make_unique<Mk3Usb>(mk3Options);
         std::string err;
-        if (mk3Usb->Open(err)) {
+        if (mode == Mode::Mk3) {
+            // Waits for one that is not there yet, so the start script has nothing to restart.
+            while (!g_stop && !mk3Usb->TryOpen()) std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            if (g_stop) return 0;
+            backend = mk3Usb.get();
+        } else if (mk3Usb->Open(err)) {
             backend = mk3Usb.get();
         } else {
             std::fprintf(stderr, "Cannot open Maschine MK3 USB: %s\n", err.c_str());
             std::fflush(stderr);
-            if (mode == Mode::Mk3) return 1;
             mk3Usb.reset();
         }
     }
