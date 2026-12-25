@@ -59,7 +59,7 @@ For each frame, `UiLoop` fills a new `UiState` from the `Model` atomics and the 
 What is shown is decided in `PageFor` in `Ui.cpp`, in this order:
 
 1. `perform`: the pad effects on the right screen.
-2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER, FILE, MACRO, STEP, SONG or the Name page.
+2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER (the sound page), FILE, MACRO, STEP, SONG or the Name page.
 3. `view`: `SOUND`, `SEQ`, `SAMPLER` or `MIX / FX`.
 
 ## Drawing

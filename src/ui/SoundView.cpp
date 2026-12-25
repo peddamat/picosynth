@@ -72,8 +72,18 @@ Title TitleOf(const UiState& s, int screen) {
     }
     std::snprintf(t.text, sizeof t.text, "%s", EngineTitle(s.engine));
     const SamplerState* files = s.sampler;
+    // A sound that was chosen names the track, with * once a knob has been turned.
+    const bool named = files && files->soundName[0];
+    bool edited = false;
+    for (int p = 0; named && files->soundKnown && p < kNumParams; ++p)
+        edited |= p != kFxSend && std::fabs(files->soundParams[p] - s.params[p]) > 0.002f;
+    const char* const star = edited ? " *" : "";
     if (s.engine == EngineId::DaisyVa && s.view == View::Sound)
-        std::snprintf(t.detail, sizeof t.detail, "knobs %d of 2", s.soundPage + 1);
+        std::snprintf(t.detail, sizeof t.detail, "%s%s%s%d of 2", named ? files->soundName : "knobs ", star,
+                      named ? "  " : "", s.soundPage + 1);
+    else if (named)
+        std::snprintf(t.detail, sizeof t.detail, "%s%s", files->soundName, star);
+    if (named) return t;
     if (s.engine == EngineId::Plaits)
         std::snprintf(t.detail, sizeof t.detail, "%s", PlaitsModelName(PlaitsModelIndex(s.params[0])));
     else if (files && s.engine == EngineId::MsfaDx7)

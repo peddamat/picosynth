@@ -172,7 +172,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
             if (random(3) == 0) s.overlay = Overlay(random(int(Overlay::Erase) + 1));
             s.octave = random(8);
             s.lockActive = random(2) == 0;
-            g_sampler.browser.count[0] = g_sampler.browser.count[g_sampler.browser.type] = random(2);
+            g_sampler.browser.count = random(2);
         }
         for (int changes = random(4); changes > 0; --changes) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
@@ -370,17 +370,34 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     break;
                 case 28: {
                     BrowserState& b = g_sampler.browser;
-                    b.type = uint8_t(random(BrowserState::kTypes));
-                    for (int& count : b.count) count = random(3) * random(100);
+                    b.tab = uint8_t(random(BrowserState::kTabs));
+                    b.count = random(3) * random(100);
                     std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
                     std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
+                    std::snprintf(g_sampler.soundName, sizeof g_sampler.soundName, random(2) ? "SOUND %d" : "", random(10));
+                    g_sampler.soundKnown = random(2) == 1;
+                    for (float& v : g_sampler.soundParams) v = random(2) ? DefaultFxParam(0) : float(random(101)) * 0.01f;
                     b.selected = random(300);
-                    b.rowCount = random(kBrowserRows + 1);
-                    b.selectedRow = random(kBrowserRows);
-                    for (FileRow& row : b.rows) {
+                    b.rowCount = random(kSoundRows + 1);
+                    b.selectedRow = random(kSoundRows);
+                    for (BrowserState::Row& row : b.rows) {
                         std::snprintf(row.name, sizeof row.name, "FILE_%d.sf2", random(1000));
                         row.bytes = uint32_t(random(30000)) * 1000u;
+                        std::snprintf(row.note, sizeof row.note, random(2) ? "bass %d" : "", random(10));
+                        row.mark = random(2) == 1;
                     }
+                    b.loadKnobs = random(2) == 1;
+                    std::snprintf(b.name, sizeof b.name, random(5) ? "SOUND %d" : "", random(100));
+                    std::snprintf(b.about, sizeof b.about, "About sound %d.", random(100));
+                    b.engine = uint8_t(random(4));
+                    for (auto& knob : b.knobs) std::snprintf(knob, sizeof knob, random(3) ? "K%d" : "", random(10));
+                    for (auto& value : b.values) std::snprintf(value, sizeof value, "%d%%", random(100));
+                    b.pending = random(2) == 1;
+                    b.canUndo = random(2) == 1;
+                    b.canSave = random(2) == 1;
+                    b.locksWarn = random(4) == 0;
+                    b.favourite = random(2) == 1;
+                    b.mine = random(2) == 1;
                     break;
                 }
                 case 30: {
@@ -633,8 +650,8 @@ static void WritePictures(const std::string& folder) {
 
     s.overlay = Overlay::Browser;
     BrowserState& b = g_sampler.browser;
-    b.count[0] = 14, b.count[1] = 3, b.count[2] = 2, b.selected = 5, b.rowCount = kBrowserRows, b.selectedRow = 3;
-    for (int i = 0; i < kBrowserRows; ++i) {
+    b.count = 14, b.selected = 5, b.rowCount = kSoundRows, b.selectedRow = 3;
+    for (int i = 0; i < kSoundRows; ++i) {
         std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);
         b.rows[i].bytes = uint32_t(i + 1) * 700000u;
     }

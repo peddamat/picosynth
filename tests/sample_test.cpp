@@ -917,6 +917,12 @@ static void TestProjectFormat() {
         CHECK(ReadProject(again, *read) == LoadError::None && WriteProject(*read) == again);
     }
 
+    // The name of the sound of a track.
+    std::snprintf(back->tracks[4].sound, sizeof back->tracks[4].sound, "Rubber \"Bass\"");
+    auto named = std::make_unique<ProjectData>();
+    CHECK(ReadProject(WriteProject(*back), *named) == LoadError::None && !named->fromNewer);
+    CHECK(std::string(named->tracks[4].sound) == "Rubber \"Bass\"");
+
     const std::string head = "monad-project 1\n";
     const auto read = [&](const std::string& lines) { return ReadProject(lines, *back); };
     CHECK(read(head + "end\n") == LoadError::None);

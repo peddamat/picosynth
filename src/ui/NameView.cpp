@@ -32,7 +32,7 @@ Title TitleOf(const UiState& s, int screen) {
         std::snprintf(t.detail, sizeof t.detail, "%s", n.message);
         t.color = kRecord;
     } else if (n.busy) {
-        std::snprintf(t.detail, sizeof t.detail, "Renaming");
+        std::snprintf(t.detail, sizeof t.detail, "%s", n.saving ? "Saving" : "Renaming");
         t.color = kNotice;
     } else {
         std::snprintf(t.detail, sizeof t.detail, "of %.59s", n.of);

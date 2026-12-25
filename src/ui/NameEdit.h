@@ -18,6 +18,7 @@ struct NameState {
     int place = 0;          // characters before the cursor. The one in front of it is the chosen one, 0 = none
     bool lower = false;
     bool busy = false;      // the name is being used
+    bool saving = false;    // it names something that is being saved, not a project that exists
 };
 
 // The letters of a pad, 0 is bottom left.

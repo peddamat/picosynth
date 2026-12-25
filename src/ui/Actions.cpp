@@ -31,6 +31,8 @@ constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNext
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
 constexpr Page kHeldErase = {};
 
+constexpr Page kSounds = {{Action::UseSound, Action::None, Action::UndoSound, Action::CloseSounds}, {}};
+
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
 
@@ -47,6 +49,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Missing) return kMissing;
     if (overlay == Overlay::Automation) return kAutomation;
+    if (overlay == Overlay::Browser) return kSounds;
     return kDefault;
 }
 
@@ -95,6 +98,12 @@ const char* NameOf(Action action) {
         case Action::CopyPatternOnly: return "PATTERN";
         case Action::CopySoundOnly: return "SOUND";
         case Action::CopyBoth: return "BOTH";
+        case Action::UseSound: return "USE IT";
+        case Action::SaveSound: return "SAVE MINE";
+        case Action::UndoSound: return "UNDO";
+        case Action::CloseSounds: return "DONE";
+        case Action::FavouriteSound: return "FAVOURITE";
+        case Action::DeleteSound: return "DELETE";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -132,6 +141,27 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::ClearKnob:
         case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
         case Action::UndoChange: works = s.bank.undoCount > 0; break;
+        case Action::UseSound: {
+            const BrowserState& b = sampler::StateOf(s).browser;
+            // A file is loaded at once. A sound that is only tried out waits, and its key blinks.
+            works = b.tab == BrowserState::Files ? b.count > 0 : b.pending;
+            if (b.tab != BrowserState::Files && b.pending) return k.state = ActionKey::Asks, k;
+            break;
+        }
+        case Action::SaveSound: works = sampler::StateOf(s).browser.canSave; break;
+        case Action::UndoSound: works = sampler::StateOf(s).browser.canUndo; break;
+        case Action::CloseSounds: break;
+        case Action::FavouriteSound: {
+            const BrowserState& b = sampler::StateOf(s).browser;
+            works = b.tab != BrowserState::Files && b.count > 0;
+            on = works && b.favourite;
+            break;
+        }
+        case Action::DeleteSound: {
+            const BrowserState& b = sampler::StateOf(s).browser;
+            works = b.tab == BrowserState::Mine && b.count > 0 && b.mine;
+            break;
+        }
         case Action::Play: on = theme::Playing(s); break;
         // One press is enough: the page shows what it does, and it is used while playing.
         case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;

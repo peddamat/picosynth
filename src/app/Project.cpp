@@ -376,6 +376,7 @@ void Reader::Track(const Field& f, ProjectTrack& track) {
     else if (f.name == "sendb") Float(f.value, track.sendB, 0.0f, 1.0f);
     else if (f.name == "pump") Float(f.value, track.pump, 0.0f, 1.0f);
     else if (f.name == "trim") Float(f.value, track.trim, -kMaxTrimDb, kMaxTrimDb);
+    else if (f.name == "sound") Text(f.value, track.sound);
     else Newer();
 }
 
@@ -808,6 +809,7 @@ std::string WriteProject(const ProjectData& p) {
             line.Float("sendb", track.sendB);
             line.Float("pump", track.pump);
             if (track.trim != 0.0f) line.Float("trim", track.trim);  // so older programs still know everything
+            if (track.sound[0]) line.Text("sound", track.sound);
         }
         {
             LineWriter line(out, "param", {t + 1});

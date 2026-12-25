@@ -40,6 +40,7 @@ enum class Action : uint8_t {
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
+    UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
     Count
 };
 

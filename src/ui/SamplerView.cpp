@@ -144,7 +144,7 @@ void DrawFiles(Framebuffer& fb, const UiState& s, int) {
 void DrawPool(Framebuffer& fb, const UiState& s, int browser) {
     const SamplerState& state = StateOf(s);
     const BrowserState& b = state.browser;
-    const int files = browser ? b.count[b.type] : state.fileCount;
+    const int files = browser ? b.count : state.fileCount;
     constexpr int kBase = kPool.y + 12;
     fb.Fill(kPool, kBlack);
     char text[64];

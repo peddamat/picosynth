@@ -179,6 +179,7 @@ void App::CopySoundTo(int from, int to) {
     loads_[to].wanted = pending;
     loads_[to].unloadFirst = false;
     sources_[to] = sources_[from];
+    std::memcpy(soundName_[to], soundName_[from], sizeof soundName_[to]);
     trackFile_[to] = trackFile_[from];
     // A file that is missing comes along, and so does whether it was skipped.
     const auto like = [from, to](uint8_t tracks) {

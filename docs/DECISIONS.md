@@ -668,3 +668,15 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   the open one is listed.
 - **With the pad effects on the pads there is no page**, because the right screen shows the effects. On the Name page
   all pads are dim, as their lights are off.
+
+## Sound page (Milestone 10b and 10c): decided overnight, not yet reviewed by the owner
+
+25 December 2026. `docs/PRESETS.md` has the page. What it left open:
+
+- **`PLUG-IN` opens the sound page** and no longer steps through the engines. `ENGINE` above the screen and a push of the
+  4D encoder on `SOUND` still do.
+- **The `TRACK` knob of the old browser is gone.** The track buttons choose the track, and choosing one brings back what
+  was only tried out.
+- **The DX7 list shows one bank at a time** below the factory voices, because only the bank of the highlighted voice is
+  in RAM. Scrolling past its last voice loads the next one.
+- **A sound that is only tried out is not saved.** The project gets the sound that was kept.

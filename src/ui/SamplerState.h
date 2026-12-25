@@ -19,23 +19,46 @@ struct FileRow {
     uint32_t bytes = 0;
 };
 
+constexpr int kSoundRows = 5;  // on the sound page, below the tabs
+
+// The sound page (BROWSER and PLUG-IN): sounds by engine, files of the sample folder, and saved sounds.
 struct BrowserState {
     enum class Preview : uint8_t { Idle, Loading, Error };
 
-    enum Type : uint8_t { Wav, Sf2, Dx7, kTypes };
+    // The first four are the synth engines, in the order of EngineId.
+    enum Tab : uint8_t { Analog, Plaits, Drum, Dx7, Files, Mine, kTabs };
 
-    uint8_t type = Wav;
-    int count[kTypes] = {};  // files of each type
-    int selected = 0;        // file in the list of this type
-    FileRow rows[kBrowserRows];  // files, or the voices of the selected DX7 bank
-    char bank[40] = {};          // its file name
+    struct Row : FileRow {
+        char note[12] = {};  // the category of a sound
+        bool mark = false;   // the track has it
+    };
+
+    uint8_t tab = Files;
+    int count = 0;     // entries of the tab
+    int selected = 0;  // entry of the tab
+    Row rows[kSoundRows];
+    char bank[40] = {};  // the DX7 bank of the rows, empty for the factory sounds
     int rowCount = 0;
     int selectedRow = 0;
-    bool autoPreview = true;
+    bool autoPreview = true;  // HEAR IT
     float level = 0.7f;
     bool mono = false;
     Preview preview = Preview::Idle;
-    char message[32] = {};  // when preview is Error
+    char message[32] = {};  // when preview is Error, or what saving a sound said
+
+    // The highlighted sound, on the tabs with sounds.
+    bool loadKnobs = true;
+    char name[24] = {};
+    char about[96] = {};
+    uint8_t engine = 0;  // EngineId
+    char knobs[4][12] = {};
+    char values[4][16] = {};
+    bool pending = false;  // on the track, and not kept
+    bool canUndo = false;
+    bool canSave = false;    // the track has a synth sound
+    bool locksWarn = false;  // another engine, so the locks move other knobs
+    bool favourite = false;
+    bool mine = false;  // a saved sound, which can be deleted
 };
 
 // The FILE overlay: projects.
@@ -131,6 +154,10 @@ struct SamplerState {
     char message[32] = {};  // when status is Error
 
     BrowserState browser;
+    // The sound that the selected track was given, empty if none. params: as that sound has them, to see changes.
+    char soundName[24] = {};
+    bool soundKnown = false;
+    float soundParams[kNumParams] = {};
     ProjectState project;
     VersionState versions;
     NameState naming;

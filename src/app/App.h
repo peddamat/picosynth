@@ -11,11 +11,13 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "app/ButtonHold.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
+#include "app/Sounds.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
@@ -224,8 +226,52 @@ private:
     float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
     void LoadSelectedFile(const char* name, bool downmix);
-    void SetBrowserType(int type);
-    void HandleBrowserEncoder(int slot, float change);
+    // The sound page and the sound of each track, see SoundPage.cpp.
+    struct TrackSound {
+        EngineId engine = EngineId::DaisyVa;
+        float params[kNumParams] = {};
+        float trim = 0.0f;
+        bool hasPatch = false;
+        Dx7Patch patch;
+        char name[kMaxSoundName] = {};
+    };
+    struct Audition {
+        bool open = false;
+        int track = 0;
+        bool haveBase = false;  // opened and kept are filled in
+        bool pending = false;   // the track has a sound that is not kept
+        bool wanted = false;    // the highlighted one is not on the track yet
+        bool hear = false, noteOn = false;
+        uint8_t note = 60;
+        std::chrono::steady_clock::time_point due{}, noteOff{};
+        TrackSound opened, kept;  // when the page opened, and after the last USE IT
+    };
+    void LoadFactorySounds();
+    TrackSound CaptureSound(int track) const;
+    void ApplySound(int track, const TrackSound& sound);
+    TrackSound WithSound(const TrackSound& base, const Sound& sound) const;
+    static bool SameSounds(const TrackSound& a, const TrackSound& b);
+    std::vector<const Sound*> SoundsOfTab(int tab) const;
+    int SoundCount(int tab) const;
+    int SelectedEntry() const;
+    bool SoundAt(int tab, int index, Sound& out) const;
+    const Sound* FindSound(EngineId engine, const char* name) const;
+    bool IsFavourite(const Sound& sound) const;
+    void ChooseBank();
+    void ToggleSoundPage();
+    void SyncSoundPage();
+    void EndAudition();
+    void AuditionNow();
+    void StopHearing();
+    void HearAgain();
+    void ServiceSounds();
+    void SetSoundTab(int tab);
+    void SelectSound(int direction);
+    void UseSound();
+    void UndoSound();
+    void SoundPageKnob(int slot, float change);
+    void FillSoundState(SamplerState& s);
+    void CycleEngine();
     void SelectBrowserFile(int direction);
     void RequestPreview(std::chrono::milliseconds delay);
     void DropPreview();
@@ -234,7 +280,6 @@ private:
     bool RefreshFileList();
     void UpdateBrowserLists();
     const char* BrowserFile() const;
-    void SelectVoice(int direction);
     bool BankReady() const;
     void ServiceBank();
     ProjectData CollectProject() const;
@@ -384,12 +429,17 @@ private:
         int selected = 0;
         char name[kMaxFileName] = {};  // of the selected file
     };
-    BrowserList browserLists_[BrowserState::kTypes];
+    static constexpr int kFileList = 0, kBankList = 1;  // WAV and SF2 files, and DX7 banks
+    BrowserList browserLists_[2];
     std::unique_ptr<Dx7Bank> dx7Bank_;     // the selected one, null if it could not be read
     char bankName_[kMaxFileName] = {};  // which file dx7Bank_ came from, empty if none was read
     char bankAsked_[kMaxFileName] = {};
     bool bankPending_ = false;
-    int voice_ = 0;
+    int voice_ = 0;  // of the selected bank
+    SoundList factory_, mine_;
+    char soundName_[kNumTracks][kMaxSoundName] = {};  // empty: none was chosen for the track
+    int soundAt_[BrowserState::kTabs] = {};
+    Audition audition_;
     uint32_t seenProjects_ = 0;
     int selectedProject_ = 0;
     char selectedProjectName_[kMaxFileName] = {};

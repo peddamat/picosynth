@@ -129,9 +129,9 @@ does not know everything in it, and saves a new file.
    built-in factory list with an `Init` sound per synth engine, and the render test (`audio_test`), which wants the
    loudest 400 ms within -21.5 dB ± 3 and peaks below -1 dB. It measures plain RMS, so a low bass counts as louder
    than it is heard: 10h has to judge the trims by ear too.
-2. **10b.** The sound page with the synth tabs: audition, `USE IT`, `UNDO`, `DONE`, name on the `SOUND` view and in
-   projects. Needs 11b.
-3. **10c.** The `SAMPLER` tab and the `.syx` voices. The page replaces the old `BROWSER`.
+2. **10b. Done** (25 December 2026). The sound page with the synth tabs: audition, `USE IT`, `UNDO`, `DONE`, name on
+   the `SOUND` view and in projects. The logic is in `src/app/SoundPage.cpp`. **Not tried on the MK3.**
+3. **10c. Done** (25 December 2026). The `SAMPLER` tab and the `.syx` voices. The page replaces the old `BROWSER`.
 4. **10d. Done** ([PR #47](https://github.com/peddamat/picosynth/pull/47), merged 24 December 2026). The `DAISY DRUM`
    kick was a click because DaisySP's port scales two of its values wrongly. It is now Plaits' 808 kick. The closed
    and open hi-hat had the same kind of fault and are now Plaits' too. The snare is unchanged: its filter values look
