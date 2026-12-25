@@ -80,13 +80,13 @@ int NameSimilarity(const char* wanted, const char* candidate) {
     for (const std::string& n : a.numbers) numbers += std::count(b.numbers.begin(), b.numbers.end(), n) != 0;
     const int others = int(a.numbers.size() + b.numbers.size()) - 2 * numbers;
     if (a.words.empty())  // "808": every number has to be there
-        return numbers == int(a.numbers.size()) ? std::max(1, 500 - 20 * others) : 0;
+        return numbers == int(a.numbers.size()) ? std::max(1, 500 - 30 * others) : 0;
     const size_t mine = Found(a.words, b.words), theirs = Found(b.words, a.words);
     // More than half of what was asked for, or nothing but what was asked for. "drum loop" is not a "bass loop".
     const bool related = mine > 0 && (2 * mine > Length(a.words) || theirs == Length(b.words));
     if (!related) return 0;
     const int words = int(800 * (mine + theirs) / (Length(a.words) + Length(b.words)));
-    return std::max(1, std::min(kSameName - 1, words + 60 * numbers - 20 * others));
+    return std::max(1, std::min(kSameName - 1, words + 100 * numbers - 30 * others));
 }
 
 }  // namespace monad

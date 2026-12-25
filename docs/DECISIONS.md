@@ -565,3 +565,27 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   another engine than before keeps it, and the locked knobs of the old one wait there.
 - **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
   less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
+
+## Missing files (Milestone 11h, 24 December 2026)
+
+- **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but
+  damaged or too big for the RAM counts too, and says `damaged` or why it could not be loaded. DX7 banks cannot be
+  missing, because a project keeps the bytes of its voices.
+- **It opens by itself once, when all files have been read**, and only over what was there when the project arrived. If
+  another view or page was opened in the meantime, only the groups blink. The last song at the start is no different.
+- **A tap on the second knob of the `FILE` page leads back**, and the knob says `TAP: MISSING` while there is something.
+  All keys of that page are taken. It brings back skipped files too, and their groups blink again, because they are
+  still missing: a skip changes nothing.
+- **One row for each file, not for each track.** Tracks that asked for the same file (path, size and checksum) are
+  settled by one choice. Each keeps its knobs, slices and `MONO`, and can be given another file later.
+- **The choice is stored like a file loaded by hand**, with its path, size and checksum, so the project counts as
+  changed. Taking the file that is already loaded in place of the old one is how to accept a replaced file.
+- **`SKIP` changes nothing in the project.** `sources_` in `App` holds what a project asks for, loaded or not, and a
+  save writes that.
+- **Similar names are words in common** (`src/app/SimilarNames.cpp`). Folders, extension, case, separators and word order
+  do not count, and numbers only sort. More than half of the letters of the wanted words must be found, or the other name
+  must have nothing but wanted words. At most 5 are offered, of the same type: first
+  those of exactly the old size, then the more similar name, then the nearer size. The list is the one the loader already has, so bundles are not searched.
+- **`HEAR IT` is the same switch as `PREVIEW` in the browser**, with the same level. The sound starts when the choice is
+  changed, not when the page opens, and stops when the page closes.
+- **The selected track follows the file**, so that the pads play it and the title shows its number.

@@ -15,6 +15,7 @@
 #include "MakeSoundFont.h"
 #include "app/Sounds.h"
 #include "app/SampleLoader.h"
+#include "app/SimilarNames.h"
 #include "check.h"
 #include "engine/AudioCore.h"
 #include "engine/Params.h"
@@ -1701,6 +1702,34 @@ static void TestLoader() {
     fs::remove_all(folder);
 }
 
+// Which files are offered for a missing one, and in which order.
+static void TestSimilarNames() {
+    const auto score = NameSimilarity;
+    // Folders, extension, case and separators do not count, and neither does the order of the words.
+    const int same = score("breaks/amen_break.wav", "breaks/amen_break.wav");
+    for (const char* name : {"old/Amen Break.wav", "AMEN-BREAK.WAV", "amenbreak.wav", "x/y/AmenBreak.wav", "amen.break.sf2"})
+        CHECK(score("breaks/amen_break.wav", name) == same, "%s", name);
+    CHECK(score("amen_break.wav", "break_amen.wav") > 0 && score("amen_break.wav", "break_amen.wav") < same);
+    // Extra words and numbers.
+    for (const char* name : {"old/amen_break.wav", "amen_165.wav", "Amen2.wav", "amenbreak_old.wav", "the amen.wav"})
+        CHECK(score("breaks/amen.wav", name) > 0, "%s", name);
+    CHECK(score("amen.wav", "old/amen_break.wav") > score("amen.wav", "the_old_amen_break_copy.wav"));
+    CHECK(score("amen_165.wav", "amen_165_v2.wav") > score("amen_165.wav", "amen_170.wav"));
+    CHECK(score("amen_break.wav", "amen_break_2.wav") > score("amen_break.wav", "amen.wav"));
+    CHECK(score("amen_165.wav", "amen.wav") > 0);
+    CHECK(score("piano.sf2", "pianos.sf2") > 0 && score("Grand Piano.sf2", "GrandPiano 2.sf2") > 0);
+    // Nothing that has nothing to do with it.
+    for (const char* name : {"snare.wav", "amp.wav", "breaks/165.wav", "men.wav", "", "kick_amen_hard_tom.wav.bak/x.wav"})
+        CHECK(score("breaks/amen_165.wav", name) == 0, "%s", name);
+    CHECK(score("drum_loop.wav", "bass_loop.wav") == 0 && score("kick_01.wav", "snare_01.wav") == 0);
+    CHECK(score("breaks/amen.wav", "breaks/snare.wav") == 0);  // the folder says nothing
+    // A name that is only a number.
+    CHECK(score("808.wav", "kit/808_kick.wav") > 0 && score("808.wav", "909.wav") == 0 && score("01.wav", "kick.wav") == 0);
+    CHECK(score("___.wav", "___.wav") == 0);
+    // UTF-8 stays whole.
+    CHECK(score("Fl\xC3\xB6te.wav", "old/Fl\xC3\xB6te 2.wav") > 0);
+}
+
 int main(int argc, char** argv) {
     EnableFlushToZero();
     if (argc == 3) {
@@ -1734,5 +1763,6 @@ int main(int argc, char** argv) {
     TestMovedFiles();
     TestBundles();
     TestLoader();
+    TestSimilarNames();
     std::puts("sample_test ok");
 }

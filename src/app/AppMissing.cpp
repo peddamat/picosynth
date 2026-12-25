@@ -132,7 +132,8 @@ bool App::FillMissing(uint8_t waiting) {
         if (sameName && missingChoice_ < missingCount_) std::memcpy(chosen, missingChoices_[missingChoice_], sizeof chosen);
         std::memcpy(missingName_, sources_[track].file, sizeof missingName_);
         missingSeen_ = list.revision;
-        // The best first. Among equal ones, that of the size of the old file.
+        // A file of exactly the old size is most likely that one under another name, so it comes first. Then the more
+        // similar name, and among equal ones the nearer size.
         struct Found {
             int score;
             uint64_t off;
@@ -149,8 +150,12 @@ bool App::FillMissing(uint8_t waiting) {
             const uint64_t bytes = list.files[i].bytes;
             const Found found{score, !check.known ? 0 : bytes > check.bytes ? bytes - check.bytes : check.bytes - bytes, i};
             int at = missingCount_;
-            while (at > 0 && (best[at - 1].score < found.score ||
-                              (best[at - 1].score == found.score && best[at - 1].off > found.off)))
+            const auto better = [&check](const Found& a, const Found& b) {
+                const bool exactA = check.known && a.off == 0, exactB = check.known && b.off == 0;
+                if (exactA != exactB) return exactA;
+                return a.score != b.score ? a.score > b.score : a.off < b.off;
+            };
+            while (at > 0 && better(found, best[at - 1]))
                 --at;
             if (at == kSimilarFiles) continue;
             missingCount_ = std::min(missingCount_ + 1, kSimilarFiles);
