@@ -1,6 +1,6 @@
 # Roadmap
 
-Status on 24 December 2026. Update this file in the same PR whenever a task is finished or the
+Status on 25 December 2026. Update this file in the same PR whenever a task is finished or the
 plan changes.
 
 Milestones are listed by number. **Open** tasks inside a finished milestone are marked in its section.
@@ -10,7 +10,7 @@ Each task should keep all tests passing and add tests of its own.
 |---|---|---|---|
 | 1. Desktop scaffold | Playable test engine and `SOUND` view on Windows and Linux | Nothing | **Done** |
 | 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
-| 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | The owner's bench | **Ready to run**, the MK3 is here |
+| 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | The owner's bench | **Passed** on 24 December 2026. Short USB drops unexplained |
 | 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: `Brain` follow, arpeggiator |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Mostly done.** Open: `FOLLOW` has no effect yet |
@@ -18,20 +18,20 @@ Each task should keep all tests passing and add tests of its own.
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
-| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Not started |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | Planned in `IMAGE_PLAN.md`, waits for the owner |
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done.** 11a to 11m of `UI_PLAN.md`. To be tried on the MK3 (section 5 there) |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done**, 11a to 11m of `UI_PLAN.md`, all merged. To be tried on the MK3 (section 5 there) |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
 3. **11 on the real MK3**: the owner tries the pages, buttons and lights, with the questions in section 5 of `docs/UI_PLAN.md`.
-   All tasks of that milestone are written.
-4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
+   All tasks of that milestone are merged.
+4. **6b**: the owner decides on `docs/IMAGE_PLAN.md`, and runs `boardtest role` with a PC (step 0 there).
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
 ## Milestone 1: Desktop scaffold (done)
@@ -64,11 +64,22 @@ The full list is in `docs/measurements/2026-12-20-boardtest-part1.md`.
   - `screens`: `4.9 ms`/frame (`15 %` CPU at 30 fps, `106 KB` each)
   - Worst-case 8 heaviest Plaits + Clouds Granular + 30 fps screens is ~`34 %` audio + `15 %` UI ≈ `49 %` CPU. Clouds `SPECTRAL` misses the 2.67 ms deadline on its FFT bursts and will be omitted or offloaded to a buffered thread.
 
-### 2b. MK3 test (ready to run)
+### 2b. MK3 test (passed on 24 December 2026)
 
-Real audio format, screen speed, pads, encoders and LEDs. The backends of 3a and the lights of 3b and 4d are checked
-here. `boardtest mk3` guides through all of it, and part 3 of `boardtest/README.md` has the steps. It has run only
-against a simulated MK3 (`boardtest mk3 fake`), which knows no more than `docs/HARDWARE.md`.
+The owner ran the guided test, `boardtest mk3` (PR #52), on his MK3. Its report is on the board's card as
+`boardtest-mk3.txt`, not in this repository. The figures here were taken from it when it ran:
+
+- 71 of 72 buttons and touches were as in `docs/HARDWARE.md`. `CHANNEL`, the first one asked, registered nothing, and
+  no later check of it is recorded.
+- All knobs, the 4D encoder and the touch strip worked. 16 of 16 pads were in place.
+- 0 of 592 screen transfers failed. Colours matched their names, so RGB565 is right.
+- 0 dropouts in 10 s each with 2, 3 and 4 periods of 128 frames (48 kHz, 4 channels, `S32_LE`), screens at 30 fps.
+- The pad strength part was not done as asked. The figures in `docs/HARDWARE.md` are from playing afterwards, and PR #55
+  made the sensitivity adjustable.
+
+**Open:** short USB drops when the MK3 is moved, cause unknown (`docs/HARDWARE.md`; PR #62 takes it back by itself).
+Two pops were heard while playing, with no dropout counted. The questions in section 5 of `docs/UI_PLAN.md` that need
+the groovebox itself are still to be answered.
 
 ## Milestone 3: Engines, sequencer and controls
 
@@ -92,7 +103,7 @@ None of these needed hardware.
 6. **DX7 engine (MSFA).** **Done.** 4-voice polyphonic MSFA wrapper using the built-in `epiano`
    bank, knobs `ALGO`, `RATIO`, `INDEX`, `FEEDBACK`, isolated inline storage (no MSFA macro leakage
    or heap allocations), and configure-time patches for modern GCC/Clang/MSVC.
-7. **Linux backends** (**Done**, pending Milestone 2b hardware check), under `src/hal/linux/`:
+7. **Linux backends** (**Done**, checked on the MK3 in 2b), under `src/hal/linux/`:
    - `AlsaBackend` with TinyALSA: fixed commit `0310596`, MK3/USB/`UAC2Gadget` discovery.
    - `WebMk3`: pure-POSIX RFC 6455 HTTP/WebSocket bridge streaming live RGB565 screens and
      interactive mockup UI, for use without an MK3.
@@ -184,7 +195,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    Pushing the 4D encoder loads the file on the current track and leaves the browser open.
    `SHIFT` + `BROWSER` plays the preview again. Works on the MK3, the web page and the simulator (`B`).
    This task also corrected the button LED table, whose byte numbers from 3b were wrong
-   (`docs/HARDWARE.md`). The lights still have to be checked on a real MK3 in Milestone 2b.
+   (`docs/HARDWARE.md`). The lights were checked on the real MK3 in Milestone 2b.
 5. **4e. `FILE`:** **Done.** `FILE` lists the projects, `SHIFT` + `FILE` saves the current one, and in the list
    `SHIFT` + push saves a new one. Loading over unsaved changes asks for a second push. DX7 `.syx` banks
    are the browser's third list. Files cannot be deleted or renamed on the device for now.
@@ -234,6 +245,8 @@ It was built before Milestone 3:
 
 Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
 computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
+The tasks 6b-1 to 6b-11, their order and the open decisions are in `docs/IMAGE_PLAN.md`. A first start script,
+`image/overlay/etc/init.d/S99picosynth`, is on the owner's board and has not been tested over a power cycle.
 
 1. Try on the board whether the USB port changes its role while running. Everything below depends on it. Done with the
    MK3 (it works), open with a computer.

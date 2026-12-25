@@ -1,0 +1,60 @@
+#!/bin/sh
+# Starts the groovebox on the MK3 at boot, and starts it again if it fails or the MK3 is not there yet.
+# A copy in /root wins over the one in the image, so that a new build can be tried with scp.
+# "touch /userdata/no_autostart" keeps it off, for boardtest.
+
+BIN="${PICOSYNTH_BIN:-/root/monad-pico}"
+[ -x "$BIN" ] || BIN=/usr/local/bin/monad-pico
+OFF="${PICOSYNTH_OFF:-/userdata/no_autostart}"
+LOG="${PICOSYNTH_LOG:-/tmp/picosynth.log}"
+PID="${PICOSYNTH_PID:-/var/run/picosynth.pid}"
+
+# The process id of the loop below, if it runs.
+loop() {
+    [ -r "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null && cat "$PID"
+}
+
+case "$1" in
+start)
+    [ -x "$BIN" ] && [ ! -e "$OFF" ] || exit 0
+    # Only one program can have the MK3.
+    [ -z "$(loop)" ] && ! pidof monad-pico >/dev/null || exit 0
+    setsid "$0" run </dev/null >/dev/null 2>&1 &
+    ;;
+run)
+    echo $$ > "$PID"
+    child=
+    stopping=
+    # SIGTERM only, never SIGKILL: a screen transfer that is cut short locks both screens until a power cycle.
+    trap 'stopping=1; [ -n "$child" ] && kill "$child" 2>/dev/null' TERM
+    while [ -z "$stopping" ]; do
+        # One old log is kept, so that a failure can still be read after the restart.
+        [ -f "$LOG" ] && mv -f "$LOG" "$LOG.old"
+        "$BIN" --mk3 > "$LOG" 2>&1 &
+        child=$!
+        wait "$child"
+        status=$?
+        [ -z "$stopping" ] || break
+        [ "$status" -ne 0 ] || break
+        sleep 2
+    done
+    # A signal ends "wait" early. Stay until the program has closed the screens.
+    [ -z "$child" ] || wait "$child" 2>/dev/null
+    rm -f "$PID"
+    ;;
+stop)
+    pid="$(loop)"
+    [ -n "$pid" ] || exit 0
+    kill "$pid"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "$pid" 2>/dev/null || exit 0
+        sleep 1
+    done
+    echo "picosynth is still running" >&2
+    exit 1
+    ;;
+*)
+    echo "Usage: $0 start|stop" >&2
+    exit 1
+    ;;
+esac

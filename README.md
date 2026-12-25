@@ -18,6 +18,7 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 | `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
+| `docs/IMAGE_PLAN.md` | Plan for the auto-boot image (Milestone 6b) |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
 | `AGENTS.md` | Instructions for coding agents |
 
