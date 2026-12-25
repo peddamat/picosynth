@@ -1,7 +1,8 @@
 # Board test for the Luckfox Pico Mini B
 
 Part 1 needs only the USB cable to your PC. Part 2 turns the USB port around and needs your UART
-adapter. Part 3 checks the Maschine MK3. Send back `/tmp/boardtest.txt` after each part.
+adapter. Part 3 checks the Maschine MK3. Part 4 checks whether the USB port can change sides while running. Send back
+`/tmp/boardtest.txt` after each part.
 
 ## Part 1: speed, memory and timing (about 3 minutes, no wiring)
 
@@ -162,6 +163,86 @@ and does the sound feel immediate when you hit a pad?
 anything that looked or felt wrong. A photo of both screens helps.
 
 To go back, choose `peripheral` in `luckfox-config`, power off, and only then reconnect the PC.
+
+## Part 4: can the USB port change sides while running? (about 10 minutes)
+
+picosynth is meant to find out by itself whether a PC or an MK3 is on its USB port. For that the port has to change
+between host and device without a restart. The kernel has a switch for it, but nobody has tried it on this board.
+`boardtest role` changes the port 10 times each way and measures how long the PC or the MK3 takes to answer.
+
+### Know this first
+
+- **The PC and the 5 V supply on pin 1 must never be connected at the same time.** In step 2 the PC powers the board
+  and pin 1 stays empty. In step 3 it is the other way round.
+- `usb-mode.sh` changes one word in the board's boot partition, as `luckfox-config` does. It checks the result and puts
+  the old contents back if something is wrong. **Do not cut the power while it runs** (a few seconds). If the board does
+  not start afterwards, flash the image again with `RKDevTool` and the `BOOT` button.
+- Connect the serial console if you can (part 2, step 1). Its ground may stay connected to the PC, its 5 V / 3V3 pin
+  stays empty.
+
+### 1. Prepare the board, on the PC
+
+The board has to run our image, be connected to the PC and be in `peripheral` mode. In a terminal, in the main folder of
+the repository, with `boardtest` copied into it:
+
+```
+scp -O boardtest image/usb-mode.sh image/overlay/etc/init.d/S49usbrole image/overlay/etc/init.d/S90usb0 root@172.32.0.93:/root/
+ssh root@172.32.0.93 "chmod +x /root/boardtest && bash /root/usb-mode.sh otg"
+```
+
+The last line must say `USB mode from the next start on: otg`. If it says `ERROR`, stop and send the output. Otherwise:
+
+```
+ssh root@172.32.0.93 reboot
+```
+
+After about 20 seconds the board must be back at the same address. If it is not, use the serial console.
+
+### 2. With the PC
+
+```
+ssh root@172.32.0.93 "/root/boardtest role"
+```
+
+The PC loses the board and finds it again 10 times, so **the SSH connection will hang or break. The test goes on.**
+Windows may play its USB sounds. Wait two minutes, then read the report. If the board does not answer, unplug it, wait 5
+seconds and plug it in again: the report is still there.
+
+```
+ssh root@172.32.0.93 "cat /root/boardtest-role.txt"
+```
+
+### 3. With the MK3
+
+1. `ssh root@172.32.0.93 poweroff`, then **unplug the PC**.
+2. Connect the MK3 to the Luckfox's USB-C port with the USB-C to USB-A adapter.
+3. Now turn on 5 V on pin 1 (ground on pin 2). It has to be enough for both, 2 A or more.
+4. Log in on the serial console and run:
+
+```
+/root/boardtest role
+cat /root/boardtest-role.txt
+```
+
+The MK3's lights and screens may change each time. No pictures are sent, so its screens cannot get stuck. At the end
+the port stays a host, and `/root/monad-pico --mk3` can be started.
+
+### What to send back
+
+Both reports, and whether the PC or the MK3 showed anything odd. The last lines say what it means:
+
+| `RESULT` | Meaning |
+|---|---|
+| `the role can be changed while running` | Good, also if it says that only `debugfs` works |
+| `the role changes, but with the problems above` | It works, but not every time |
+| `the role changes, but nothing answered` | Check the cable, then run it again |
+| `the role can NOT be changed reliably` | The kernel needs a change first. Its messages are in the report |
+
+### Afterwards
+
+In this mode the board starts as a device, so everything that needs a PC works as before. For the MK3, run
+`echo host > /sys/devices/platform/ff3e0000.usb2-phy/otg_mode` after each start, or go back to a fixed mode with
+`bash /root/usb-mode.sh host` or `peripheral` and a restart.
 
 ## Build it yourself
 

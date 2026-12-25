@@ -18,8 +18,13 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
   (`boardtest`) and listen to Luckfox audio on your PC speakers with no UART adapter or external
   sound card. On Windows, open `mmsys.cpl` → **Recording** → **Microphone (MONAD-PICO Audio)** →
   **Properties** → **Listen** → check **Listen to this device**, then run
-  `/usr/local/bin/boardtest sound` over ADB. (`S98hosttest` also supports unattended Part 2 host-mode
+  `/usr/local/bin/boardtest sound` over ADB. `--usb-mode otg` starts the same way, but the port can become a
+  host while running (`echo host > /sys/devices/platform/ff3e0000.usb2-phy/otg_mode`). That has not been tried on the
+  board yet: part 4 of `boardtest/README.md` tests it. (`S98hosttest` also supports unattended Part 2 host-mode
   logging to `/userdata/host_test.txt` when armed with `/userdata/run_host_test`.)
+
+- **`usb-mode.sh`** changes the mode of a board that runs our image already, without flashing. It is copied to the
+  board and run there: `bash usb-mode.sh otg`, `peripheral` or `host`.
 
 ## Building
 
