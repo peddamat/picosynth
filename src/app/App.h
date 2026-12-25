@@ -68,6 +68,7 @@ private:
         std::atomic<uint8_t> overlay{0};
         std::atomic<bool> fixedVel{false};
         std::atomic<float> fixedVelocity{110.0f / 127.0f};
+        std::atomic<float> padSensitivity{kDefaultPadSensitivity};
         std::atomic<int> octave{2};
         std::atomic<bool> rec{false};
         std::atomic<bool> follow{true};

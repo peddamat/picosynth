@@ -1,6 +1,7 @@
 #include "Harmony.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "core/Config.h"
@@ -257,15 +258,20 @@ void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, con
     }
 }
 
-const char* PadOverlayParamName(int slot) {
+float PadVelocity(float strength, float sensitivity) {
+    return std::max(0.05f, std::pow(Clamp01(strength), 1.0f - 0.8f * Clamp01(sensitivity)));
+}
+
+const char* PadOverlayParamName(int slot, bool fixedVel) {
     static const char* const names[kNumEncoders] = {
         "ROOT", "SCALE", "CHORD", "FIX VEL", "OCTAVE", "BRAIN", "FOLLOW", "ENGINE",
     };
+    if (slot == 3 && !fixedVel) return "SENSITIVITY";
     return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
 }
 
 float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int octave, bool fixedVel,
-                             float fixedVelocity, EngineId engine) {
+                             float fixedVelocity, float sensitivity, EngineId engine) {
     switch (slot) {
         case 0:
             return Clamp01(float(brain.root % 12) / 11.0f);
@@ -274,7 +280,7 @@ float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int o
         case 2:
             return Clamp01(float(ChordIndex(brain.chord)) / float(kNumChords - 1));
         case 3:
-            return fixedVel ? Clamp01(fixedVelocity) : 0.0f;
+            return Clamp01(fixedVel ? fixedVelocity : sensitivity);
         case 4:
             return Clamp01(float(octave) / 7.0f);
         case 5:
@@ -293,7 +299,7 @@ float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int o
 }
 
 void FormatPadOverlayParam(int slot, const BrainState& brain, int track, int octave, bool fixedVel, float fixedVelocity,
-                           EngineId engine, char* text, size_t size) {
+                           float sensitivity, EngineId engine, char* text, size_t size) {
     if (!text || size == 0) return;
 
     switch (slot) {
@@ -308,7 +314,7 @@ void FormatPadOverlayParam(int slot, const BrainState& brain, int track, int oct
             return;
         case 3:
             if (!fixedVel) {
-                std::snprintf(text, size, "OFF");
+                std::snprintf(text, size, "%d %%", int(Clamp01(sensitivity) * 100.0f + 0.5f));
             } else {
                 const int vel = ClampInt(int(Clamp01(fixedVelocity) * 127.0f + 0.5f), 1, 127);
                 std::snprintf(text, size, "%d", vel);

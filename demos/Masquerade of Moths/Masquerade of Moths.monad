@@ -1,0 +1,621 @@
+monad-project 2
+meta title="Masquerade of Moths" author="picosynth"
+tempo bpm=80 swing=0
+key root=d scale=harmonic-minor chord=triad follow=7
+fx clouds.mode=granular clouds.position=0.12 clouds.size=0.58 clouds.density=0.88 clouds.texture=0.82 clouds.pitch=0 clouds.feedback=0.22 clouds.reverb=0.82 clouds.level=0.64
+fx delay.time=1/8d delay.feedback=0.3 delay.tone=0.36 delay.width=1 delay.level=0.6 delay.toclouds=0.25
+fx pump.source=1 pump.release=0.4
+macro 1 value=0 cutoff=6:0.4 sendb=7:0.5
+macro 2 value=0 fxsend=4:0.45 level=8:0.15
+song scene=1 quantize=bar chain=on muted=1,2,3,4,5
+scene 1 muted=1,2,3,4,5 bars=3 chain=on patterns=1,1,1,1,1,1,1,1
+scene 2 muted=7 bars=6 chain=on patterns=1,1,1,1,1,1,1,1
+scene 3 muted=none bars=6 chain=on patterns=2,2,2,2,2,2,2,2
+scene 4 muted=3,4,5 bars=3 chain=on patterns=4,4,4,4,4,4,4,4
+scene 5 muted=none bars=6 chain=on patterns=3,3,3,3,3,3,3,3
+scene 6 muted=1,3 bars=6 chain=on patterns=1,1,1,4,4,1,1,1
+scene 7 muted=4,5,7 bars=6 chain=off patterns=1,1,1,1,1,1,1,1
+scene 8 muted=none bars=6 chain=off patterns=3,2,2,2,2,2,2,2
+track 1 engine=soundfont level=0.8
+param 1 bank=0.0 preset=0.9412 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.22
+file 1 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 1 1 length=12
+step 1 1 1 note=36 vel=58 gate=2 lock.bank=0.0 lock.preset=0.9412
+step 1 1 3 note=42 vel=64 lock.bank=0.0 lock.preset=0.9412
+step 1 1 5 note=42 vel=52 lock.bank=0.0 lock.preset=0.9412
+step 1 1 7 note=45 vel=44 gate=2 lock.bank=0.0 lock.preset=0.8824
+step 1 1 9 note=42 vel=66 lock.bank=0.0 lock.preset=0.9412
+step 1 1 11 note=46 vel=72 gate=4 lock.bank=0.0 lock.preset=0.9412
+pattern 1 2 length=24
+step 1 2 1 note=41 vel=62 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 2 5 note=46 vel=66 gate=2 lock.bank=0.0 lock.preset=0.9412
+step 1 2 7 note=42 vel=60 lock.bank=0.0 lock.preset=0.9412
+step 1 2 11 note=46 vel=58 gate=2 lock.bank=0.0 lock.preset=0.9412
+step 1 2 13 note=46 vel=60 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 2 17 note=46 vel=54 gate=2 lock.bank=0.0 lock.preset=0.9412
+step 1 2 19 note=42 vel=60 lock.bank=0.0 lock.preset=0.9412
+step 1 2 21 note=38 vel=48 lock.bank=0.0 lock.preset=0.9412
+step 1 2 23 note=38 vel=56 ratchet=2 lock.bank=0.0 lock.preset=0.9412
+pattern 1 3 length=48
+step 1 3 1 note=57 vel=116 gate=6 lock.bank=0.0 lock.preset=0.9412
+step 1 3 3 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 5 note=38 vel=66 lock.bank=0.0 lock.preset=0.9412
+step 1 3 7 note=46 vel=104 gate=3 lock.bank=0.0 lock.preset=0.8824
+step 1 3 9 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 11 note=38 vel=72 ratchet=2 lock.bank=0.0 lock.preset=0.9412
+step 1 3 12 note=38 vel=56 lock.bank=0.0 lock.preset=0.9412
+step 1 3 13 note=43 vel=104 gate=3 lock.bank=0.0 lock.preset=0.8824
+step 1 3 15 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 17 note=38 vel=66 lock.bank=0.0 lock.preset=0.9412
+step 1 3 19 note=45 vel=104 gate=3 lock.bank=0.0 lock.preset=0.8824
+step 1 3 21 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 23 note=38 vel=72 ratchet=2 lock.bank=0.0 lock.preset=0.9412
+step 1 3 24 note=38 vel=56 lock.bank=0.0 lock.preset=0.9412
+step 1 3 25 note=49 vel=84 gate=6 lock.bank=0.0 lock.preset=0.9412
+step 1 3 27 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 29 note=38 vel=66 lock.bank=0.0 lock.preset=0.9412
+step 1 3 31 note=45 vel=104 gate=3 lock.bank=0.0 lock.preset=0.8824
+step 1 3 33 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 35 note=38 vel=72 ratchet=2 lock.bank=0.0 lock.preset=0.9412
+step 1 3 36 note=38 vel=56 lock.bank=0.0 lock.preset=0.9412
+step 1 3 37 note=46 vel=104 gate=3 lock.bank=0.0 lock.preset=0.8824
+step 1 3 39 note=38 vel=74 lock.bank=0.0 lock.preset=0.9412
+step 1 3 41 note=38 vel=66 lock.bank=0.0 lock.preset=0.9412
+step 1 3 43 note=38 vel=84 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 3 44 note=38 vel=88 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 3 45 note=38 vel=94 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 3 46 note=38 vel=100 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 3 47 note=45 vel=106 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 3 48 note=45 vel=112 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+pattern 1 4 length=48
+step 1 4 1 note=38 vel=88 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 5 note=38 vel=58 lock.bank=0.0 lock.preset=0.8824
+step 1 4 7 note=38 vel=72 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 13 note=41 vel=84 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 17 note=41 vel=56 lock.bank=0.0 lock.preset=0.8824
+step 1 4 19 note=46 vel=70 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 25 note=43 vel=84 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 29 note=43 vel=56 lock.bank=0.0 lock.preset=0.8824
+step 1 4 31 note=38 vel=72 gate=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 37 note=45 vel=40 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 38 note=45 vel=46 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 39 note=45 vel=52 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 40 note=45 vel=58 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 41 note=45 vel=64 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 42 note=45 vel=70 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 43 note=45 vel=76 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 44 note=45 vel=82 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 45 note=45 vel=88 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 46 note=45 vel=94 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 47 note=45 vel=100 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+step 1 4 48 note=45 vel=106 ratchet=4 lock.bank=0.0 lock.preset=0.8824
+track 2 engine=soundfont level=0.74 pan=0.54
+param 2 bank=0.0 preset=0.1176 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.12
+file 2 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 2 1 length=48
+step 2 1 1 note=38 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 7 note=41 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 13 note=43 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 19 note=40 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 25 note=37 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 31 note=45 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 37 note=38 vel=96 gate=6 lock.bank=0.0 lock.preset=0.1176
+step 2 1 43 note=38 vel=96 gate=4 lock.bank=0.0 lock.preset=0.1176
+step 2 1 47 note=45 vel=96 gate=2 lock.bank=0.0 lock.preset=0.1176
+pattern 2 2 length=48
+step 2 2 1 note=41 vel=78 gate=4 lock.bank=0.0 lock.preset=0.2353
+step 2 2 5 note=48 vel=78 gate=2 lock.bank=0.0 lock.preset=0.2353
+step 2 2 7 note=45 vel=78 gate=6 lock.bank=0.0 lock.preset=0.2353
+step 2 2 13 note=46 vel=78 gate=4 lock.bank=0.0 lock.preset=0.2353
+step 2 2 17 note=41 vel=78 gate=2 lock.bank=0.0 lock.preset=0.2353
+step 2 2 19 note=49 vel=78 gate=6 lock.bank=0.0 lock.preset=0.2353
+step 2 2 25 note=48 vel=78 gate=4 lock.bank=0.0 lock.preset=0.2353
+step 2 2 29 note=45 vel=78 gate=2 lock.bank=0.0 lock.preset=0.2353
+step 2 2 31 note=42 vel=78 gate=6 lock.bank=0.0 lock.preset=0.2353
+step 2 2 37 note=43 vel=78 gate=4 lock.bank=0.0 lock.preset=0.2353
+step 2 2 41 note=38 vel=78 gate=2 lock.bank=0.0 lock.preset=0.2353
+step 2 2 43 note=45 vel=78 gate=4 lock.bank=0.0 lock.preset=0.2353
+step 2 2 47 note=40 vel=78 gate=2 lock.bank=0.0 lock.preset=0.2353
+pattern 2 3 length=48
+step 2 3 1 note=38 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 5 note=45 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 7 note=46 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 11 note=41 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 13 note=43 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 17 note=38 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 19 note=40 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 23 note=45 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 25 note=39 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 29 note=46 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 31 note=45 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 35 note=40 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 37 note=46 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 41 note=41 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+step 2 3 43 note=43 vel=94 gate=4 lock.bank=0.0 lock.preset=0.4118
+step 2 3 47 note=45 vel=94 gate=2 lock.bank=0.0 lock.preset=0.4118
+pattern 2 4 length=48
+step 2 4 1 note=50 vel=82 gate=12 lock.bank=0.0 lock.preset=0.2353
+step 2 4 13 note=49 vel=82 gate=12 lock.bank=0.0 lock.preset=0.2353
+step 2 4 25 note=50 vel=82 gate=12 lock.bank=0.0 lock.preset=0.2353
+step 2 4 37 note=45 vel=82 gate=6 lock.bank=0.0 lock.preset=0.2353
+step 2 4 43 note=45 vel=82 gate=6 lock.bank=0.0 lock.preset=0.2353
+track 3 engine=soundfont level=0.77 pan=0.34
+param 3 bank=0.4 preset=0.0 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.2
+file 3 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 3 1 length=48
+step 3 1 3 note=53 vel=84 gate=1.25 lock.preset=0.6923
+step 3 1 5 note=53 vel=74 gate=1.25 lock.preset=0.6923
+step 3 1 9 note=57 vel=84 gate=1.25 lock.preset=0.7308
+step 3 1 11 note=57 vel=74 gate=1.25 lock.preset=0.7308
+step 3 1 15 note=55 vel=84 gate=1.25 lock.preset=0.7692
+step 3 1 17 note=55 vel=74 gate=1.25 lock.preset=0.7692
+step 3 1 21 note=55 vel=84 gate=1.25 lock.preset=0.8077
+step 3 1 23 note=55 vel=74 gate=1.25 lock.preset=0.8077
+step 3 1 27 note=55 vel=84 gate=1.25 lock.preset=0.8462
+step 3 1 29 note=55 vel=74 gate=1.25 lock.preset=0.8462
+step 3 1 33 note=55 vel=84 gate=1.25 lock.preset=0.8077
+step 3 1 35 note=55 vel=74 gate=1.25 lock.preset=0.8077
+step 3 1 39 note=53 vel=84 gate=1.25 lock.preset=0.6923
+step 3 1 41 note=53 vel=74 gate=1.25 lock.preset=0.6923
+step 3 1 45 note=53 vel=84 gate=1.25 lock.preset=0.6923
+step 3 1 47 note=53 vel=74 gate=1.25 lock.preset=0.6923
+pattern 3 2 length=48
+step 3 2 3 note=57 vel=76 gate=1.25 lock.preset=0.8846
+step 3 2 5 note=57 vel=66 gate=1.25 lock.preset=0.8846
+step 3 2 9 note=57 vel=76 gate=1.25 lock.preset=0.8846
+step 3 2 11 note=57 vel=66 gate=1.25 lock.preset=0.8846
+step 3 2 15 note=58 vel=76 gate=1.25 lock.preset=0.9231
+step 3 2 17 note=58 vel=66 gate=1.25 lock.preset=0.9231
+step 3 2 21 note=58 vel=76 gate=1.25 lock.preset=0.7692
+step 3 2 23 note=58 vel=66 gate=1.25 lock.preset=0.7692
+step 3 2 27 note=57 vel=76 gate=1.25 lock.preset=0.8846
+step 3 2 29 note=57 vel=66 gate=1.25 lock.preset=0.8846
+step 3 2 33 note=57 vel=76 gate=1.25 lock.preset=0.8462
+step 3 2 35 note=57 vel=66 gate=1.25 lock.preset=0.8462
+step 3 2 39 note=58 vel=76 gate=1.25 lock.preset=0.6923
+step 3 2 41 note=58 vel=66 gate=1.25 lock.preset=0.6923
+step 3 2 45 note=55 vel=76 gate=1.25 lock.preset=0.8077
+step 3 2 47 note=55 vel=66 gate=1.25 lock.preset=0.8077
+pattern 3 3 length=48
+step 3 3 3 note=53 vel=116 gate=1.25 lock.preset=0.6923 lock.bank=0.6 lock.level=0.95
+step 3 3 5 note=53 vel=106 gate=1.25 lock.preset=0.6923 lock.bank=0.6 lock.level=0.95
+step 3 3 9 note=53 vel=116 gate=1.25 lock.preset=0.9615 lock.bank=0.6 lock.level=0.95
+step 3 3 11 note=53 vel=106 gate=1.25 lock.preset=0.9615 lock.bank=0.6 lock.level=0.95
+step 3 3 15 note=55 vel=116 gate=1.25 lock.preset=0.7692 lock.bank=0.6 lock.level=0.95
+step 3 3 17 note=55 vel=106 gate=1.25 lock.preset=0.7692 lock.bank=0.6 lock.level=0.95
+step 3 3 21 note=55 vel=116 gate=1.25 lock.preset=0.8077 lock.bank=0.6 lock.level=0.95
+step 3 3 23 note=55 vel=106 gate=1.25 lock.preset=0.8077 lock.bank=0.6 lock.level=0.95
+step 3 3 27 note=55 vel=116 gate=1.25 lock.preset=1.0 lock.bank=0.6 lock.level=0.95
+step 3 3 29 note=55 vel=106 gate=1.25 lock.preset=1.0 lock.bank=0.6 lock.level=0.95
+step 3 3 33 note=55 vel=116 gate=1.25 lock.preset=0.8077 lock.bank=0.6 lock.level=0.95
+step 3 3 35 note=55 vel=106 gate=1.25 lock.preset=0.8077 lock.bank=0.6 lock.level=0.95
+step 3 3 39 note=53 vel=116 gate=1.25 lock.preset=0.9615 lock.bank=0.6 lock.level=0.95
+step 3 3 41 note=53 vel=106 gate=1.25 lock.preset=0.9615 lock.bank=0.6 lock.level=0.95
+step 3 3 45 note=55 vel=116 gate=1.25 lock.preset=0.7692 lock.bank=0.6 lock.level=0.95
+step 3 3 47 note=55 vel=106 gate=1.25 lock.preset=0.8077 lock.bank=0.6 lock.level=0.95
+track 4 engine=soundfont level=0.76 pan=0.46 sendb=0.12
+param 4 bank=0.0 preset=0.4706 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.42
+file 4 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 4 1 length=48
+step 4 1 1 note=74 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 3 note=81 vel=102 gate=4 lock.bank=0.0 lock.preset=0.4706
+step 4 1 7 note=80 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 9 note=81 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 11 note=77 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 13 note=74 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 15 note=82 vel=102 gate=4 lock.bank=0.0 lock.preset=0.4706
+step 4 1 19 note=81 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 21 note=79 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 23 note=76 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 25 note=73 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 27 note=79 vel=102 gate=4 lock.bank=0.0 lock.preset=0.4706
+step 4 1 31 note=78 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 33 note=79 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 35 note=76 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 37 note=74 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 39 note=77 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 41 note=81 vel=88 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 4 1 43 note=86 vel=102 gate=4 lock.bank=0.0 lock.preset=0.4706
+step 4 1 47 note=81 vel=74 gate=2 lock.bank=0.0 lock.preset=0.4706 cond=2:2
+pattern 4 2 length=48
+step 4 2 1 note=69 vel=92 gate=3 lock.bank=0.0 lock.preset=0.0
+step 4 2 4 note=70 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0
+step 4 2 5 note=72 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 7 note=77 vel=106 gate=6 lock.bank=0.0 lock.preset=0.0
+step 4 2 13 note=74 vel=92 gate=3 lock.bank=0.0 lock.preset=0.0
+step 4 2 16 note=76 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0
+step 4 2 17 note=77 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 19 note=73 vel=106 gate=6 lock.bank=0.0 lock.preset=0.0
+step 4 2 25 note=72 vel=92 gate=3 lock.bank=0.0 lock.preset=0.0
+step 4 2 28 note=70 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0
+step 4 2 29 note=69 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 31 note=69 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 33 note=74 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 35 note=78 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 37 note=79 vel=92 gate=3 lock.bank=0.0 lock.preset=0.0
+step 4 2 40 note=81 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0
+step 4 2 41 note=82 vel=106 gate=2 lock.bank=0.0 lock.preset=0.0
+step 4 2 43 note=81 vel=92 gate=4 lock.bank=0.0 lock.preset=0.0
+step 4 2 47 note=73 vel=92 gate=2 lock.bank=0.0 lock.preset=0.0
+pattern 4 3 length=48
+step 4 3 1 note=62 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 3 note=69 vel=112 gate=4 lock.bank=0.0 lock.preset=1.0
+step 4 3 7 note=68 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 9 note=69 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 11 note=65 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 13 note=62 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 15 note=70 vel=112 gate=4 lock.bank=0.0 lock.preset=1.0
+step 4 3 19 note=69 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 21 note=67 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 23 note=64 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 25 note=61 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 27 note=67 vel=112 gate=4 lock.bank=0.0 lock.preset=1.0
+step 4 3 31 note=66 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 33 note=67 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 35 note=64 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 37 note=62 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 39 note=65 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 41 note=69 vel=98 gate=2 lock.bank=0.0 lock.preset=1.0
+step 4 3 43 note=74 vel=112 gate=4 lock.bank=0.0 lock.preset=1.0
+step 4 3 47 note=69 vel=84 gate=2 lock.bank=0.0 lock.preset=1.0 cond=1:2
+pattern 4 4 length=48
+step 4 4 37 note=74 vel=70 gate=2 cond=2:2 lock.bank=0.0 lock.preset=0.5882
+step 4 4 39 note=77 vel=70 gate=2 cond=2:2 lock.bank=0.0 lock.preset=0.5882
+step 4 4 41 note=81 vel=70 gate=2 cond=2:2 lock.bank=0.0 lock.preset=0.5882
+step 4 4 43 note=86 vel=56 gate=6 cond=2:2 lock.bank=0.0 lock.preset=0.5882
+track 5 engine=soundfont level=0.77 pan=0.68 sendb=0.1
+param 5 bank=0.0 preset=0.5294 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.36
+file 5 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 5 1 length=48
+step 5 1 3 note=65 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 4 note=64 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 5 note=62 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 6 note=64 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 7 note=65 vel=84 gate=6 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 15 note=70 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 16 note=69 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 17 note=67 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 18 note=69 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 19 note=67 vel=84 gate=6 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 27 note=67 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 28 note=65 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 29 note=64 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 30 note=65 vel=84 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 31 note=64 vel=84 gate=4 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 35 note=61 vel=84 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 37 note=62 vel=84 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 39 note=60 vel=84 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 41 note=57 vel=84 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 43 note=53 vel=84 gate=4 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+step 5 1 47 note=57 vel=84 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.5294
+pattern 5 2 length=48
+step 5 2 1 note=65 vel=86 gate=6 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 7 note=69 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 9 note=67 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 11 note=65 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 13 note=65 vel=86 gate=6 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 19 note=70 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 21 note=68 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 23 note=67 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 25 note=65 vel=86 gate=6 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 31 note=60 vel=86 gate=6 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 37 note=58 vel=86 gate=4 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 41 note=62 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 43 note=61 vel=86 gate=4 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+step 5 2 47 note=64 vel=86 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.2941
+pattern 5 3 length=48
+step 5 3 3 note=62 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 4 note=64 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 5 note=65 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 6 note=69 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 7 note=65 vel=104 gate=4 lock.bank=0.0 lock.preset=0.2941
+step 5 3 11 note=62 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 15 note=62 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 16 note=65 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 17 note=67 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 18 note=70 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 19 note=69 vel=104 gate=4 lock.bank=0.0 lock.preset=0.2941
+step 5 3 23 note=67 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 27 note=58 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 28 note=61 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 29 note=63 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 30 note=67 vel=104 gate=1 lock.bank=0.0 lock.preset=0.2941
+step 5 3 31 note=67 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 33 note=64 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 35 note=61 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 37 note=62 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 39 note=65 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 41 note=69 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+step 5 3 43 note=70 vel=104 gate=4 lock.bank=0.0 lock.preset=0.2941
+step 5 3 47 note=69 vel=104 gate=2 lock.bank=0.0 lock.preset=0.2941
+pattern 5 4 length=48
+step 5 4 1 note=62 vel=74 gate=12 cond=2:2 lock.bank=0.0 lock.preset=0.8235
+step 5 4 25 note=55 vel=74 gate=12 cond=2:2 lock.bank=0.0 lock.preset=0.8235
+step 5 4 43 note=62 vel=88 gate=6 cond=2:2 lock.bank=0.0 lock.preset=0.8235
+track 6 engine=soundfont level=0.63 sendb=0.0
+param 6 bank=0.2 preset=0.0 detune=0.5 stereo=1 cutoff=0.86 reso=0 decay=1 fxsend=0.5
+file 6 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 6 1 length=48
+step 6 1 1 note=50 vel=56 gate=5.8 lock.preset=0.0
+step 6 1 7 note=50 vel=56 gate=5.8 lock.preset=0.0
+step 6 1 13 note=50 vel=56 gate=5.8 lock.preset=0.0385
+step 6 1 19 note=52 vel=56 gate=5.8 lock.preset=0.0769
+step 6 1 25 note=52 vel=56 gate=5.8 lock.preset=0.1154
+step 6 1 31 note=52 vel=56 gate=5.8 lock.preset=0.0769
+step 6 1 37 note=53 vel=56 gate=5.8 lock.preset=0.1538
+step 6 1 43 note=50 vel=56 gate=5.8 lock.preset=0.0
+pattern 6 2 length=48
+step 6 2 1 note=53 vel=78 gate=5.8 lock.preset=0.1923
+step 6 2 7 note=53 vel=78 gate=5.8 lock.preset=0.2308
+step 6 2 13 note=53 vel=78 gate=5.8 lock.preset=0.2692
+step 6 2 19 note=53 vel=78 gate=5.8 lock.preset=0.3077
+step 6 2 25 note=53 vel=78 gate=5.8 lock.preset=0.1923
+step 6 2 31 note=54 vel=78 gate=5.8 lock.preset=0.3462
+step 6 2 37 note=55 vel=78 gate=5.8 lock.preset=0.3846
+step 6 2 43 note=55 vel=78 gate=5.8 lock.preset=0.4231
+pattern 6 3 length=48
+step 6 3 1 note=50 vel=92 gate=5.8 lock.preset=0.0 lock.bank=0.8
+step 6 3 7 note=50 vel=92 gate=5.8 lock.preset=0.4615 lock.bank=0.8
+step 6 3 13 note=50 vel=92 gate=5.8 lock.preset=0.3077 lock.bank=0.8
+step 6 3 19 note=52 vel=92 gate=5.8 lock.preset=0.0769 lock.bank=0.8
+step 6 3 25 note=51 vel=92 gate=5.8 lock.preset=0.5 lock.bank=0.8
+step 6 3 31 note=52 vel=92 gate=5.8 lock.preset=0.5385 lock.bank=0.8
+step 6 3 37 note=50 vel=92 gate=5.8 lock.preset=0.4615 lock.bank=0.8
+step 6 3 43 note=50 vel=92 gate=3.8 lock.preset=0.3077 lock.bank=0.8
+pattern 6 4 length=48
+step 6 4 1 note=50 vel=92 gate=11.5 lock.preset=0.0 lock.bank=1.0
+step 6 4 13 note=49 vel=92 gate=11.5 lock.preset=0.5769 lock.bank=1.0
+step 6 4 25 note=50 vel=92 gate=11.5 lock.preset=0.3077 lock.bank=1.0
+step 6 4 37 note=50 vel=92 gate=6 lock.preset=0.6154 lock.bank=1.0
+step 6 4 43 note=49 vel=92 gate=6 lock.preset=0.6538 lock.bank=1.0
+step 6 4 39 active=off note=48 vel=108 lock.level=0.658
+step 6 4 41 active=off note=48 vel=108 lock.level=0.686
+step 6 4 44 active=off note=48 vel=108 lock.level=0.728
+step 6 4 46 active=off note=48 vel=108 lock.level=0.756
+step 6 4 48 active=off note=48 vel=108 lock.level=0.784
+track 7 engine=soundfont level=0.78 pan=0.6 sendb=0.3
+param 7 bank=0.0 preset=0.7647 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.35
+file 7 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 7 1 length=48
+step 7 1 1 note=86 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 1 3 note=93 vel=106 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 1 7 note=92 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 9 note=93 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 11 note=89 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 13 note=86 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 1 15 note=94 vel=106 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 1 19 note=93 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 21 note=91 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 23 note=88 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 25 note=85 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 1 27 note=91 vel=106 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 1 31 note=90 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 33 note=91 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 35 note=88 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 37 note=86 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 39 note=89 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 41 note=93 vel=92 gate=2 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+step 7 1 43 note=98 vel=92 gate=6 lock.bank=0.0 lock.preset=0.7647 cond=1:2
+pattern 7 2 length=48
+step 7 2 1 note=53 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 2 note=57 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 3 note=60 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 4 note=65 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 5 note=60 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 6 note=57 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 7 note=57 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 8 note=60 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 9 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 10 note=69 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 11 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 12 note=60 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 13 note=58 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 14 note=62 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 15 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 16 note=70 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 17 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 18 note=62 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 19 note=58 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 20 note=61 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 21 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 22 note=67 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 23 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 24 note=61 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 25 note=60 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 26 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 27 note=69 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 28 note=72 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 29 note=69 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 30 note=65 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 31 note=54 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 32 note=60 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 33 note=62 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 34 note=66 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 35 note=62 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 36 note=60 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 37 note=55 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 38 note=58 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 39 note=62 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 40 note=67 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 41 note=62 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 42 note=58 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 43 note=57 vel=86 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 44 note=61 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 45 note=64 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 46 note=67 vel=82 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 47 note=64 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 7 2 48 note=61 vel=78 gate=1 lock.bank=0.0 lock.preset=0.7059
+pattern 7 3 length=48
+step 7 3 1 note=62 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 2 note=65 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 3 note=69 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 4 note=74 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 5 note=69 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 6 note=65 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 7 note=62 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 8 note=65 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 9 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 10 note=74 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 11 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 12 note=65 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 13 note=62 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 14 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 15 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 16 note=74 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 17 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 18 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 19 note=61 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 20 note=64 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 21 note=69 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 22 note=73 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 23 note=69 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 24 note=64 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 25 note=63 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 26 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 27 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 28 note=73 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 29 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 30 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 31 note=61 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 32 note=64 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 33 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 34 note=69 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 35 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 36 note=64 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 37 note=62 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 38 note=65 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 39 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 40 note=74 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 41 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 42 note=65 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 43 note=62 vel=92 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 44 note=67 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 45 note=70 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 46 note=74 vel=88 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 47 note=73 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+step 7 3 48 note=69 vel=84 gate=1 lock.bank=0.0 lock.preset=0.0588
+pattern 7 4 length=48
+step 7 4 1 note=86 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 3 note=93 vel=104 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 4 7 note=92 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 9 note=93 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 11 note=89 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 13 note=82 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 15 note=89 vel=104 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 4 19 note=88 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 21 note=89 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 23 note=85 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 25 note=79 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 27 note=86 vel=104 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 4 31 note=85 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 33 note=86 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 35 note=82 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 37 note=81 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 39 note=88 vel=104 gate=4 lock.bank=0.0 lock.preset=0.7647
+step 7 4 43 note=87 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 45 note=88 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+step 7 4 47 note=85 vel=90 gate=2 lock.bank=0.0 lock.preset=0.7647
+track 8 engine=soundfont level=0.74 pan=0.3 sendb=0.18
+param 8 bank=0.0 preset=0.7059 detune=0.5 stereo=1 cutoff=1 reso=0 decay=1 fxsend=0.38
+file 8 path="moth orchestra.sf2" mono=off bytes=1290008 crc32=b0f83989
+pattern 8 1 length=48
+step 8 1 1 note=50 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 2 note=57 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 3 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 4 note=65 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 5 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 6 note=57 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 7 note=53 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 8 note=57 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 9 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 10 note=65 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 11 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 12 note=57 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 13 note=55 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 14 note=58 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 15 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 16 note=67 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 17 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 18 note=58 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 19 note=52 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 20 note=55 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 21 note=61 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 22 note=64 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 23 note=61 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 24 note=55 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 25 note=49 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 26 note=55 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 27 note=58 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 28 note=64 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 29 note=58 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 30 note=55 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 31 note=45 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 32 note=55 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 33 note=61 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 34 note=64 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 35 note=61 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 36 note=55 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 37 note=50 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 38 note=53 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 39 note=57 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 40 note=62 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 41 note=57 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 42 note=53 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 43 note=50 vel=76 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 44 note=57 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 45 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 46 note=65 vel=68 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 47 note=62 vel=64 gate=1 lock.bank=0.0 lock.preset=0.7059
+step 8 1 48 note=57 vel=60 gate=1 lock.bank=0.0 lock.preset=0.7059
+pattern 8 2 length=48
+step 8 2 7 note=89 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 8 note=88 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 9 note=89 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 10 note=93 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 11 note=91 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 12 note=89 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 19 note=89 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 20 note=85 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 21 note=82 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 22 note=85 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 23 note=89 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 24 note=91 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 31 note=90 vel=82 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 33 note=86 vel=82 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 35 note=84 vel=82 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 37 note=82 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 38 note=84 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 39 note=86 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 40 note=88 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 41 note=89 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 42 note=91 vel=82 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 43 note=88 vel=82 gate=4 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+step 8 2 47 note=85 vel=82 gate=2 cond=1:2 lock.bank=0.0 lock.preset=0.4706
+pattern 8 3 length=48
+step 8 3 1 note=89 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 8 3 3 note=88 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 4 note=89 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 5 note=93 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 8 3 13 note=91 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 8 3 15 note=89 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 16 note=91 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 17 note=94 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 8 3 25 note=85 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 8 3 27 note=82 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 28 note=85 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 29 note=87 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+step 8 3 37 note=89 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 38 note=88 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 39 note=89 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 40 note=93 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 41 note=91 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 42 note=89 vel=86 gate=1 lock.bank=0.0 lock.preset=0.4706
+step 8 3 43 note=91 vel=86 gate=4 lock.bank=0.0 lock.preset=0.4706
+step 8 3 47 note=93 vel=86 gate=2 lock.bank=0.0 lock.preset=0.4706
+pattern 8 4 length=48
+step 8 4 1 note=69 vel=60 gate=12 lock.bank=0.0 lock.preset=0.1765
+step 8 4 13 note=70 vel=60 gate=12 lock.bank=0.0 lock.preset=0.1765
+step 8 4 25 note=70 vel=60 gate=12 lock.bank=0.0 lock.preset=0.1765
+step 8 4 37 note=69 vel=60 gate=6 lock.bank=0.0 lock.preset=0.1765
+step 8 4 43 note=51 vel=112 gate=6 lock.bank=0.0 lock.preset=0.9412
+end

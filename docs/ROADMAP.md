@@ -23,13 +23,13 @@ Each task should keep all tests passing and add tests of its own.
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11g and 11i are done |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11g and 11i are done, 11h is next |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
-3. **11h to 11m**, the other tasks of `docs/UI_PLAN.md`. They need no hardware.
+3. **11h**, then 11j to 11m, the other tasks of `docs/UI_PLAN.md`. They need no hardware.
 4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
@@ -112,7 +112,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   - `KEYBOARD`: scale-quantized pads (root + scale).
   - `CHORDS`: one-pad triads / 7ths (pairs with 4-voice DX7 and SoundFont).
   - `STEP`: 16-step toggle mode in `SEQ` view.
-- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with knob 4 on the pad mode page).
+- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with knob 4 on the pad mode page). While it is off,
+  knob 4 is the sensitivity of the pads. It is back at 75 % after a restart, until 6b saves settings.
 - **`SOLO`:** per-track solo bitmask alongside `MUTE` in `App` / `AudioCore`.
 - **Left mode column shortcuts:** `CHANNEL`/`PLUGIN` -> `SOUND`, `MIXER` -> `MIX / FX`,
   `SAMPLING` -> `SAMPLER`, `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
@@ -242,7 +243,7 @@ computer that sees a network device and a sound card. See "What is on the USB-C 
 6. Upload and download of the card's files in the web page. The check of `Origin` comes first.
 
 - **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
-  `BGR565`/RLE options, clean shutdown).
+  `BGR565`/RLE options, clean shutdown). Saved for the device, not per project, together with the pad sensitivity.
 
 ## Milestone 7: Tracker synth engines (not started)
 
@@ -259,9 +260,10 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    Not yet timed on the board: `boardtest files`.
 3. **8c. Bundles:** **Done.** A project and its files in one folder, made with `BUNDLE` in the `FILE` screen and
    opened from the project list. Not yet tried on the board.
-4. **8d. Demo songs:** **To be heard by the owner.** Three bundles in `demos/` that together use every engine and
-   feature, and `demo_test`, which loads and renders them. They showed that a song chain skipped scenes 5 to 8, which
-   is fixed. Copying them to the card is part of 6b.
+4. **8d. Demo songs:** **To be heard by the owner.** 18 bundles in `demos/` that together use every engine, Plaits model
+   and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
+   The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
+   found and is not fixed yet. Copying them to the card is part of 6b.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
 ## Milestone 9: Longer patterns and notes (in progress, one PR per task)

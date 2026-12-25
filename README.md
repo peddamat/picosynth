@@ -134,7 +134,7 @@ A bundle is a folder with a project and all of its samples, to hand on or to bac
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.
-Three demo songs are in `demos`. Start with `--bundles demos` from the main folder of the source, then `P` lists them.
+18 demo songs are in `demos` ([what each one shows](docs/DEMOS.md)). Start with `--bundles demos` from the main folder of the source, then `P` lists them.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
 default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
 track 2 and so on.

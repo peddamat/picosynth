@@ -63,7 +63,7 @@ the program at the first failure.
 | `sample_test` | File readers, loader, projects, bundles | Damaged files, projects that no longer load the same |
 | `ui_test` | All pages | Pixels that stay on the screen because a widget key misses a value |
 | `app_test` | A whole `App` with a scripted controller | Mistakes between threads and modules, such as automation or undo. `app_test undo` runs only that part |
-| `demo_test` | The songs in `demos` | A demo that does not load, is silent, or leaves an engine or feature unused |
+| `demo_test` | The songs in `demos` | A demo that does not load, is silent, or leaves an engine or feature unused. Plays only three of them |
 | `mk3_test` (Linux) | `Mk3Protocol` | Wrong reports and screen packets |
 | `web_test` (Linux) | `WebMk3` over a real socket | Protocol errors, broken WebSocket frames |
 
@@ -84,7 +84,7 @@ Things to know:
 | `ui_test FOLDER` | Pictures of the views as PPM files |
 | `sample_test describe FILE` | All values of a project, as the screens show them |
 | `sample_test convert FILE` | The project as version 2 |
-| `demo_test FOLDER` | The demo songs as WAV files |
+| `demo_test FOLDER` | Plays every demo song and writes it as a WAV file |
 | `tools/ui.py` | Screenshots and input for a running program, see [UI_TESTING.md](UI_TESTING.md) |
 
 ### ARMv8 check
