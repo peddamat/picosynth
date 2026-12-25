@@ -4728,7 +4728,11 @@ static void TestNames() {
     page(Overlay::File);
     waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
     key(1);
-    waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_001.monad" && mk3.key[0] == ActionKey::Ready; });
+    // SAVE ignores a press until the save before it is over, which can be after the files are written.
+    waitFor("saved", [&] {
+        return textOf(folder / ".last") == "PROJECT_001.monad" && mk3.key[0] == ActionKey::Ready &&
+               mk3.key[1] == ActionKey::Ready;
+    });
     mk3.Tap(Button::Mute);
     waitFor("muted", [&] { return mk3.muted == 1; });
     key(1);
