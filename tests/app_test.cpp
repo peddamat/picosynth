@@ -2089,7 +2089,8 @@ struct AppProbe {
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.tab,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
-            m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
+            m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
+            int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, int(a.favourites_.size())};
         // What LOCK has kept.
         float kept = 0.0f;
         for (int t = 0; t < kNumTracks; ++t)

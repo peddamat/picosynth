@@ -335,10 +335,16 @@ static void TestAnalogKnobs() {
         return std::vector<float>(x.begin() + from, x.begin() + from + 2400);
     };
     const auto opened = render(0.6f, 0.2f, 0.0f, 0.0f, 0.8f);
-    CHECK(Rms(part(opened, 480)) > 1.2 * Rms(part(plain, 480)), "ENV AMT opens the filter");
+    // How much of it is high up: the step from sample to sample, compared with the level.
+    const auto bright = [](const std::vector<float>& x) {
+        std::vector<float> d(x.size() - 2);
+        for (size_t i = 0; i < d.size(); ++i) d[i] = x[i + 2] - x[i];  // interleaved stereo
+        return Rms(d) / Rms(x);
+    };
+    CHECK(bright(part(opened, 480)) > 1.3 * bright(part(plain, 480)), "ENV AMT opens the filter");
     CHECK(std::fabs(Rms(part(opened, 21000)) / Rms(part(plain, 21000)) - 1.0) < 0.05, "and it closes again");
-    CHECK(Rms(part(render(0.0f, 0.2f, 0.0f, 0.8f, 1.0f), 480)) >
-          1.2 * Rms(part(render(0.0f, 0.2f, 0.0f, 0.8f, 0.2f), 480)) * 1.0, "VEL opens it with velocity");
+    CHECK(bright(part(render(0.0f, 0.2f, 0.0f, 0.8f, 1.0f), 480)) >
+          1.2 * bright(part(render(0.0f, 0.2f, 0.0f, 0.8f, 0.2f), 480)), "VEL opens it with velocity");
     // An octave up: with GLIDE the pitch is still on its way shortly after.
     const auto pitch = [&](float glide) {
         Core c = std::make_unique<AudioCore>();

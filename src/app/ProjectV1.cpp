@@ -102,7 +102,7 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
         if (found < 0) return f.Fail();
         track.engine = EngineId(found);
         track.activePattern = uint8_t(f.Index(kPatternSlots));
-        for (float& v : track.params) f.Float(v, 0.0f, 1.0f);
+        for (int i = 0; i <= kFxSend; ++i) f.Float(track.params[i], 0.0f, 1.0f);  // the knobs of then
     } else if (key == "mix") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Float(track.level, 0.0f, 1.0f);

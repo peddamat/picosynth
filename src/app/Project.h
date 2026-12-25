@@ -50,6 +50,7 @@ struct ProjectData {
 
     ProjectData() {
         for (int i = 0; i < kNumFxParams; ++i) fx[i] = DefaultFxParam(i);
+        for (ProjectTrack& track : tracks) track.params[kEnvDecay] = kDefaultEnvDecay;  // the only one not off at 0
     }
 };
 

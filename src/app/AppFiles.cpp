@@ -79,7 +79,9 @@ void App::SavePatternFile() {
 
 // Each press brings the next file into the pattern that is open. UNDO brings the old notes back.
 void App::LoadPatternFile() {
-    loader_.RequestNextPattern(patternFile_);
+    if (!loader_.RequestNextPattern(patternFile_)) return;
+    std::snprintf(sampler_.patternNote, sizeof sampler_.patternNote, "loading");
+    PublishSampler();
 }
 
 void App::ServiceFiles() {
