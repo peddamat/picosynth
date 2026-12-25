@@ -20,7 +20,16 @@ Held HeldButton(const PanelState& s) {
                            : Held::Nothing;
 }
 
-bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Pattern && s.patternFocus == 1; }
+bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Song; }
+
+Light KeyLight(const PanelState& s, int key, Light::Level ready) {
+    switch (s.keys[key].state) {
+        case ActionKey::Ready: return {Light::kWhite, ready};
+        case ActionKey::On: return {Light::kWhite, Light::Bright};
+        case ActionKey::Asks: return {Light::kWhite, s.beat ? Light::Bright : Light::Off};
+        default: return {};
+    }
+}
 
 // Only what works together with the held button is lit, and bright, because off and dim look alike in daylight.
 void LightHeld(const PanelState& s, Held held, PanelLights& l) {
@@ -30,26 +39,25 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
     switch (held) {
         case Held::Erase:
             l[Button::Erase] = {Light::kRed, Light::Bright};
-            light(Button::PagePrev, s.seqPage > 0);
-            light(Button::PageNext, s.seqPage + 1 < s.seqPages);
+            light(Button::PagePrev, s.seqPage > 0 && !s.stepHeld);
+            light(Button::PageNext, s.seqPage + 1 < s.seqPages && !s.stepHeld);
             break;
         case Held::Duplicate:
             light(Button::Duplicate);
-            light(Button::Variation);                             // mixes two patterns
-            light(Button::PageNext, s.seqLength * 2 <= kSeqSteps);  // doubles the pattern
+            light(Button::Variation);  // mixes two patterns
             break;
         case Held::Perform: light(Button::StripPerform); break;
         case Held::Shift:
             light(Button::Shift);
-            light(Button::Erase);
-            light(Button::Duplicate, s.overlay != Overlay::File);  // mixes two patterns
+            light(Button::Duplicate, s.seqLength * 2 <= kSeqSteps);  // doubles the pattern
             light(Button::StripPerform);
             light(Button::File);
             light(Button::Macro);
             light(Button::Browser, s.canPreview);
-            light(Button::Variation, s.canUndo);
             light(Button::PagePrev, s.octave > 0);
             light(Button::PageNext, s.octave < 7);
+            for (int k = 0; k < kActionKeys && s.shiftKeys; ++k)
+                l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;
         case Held::Nothing: break;
     }
@@ -62,12 +70,15 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     const uint8_t track = uint8_t(1u << (s.track & 7));
 
     // One light says which page is open. A view under another page is not it.
-    for (int v = 0; v < 4; ++v) light(Button(int(Button::ViewSound) + v), s.overlay == Overlay::None && s.view == v);
+    // The page of a held step belongs to SEQ, and closes with the pad.
+    const bool heldPage = s.overlay == Overlay::Step && s.stepHeld && !s.eventsMode && s.view == int(View::Seq);
+    for (int v = 0; v < 4; ++v)
+        light(Button(int(Button::ViewSound) + v), (s.overlay == Overlay::None || heldPage) && s.view == v);
     light(Button::Browser, s.overlay == Overlay::Browser);
-    light(Button::File, s.overlay == Overlay::File);
+    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
-    light(Button::Pattern, s.overlay == Overlay::Pattern && s.patternFocus == 0);
+    light(Button::Pattern, s.overlay == Overlay::Pattern);
     light(Button::Scene, OnSceneScreen(s));
     light(Button::Tempo, s.overlay == Overlay::Transport && s.transportFocus == 0);
     light(Button::Swing, s.overlay == Overlay::Transport && s.transportFocus == 1);
@@ -102,12 +113,14 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::StripPerform, s.perform || s.stripMode == StripMode::Perform);
     light(Button::StripNotes, !s.perform && s.stripMode == StripMode::Notes);
 
+    for (int k = 0; k < kActionKeys; ++k) l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Dim);
+
     light(Button::PrevTrack);
     light(Button::NextTrack);
     if (s.octave < 7) light(Button::OctaveUp);
     if (s.octave > 0) light(Button::OctaveDown);
-    if (s.seqPage > 0) light(Button::PagePrev);
-    if (s.seqPage + 1 < s.seqPages) light(Button::PageNext);
+    if (s.seqPage > 0 && !s.stepHeld) light(Button::PagePrev);
+    if (s.seqPage + 1 < s.seqPages && !s.stepHeld) light(Button::PageNext);
 }
 
 // A track that cannot be heard is off, although its button still selects it.
@@ -133,6 +146,7 @@ Light SlotPad(const PanelState& s, int pad) {
 Light StepPad(const PanelState& s, int pad) {
     const uint8_t track = uint8_t(s.track);
     const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
+    if ((s.padsHeld >> pad & 1) != 0) return {Light::kWhite, Light::Bright};
     if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
     if (step < length && (s.seqActiveMask >> pad & 1) != 0) return {track, Light::Bright};
     return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
@@ -149,16 +163,17 @@ Light Pad(const PanelState& s, Held held, int pad) {
     }
     if (held == Held::Duplicate) return SlotPad(s, pad);
 
-    const bool pattern = s.overlay == Overlay::Pattern, step = s.padMode == PadMode::Step;
-    const bool chooses = pattern && pad < (s.patternFocus == 0 ? kPatternSlots : kNumScenes);
-    if (held == Held::Shift) {
-        // SHIFT + pad gives the selected step its note.
-        if (chooses || step || s.rec || s.view != int(View::Seq)) return {};
-    } else {
-        if (chooses) return SlotPad(s, pad);
-        if (step) return pattern ? Light{} : StepPad(s, pad);
-    }
+    const bool slots = s.overlay == Overlay::Pattern || OnSceneScreen(s), step = s.padMode == PadMode::Step;
+    const bool chooses = slots && pad < (OnSceneScreen(s) ? kNumScenes : kPatternSlots);
+    if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
+    if (chooses) return SlotPad(s, pad);
+    if (step) return slots ? Light{} : StepPad(s, pad);
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
+    if (s.padsChoose) {
+        uint8_t notes[4] = {};
+        PadNotes(s.padMode, pad, s.octave, s.brain, notes);
+        if (notes[0] == s.seqStepNote) return {track, Light::Bright};
+    }
     return {track, Light::Dim};
 }
 

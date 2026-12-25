@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "ui/Actions.h"
+
 namespace monad {
 namespace theme {
 
@@ -52,7 +54,7 @@ int Chips(const UiState& s, Chip chips[6]) {
         ++n;
     };
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
-    if (s.eventsMode) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
+    if (LocksKnobs(s) && s.overlay != Overlay::Step) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
     if (s.macros.assigning) {
         static const char* const texts[4] = {"TURN A KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
         add(kNotice, kBlack, texts[int(s.macros.note) & 3], s.macros.selected + 1);
@@ -215,15 +217,44 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         }
         return;
     }
-    const bool playing = Playing(s);
-    key(0, "PLAY", playing ? kPlay : kBlack, playing ? kBlack : kDim);
-    key(1, "ENGINE", kBlack, kDim);
-    key(2, s.muted ? "MUTED" : "MUTE", s.muted ? kText : kBlack, s.muted ? kBlack : kDim);
+    // What the page itself offers stands out from what the keys do everywhere.
+    const bool own = HasOwnActions(s.overlay);
+    for (int i = 0; i < kActionKeys; ++i) {
+        const ActionKey k = ActionKeyOf(s, i);
+        if (k.action == Action::None) continue;
+        switch (k.state) {
+            case ActionKey::On: key(i, k.name, k.action == Action::Play || k.action == Action::PlaySong ? kPlay : kText, kBlack); break;
+            case ActionKey::Asks: key(i, k.name, kNotice, kBlack); break;
+            case ActionKey::Ready: key(i, k.name, own ? kRaised : kBlack, own ? kText : kDim); break;
+            default: key(i, k.name, kBlack, kFaint); break;
+        }
+    }
 }
 
 uint64_t KeysState(const UiState& s, int screen) {
-    if (screen == 1) return uint64_t(Playing(s)) | uint64_t(s.muted) << 1;
+    if (screen == 1) {
+        uint64_t hash = HasOwnActions(s.overlay);
+        for (int i = 0; i < kActionKeys; ++i) {
+            const ActionKey k = ActionKeyOf(s, i);
+            hash = (hash * 31 + uint64_t(k.action)) * 31 + k.state;
+            for (const char* c = k.name; *c; ++c) hash = hash * 31 + uint64_t(*c);
+        }
+        return hash;
+    }
     return uint64_t(s.view) | uint64_t(s.overlay != Overlay::None) << 4 | uint64_t(s.track) << 8;
+}
+
+void ShiftKeys(Framebuffer& fb, int baseline, Overlay page) {
+    UiState shifted;
+    shifted.overlay = page;
+    shifted.shiftHeld = true;
+    for (int i = 0; i < kActionKeys; ++i) {
+        const ActionKey k = ActionKeyOf(shifted, i);
+        if (k.action == Action::None) continue;
+        const int w = TextWidth(kFontLabel, k.name) + 12, x = AnchorX(i, w);
+        fb.RoundFill({x, baseline - 12, w, 16}, 3, kRaised);
+        fb.Text(kFontLabel, x + 6, baseline, k.name, kText);
+    }
 }
 
 void Caption(Framebuffer& fb, int x, int baseline, const char* text, Color color) {

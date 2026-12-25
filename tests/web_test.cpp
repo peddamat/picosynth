@@ -1,5 +1,7 @@
 #include "check.h"
 #include "hal/linux/WebMk3.h"
+#include "hal/linux/WebUiHtml.h"
+#include "ui/ShiftPads.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -169,6 +171,12 @@ int main() {
     CHECK(wsHdr.find("101") != std::string::npos);
     CHECK(wsHdr.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
 
+    // The page prints the same words on the pads as the table with their functions.
+    std::string words = "const PAD_WORDS = [";
+    for (int pad = 0; pad < 16; ++pad)
+        words += (pad == 0 ? "'" : pad == 8 ? ",\n  '" : ", '") + std::string(ShiftPadOf(pad).printed) + "'";
+    CHECK(std::string(kWebUiHtml).find(words + "];") != std::string::npos, "%s", words.c_str());
+
     // 5. Blit 8x4 test rect on screen 1 + ShowPanel, verify both WS frames arrive.
     uint16_t pixels[8 * 4];
     for (int i = 0; i < 8 * 4; ++i) {
@@ -189,6 +197,7 @@ int main() {
     panel.seqPages = 4;
     panel.encoders[0] = 0.75f;
     std::strcpy(panel.knobNames[5], "SWING");
+    std::strcpy(panel.keys[0].name, "SAVE \"A\"");
     mk3.ShowPanel(panel);
 
     bool gotRect = false;
@@ -216,6 +225,7 @@ int main() {
                 // View 1 is open, so of the first four buttons the second is bright white.
                 json.find("\"lights\":{\"buttons\":\"81828181") != std::string::npos &&
                 json.find("\",\"pads\":\"20202020") != std::string::npos &&
+                json.find("\"keys\":[\"SAVE \\\"A\\\"\",\"\",\"\",\"\"]") != std::string::npos &&
                 json.find("\"paramNames\":[\"\",\"\",\"\",\"\",\"\",\"SWING\",\"\",\"\"]") != std::string::npos) {
                 gotPanel = true;
             }
@@ -238,7 +248,7 @@ int main() {
     SendMaskedTextFrame(wsFd, "b:45:1");
     SendMaskedTextFrame(wsFd, "b:45:0");
     SendMaskedTextFrame(wsFd, "b:47:1");
-    SendMaskedTextFrame(wsFd, "b:54:1");  // no such button
+    SendMaskedTextFrame(wsFd, "b:58:1");  // no such button
     SendMaskedTextFrame(wsFd, "b:48:1");
     SendMaskedTextFrame(wsFd, "b:49:1");
     SendMaskedTextFrame(wsFd, "b:50:1");

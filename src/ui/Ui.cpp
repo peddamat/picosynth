@@ -13,8 +13,11 @@
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
 #include "ui/SeqView.h"
+#include "ui/SongView.h"
 #include "ui/SoundView.h"
+#include "ui/StepView.h"
 #include "ui/TransportView.h"
+#include "ui/VersionsView.h"
 
 namespace monad {
 
@@ -131,6 +134,34 @@ uint64_t RingKey(const UiState& s, int) {
     return k;
 }
 
+uint64_t StepStripKey(const UiState& s, int) {
+    const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+    const int selected = s.selectedStep & (kSeqSteps - 1), first = selected / kPageSteps * kPageSteps;
+    Key k;
+    k.Add(s.track).Add(s.muted).Add(selected).Add(track.length).Add(theme::StepOf(s, s.track));
+    for (int i = 0; i < kPageSteps; ++i) k.Add(track.steps[first + i].active);
+    return k;
+}
+uint64_t StepNoteKey(const UiState& s, int) {
+    const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
+    return Key().Add(s.engine).Add(step.note).Add(step.active).Add(PadsChoose(s));
+}
+uint64_t StepLengthKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.muted);
+    for (int i = 0; i < step::kShownSteps; ++i) {
+        const int at = step::StepAfter(s, i);
+        const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[at];
+        k.Add(at).Add(step.active).Add(step.velocity).Add(step.gate).Add(step.prob).Add(step.condB).Add(step.ratchet);
+    }
+    return k;
+}
+uint64_t StepLockKey(const UiState& s, int row) {
+    const step::LockText t = step::LockOf(s, row);
+    const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
+    return Key().Add(s.track).Add(t.name).Add(t.here).Add(t.rest).Add(LockCount(step) == row);
+}
+
 uint64_t PadModesKey(const UiState& s, int) { return Key().Add(s.track).Add(s.padMode); }
 uint64_t PadKeyKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.padMode).Add(s.brain.root).Add(s.brain.scale);
@@ -167,7 +198,17 @@ uint64_t PatternsKey(const UiState& s, int) {
 uint64_t ScenesKey(const UiState& s, int) {
     const PatternBankSummary& b = s.bank;
     return Key().Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneMuted).Add(b.scenePattern)
-        .Add(b.sceneInSong).Add(b.sceneBars).Add(b.editScene).Add(s.patternFocus).Add(s.track);
+        .Add(b.sceneInSong).Add(b.sceneBars);
+}
+uint64_t SongKey(const UiState& s, int) {
+    const PatternBankSummary& b = s.bank;
+    return Key().Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneMuted).Add(b.scenePattern)
+        .Add(b.sceneInSong).Add(b.sceneBars).Add(b.editScene).Add(b.filledMask).Add(theme::Playing(s)).Add(song::PlayheadX(s));
+}
+uint64_t SceneTracksKey(const UiState& s, int) {
+    const PatternBankSummary& b = s.bank;
+    const int scene = b.editScene & (kNumScenes - 1);
+    return Key().Add(s.track).Add(b.sceneMuted[scene]).Add(b.scenePattern[scene]).Add(b.filledMask).Add(s.engines);
 }
 uint64_t LocksKey(const UiState& s, int) {
     const int step = s.selectedStep & (kSeqSteps - 1);
@@ -233,6 +274,24 @@ uint64_t ProjectTracksKey(const UiState& s, int) {
         k.Add(track.engine).Add(track.file).Add(track.load);
     return k;
 }
+
+uint64_t VersionListKey(const UiState& s, int) {
+    const VersionState& v = sampler::StateOf(s).versions;
+    Key k;
+    k.Add(s.track).Add(v.count).Add(v.selected).Add(v.unsaved);
+    for (int i = 0; i < v.count; ++i) k.Add(v.rows[i].ago).Add(v.rows[i].good).Add(v.rows[i].bpm);
+    return k;
+}
+// Both parts of the comparison. Whether there is one depends on the chosen row.
+Key VersionKey(const UiState& s) {
+    const VersionState& v = sampler::StateOf(s).versions;
+    Key k;
+    k.Add(v.selected < v.count);
+    if (v.selected < v.count) k.Add(v.rows[v.selected].ago).Add(v.rows[v.selected].good);
+    return k;
+}
+uint64_t VersionTracksKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.tracks); }
+uint64_t VersionSongKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.song); }
 
 uint64_t ChannelKey(const UiState& s, int track) {
     const mix::Channel c = mix::ChannelOf(s, track);
@@ -335,6 +394,11 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<file::TitleOf, NoKnob>(1, {{file::kTracks, file::DrawTracks, ProjectTracksKey, 0},
                                             {file::kHelp, file::DrawHelp, FixedKey, 0}}),
     };
+    static const Page versionPages[2] = {
+        MakePage<versions::TitleOf, versions::KnobOf>(0, {{versions::kList, versions::DrawList, VersionListKey, 0}}),
+        MakePage<versions::TitleOf, NoKnob>(1, {{versions::kTracks, versions::DrawTracks, VersionTracksKey, 0},
+                                                {versions::kSong, versions::DrawSong, VersionSongKey, 0}}),
+    };
     static const Page macroPages[2] = {
         MakePage<macro::TitleOf, macro::KnobOf>(0, {{macro::ColumnRect(0), macro::DrawColumn, MacroColumnKey, 0},
                                                     {macro::ColumnRect(1), macro::DrawColumn, MacroColumnKey, 1},
@@ -345,6 +409,20 @@ const Page& PageFor(const UiState& state, int screen) {
                                                     {macro::TargetRect(2), macro::DrawTarget, MacroTargetKey, 2},
                                                     {macro::TargetRect(3), macro::DrawTarget, MacroTargetKey, 3},
                                                     {macro::kHelp, macro::DrawHelp, FixedKey, 0}}),
+    };
+    static const Page stepPages[2] = {
+        MakePage<step::TitleOf, step::KnobOf>(0, {{step::kStrip, step::DrawStrip, StepStripKey, 0},
+                                                  {step::kNote, step::DrawNote, StepNoteKey, 0},
+                                                  {step::kLength, step::DrawLength, StepLengthKey, 0}}),
+        MakePage<step::TitleOf, step::KnobOf>(1, {{step::kHead, step::DrawHead, FixedKey, 0},
+                                                  {step::LockRect(0), step::DrawLock, StepLockKey, 0},
+                                                  {step::LockRect(1), step::DrawLock, StepLockKey, 1},
+                                                  {step::LockRect(2), step::DrawLock, StepLockKey, 2},
+                                                  {step::LockRect(3), step::DrawLock, StepLockKey, 3}}),
+    };
+    static const Page songPages[2] = {
+        MakePage<song::TitleOf, song::KnobOf>(0, {{song::kScenes, song::DrawScenes, SongKey, 0}}),
+        MakePage<song::TitleOf, song::KnobOf>(1, {{song::kTracks, song::DrawTracks, SceneTracksKey, 0}}),
     };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
@@ -362,6 +440,9 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Browser: return browserPages[screen];
         case Overlay::File: return filePages[screen];
         case Overlay::Macro: return macroPages[screen];
+        case Overlay::Step: return stepPages[screen];
+        case Overlay::Song: return songPages[screen];
+        case Overlay::Versions: return versionPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -378,6 +459,9 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Browser: return browser::KnobOf;
         case Overlay::File: return file::KnobOf;
         case Overlay::Macro: return macro::KnobOf;
+        case Overlay::Step: return step::KnobOf;
+        case Overlay::Song: return song::KnobOf;
+        case Overlay::Versions: return versions::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

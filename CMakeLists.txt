@@ -50,13 +50,15 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Dais
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/Checksum.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/SampleLoader.cpp
+    src/app/Versions.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/Lights.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
     src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/PadView.cpp
     src/ui/PatternView.cpp src/ui/PerformView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp
-    src/ui/Theme.cpp src/ui/TransportView.cpp src/ui/Ui.cpp)
+    src/ui/ShiftPads.cpp src/ui/SongView.cpp src/ui/StepView.cpp
+    src/ui/Actions.cpp src/ui/Theme.cpp src/ui/TransportView.cpp src/ui/Ui.cpp src/ui/VersionsView.cpp)
 target_include_directories(monad_core PUBLIC src)
 target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})
 target_link_libraries(monad_core PUBLIC daisysp_used clouds_used plaits_used msfa_used Threads::Threads)

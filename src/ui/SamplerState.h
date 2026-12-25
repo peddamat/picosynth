@@ -9,6 +9,7 @@ namespace monad {
 
 constexpr int kFileRows = 6;
 constexpr int kBrowserRows = 7;
+constexpr int kVersionRows = 7;  // now, the last save and the five before it
 
 struct FileRow {
     char name[64] = {};
@@ -37,7 +38,7 @@ struct BrowserState {
 // The FILE overlay: projects.
 struct ProjectState {
     // LoadedPart: a later version wrote the file, and some of it means nothing here.
-    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Confirm, Error, Bundling, Bundled };
+    enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Error, Bundling, Bundled, New, OpenedCopy };
     // Changed: there is a file of that name, but not the one the project was made with.
     enum class Load : uint8_t { None, Waiting, Done, Missing, Changed };
     struct Track {
@@ -47,7 +48,7 @@ struct ProjectState {
     };
 
     Status status = Status::Idle;
-    char message[32] = {};  // when status is Error
+    char message[64] = {};  // when status is Error
     char name[40] = {};     // of the project or bundle last loaded or saved, empty if none
     char folder[40] = {};
     bool listRead = false;
@@ -57,6 +58,23 @@ struct ProjectState {
     int rowCount = 0;
     int selectedRow = 0;
     Track tracks[8];
+    bool hasVersions = false;  // VERSIONS has a project to show
+};
+
+// The VERSIONS page: older saves, and what is different in the chosen one.
+struct VersionState {
+    struct Row {
+        uint8_t ago = 0;    // 0 = now, 1 = the last save, n = the save n - 1 before that
+        bool good = false;  // the file could be read. Not for now
+        float bpm = 0.0f;
+    };
+    char name[40] = {};
+    bool unsaved = false;  // now is not saved
+    int count = 0;         // 0 = the files are being read
+    int selected = 0;
+    Row rows[kVersionRows];
+    char tracks[8][80] = {};  // what is different, empty if nothing
+    char song[80] = {};       // the same for what belongs to no track
 };
 
 struct SamplerState {
@@ -90,6 +108,7 @@ struct SamplerState {
 
     BrowserState browser;
     ProjectState project;
+    VersionState versions;
 };
 
 }  // namespace monad

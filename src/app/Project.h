@@ -12,6 +12,7 @@
 namespace monad {
 
 constexpr int kMaxFileName = 128;  // bytes of UTF-8 with the closing zero
+constexpr int kProjectVersions = 5;  // older ones that are kept of each project
 
 struct ProjectTrack {
     EngineId engine = EngineId::DaisyVa;

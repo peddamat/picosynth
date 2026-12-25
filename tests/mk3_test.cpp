@@ -113,18 +113,19 @@ void TestControlReports() {
         CHECK(ev[0].type == monad::InputEvent::Type::EncoderTouch && ev[0].index == 0 && Near(ev[0].value, 0.0f));
     }
 
-    // 2. All mapped buttons (View 1-4, Play via byte 9 & 6, Engine via byte 9 & 7, Mute via byte 9 & 5, Track 1-8).
+    // 2. All mapped buttons (the keys above the screens, Play, Engine, Mute, Track 1-8).
     {
         dec.Reset();
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
         ev.clear();
 
-        // View 1..4 + Play/Engine/Mute via byte 9.
+        // The keys above the screens: seven in byte 9, the last in byte 1.
         const uint8_t b9Bits[7] = {0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40};
         const monad::Button b9Btns[7] = {monad::Button::ViewSound, monad::Button::ViewSeq,
                                          monad::Button::ViewSampler, monad::Button::ViewMix,
-                                         monad::Button::Play, monad::Button::Engine, monad::Button::Mute};
+                                         monad::Button::Action1, monad::Button(int(monad::Button::Action1) + 1),
+                                         monad::Button(int(monad::Button::Action1) + 2)};
         for (int i = 0; i < 7; ++i) {
             r[9] = b9Bits[i];
             ev.clear();
@@ -133,6 +134,11 @@ void TestControlReports() {
             CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(b9Btns[i]));
         }
         r[9] = 0;
+        r[1] = 0x80;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Action4));
+        r[1] = 0;
 
         // Play via byte 6 (0x20), Engine via byte 7 (0x20), Mute via byte 5 (0x20).
         struct ByteBtn {
@@ -596,7 +602,7 @@ struct Reports {
             else
                 CHECK(buttons[i] == 0 || buttons[i] == 16 || buttons[i] == 127);
         }
-        CHECK(buttons[10] == 0 && buttons[20] == 0, "SETTINGS and the eighth display key do nothing");
+        CHECK(buttons[10] == 0, "SETTINGS does nothing");
     }
     int Pad(int pad) const { return pads[PadByte(pad)]; }
     int Strip(int i) const { return pads[1 + i]; }
@@ -648,7 +654,7 @@ void TestPadLights() {
         s.padMode = PadMode::Step;
         r = Reports(s);
         CHECK(r.Pad(3) == 0 && r.Pad(0) == Bright(kWhite) && r.Pad(4) == 0, "it waits for the next bar");
-        s.patternFocus = 1;
+        s.overlay = Overlay::Song;
         s.activeScene = 2;
         s.queuedScene = 7;
         s.filledScenes = 0x7;
@@ -699,7 +705,7 @@ void TestStripLights() {
     s.stripPos = 0.0f;
     CHECK(lit(3) == 0x3Fu);
 
-    s = {};
+    s = PanelState();
     s.perform = true;
     s.throwHeld = 1u << kStutter4;
     s.throwAmount = 0.5f;
@@ -729,6 +735,7 @@ void TestButtonLights() {
     s.soloTracks = 0x01;
     s.padMode = PadMode::Chords;
     s.fixedVel = s.lockActive = s.eventsMode = s.automation = true;
+    s.keys[0].state = ActionKey::On;
     // Arranger, display keys 2 and 5, play, solo, chords, fixed velocity, lock, events, auto, pitch, follow.
     // Dim: channel, display key 1, rec, pad mode, mute, tap, shift, erase, around the 4D encoder. No other page.
     check(s, {3, 14, 17, 42, 57, 49, 46, 25, 53, 11, 26, 41}, {1, 13, 43, 47, 58, 40, 45, 39, 59, 60, 61, 62}, {7, 8});
@@ -739,14 +746,29 @@ void TestButtonLights() {
     s.octave = 0;
     check(s, {}, {59}, {62});
 
+    // The keys above the right screen, also with SHIFT.
+    s.keys[1].state = ActionKey::Ready;
+    s.keys[3].state = ActionKey::Asks;
+    check(s, {17, 20}, {18}, {19});
+    s.beat = false;
+    check(s, {17}, {18}, {19, 20});
+    s.beat = true;
+    s.shiftHeld = true;
+    check(s, {}, {}, {17, 18, 19, 20});
+    s.shiftKeys = true;
+    check(s, {17, 18, 20}, {}, {19});
+    s.shiftHeld = s.shiftKeys = false;
+
     // One light for the page that is open.
     s.overlay = Overlay::Pattern;
     check(s, {52}, {51, 3, 14}, {});
-    s.patternFocus = 1;
+    s.overlay = Overlay::Song;
     check(s, {51}, {52, 3, 14}, {});
     s.overlay = Overlay::Browser;
     check(s, {5}, {51, 52, 9, 12}, {});
     s.overlay = Overlay::File;
+    check(s, {9}, {5, 12}, {});
+    s.overlay = Overlay::Versions;  // a part of it
     check(s, {9}, {5, 12}, {});
     s.overlay = Overlay::Macro;
     check(s, {12}, {9}, {});
@@ -756,7 +778,7 @@ void TestButtonLights() {
     s.beat = false;
     check(s, {}, {}, {12});  // waits for a knob
 
-    s = {};
+    s = PanelState();
     s.seqPages = 4;
     check(s, {}, {8}, {7});
     s.seqPage = 2;
@@ -765,7 +787,7 @@ void TestButtonLights() {
     check(s, {}, {7}, {8});
 
     // Groups in their colours. What cannot be heard is off.
-    s = {};
+    s = PanelState();
     s.track = 1;
     s.mutedTracks = 0x06;
     Reports r(s);
@@ -775,22 +797,19 @@ void TestButtonLights() {
     CHECK(r.buttons[31] == Bright(kTracks[1]) && r.buttons[30] == 0 && r.buttons[33] == Dim(kTracks[3]));
 
     // While a button is held.
-    s = {};
+    s = PanelState();
     s.playing = true;
     s.eraseHeld = true;
     s.seqPages = 2;
     check(s, {39, 8, 30}, {31}, {7, 42, 17, 47, 45, 1});
     s.eraseHeld = false;
     s.shiftHeld = true;
-    check(s, {45, 39, 55, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 30, 31, 59});
-    s.canUndo = true;
-    check(s, {54}, {}, {});
+    check(s, {45, 55, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 39, 30, 31, 59});
+    s.seqLength = 33;
+    check(s, {}, {}, {55});  // too long to be doubled
     s.shiftHeld = false;
     s.dupHeld = true;
-    s.seqLength = 32;
-    check(s, {55, 54, 8, 30}, {31}, {7, 42, 39});
-    s.seqLength = 33;
-    check(s, {55, 54}, {}, {8});  // too long to be doubled
+    check(s, {55, 54, 30}, {31}, {7, 8, 42, 39});
 }
 
 }  // namespace

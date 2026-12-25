@@ -35,6 +35,9 @@ struct SceneSlot {
 constexpr int kMaxSceneBars = 64;  // on the knob. A project file can have up to 255
 SceneSlot EmptyScene();
 bool SceneUsed(const SceneSlot& scene);  // differs from an empty one
+// Moves a scene to another place, and the ones between make room. Returns where the scene that was at `index` is now.
+void MoveScene(SceneSlot (&scenes)[kNumScenes], int from, int to);
+int MovedScene(int index, int from, int to);
 
 struct PatternBankSummary {
     uint8_t activePat[kNumTracks] = {};
@@ -46,10 +49,12 @@ struct PatternBankSummary {
     bool songChain = false;
     uint8_t dupTarget = 1;
     float mutateAmount = 0.25f;
-    bool hasUndo = false;
+    uint8_t undoCount = 0, redoCount = 0;  // changes of the selected track that can be taken back, or done again
+    bool canPaste = false;                 // a copied pattern that is not the same as this one
     uint8_t sceneFilledMask = 0x0F;
     uint8_t sceneInSong = 0x0F;  // one bit per scene
-    uint8_t editScene = 0;       // the one that the knobs of the SCENE screen change
+    uint8_t editScene = 0;       // the one that the knobs of the Song page change
+    uint32_t sceneStartStep = 0;  // when the active one started
     uint8_t sceneBars[kNumScenes] = {4, 4, 4, 4, 4, 4, 4, 4};
     uint8_t sceneMuted[kNumScenes] = {};  // bit per track
     uint8_t scenePattern[kNumScenes][kNumTracks] = {};
@@ -155,6 +160,8 @@ bool SetLock(SeqStep& step, int slot, float value01);     // false if the step a
 bool ClearLock(SeqStep& step, int slot);                  // false if there was none
 void ClearLocks(SeqStep& step);
 int LockCount(const SeqStep& step);
+inline bool StepUsed(const SeqStep& step) { return step.active || step.locks[0].slot >= 0; }
+void ClearStep(SeqStep& step);  // keeps its note, velocity and length for the next time
 uint16_t LockedSlots(const SeqTrackPattern& track);  // bit per slot that some step within the length locks
 const char* LockName(EngineId engine, int slot);
 
@@ -172,6 +179,19 @@ const char* StripModeName(StripMode mode);
 // Plays the pattern twice in one pass. Returns false if there is no room for that.
 bool DoublePattern(SeqTrackPattern& track);
 
+bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b);  // all 64 steps, also those beyond the length
+// These return false if there is nothing to change.
+bool NudgePattern(SeqTrackPattern& track, int steps);  // +1 or -1. What falls off one end comes back in at the other
+bool TransposePattern(SeqTrackPattern& track, int semitones);  // all notes or none, so the intervals stay
+bool ClearNotes(SeqTrackPattern& track);                       // the locks stay, and still move their knobs
+bool ClearAllLocks(SeqTrackPattern& track);
+
+// In which passes of the pattern a step plays: always, 1 of 2, 2 of 2, 1 of 4 to 4 of 4.
+constexpr int kNumConditions = 7;
+int ConditionOf(const SeqStep& step);  // 0 for one that is not in the list
+void SetCondition(SeqStep& step, int condition);
+constexpr int kMaxRatchet = 4;
+
 const char* SeqParamName(int slot);
 // The positions of the NOTE knob: fine up to one step, then quarters of a step, then whole steps.
 constexpr int kGatePositions = 88;
@@ -188,8 +208,15 @@ float TransportOverlayEncoderValue(int slot, const PatternState& pattern, float 
 void FormatTransportOverlayParam(int slot, const PatternState& pattern, float masterVolume, bool follow,
                                  StripMode stripMode, char* text, size_t size);
 
-// The knobs of the SCENE screen. The PATTERN screen has the PatternOverlay ones.
-enum SceneKnob { kSceneSelect, kSceneBars, kSceneInSong, kSceneQuantize, kSceneTrack, kScenePattern, kSceneMuted };
+// It has what plays now, so storing would change nothing.
+bool SceneIsWhatPlays(const PatternBankSummary& bank, int scene, uint8_t mutedTracks);
+// An unused scene for a copy of the chosen one, the nearest after it if there is one. -1: all are in use.
+int FreeSceneForCopy(const PatternBankSummary& bank);
+
+// The knobs of the Song page. The PATTERN page has the PatternOverlay ones.
+enum SceneKnob {
+    kSceneSelect, kSceneBars, kSceneInSong, kSceneQuantize, kSceneTrack, kScenePattern, kSceneMuted, kSceneMove
+};
 const char* SceneParamName(int slot);
 float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track);
 void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char* text, size_t size);

@@ -1,6 +1,6 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a is done, 11b is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11f are done, 11g is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -62,12 +62,12 @@ table.
 | Task | Result | Needs | Size | Status |
 |---|---|---|---|---|
 | 11a | One function decides all lights | | L | Done |
-| 11b | Action keys | | M | Next |
-| 11c | Step page | 11b | L | |
-| 11d | The printed `SHIFT` words | 11b, 11c | L | |
-| 11e | Song page | 11b | L | |
-| 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | |
-| 11g | Name page, `RENAME`, `DELETE` | 11b | M | |
+| 11b | Action keys | | M | Done |
+| 11c | Step page | 11b | L | Done |
+| 11d | The printed `SHIFT` words | 11b, 11c | L | Done |
+| 11e | Song page | 11b | L | Done |
+| 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Done |
+| 11g | Name page, `RENAME`, `DELETE` | 11b | M | Next |
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | |
 | 11j | Copy and erase, held | 11a | M | |
@@ -83,52 +83,57 @@ simulator and the web page only translate the result. The reasons are under "Lig
 `TestLights` in `app_test` presses every button and pad on every page and compares what happens with the light. A new
 page or function has to be added to its setups and to `LightsFor`, or the test fails.
 
-### 11b. Action keys
+### 11b. Action keys (done)
 
-A page names up to four actions, and four more for `SHIFT`. Pages without any keep `PLAY`, `ENGINE` and `MUTE`. `FILE`
-(`file.png`) is the first to use them: `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `PATTERN` gets a
-key for mixing two patterns, so that `DUPLICATE` is free for 11d.
+A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Pages without any keep `PLAY`,
+`ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
+`VERSIONS` came with 11f, `RENAME` and `DELETE` in 11g. `PATTERN` has a key for mixing two patterns, so that `DUPLICATE`
+is free for 11d. The reasons are under "Action keys" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` saves, opens and bundles a project with the keys alone, and a key that asks for a second press
 does nothing after one.
 
-### 11c. Step page (`step.png`)
+### 11c. Step page (`step.png`) (done)
 
 Opened by holding a step pad, or with `EVENTS`, which keeps it open. Note, velocity, length, chance, plays, repeats, and
 the knobs locked on the step. While a step is held, the other hand turns knobs for this step only. With `EVENTS`, the
-pads choose the note, which replaces `SHIFT` + pad in `SEQ`. Note length uses the `gate` from Milestone 9.
+pads choose the note, which replaces `SHIFT` + pad in `SEQ`. Note length uses the `gate` from Milestone 9. The reasons
+are under "Step page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` covers these: a hit on an empty step adds it, a short hit on an existing one removes it, and
 holding it while turning a knob keeps it.
 
-### 11d. The printed `SHIFT` words
+### 11d. The printed `SHIFT` words (done)
 
 | Printed | Function |
 |---|---|
-| Pads 1, 2: Undo, Redo | The last change to the pattern. Redo is new |
+| Pads 1, 2: Undo, Redo | The last 16 changes to the pattern |
 | Pads 7, 8: Nudge | Move the pattern by one step |
 | Pads 9, 10: Clear, Clear Auto | The notes. The recorded knobs |
 | Pads 11, 12: Copy, Paste | The pattern, or the step on the Step page |
 | Pads 13 to 16: Semitone, Octave | Move all notes of the pattern |
 | Pads 3 to 6: Step Undo, Step Redo, Quantize | Stay dark |
-| `DUPLICATE`: Double | Doubles the pattern. Until then it is `DUPLICATE` + `PAGE` right |
+| `DUPLICATE`: Double | Doubles the pattern |
 
-The web page prints the words of the MK3. It has other ones on 14 buttons now, and none on the pads.
+`src/ui/ShiftPads.cpp` has the words and functions of the pads. The web page prints the words of the MK3. The reasons
+are under "Printed words" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` covers every row, and undo followed by redo gives the same pattern for each of them.
 
-### 11e. Song page (`song.png`)
+### 11e. Song page (`song.png`) (done)
 
 `SCENE` opens it, `PATTERN` keeps its own page. It shows the scenes in the order they play, and the pattern and mute of
-each track in the chosen scene. New: `COPY`, and changing the place in the song. Storing, emptying and changing the bars
-exist since 3d, with `DUPLICATE` or `ERASE` + pad and the knobs. They get action keys, `STORE NOW` and `CLEAR`.
+each track in the chosen scene. The keys are `STORE NOW`, `COPY`, `CLEAR` and `SONG`. The knob `MOVE TO`, which is not in
+the drawing, changes the place in the song. Storing and emptying with `DUPLICATE` or `ERASE` + pad work as before. The
+reasons are under "Song page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` stores three scenes, plays them as a song and gets the same after saving and loading.
 
-### 11f. Continue the last song, `NEW`, `VERSIONS` (`versions.png`)
+### 11f. Continue the last song, `NEW`, `VERSIONS` (`versions.png`) (done)
 
 At the start, the last project opens by itself. `NEW` gives an empty one. `VERSIONS` lists the saves in `.history`, says
-what is different, and opens one as a new project. Nothing is replaced.
+what is different, and opens one as a new project. No file is replaced. The reasons are under "Last song and older
+versions" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` restarts with the last project, also when its file is gone or damaged, and opens an older save.
 

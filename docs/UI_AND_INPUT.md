@@ -26,7 +26,7 @@ Every backend turns its controls into the same `InputEvent` (`src/core/Events.h`
 | `NavTurn` | | Change |
 | `StripTouch` | | Position 0 to 1, -1 = released |
 
-Only `Shift`, `Erase`, `Duplicate` and `StripPerform` use their release. A backend must send it for them.
+Only `Shift`, `Erase`, `Duplicate`, `StripPerform` and all pads use their release. A backend must send it for them.
 
 `App::Handle` is the only place that decides what a control means. A knob turn goes to the first of these that
 applies:
@@ -39,7 +39,10 @@ applies:
 6. In `SEQ`, the knobs edit the selected step and the pattern.
 7. Otherwise the knob belongs to the selected track: `TurnTrackKnob`.
 
-`TurnTrackKnob` is also where a turn becomes a lock of the selected step (`EVENTS`), is recorded into the steps
+Before that, a turn or touch while a step pad is held opens the Step page or starts locking (`OpenHeldStep`). The input
+loop does the same after 250 ms (`ServiceStepHold`).
+
+`TurnTrackKnob` is also where a turn becomes a lock of the selected step (`EVENTS` or a held step), is recorded into the steps
 (`AUTO`), or clears the locks of that knob (`ERASE` held). A change that comes from
 somewhere else, such as a macro, uses `SetKnob`. It updates `Model` and sends the value to the audio thread.
 
@@ -54,7 +57,7 @@ For each frame, `UiLoop` fills a new `UiState` from the `Model` atomics and the 
 What is shown is decided in `PageFor` in `Ui.cpp`, in this order:
 
 1. `perform`: the pad effects on the right screen.
-2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER, FILE or MACRO.
+2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER, FILE, MACRO, STEP or SONG.
 3. `view`: `SOUND`, `SEQ`, `SAMPLER` or `MIX / FX`.
 
 ## Drawing
@@ -99,7 +102,7 @@ Two traps with keys:
 
 | Part | From |
 |---|---|
-| Names of the four buttons above the screen | `theme::DrawKeys` |
+| Names of the four buttons above the screen | `theme::DrawKeys`. On the right screen from `ActionKeyOf` |
 | Title bar, with the track, modes, tempo and beat | `TitleOf` of the view, drawn by `theme::DrawTitle` |
 | Picture | The view's own widgets, inside `theme::kPicture` |
 | Four knobs | `KnobOf` of the view, drawn by `theme::DrawKnob` |
@@ -191,6 +194,20 @@ sends the full screens again.
 5. Set all new state at random in `TestRandom` in `ui_test`. It compares partial updates with a full redraw, pixel by
    pixel, and so finds a value that is missing in a key. It can only find it if the test changes that value.
 6. Look at the result: `ui_test FOLDER` writes pictures, and `tools/ui.py` takes screenshots from a running program.
+
+### Add an action to a key above the right screen
+
+1. Add it to `Action` in `UiState.h`, and to the page's row in `Actions.cpp`, with its name.
+2. Say in `ActionKeyOf` when it can do nothing and when it is on. The name on the screen and the light follow from that.
+3. Do it in `App::RunAction`. If it destroys something that cannot be undone, go on only if `Confirmed` returns true.
+4. Test it in `app_test`. `TestLights` presses the keys of every page.
+
+### Add a function to `SHIFT` + pad
+
+1. Add it to `PadEdit` in `ShiftPads.h` and to the pad in `ShiftPadOf`. The word stays the one printed on the MK3.
+2. If it only needs the pattern, do it in `EditPattern`, which returns false if nothing changed. The light follows from
+   that. Otherwise do it in `App::ShiftPadHit`, and say in `WorkingShiftPads` when it can do something.
+3. Add a line to `TestShiftPads` in `app_test`. Undo and redo need nothing: `App::KeepHistory` finds every change.
 
 ### Add a button
 

@@ -69,7 +69,9 @@ enum class Button : uint8_t {
     Macro = 51,
     PagePrev = 52,
     PageNext = 53,
-    Last = PageNext  // WebMk3 accepts numbers up to here
+    Action1 = 54, /* ..Action4 = Action1 + 3, the keys above the right screen. See ui/Actions.h */
+    Action4 = 57,
+    Last = Action4  // WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.

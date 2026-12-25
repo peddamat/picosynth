@@ -1,4 +1,4 @@
-// The PATTERN and SCENE overlay. Left: the four patterns of each track. Right: the scenes, and the locks of a step.
+// The PATTERN page. Left: the four patterns of each track. Right: which scene has which, and the locks of a step.
 #pragma once
 #include "ui/Theme.h"
 

@@ -31,8 +31,8 @@ constexpr Button kButtonLights[63] = {
     Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::ViewSampler,
     Button::PagePrev, Button::PageNext, Button::File, kNoButton, Button::Auto, Button::Macro,
     // above the screens
-    Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix, Button::Play, Button::Engine,
-    Button::Mute, kNoButton,
+    Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix, Button::Action1,
+    Button(int(Button::Action1) + 1), Button(int(Button::Action1) + 2), Button::Action4,
     Button::Volume, Button::Swing, Button::NoteRepeat, Button::Tempo, Button::Lock,
     Button::StripPitch, Button::StripMod, Button::StripPerform, Button::StripNotes,
     Button::Track1, Button(int(Button::Track1) + 1), Button(int(Button::Track1) + 2), Button(int(Button::Track1) + 3),
@@ -147,9 +147,9 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r9 & 0x02u) != 0) PushButton(Button::ViewSeq, out);
     if ((r9 & 0x04u) != 0) PushButton(Button::ViewSampler, out);
     if ((r9 & 0x08u) != 0) PushButton(Button::ViewMix, out);
-    if ((r9 & 0x10u) != 0) PushButton(Button::Play, out);
-    if ((r9 & 0x20u) != 0) PushButton(Button::Engine, out);
-    if ((r9 & 0x40u) != 0) PushButton(Button::Mute, out);
+    for (int i = 0; i < 3; ++i)
+        if ((r9 & uint8_t(0x10u << i)) != 0) PushButton(Button(int(Button::Action1) + i), out);
+    if ((r1 & 0x80u) != 0) PushButton(Button::Action4, out);
 
     // Transport / Mix / Mode column shortcuts.
     if ((r6 & 0x01u) != 0) PushButton(Button::StripPerform, out, 1.0f);

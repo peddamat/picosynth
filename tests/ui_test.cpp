@@ -68,14 +68,35 @@ static UiState Default(int track) {
     return s;
 }
 
-static void TestRandom(unsigned seed) {
+// One value at a time, because the others would hide that a key lacks it.
+template <typename Random>
+static void ChangeVersions(Random& random) {
+    VersionState& v = g_sampler.versions;
+    VersionState::Row& row = v.rows[random(kVersionRows)];
+    char* const text = random(4) == 0 ? v.song : v.tracks[random(kNumTracks)];
+    switch (random(8)) {
+        case 0: std::snprintf(v.name, sizeof v.name, "PROJECT_%d.monad", random(100)); break;
+        case 1: v.unsaved = !v.unsaved; break;
+        case 2: v.count = random(kVersionRows + 1); break;
+        case 3: v.selected = random(kVersionRows); break;
+        case 4: row.ago = uint8_t(random(kVersionRows)); break;
+        case 5: row.good = !row.good; break;
+        case 6: row.bpm = 60.0f + float(random(141)); break;
+        default: std::snprintf(text, sizeof v.song, random(3) ? "%d other patterns" : "", random(100)); break;
+    }
+}
+
+// stay: always this page. Otherwise each page is there too rarely to find everything.
+static void TestRandom(unsigned seed, Overlay stay) {
     const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
     auto ui = std::make_unique<Ui>();
     auto panel = std::make_unique<FakePanel>();
     UiState s = Default(0);
+    s.overlay = stay;
     for (int i = 0; i < 1500; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
+            if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             switch (random(48)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
@@ -99,8 +120,10 @@ static void TestRandom(unsigned seed) {
                     s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
-                    SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
-                    SeqStep& st = trk.steps[random(kSeqSteps)];
+                    const bool shown = random(2) == 1;  // the one that the Step page is about
+                    SeqTrackPattern& trk = g_pattern.tracks[shown ? s.track : random(kNumTracks)];
+                    SeqStep& st = trk.steps[shown ? s.selectedStep : random(kSeqSteps)];
+                    const SeqStep before = st;
                     st.active = !st.active;
                     st.velocity = uint8_t(1 + random(127));
                     st.prob = uint8_t(random(3) ? 100 : random(101));
@@ -112,6 +135,20 @@ static void TestRandom(unsigned seed) {
                     ClearLocks(st);
                     for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
                         SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
+                    if (random(4) == 0) break;
+                    // Only one of these, because the others would hide that a key lacks it.
+                    const SeqStep all = st;
+                    st = before;
+                    switch (random(8)) {
+                        case 0: st.active = all.active; break;
+                        case 1: st.velocity = all.velocity; break;
+                        case 2: st.prob = all.prob; break;
+                        case 3: st.gate = all.gate; break;
+                        case 4: st.note = all.note; break;
+                        case 5: st.condA = all.condA, st.condB = all.condB; break;
+                        case 6: st.ratchet = all.ratchet; break;
+                        default: std::copy(all.locks, all.locks + kStepLocks, st.locks); break;
+                    }
                     break;
                 }
                 case 11: {
@@ -128,7 +165,7 @@ static void TestRandom(unsigned seed) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0) s.overlay = Overlay(random(7));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Versions) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -166,7 +203,11 @@ static void TestRandom(unsigned seed) {
                 case 21:
                     s.lockActive = !s.lockActive;
                     s.eventsMode = !s.eventsMode;
+                    s.stepHeld = random(3) == 0;
+                    s.stepCopied = random(2) == 1;
                     s.dupHeld = !s.dupHeld;
+                    s.shiftHeld = random(3) == 0;
+                    s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
                     break;
@@ -178,17 +219,19 @@ static void TestRandom(unsigned seed) {
                     const int slot = random(kPatternSlots);
                     s.bank.pages[t][slot] = uint8_t(1 + random(4));
                     s.bank.stepMask[t][slot] = uint64_t(random(32768)) << random(50) | uint64_t(random(256));
-                    s.patternFocus = uint8_t(random(2));
                     break;
                 }
-                case 23:
+                case 23: {
+                    const PatternBankSummary before = s.bank;
+                    s.bank.sceneStartStep = uint32_t(random(80));
                     s.bank.activeScene = uint8_t(random(kNumScenes));
                     s.bank.queuedScene = random(3) == 0 ? int8_t(-1) : int8_t(random(kNumScenes));
                     s.bank.quantize = QuantizeMode(random(int(QuantizeMode::Count)));
                     s.bank.songChain = !s.bank.songChain;
                     s.bank.dupTarget = uint8_t(random(kPatternSlots));
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
-                    s.bank.hasUndo = !s.bank.hasUndo;
+                    s.bank.undoCount = uint8_t(random(2) * random(17));
+                    s.bank.redoCount = uint8_t(random(2) * random(17));
                     s.bank.sceneFilledMask = uint8_t(random(256));
                     s.bank.sceneInSong = uint8_t(random(256));
                     s.bank.editScene = uint8_t(random(kNumScenes));
@@ -197,8 +240,23 @@ static void TestRandom(unsigned seed) {
                         s.bank.sceneBars[i] = uint8_t(1 + random(255));
                         for (uint8_t& slot : s.bank.scenePattern[i]) slot = uint8_t(random(kPatternSlots));
                     }
-                    s.patternFocus = uint8_t(random(2));
+                    if (random(3) == 0) break;
+                    // Only one of these, because the others would hide that a key lacks it.
+                    const PatternBankSummary all = s.bank;
+                    s.bank = before;
+                    switch (random(9)) {
+                        case 0: s.bank.sceneStartStep = all.sceneStartStep; break;
+                        case 1: s.bank.activeScene = all.activeScene; break;
+                        case 2: s.bank.queuedScene = all.queuedScene; break;
+                        case 3: s.bank.songChain = all.songChain; break;
+                        case 4: s.bank.sceneFilledMask = all.sceneFilledMask; break;
+                        case 5: s.bank.sceneInSong = all.sceneInSong; break;
+                        case 6: s.bank.editScene = all.editScene; break;
+                        case 7: std::copy(all.sceneMuted, all.sceneMuted + kNumScenes, s.bank.sceneMuted); break;
+                        default: std::memcpy(s.bank.scenePattern, all.scenePattern, sizeof all.scenePattern); break;
+                    }
                     break;
+                }
                 case 24:
                     g_sampler.frames = random(4) == 0 ? 0u : uint32_t(1 + random(30000) * (1 + random(300)));
                     g_sampler.channels = uint8_t(1 + random(2));
@@ -236,10 +294,11 @@ static void TestRandom(unsigned seed) {
                 }
                 case 30: {
                     ProjectState& p = g_sampler.project;
-                    p.status = ProjectState::Status(random(10));
+                    p.status = ProjectState::Status(random(11));
                     std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
                     std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
                     std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
+                    p.hasVersions = random(2) == 1;
                     p.listRead = random(4) != 0;
                     p.count = random(100), p.selected = random(100);
                     p.rowCount = random(kBrowserRows + 1), p.selectedRow = random(kBrowserRows);
@@ -288,7 +347,7 @@ static void TestRandom(unsigned seed) {
                 case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
                 case 40:
                 case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
-                case 42: if (random(3) == 0) s.perform = !s.perform; break;
+                case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
                 case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
@@ -485,7 +544,7 @@ static void WritePictures(const std::string& folder) {
     std::snprintf(project.tracks[5].file, 32, "General_User.sf2");
     std::snprintf(project.rows[2].name, sizeof project.rows[2].name, "BUNDLE " MONAD_BULLET " Night Bus");
     project.tracks[4].load = ProjectState::Load::Waiting, project.tracks[5].load = ProjectState::Load::Missing;
-    project.status = ProjectState::Status::Confirm;
+    s.asked = Action::OpenProject;
     s.overlay = Overlay::File;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
@@ -494,6 +553,24 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/spad_left.ppm", panel.screens[0]);
     WritePpm(folder + "/spad_right.ppm", panel.screens[1]);
+    s.asked = Action::None;
+    VersionState& v = g_sampler.versions;
+    std::snprintf(v.name, sizeof v.name, "Night Bus.monad");
+    v.count = kVersionRows, v.selected = 3, v.unsaved = true;
+    for (int i = 0; i < kVersionRows; ++i) v.rows[i] = {uint8_t(i), i != 5, i < 3 ? 124.0f : 122.0f};
+    std::snprintf(v.tracks[0], sizeof v.tracks[0], "other pattern, 3 knobs");
+    std::snprintf(v.tracks[2], sizeof v.tracks[2], "another sound: E.PIANO 1");
+    std::snprintf(v.tracks[4], sizeof v.tracks[4], "3 other patterns, 12 knobs, another sample: Amen_Break_165.wav");
+    std::snprintf(v.tracks[7], sizeof v.tracks[7], "no notes");
+    std::snprintf(v.song, sizeof v.song, "tempo, scenes, effects");
+    s.overlay = Overlay::Versions;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sversions_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sversions_right.ppm", panel.screens[1]);
+    v.selected = 0;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sversions_now.ppm", panel.screens[1]);
+    v = {};
     s.overlay = Overlay::Macro;
     for (int t = 0; t < 8; ++t) s.engines[t] = EngineId(t % kNumEngines);
     s.macros.macros[0].value = 0.6f;
@@ -527,6 +604,19 @@ static void WritePictures(const std::string& folder) {
     s.overlay = Overlay::Pattern;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sauto_events.ppm", panel.screens[1]);
+    s.overlay = Overlay::Song;
+    s.bank.songChain = true;
+    s.bank.sceneInSong = 0x2F, s.bank.sceneFilledMask = 0x3F;
+    s.bank.activeScene = s.bank.editScene = 2;
+    s.bank.sceneBars[2] = s.bank.sceneBars[5] = 8;
+    for (int t = 0; t < kNumTracks; ++t) s.bank.filledMask[t] = uint8_t(1 + t % 3), s.bank.scenePattern[2][t] = uint8_t(t % 3);
+    s.bank.sceneMuted[2] = 0xA0;
+    g_audio.seqPlaying = true, g_audio.seqStep = 50;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssong_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/ssong_right.ppm", panel.screens[1]);
+    g_audio.seqPlaying = false;
+    s.bank = {};
     s.overlay = Overlay::None;
     s.automation = s.stepFull = g_pattern.playing = false;
     s.view = View::Sampler;
@@ -598,8 +688,10 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[4];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 4; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i);
+    std::thread random[7];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 7; ++i)
+        random[i] = std::thread(TestRandom, 7u + 1000u * i,
+                                i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : i == 6 ? Overlay::Versions : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

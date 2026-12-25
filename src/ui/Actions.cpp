@@ -1,0 +1,139 @@
+#include "ui/Actions.h"
+
+#include <cstdio>
+
+#include "ui/SamplerView.h"
+#include "ui/Theme.h"
+
+namespace monad {
+
+namespace {
+
+struct Page {
+    Action plain[kActionKeys];
+    Action shifted[kActionKeys];
+};
+
+constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
+constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
+                        {Action::MakeBundle, Action::SaveAsNew, Action::None, Action::None}};
+constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
+constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
+constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
+constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
+
+const Page& PageOf(Overlay overlay) {
+    if (overlay == Overlay::File) return kFile;
+    if (overlay == Overlay::Versions) return kVersions;
+    if (overlay == Overlay::Step) return kStep;
+    if (overlay == Overlay::Song) return kSong;
+    if (overlay == Overlay::Pattern) return kPattern;
+    return kDefault;
+}
+
+const char* NameOf(Action action) {
+    switch (action) {
+        case Action::Play: return "PLAY";
+        case Action::Engine: return "ENGINE";
+        case Action::Mute: return "MUTE";
+        case Action::OpenProject: return "OPEN";
+        case Action::SaveProject: return "SAVE";
+        case Action::MakeBundle: return "BUNDLE";
+        case Action::SaveAsNew: return "SAVE AS NEW";
+        case Action::NewProject: return "NEW";
+        case Action::ShowVersions: return "VERSIONS";
+        case Action::OpenVersion: return "OPEN COPY";
+        case Action::BackToFiles: return "BACK";
+        case Action::MixPatterns: return "MIX";
+        case Action::CopyStep: return "COPY";
+        case Action::PasteStep: return "PASTE";
+        case Action::ClearStep: return "CLEAR";
+        case Action::CloseStep: return "DONE";
+        case Action::StoreScene: return "STORE NOW";
+        case Action::CopyScene: return "COPY";
+        case Action::ClearScene: return "CLEAR";
+        case Action::PlaySong: return "SONG";
+        case Action::None:
+        case Action::Count: break;
+    }
+    return "";
+}
+
+}  // namespace
+
+bool HasOwnActions(Overlay overlay) { return &PageOf(overlay) != &kDefault; }
+
+bool HasShiftActions(Overlay overlay) {
+    for (const Action action : PageOf(overlay).shifted)
+        if (action != Action::None) return true;
+    return false;
+}
+
+Action ActionOf(Overlay overlay, int key, bool shift) {
+    const Page& page = PageOf(overlay);
+    return (shift && HasShiftActions(overlay) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
+}
+
+ActionKey ActionKeyOf(const UiState& s, int key) {
+    ActionKey k;
+    k.action = ActionOf(s.overlay, key, s.shiftHeld);
+    std::snprintf(k.name, sizeof k.name, "%s", NameOf(k.action));
+    bool works = k.action != Action::None, on = false;
+    switch (k.action) {
+        case Action::None:
+        case Action::Count:
+        case Action::BackToFiles:
+        case Action::Engine: break;
+        case Action::Play: on = theme::Playing(s); break;
+        case Action::Mute:
+            on = s.muted;
+            if (on) std::snprintf(k.name, sizeof k.name, "MUTED");
+            break;
+        case Action::OpenProject:
+        case Action::SaveProject:
+        case Action::MakeBundle:
+        case Action::SaveAsNew:
+        case Action::NewProject:
+        case Action::ShowVersions:
+        case Action::OpenVersion: {
+            const ProjectState& p = sampler::StateOf(s).project;
+            works = p.status != ProjectState::Status::Loading && p.status != ProjectState::Status::Saving &&
+                    p.status != ProjectState::Status::Bundling;
+            if (k.action == Action::OpenProject) works = works && p.count > 0;
+            if (k.action == Action::ShowVersions) works = works && p.hasVersions;
+            if (k.action == Action::OpenVersion) {
+                const VersionState& v = sampler::StateOf(s).versions;
+                works = works && v.selected < v.count && v.rows[v.selected].good;
+            }
+            break;
+        }
+        case Action::CopyStep:
+        case Action::ClearStep: {
+            const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
+            works = StepUsed(step);
+            break;
+        }
+        case Action::PasteStep: works = s.stepCopied; break;
+        case Action::CloseStep: works = !s.stepHeld; break;  // the pad closes the page
+        case Action::StoreScene: works = !SceneIsWhatPlays(s.bank, s.bank.editScene & 7, s.mutedTracks); break;
+        case Action::CopyScene:
+            works = (s.bank.sceneFilledMask >> (s.bank.editScene & 7) & 1) != 0 && FreeSceneForCopy(s.bank) >= 0;
+            break;
+        case Action::ClearScene: works = (s.bank.sceneFilledMask >> (s.bank.editScene & 7) & 1) != 0; break;
+        case Action::PlaySong:
+            on = s.bank.songChain;
+            if (on) std::snprintf(k.name, sizeof k.name, "SONG ON");
+            break;
+        case Action::MixPatterns: {
+            const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
+            works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&
+                    (s.bank.filledMask[s.track] >> other & 1) != 0;
+            std::snprintf(k.name, sizeof k.name, "MIX %d+%d TO %d", active + 1, other + 1, (s.bank.dupTarget & 3) + 1);
+            break;
+        }
+    }
+    k.state = !works ? ActionKey::Off : s.asked == k.action ? ActionKey::Asks : on ? ActionKey::On : ActionKey::Ready;
+    return k;
+}
+
+}  // namespace monad

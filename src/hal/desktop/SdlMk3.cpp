@@ -174,6 +174,13 @@ void SdlMk3::ReleaseAllNotes() {
     }
 }
 
+void SdlMk3::PressActionKey(int key) {
+    const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
+    if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 1.0f);
+    Push(InputEvent::Type::Button, int(Button::Action1) + key, 1.0f);
+    if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+}
+
 void SdlMk3::HandleKey(int key, bool down) {
     const int semitone = SemitoneFor(key);
     if (semitone >= 0) {
@@ -207,6 +214,10 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::Mute);
     else if (key == SDL_SCANCODE_R)
         press(Button::Auto);
+    else if (key == SDL_SCANCODE_I)
+        press(Button::Events);
+    else if (key == SDL_SCANCODE_O)
+        press((SDL_GetModState() & KMOD_SHIFT) != 0 ? Button::Pattern : Button::Scene);
     else if (key == SDL_SCANCODE_N)
         press(Button::Engine);
     else if (key == SDL_SCANCODE_SPACE)
@@ -224,17 +235,13 @@ void SdlMk3::HandleKey(int key, bool down) {
     else if (key == SDL_SCANCODE_LEFT)
         press(Button::PagePrev);
     else if (key == SDL_SCANCODE_RIGHT) {
-        bool twice = (SDL_GetModState() & KMOD_SHIFT) != 0;  // as with DUPLICATE held, which means a bundle in FILE
-        {
-            std::lock_guard<std::mutex> lock(screenMutex_);
-            twice = twice && panel_.overlay != Overlay::File;
-        }
-        if (twice) press(Button::Duplicate);
-        press(Button::PageNext);
+        const bool twice = (SDL_GetModState() & KMOD_SHIFT) != 0;  // SHIFT + DUPLICATE
+        if (twice) press(Button::Shift);
+        press(twice ? Button::Duplicate : Button::PageNext);
         if (twice) Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
-    } else if (key == SDL_SCANCODE_O) {
-        press(Button::Duplicate);
-        Push(InputEvent::Type::Button, int(Button::Duplicate), 0.0f);
+        if (twice) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    } else if (key >= SDL_SCANCODE_F5 && key <= SDL_SCANCODE_F8) {
+        PressActionKey(key - SDL_SCANCODE_F5);
     } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
              key == SDL_SCANCODE_V) {
         const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
@@ -247,11 +254,37 @@ void SdlMk3::HandleKey(int key, bool down) {
     }
 }
 
+// With Ctrl: SHIFT + pad, because there are no pads here.
+bool SdlMk3::HandleShiftPadKey(int key, bool shift) {
+    int pad = 0;  // counts from 0
+    switch (key) {
+        case SDL_SCANCODE_Z: pad = shift ? 1 : 0; break;
+        case SDL_SCANCODE_Y: pad = 1; break;
+        case SDL_SCANCODE_LEFT: pad = 6; break;
+        case SDL_SCANCODE_RIGHT: pad = 7; break;
+        case SDL_SCANCODE_DELETE:
+        case SDL_SCANCODE_BACKSPACE: pad = shift ? 9 : 8; break;
+        case SDL_SCANCODE_C: pad = 10; break;
+        case SDL_SCANCODE_V: pad = 11; break;
+        case SDL_SCANCODE_DOWN: pad = shift ? 14 : 12; break;
+        case SDL_SCANCODE_UP: pad = shift ? 15 : 13; break;
+        default: return false;
+    }
+    Push(InputEvent::Type::Button, int(Button::Shift), 1.0f);
+    Push(InputEvent::Type::PadHit, pad, 1.0f);
+    Push(InputEvent::Type::PadHit, pad, 0.0f);
+    Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    return true;
+}
+
 void SdlMk3::HandleEvent(const SDL_Event& e) {
     switch (e.type) {
         case SDL_QUIT: quit_ = true; break;
         case SDL_KEYDOWN:
         case SDL_KEYUP:
+            if (e.type == SDL_KEYDOWN && (e.key.keysym.mod & KMOD_CTRL) && !(e.key.keysym.mod & (KMOD_ALT | KMOD_GUI)) &&
+                !e.key.repeat && HandleShiftPadKey(e.key.keysym.scancode, (e.key.keysym.mod & KMOD_SHIFT) != 0))
+                break;
             if (!e.key.repeat && e.key.keysym.scancode < 512 && !(e.key.keysym.mod & (KMOD_ALT | KMOD_CTRL | KMOD_GUI)))
                 HandleKey(e.key.keysym.scancode, e.type == SDL_KEYDOWN);
             else if (e.type == SDL_KEYUP)
@@ -287,16 +320,13 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             }
             const int b = ButtonAt(e.button.x, e.button.y);
             if (b >= 0 && b < 4) Push(InputEvent::Type::Button, b, 1.0f);
-            if (b == 4) Push(InputEvent::Type::Button, int(Button::Play), 1.0f);
-            if (b == 5) Push(InputEvent::Type::Button, int(Button::Engine), 1.0f);
-            if (b == 6) Push(InputEvent::Type::Button, int(Button::Mute), 1.0f);
-            if (b == 7) showDirty_ = !showDirty_;
+            if (b >= 4 && b < 8) PressActionKey(b - 4);
             if (b >= 8) Push(InputEvent::Type::Button, int(Button::Track1) + b - 8, 1.0f);
             if (b < 0) {
                 int view = 0;
                 {
                     std::lock_guard<std::mutex> lock(screenMutex_);
-                    view = panel_.view;
+                    view = panel_.overlay == Overlay::None ? panel_.view : -1;
                 }
                 const int lx = e.button.x - kScreenX[0];
                 const int ly = e.button.y - kScreenY;
@@ -367,15 +397,13 @@ void SdlMk3::Draw() {
     }
 
     const Color accent = kTrackColors[panel.track];
-    static const char* const names[8] = {"1 SOUND", "2 SEQ", "3 SAMPLER", "4 MIX / FX", "PLAY", "ENGINE", "MUTE TRK", "DIRTY RECT"};
-    static constexpr Button keys[7] = {Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix,
-                                       Button::Play, Button::Engine, Button::Mute};
+    static const char* const views[4] = {"1 SOUND", "2 SEQ", "3 SAMPLER", "4 MIX / FX"};
     const PanelLights lights = LightsFor(panel);
     for (int i = 0; i < kNumButtons; ++i) {
         const Rect r = ButtonRect(i);
         const bool track = i >= 8, muted = track && (panel.mutedTracks >> (i - 8) & 1) != 0;
-        Light light = i < 7 ? lights[keys[i]] : lights[Button(int(Button::Track1) + (i & 7))];
-        if (i == 7) light = {Light::kWhite, showDirty_ ? Light::Bright : Light::Dim};  // the simulator's own
+        const Button first = i < 4 ? Button::ViewSound : i < 8 ? Button::Action1 : Button::Track1;
+        const Light light = lights[Button(int(first) + (i < 8 ? i & 3 : i & 7))];
         const Color color = LightRgb(light.color);
         c.Fill(r, 0x22252E);
         c.Outline(r, track && light.level == Light::Bright ? color : 0x0A0B0E);
@@ -388,7 +416,7 @@ void SdlMk3::Draw() {
             const Rect bar{r.x + 34, r.y + 7, 44, 3};
             c.Fill(bar, 0x2C313C);
             if (light.level != Light::Off) c.Fill(bar, color, light.level == Light::Bright ? 255 : 90);
-            c.TextCentered(kFontBodyBold, r.x + r.w / 2, r.y + 26, names[i], light.level == Light::Off ? 0x4B5261 : 0xE2E8F0);
+            c.TextCentered(kFontBodyBold, r.x + r.w / 2, r.y + 26, i < 4 ? views[i] : panel.keys[i - 4].name, light.level == Light::Off ? 0x4B5261 : 0xE2E8F0);
         }
     }
 
@@ -411,7 +439,7 @@ void SdlMk3::Draw() {
                   100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
     std::snprintf(line, sizeof line,
-                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F4 VIEW   N ENG   B BROWSE   P FILE   Q PERFORM   R AUTO   V MACRO   C ERASE   M MUTE   TAB DIRTY",
+                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F8 KEYS   N ENG   B BROWSE   P FILE   Q PERFORM   R AUTO   V MACRO   C ERASE   M MUTE   TAB REDRAWS",
                   octave_);
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
 

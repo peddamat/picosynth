@@ -18,7 +18,7 @@ BUTTONS = {"channel": 0, "plug-in": 5, "arranger": 1, "sampling": 2, "mixer": 3,
                "play solo pad-mode keyboard chords step fixed-vel prev next octave-down octave-up nav-push shift "
                "restart stop rec erase tap follow tempo swing volume note-repeat pitch mod perform notes scene "
                "pattern events variation duplicate select lock browser file auto macro page-prev page-next".split())},
-           **{f"soft{i + 1}": i for i in range(4)}}
+           **{f"soft{i + 1}": i if i < 4 else 50 + i for i in range(8)}}
 
 
 def windows_exe():
@@ -125,10 +125,11 @@ def main():
     c = sub.add_parser("press", help="press buttons one after another, by MK3 name")
     c.add_argument("buttons", nargs="+", choices=sorted(BUTTONS), metavar="BUTTON")
     holdable = ["shift", "erase", "duplicate", "perform"]
+    pads = [f"pad{i + 1}" for i in range(16)]
     held = dict(dest="held", choices=holdable, help="hold this meanwhile")
     c.add_argument("--with", **held)
     for name, text in (("hold", "press a button and keep it down, to see what the lights do"), ("release", "let it go")):
-        sub.add_parser(name, help=text).add_argument("button", choices=holdable)
+        sub.add_parser(name, help=text).add_argument("button", choices=holdable + pads, metavar="BUTTON or padN")
     c = sub.add_parser("turn", help="turn a knob under the screens")
     c.add_argument("knob", type=int, choices=range(1, 9))
     c.add_argument("amount", type=float, help="change as a share of the range, -1 to 1")
@@ -159,7 +160,8 @@ def main():
         for name in a.buttons:
             send(f"b:{BUTTONS[name]}:1", f"b:{BUTTONS[name]}:0")
     elif a.command in ("hold", "release"):
-        send(f"b:{BUTTONS[a.button]}:{int(a.command == 'hold')}")
+        down = int(a.command == "hold")
+        send(f"ph:{pads.index(a.button)}:{0.85 * down}" if a.button in pads else f"b:{BUTTONS[a.button]}:{down}")
     elif a.command == "turn":
         k = a.knob - 1
         send(f"ec:{k}:1", f"et:{k}:{a.amount:.4f}", f"ec:{k}:0")

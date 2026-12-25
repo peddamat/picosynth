@@ -42,22 +42,35 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
 | `Space` | Start or stop the sequencer |
+| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
 | `N` | Next engine on the track |
 | `L` | Solo (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | The 16 steps before or after, in longer patterns |
-| `Shift`+Right | Make the pattern twice as long, with its steps repeated (hold `DUPLICATE` and press `>` on the controller and the web page) |
+| `Shift`+Right | Make the pattern twice as long, with its steps repeated (simulator. On the controller and the web page: `SHIFT` + `DUPLICATE`) |
+| `Ctrl`+`Z`, `Ctrl`+`Y` | Undo and redo the last 16 changes to the pattern |
+| `Ctrl`+`C`, `Ctrl`+`V` | Copy the pattern, and paste it into any track. On the step page: the step |
+| `Ctrl`+arrow keys | Left / Right: move the pattern by a step. Up / Down: move its notes by a semitone, with `Shift` by an octave |
+| `Ctrl`+`Delete` | Clear the notes of the pattern, with `Shift` the knobs locked to its steps |
 | Click a step in `SEQ` | Switch it on or off (left screen) |
+| `I` | Open the page of the selected step, on the controller `EVENTS` |
+| `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
-| `O` | In the project list: put the saved project and its samples into a bundle |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
-| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
+| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+The step page (`I`, on the controller `EVENTS`) has everything about one step: its note, velocity, length and chance, in
+which passes of the pattern it plays, its repeats, and the knobs that are different on it. The pads choose the note, and Up /
+Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX / FX` are locked to this step. `EVENTS`
+again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
+knobs with the other hand. A short hit adds or removes the step.
+On the controller and the web page, `SHIFT` + a pad does what is printed on the pad. The `Ctrl` keys above are the same
+functions. Lit pads do something now.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
@@ -83,18 +96,29 @@ knobs that the pattern moves. `ERASE` + a knob removes its recording from the pa
 `SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
 tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how
 far each target moves, up or down, and `ERASE` + a knob removes a target, or all targets of a macro.
-A scene is a pattern for each track, the muted tracks and a length in bars. `SCENE` shows all 8, and pads 1-8 play them.
-There, `DUPLICATE` + a pad stores what plays now in that scene, and `ERASE` + a pad empties it. The knobs change the
-scene with the coloured frame: its bars, whether it is in the song, and the pattern and mute of each track. The `SCENE`
-knob picks another one without playing it. `SELECT` plays all scenes that are in the song, one after another.
+On the `PATTERN` screen, the key `MIX 1+2 TO 3` puts the rhythm of pattern 1 and the notes of pattern 2 into pattern 3.
+The first is the current pattern, and `COPY TO` sets the last. If that one has steps already, the key wants a second press.
+
+A scene is a pattern for each track, the muted tracks and a length in bars. `SCENE` opens the Song page with all 8 in the
+order they play, and pads 1-8 play them. The page is about the scene with the white frame. Up / Down or the `SCENE` knob
+picks another one without playing it, and `Enter` plays it. The other knobs change its bars, whether it is in the song,
+the pattern and mute of each track, and with `MOVE TO` its place in the song. `STORE NOW` puts what plays now into the
+scene, `COPY` adds a copy after it and `CLEAR` empties it. If something would be lost, the key wants a second press.
+`DUPLICATE` + a pad stores in any scene at once, and `ERASE` + a pad empties one. `SONG`, or the button `SELECT`, plays all
+scenes that are in the song, one after another.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the
-project list, `Enter` loads a project and `Shift`+`Enter` saves a new one, which gets the next free number. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
+project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
+next free number. If something is not saved, `OPEN` wants a second press. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
 `/mnt/sd/PROJECTS`). To give one another name, rename its file.
-The last 5 versions before the current one stay in `.history` in that folder. To go back to one, copy it out of there.
-A bundle is a folder with a project and all of its samples, to hand on or to back up. `O` in the project list
-(`DUPLICATE` on the controller) makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
+The project that was last opened or saved opens by itself at the start, unless `--new` or `--wav` is given. `NEW` in the
+project list starts an empty one.
+The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
+and what is different in each, track by track. `OPEN COPY` opens the chosen one as a new project, so no file is replaced.
+If the open project was never saved, `VERSIONS` is about the one chosen in the list.
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
+project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.
 Three demo songs are in `demos`. Start with `--bundles demos` from the main folder of the source, then `P` lists them.

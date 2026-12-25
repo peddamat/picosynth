@@ -827,7 +827,7 @@ bool DecoderKnowsAll() {
         std::vector<InputEvent> events;
         decoder.Feed(r, sizeof r, events);
         const std::string name = c.name;
-        const bool unused = name == "SETTINGS" || name == "SCREEN KEY 8" || name == "4D TOUCH";
+        const bool unused = name == "SETTINGS" || name == "4D TOUCH";
         if (events.empty() == unused) continue;
         Say("PROBLEM: the program %s %s\n", unused ? "now uses" : "ignores", c.name);
         all = false;

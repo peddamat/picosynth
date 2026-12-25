@@ -38,6 +38,7 @@ struct DemoMk3 final : Mk3Backend {
     SpscRing<InputEvent, 64> events;
     std::atomic<uint32_t> rounds{0};
     std::atomic<int> engine{-1}, scene{-1};
+    std::atomic<uint32_t> shown{0};
 
     void Press(Button b) { CHECK(events.Push({InputEvent::Type::Button, uint8_t(b), 1.0f})); }
     bool ReadInput(InputEvent& e, int) override {
@@ -47,7 +48,10 @@ struct DemoMk3 final : Mk3Backend {
         return false;
     }
     bool Blit(int, const Rect&, const uint16_t*, int) override { return true; }
-    void ShowPanel(const PanelState& p) override { engine = int(p.engine), scene = int(p.activeScene); }
+    void ShowPanel(const PanelState& p) override {
+        engine = int(p.engine), scene = int(p.activeScene);
+        ++shown;
+    }
 };
 
 struct Song {
@@ -82,7 +86,8 @@ void CheckFiles(const Song& song) {
 float Decibels(double sum, size_t count) { return float(10.0 * std::log10(sum / double(std::max<size_t>(1, count)) + 1e-12)); }
 
 // Plays the bundle in `bundles`, as fast as the computer can. The input thread, which switches the scenes, comes
-// round between any two periods, so the result does not depend on the speed.
+// round between any two periods, so the result does not depend on the speed. The UI thread, which tells the scenes,
+// comes round for every second of music.
 std::vector<float> Render(const fs::path& bundles, int steps, double stepFrames, int* scenesSeen) {
     DemoMk3 mk3;
     auto app = std::make_unique<App>(mk3);
@@ -113,8 +118,12 @@ std::vector<float> Render(const fs::path& bundles, int steps, double stepFrames,
     const size_t frames = size_t(steps * stepFrames);
     out.reserve(frames * 2 + kAudioFrames * 2);
     int seen = 0;
-    while (out.size() < frames * 2) {
+    for (size_t n = 0; out.size() < frames * 2; ++n) {
         play();
+        if (n % (size_t(kSampleRate) / kAudioFrames) == 0) {
+            const uint32_t from = mk3.shown;
+            while (mk3.shown - from < 2) std::this_thread::yield();  // the second one has read the state after this
+        }
         out.insert(out.end(), period, period + kAudioFrames * 2);
         if (mk3.scene >= 0) seen |= 1 << mk3.scene;
     }

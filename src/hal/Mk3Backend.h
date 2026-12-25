@@ -10,6 +10,7 @@
 #include "engine/Harmony.h"
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "ui/Actions.h"
 #include "ui/Rect.h"
 #include "ui/UiState.h"
 
@@ -50,12 +51,11 @@ struct PanelState {
     bool automation = false;
     bool macroAssign = false;
     bool dupHeld = false;
-    uint16_t padsHeld = 0;    // that play a note
+    uint16_t padsHeld = 0;    // that play a note or hold a step
     bool tapped = false;      // for a moment after each TAP
     bool beat = true;         // the first half of a beat, for lights that blink
-    bool canUndo = false;
+    uint16_t shiftPads = 0;   // with SHIFT, these do something. See ui/ShiftPads.h
     bool canPreview = false;  // the browser has a file to play
-    uint8_t patternFocus = 0;  // PATTERN or SCENE opened the page
     uint8_t activePat = 0;
     int8_t queuedPat = -1;
     uint8_t filledPats = 0;  // bit per slot
@@ -69,8 +69,12 @@ struct PanelState {
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;
+    bool padsChoose = false;  // a pad gives the selected step its note
+    bool stepHeld = false;    // a step pad is held. The selected step stays
     uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
+    ActionKey keys[kActionKeys] = {};       // above the right screen
+    bool shiftKeys = false;                 // SHIFT is held and the page has other actions for it
     char knobNames[kNumEncoders][16] = {};  // as on the screens, empty without a function. For the simulators
 };
 

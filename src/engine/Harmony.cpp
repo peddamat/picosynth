@@ -210,6 +210,16 @@ uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale) {
     return uint8_t(clamped);
 }
 
+int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4]) {
+    switch (mode) {
+        case PadMode::Pad: outNotes[0] = uint8_t(ClampInt((octave + 1) * 12 + pad0to15, 0, 127)); return 1;
+        case PadMode::Keyboard: outNotes[0] = PadScaleNote(pad0to15, octave, brain.root, brain.scale); return 1;
+        case PadMode::Chords: return PadChordNotes(pad0to15, octave, brain.root, brain.scale, brain.chord, outNotes);
+        case PadMode::Step: break;
+    }
+    return 0;
+}
+
 void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, const BrainState& brain, char* out,
                     size_t size, int page) {
     if (!out || size == 0) return;

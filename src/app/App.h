@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 
+#include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
@@ -38,6 +39,9 @@ public:
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
+
+    // Before Start only: open the project that was last loaded or saved. Not if LoadFile has put something on a track.
+    void SetContinueLast(bool on) { continueLast_ = on; }
 
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
     bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
@@ -76,10 +80,12 @@ private:
         std::atomic<uint8_t> transportFocus{0};
         std::atomic<bool> lockActive{false};
         std::atomic<bool> eventsMode{false};
+        std::atomic<bool> stepHeld{false}, stepCopied{false};
+        std::atomic<uint8_t> noteMode{0};  // the PadMode before STEP, for choosing the note of a step
         std::atomic<bool> automation{false};
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
-        std::atomic<uint8_t> patternFocus{0};
+        std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -108,17 +114,21 @@ private:
     void PublishBank();
     void SyncActiveTrackToBank(int track);
     void RequestPatternSlot(int track, int slot);
-    bool CanUndo(int track) const { return hasUndo_[track] && undoSlot_[track] == (bank_.activePat[track] & 3); }
-    void KeepForUndo(int track, const SeqTrackPattern& before);
-    void Undo(int track);
+    void KeepHistory(const InputEvent* event);
+    PatternHistory* HistoryOf(int track);  // null if it belongs to another pattern slot
+    void Undo(int track, bool redo = false);
+    void ShiftPadHit(int pad);
     void SlotOverwritten(int track, int slot);
     void TakePatternSlot(int track, int slot);
     void ApplyPatternSlot(int track, int slot);
     void RequestScene(int sceneIdx);
-    void ApplyScene(int sceneIdx);
+    void ApplyScene(int sceneIdx, uint32_t startStep);
     void SelectScene(int sceneIdx);
     void StoreScene(int sceneIdx);
     void ClearScene(int sceneIdx);
+    void MoveScene(int from, int to);
+    void CopyScene();
+    void ToggleSong();
     void ScenesChanged();
     void TurnSceneKnob(int slot, float change);
     // Patterns or a scene that start at a later step.
@@ -145,6 +155,17 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    SeqStep& SelectedStep(int track);
+    void StepPadDown(int pad);
+    void StepPadUp(int pad);
+    void OpenHeldStep();
+    void EndStepHold();
+    void ServiceStepHold();
+    void SetEventsMode(bool on);
+    bool LocksKnobs() const { return model_.eventsMode || model_.stepHeld; }
+    bool PadsChoose() const { return model_.eventsMode && Overlay(model_.overlay.load()) == Overlay::Step; }
+    PadMode PadModeNow() const;
+    void TurnStepKnob(int slot, float change);
     void TurnPage(int direction);
     void ServicePage();
     void EndRecordedNote(int pad);
@@ -175,6 +196,18 @@ private:
     void SaveProject(bool asNew);
     void MakeBundle();
     void LoadSelectedProject();
+    bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
+    void NewProject();
+    void StartUnnamed(const ProjectData& project, ProjectState::Status status);
+    const char* VersionsName() const;
+    void ShowVersions();
+    void SelectVersion(int direction);
+    void OpenVersion();
+    void ServiceVersions();
+    void CompareVersion();
+    void RunAction(Action action);
+    bool Confirmed(Action action);
+    void MixPatterns();
     void ServiceProjects();
     void PublishProject();
     void ServiceLoader();
@@ -261,6 +294,10 @@ private:
     std::string savedProject_;             // as it was last saved or loaded, to notice changes
     std::string savingProject_;
     bool projectBusy_ = false;
+    bool continueLast_ = false;
+    char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
+    std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
+    std::chrono::steady_clock::time_point versionsCompared_{};
     float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
     int browserTurnSlot_ = -1;
     struct PreviewRequest {
@@ -282,11 +319,14 @@ private:
     BrainState brain_;
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
-    SeqTrackPattern undoPattern_[kNumTracks];
+    PatternHistory history_[kNumTracks];
+    SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
+    uint8_t seenSource_[kNumTracks] = {};
+    uint32_t seenRevision_ = 0;
+    SeqTrackPattern patternClipboard_;
+    bool patternCopied_ = false;
     float engineKnobs_[kNumTracks][kNumEngines][4] = {};
     bool engineKept_[kNumTracks][kNumEngines] = {};
-    bool hasUndo_[kNumTracks] = {};
-    uint8_t undoSlot_[kNumTracks] = {};  // the pattern slot that undoPattern_ belongs to
     SceneSlot scenes_[kNumScenes];
     uint32_t scenesRevision_ = 0;
     float sceneKnobs_[kNumEncoders] = {};
@@ -315,6 +355,8 @@ private:
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
+    float stepKnobs_[6] = {};     // of the Step page, for whatever step they were turned
+    float historyKnob_ = 0.0f;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
@@ -327,6 +369,19 @@ private:
         uint32_t start = 0;  // AudioCore::SeqPosition
     };
     RecordedNote recorded_[16];
+    // A held step pad. The one that was hit last decides which step the knobs change.
+    struct StepPad {
+        bool on = false;
+        bool remove = false;  // it was a hit on an existing step, which a short one removes
+        bool opened = false;  // not a short hit any more
+        uint8_t track = 0, step = 0, source = 0;
+        std::chrono::steady_clock::time_point since{};
+    };
+    StepPad stepPads_[16];
+    int stepOwner_ = -1;
+    bool stepPageOpened_ = false;  // by the held pad, so it goes back to stepBefore_
+    Overlay stepBefore_ = Overlay::None;
+    SeqStep stepClipboard_;
     bool shiftHeld_ = false;
     bool eraseHeld_ = false;
     std::chrono::steady_clock::time_point lastStopTime_{};

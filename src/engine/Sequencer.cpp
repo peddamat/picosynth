@@ -89,6 +89,29 @@ uint16_t LockedSlots(const SeqTrackPattern& track) {
     return slots;
 }
 
+void ClearStep(SeqStep& step) {
+    step.active = false;
+    step.condA = step.condB = 1;
+    step.ratchet = 1;
+    ClearLocks(step);
+}
+
+namespace {
+constexpr uint8_t kConditions[kNumConditions][2] = {{1, 1}, {1, 2}, {2, 2}, {1, 4}, {2, 4}, {3, 4}, {4, 4}};
+}
+
+int ConditionOf(const SeqStep& step) {
+    for (int i = 0; i < kNumConditions; ++i)
+        if (step.condA == kConditions[i][0] && step.condB == kConditions[i][1]) return i;
+    return 0;
+}
+
+void SetCondition(SeqStep& step, int condition) {
+    condition = std::max(0, std::min(kNumConditions - 1, condition));
+    step.condA = kConditions[condition][0];
+    step.condB = kConditions[condition][1];
+}
+
 const char* LockName(EngineId engine, int slot) {
     static constexpr const char* const kMixer[] = {"LEVEL", "PAN", "SEND B"};
     if (slot < kNumParams) return ParamName(engine, slot);
@@ -191,6 +214,62 @@ bool DoublePattern(SeqTrackPattern& track) {
     track.euclidK = uint8_t(ClampInt(int(track.euclidK), 0, len) * 2);  // the same steps again
     track.euclidRotate = uint8_t(track.euclidRotate % len);
     return true;
+}
+
+bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
+    if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate) return false;
+    for (int i = 0; i < kSeqSteps; ++i) {
+        const SeqStep &x = a.steps[i], &y = b.steps[i];
+        if (x.note != y.note || x.velocity != y.velocity || x.prob != y.prob || x.gate != y.gate || x.condA != y.condA ||
+            x.condB != y.condB || x.ratchet != y.ratchet || x.active != y.active)
+            return false;
+        for (int l = 0; l < kStepLocks; ++l)
+            if (x.locks[l].slot != y.locks[l].slot || x.locks[l].value != y.locks[l].value) return false;
+    }
+    return true;
+}
+
+bool NudgePattern(SeqTrackPattern& track, int steps) {
+    const int len = ClampInt(int(track.length), 1, kSeqSteps);
+    const SeqTrackPattern before = track;
+    for (int i = 0; i < len; ++i) track.steps[(i + steps + len) % len] = before.steps[i];
+    if (SamePattern(track, before)) return false;
+    if (track.euclidK > 0) track.euclidRotate = uint8_t((track.euclidRotate % len + steps + len) % len);
+    return true;
+}
+
+bool TransposePattern(SeqTrackPattern& track, int semitones) {
+    bool any = false;
+    for (const SeqStep& step : track.steps) {
+        if (!step.active) continue;
+        const int note = int(step.note) + semitones;
+        if (note < 0 || note > 127) return false;
+        any = true;
+    }
+    for (SeqStep& step : track.steps)
+        if (step.active) step.note = uint8_t(int(step.note) + semitones);
+    return any;
+}
+
+bool ClearNotes(SeqTrackPattern& track) {
+    bool any = false;
+    for (SeqStep& step : track.steps) {
+        any |= step.active;
+        step.active = false;
+        step.condA = step.condB = 1;
+        step.ratchet = 1;
+    }
+    track.euclidK = 0;
+    return any;
+}
+
+bool ClearAllLocks(SeqTrackPattern& track) {
+    bool any = false;
+    for (SeqStep& step : track.steps) {
+        any |= LockCount(step) > 0;
+        ClearLocks(step);
+    }
+    return any;
 }
 
 const char* SeqParamName(int slot) {
@@ -502,9 +581,42 @@ bool SceneUsed(const SceneSlot& scene) {
     return used;
 }
 
+void MoveScene(SceneSlot (&scenes)[kNumScenes], int from, int to) {
+    if (from < to)
+        std::rotate(scenes + from, scenes + from + 1, scenes + to + 1);
+    else
+        std::rotate(scenes + to, scenes + from, scenes + from + 1);
+}
+
+int MovedScene(int index, int from, int to) {
+    if (index == from) return to;
+    if (index > from && index <= to) return index - 1;
+    if (index < from && index >= to) return index + 1;
+    return index;
+}
+
+bool SceneIsWhatPlays(const PatternBankSummary& bank, int scene, uint8_t mutedTracks) {
+    if ((bank.sceneFilledMask >> scene & 1) == 0 || bank.sceneMuted[scene] != mutedTracks) return false;
+    for (int t = 0; t < kNumTracks; ++t)
+        if ((bank.scenePattern[scene][t] & 3) != (bank.activePat[t] & 3)) return false;
+    return true;
+}
+
+int FreeSceneForCopy(const PatternBankSummary& bank) {
+    // An empty scene that plays, or is about to, must not get other contents.
+    const auto free = [&bank](int i) {
+        return (bank.sceneFilledMask >> i & 1) == 0 && i != bank.activeScene && i != bank.queuedScene;
+    };
+    for (int i = bank.editScene + 1; i < kNumScenes; ++i)
+        if (free(i)) return i;
+    for (int i = bank.editScene - 1; i >= 0; --i)
+        if (free(i)) return i;
+    return -1;
+}
+
 const char* SceneParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "SCENE", "BARS", "IN SONG", "CHANGE AT", "TRACK", "PATTERN", "MUTED", "",
+        "SCENE", "BARS", "IN SONG", "CHANGE AT", "TRACK", "PATTERN", "MUTED", "MOVE TO",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
@@ -514,6 +626,7 @@ float SceneEncoderValue(int slot, const PatternBankSummary& bank, int track) {
     const int scene = bank.editScene & (kNumScenes - 1);
     switch (slot) {
         case kSceneSelect:
+        case kSceneMove:
             return float(scene) / float(kNumScenes - 1);
         case kSceneBars:
             return float(ClampInt(bank.sceneBars[scene], 1, kMaxSceneBars) - 1) / float(kMaxSceneBars - 1);
@@ -538,6 +651,7 @@ void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char*
     const int scene = bank.editScene & (kNumScenes - 1);
     switch (slot) {
         case kSceneSelect:
+        case kSceneMove:
             std::snprintf(text, size, "%d", scene + 1);
             break;
         case kSceneBars:
@@ -585,7 +699,7 @@ float PatternOverlayEncoderValue(int slot, const PatternState& pat, const Patter
         case 2:
             return Clamp01(bank.mutateAmount);
         case 3:
-            return bank.hasUndo ? 1.0f : 0.0f;
+            return bank.undoCount == 0 ? 0.0f : float(bank.undoCount) / float(bank.undoCount + bank.redoCount);
         case 4:
             return Clamp01(float(bank.activeScene) / float(kNumScenes - 1));
         case 5:
@@ -617,7 +731,10 @@ void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternB
             std::snprintf(text, size, "%d%%", int(Clamp01(bank.mutateAmount) * 100.0f + 0.5f));
             break;
         case 3:
-            std::snprintf(text, size, "%s", bank.hasUndo ? "READY" : "NONE");
+            if (bank.redoCount > 0)
+                std::snprintf(text, size, "%d BACK", int(bank.redoCount));
+            else
+                std::snprintf(text, size, "%s", bank.undoCount > 0 ? "READY" : "NONE");
             break;
         case 4:
             std::snprintf(text, size, "S%d", int(bank.activeScene & 7u) + 1);

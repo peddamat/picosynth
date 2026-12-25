@@ -513,6 +513,7 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.dupHeld != lastSentPanel_.dupHeld ||
                        state.activePat != lastSentPanel_.activePat ||
                        state.activeScene != lastSentPanel_.activeScene ||
+                       std::memcmp(state.keys, lastSentPanel_.keys, sizeof state.keys) != 0 ||
                        std::memcmp(state.knobNames, lastSentPanel_.knobNames, sizeof state.knobNames) != 0 ||
                        state.songChain != lastSentPanel_.songChain ||
                        state.brain.root != lastSentPanel_.brain.root ||
@@ -1193,7 +1194,13 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     lights("],\"lights\":{\"buttons\":\"", lights_.buttons, int(Button::Last) + 1);
     lights("\",\"pads\":\"", lights_.pads, 16);
     lights("\",\"strip\":\"", lights_.strip, kStripLights);
-    out += "\"},\"encoders\":[";
+    out += "\"},\"keys\":[";
+    for (int i = 0; i < kActionKeys; ++i) {
+        out += i > 0 ? ",\"" : "\"";
+        AppendJsonEscaped(out, panel_.keys[i].name);
+        out.push_back('"');
+    }
+    out += "],\"encoders\":[";
 
     for (int i = 0; i < kNumEncoders; ++i) {
         const float v = std::isfinite(panel_.encoders[i]) ? panel_.encoders[i] : 0.0f;

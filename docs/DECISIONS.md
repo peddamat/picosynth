@@ -143,8 +143,7 @@ changed, and the owner approved the plan with them on 20 December 2026.
   power leaves the old project or the new one, never half of one.
 - **A bundle plays without being unpacked.** Its files are found like moved ones, by path and checksum. Copying them to
   `SAMPLES` would take twice the space, and could collide with other files of the same name.
-- **Only a saved project becomes a bundle**, so the two never differ under one name. `DUPLICATE` makes it, because that
-  button already means copying and had no use in the `FILE` screen.
+- **Only a saved project becomes a bundle**, so the two never differ under one name.
 - **The audio thread switches patterns and scenes, not the input thread.** The input thread sees a step only after it
   has started, so it hands over the next patterns early, with the step they start at (`PatternSwitch`). Before that, a
   note on the first step of a new pattern came a whole bar late.
@@ -209,7 +208,8 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **`AUTO` writes while a knob is held**, not only while it moves, so an old recording can be flattened. Knobs that
   do not report touch count as let go 300 ms after the last movement.
 - **With `EVENTS` on, knobs edit the selected step** and `AUTO` does not record.
-- **`ERASE` + a knob does not turn it.** Clearing a pattern or a step with `ERASE` also clears its locks.
+- **`ERASE` + a knob does not turn it.** It clears that knob in the whole pattern, or while knobs are locked to one
+  step, only there. Clearing a pattern or a step with `ERASE` also clears its locks.
 - **Version 1 projects keep one lock in the `step` line** and all of them in an extra `locks` line if there are more.
   The oldest ones can contain locks on steps without a note. They did nothing then, so
   they are dropped when loading.
@@ -270,6 +270,104 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   were not on the screen. With `DUPLICATE` held, they copied to the pattern of the pad below. Now they do nothing.
 - **`SHIFT` + `<` or `>` is made an octave in `App`**, not in the MK3 decoder, so the web page does the same.
 
+## Action keys (Milestone 11b, 24 December 2026)
+
+- **One table says what the four keys above the right screen do** (`src/ui/Actions.cpp`). The screens, the lights, the
+  simulator, the web page and `App` all ask it, so a key never does something else than its name.
+- **A page with actions of its own loses `PLAY`, `ENGINE` and `MUTE`** on these keys. All three have a button of their
+  own, and a mixed row would change its meaning from page to page.
+- **The names change while `SHIFT` is held.** Only pages with a second row do that. On the others `SHIFT` changes nothing.
+- **Only what cannot be undone asks.** `OPEN` asks if something is not saved, `MIX` if it would replace a pattern with
+  steps. The key blinks, and the same key again means yes. Any other button, pad or knob means no. Notes from a MIDI
+  keyboard and `SHIFT` do not count, and there is no time limit, because a blinking key cannot be overlooked.
+- **`MIX` left `SHIFT` + `DUPLICATE`**, which becomes `DOUBLE` in 11d. That one replaced a pattern without asking, and
+  did nothing if the target was the current pattern. Now that works, and `SHIFT` + pad 1 undoes it.
+- **`DUPLICATE` no longer makes a bundle.** On the `FILE` page it now does the same as everywhere else.
+
+## Step page (Milestone 11c, 24 December 2026)
+
+- **A hit on an empty step adds it at once**, so that it is heard in time. Only a hit on an existing step has to wait for
+  the release, because until then it could be the start of holding it.
+- **Short means less than 250 ms with no knob touched or turned.** Then the step is removed. Holding longer opens the page and
+  keeps the step, also if nothing was turned, because looking at a step must not delete it. Without this delay the
+  page would flash at every hit.
+- **The first turn is already about the step.** A turn or touch opens the page without waiting.
+- **In `SOUND`, `SAMPLER` and `MIX / FX` the page stays closed.** Their knobs are the ones to lock, and they show the
+  value of the held step. In `SEQ` or on top of another page, the Step page opens and goes away with the pad.
+- **With several pads down, the page is about the last one.** After its release it is about the one before. Another
+  track, pattern or project ends the hold, and nothing is removed.
+- **`EVENTS` has two parts, the page and the locking.** Another page covers the first but not the second, because locking
+  a filter means going to `SOUND`. `EVENTS` then brings the page back, and pressed on the page or with `DONE` it ends both.
+  `STEP` also ends it, because the pads are for the steps again.
+- **On the page that stays open, step pads turn into note pads**, in the mode used before `STEP`. The pad with the step's
+  note is bright. Its lights follow, so `STEP` is not lit then. In `CHORDS` the step gets the first note.
+- **`PASTE` and `CLEAR` do not ask**, because `SHIFT` + pad 1 undoes them.
+- **Repeats are drawn inside one step**, unlike in the drawing. That is how they sound: the note length can only make
+  them shorter.
+- **A click on a step on the screen still switches it at once.** A mouse has no second hand to turn a knob with.
+
+## Printed words (Milestone 11d, 24 December 2026)
+
+- **`SHIFT` + a button or pad does what is printed on it, or nothing.** So `SHIFT` + `VARIATION` (printed: Navigate) no
+  longer undoes, and `SHIFT` + `ERASE` (Replace) no longer clears the pattern. Pads 1 and 9 do that. It works on every
+  page and in every pad mode. `PERFORM`, `ERASE` and `DUPLICATE` come first if they are held too.
+- **One table has the words and functions of the pads** (`src/ui/ShiftPads.cpp`). `App` and the lights use it, and
+  `web_test` compares it with the words on the web page. A pad is lit if it would change something now. To find that out,
+  the edit is tried on a copy, so light and function cannot disagree.
+- **Undo covers every change to a pattern.** A single step that was hit by mistake is the most common one. With only the
+  large edits, undo would also have thrown away the steps entered since then.
+- **Nothing that edits a pattern has to know about undo.** `App::KeepHistory` compares the patterns after each event, and
+  so also finds what a later feature changes. It only compares after `PublishPattern`.
+- **A knob turn is one change**, until it rests for a second. So is everything recorded with `REC` or `AUTO` until that
+  is turned off or the sequencer stops. 16 changes are kept for each track, about 18 KB. Projects do not store them.
+- **The `UNDO` knob on the `PATTERN` page goes through the history**, left to undo and right to redo. Before, any turn
+  undid.
+- **`Clear` leaves the locks, `Clear Auto` leaves the notes.** They are two words on the MK3. A lock on a step without a note
+  still moves its knob.
+- **Transposing moves all notes or none.** At the end of the MIDI range, some notes would otherwise stop and change the
+  melody. Steps that are off keep their note. On a drum track it changes the drums, because their notes are the drums.
+- **`Nudge` moves whole steps**, with their locks and lengths. The first and last step join. A Euclidean pattern keeps
+  its knobs, because `ROTATE` moves along.
+- **`Copy` takes a pattern to any track or slot.** On the Step page it takes the step, like the key there. `Clear` is about
+  the pattern there too, because the key `CLEAR` already does the step.
+
+## Song page (Milestone 11e, 24 December 2026)
+
+- **The number of a scene is its place in the song.** Pads, knobs, screen and project file agree without a second list,
+  and older versions play the file in the same order. The price: after `MOVE TO`, some pads have another scene.
+- **Moving a scene changes nothing that is heard.** The scene that plays, the one that waits and the chosen one keep
+  their contents and get their new number, and the song goes on after the new place.
+- **`COPY` puts the copy right after the original**, because the next part of a song is often a variation of the last
+  one. It needs an unused scene, so nothing is replaced and there is no question. The copy becomes the chosen one.
+- **`STORE NOW` and `CLEAR` ask for a second press if the scene is in use**, because scenes have no undo. `DUPLICATE` and
+  `ERASE` + pad do not ask: two hands are not an accident. When the song moves on, the question is over, because the
+  chosen scene can be another one now.
+- **The width of a card grows with its bars, but not in proportion.** Otherwise a scene of one bar next to one of 64
+  could not be read. The green line shows how far the scene is, not the time in seconds.
+- **The 4D encoder chooses a scene without playing it, and a push plays it.** Before, it changed the view underneath.
+- **A song also moves on with `CHANGE AT` = `OFF`**, at a bar line. Before, it stayed in its scene for ever. `OFF` is about
+  what one changes by hand.
+- **`SELECT` opens the Song page**, and on it and the `PATTERN` page it is the same switch as `SONG`.
+
+## Last song and older versions (Milestone 11f, 24 December 2026)
+
+- **`.last` in the project folder holds the name of the project** that was last opened or saved. It is with the projects,
+  so another card continues with its own song. It is only written when the name changes.
+- **If the last project cannot be opened, the `FILE` page opens and says why.** An empty groovebox without a word would
+  look like a lost song. The project is then the chosen one in the list, so `VERSIONS` leads to its older saves.
+- **`--new` and `--wav` do not continue.** Tests of the UI need a known start, and a given file must not be replaced.
+- **`NEW` is silent**: no notes and no scenes, and every track has the first engine. The pattern after a start without a last
+  project stays, because it shows at once that the sound works.
+- **`NEW` does not forget the last project.** The next start opens it again, unless the new one was saved.
+- **`OPEN COPY` gives a project without a file.** `SAVE` then makes a new one, so neither the project nor its history
+  changes. It asks for a second press if something is not saved, because that is in no file.
+- **All saves are read when the page opens**, about 40 KB each, and freed when it closes. Turning the knob then compares at
+  once, and what opens is what was shown, even if a save has moved the files since.
+- **Now is compared as text that was read again**, because a project file rounds its numbers. Otherwise, a knob could be
+  different from itself. The comparison repeats twice a second, because one can go on playing on this page.
+- **A line for the song below the tracks**, which is not in the drawing. Without it, a save with other scenes or another
+  tempo would say `same` eight times.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is
@@ -305,8 +403,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
   buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
-- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
-  another pattern into the slot drops it.
+- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it, unless
+  another pattern of the track was changed meanwhile. Copying another pattern into the slot drops it.
 
 ## Storing scenes (Milestone 3d)
 
