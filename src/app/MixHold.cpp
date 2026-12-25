@@ -32,6 +32,8 @@ void App::TakeSwitchedMutes() {
     planned_.mutes = false;
     planned_.muteStep = 0;
     planned_.silent = 0;
+    // A change made just before the bar may have crossed with the switch. This makes both sides agree again.
+    SyncTrackMutes();
 }
 
 void App::ToggleNow(int track, bool solo) {
