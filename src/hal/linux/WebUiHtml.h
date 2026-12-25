@@ -639,7 +639,7 @@ for (let i = 0; i < 8; i++) {
 
   well.addEventListener('pointerenter', () => {
     hoverEnc = i;
-    if (dragEnc < 0) send('ec:' + i + ':1');
+    if (dragEnc < 0) send('ec:' + i + ':2');  // only over it, not a touch
     renderEncoders();
   });
   well.addEventListener('pointerleave', () => {
@@ -668,7 +668,8 @@ for (let i = 0; i < 8; i++) {
     if (dragEnc !== i) return;
     if (well.hasPointerCapture(e.pointerId)) well.releasePointerCapture(e.pointerId);
     dragEnc = -1;
-    if (hoverEnc !== i) send('ec:' + i + ':0');
+    send('ec:' + i + ':0');
+    if (hoverEnc === i) send('ec:' + i + ':2');
     renderEncoders();
   };
   well.addEventListener('pointerup', endDrag);

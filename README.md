@@ -56,7 +56,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
-| `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |

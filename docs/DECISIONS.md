@@ -434,3 +434,5 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   was heard. The lower half now closes it completely. `DAISY DRUM` has no pitch bend, so no vibrato either.
 - **`LOCK` covers every knob**, also those of `MIX / FX` and the macros, and the screen shows that it is on. A track with
   another engine than before keeps it, and the locked knobs of the old one wait there.
+- **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
+  less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.

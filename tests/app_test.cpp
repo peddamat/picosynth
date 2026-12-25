@@ -1765,6 +1765,7 @@ struct AppProbe {
     static void TestSong(const std::string& folder);
     static void TestLock(const std::string& folder);
     static void TestArrows(const std::string& folder);
+    static void TestKnobTap(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -2612,6 +2613,38 @@ void monad::AppProbe::TestArrows(const std::string& folder) {
     CHECK(m.octave == octave + 1 && m.track == 1);
 }
 
+// A tap on the knob that chooses the project is the same as OPEN.
+void monad::AppProbe::TestKnobTap(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::File, PadMode::Pad, 1}, folder);
+    App& app = *probe.app;
+    app.savedProject_ = "something else";  // so that opening asks first
+    const auto asks = [&] { return Action(int(app.model_.asked)) == Action::OpenProject; };
+    const auto tap = [&](int knob, float turn, int ms = 0, float touch = 1.0f) {
+        probe.Send(InputEvent::Type::EncoderTouch, knob, touch);
+        if (turn != 0.0f) probe.Turn(knob, turn);
+        app.tap_.since -= std::chrono::milliseconds(ms);
+        probe.Send(InputEvent::Type::EncoderTouch, knob, 0.0f);
+    };
+    tap(0, 0.0f, 1000);
+    CHECK(!asks() && !app.projectBusy_, "a finger that rests");
+    tap(0, 0.05f);
+    CHECK(!asks() && !app.projectBusy_, "turned");
+    tap(1, 0.0f);
+    CHECK(!asks() && !app.projectBusy_, "another knob");
+    tap(0, 0.0f, 0, kHoverTouch);
+    CHECK(!asks() && !app.projectBusy_, "a mouse that passes over it");
+    tap(0, 0.0f);
+    CHECK(asks() && !app.projectBusy_, "unsaved changes");
+    tap(0, 0.0025f);
+    CHECK(!asks() && app.projectBusy_, "the second tap opens it");
+
+    AppProbe sound({View::Sound, Overlay::None, PadMode::Pad, 1}, folder);
+    sound.app->savedProject_ = "something else";
+    sound.Send(InputEvent::Type::EncoderTouch, 0, 1.0f);
+    sound.Send(InputEvent::Type::EncoderTouch, 0, 0.0f);
+    CHECK(sound.app->model_.asked == int(Action::None) && !sound.app->projectBusy_);
+}
+
 static void TestActionKeys() {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / ("monad_keys_app_test_" + std::to_string(std::random_device()()));
@@ -2714,6 +2747,7 @@ static void TestLights() {
     AppProbe::TestSong(folder.u8string());
     AppProbe::TestLock(folder.u8string());
     AppProbe::TestArrows(folder.u8string());
+    AppProbe::TestKnobTap(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

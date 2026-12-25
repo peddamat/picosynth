@@ -211,6 +211,7 @@ private:
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
+    void WatchKnobTap(const InputEvent& e);
     void LockKnobs();
     void RestoreKnobs();
     bool ArrowsTurnPages() const;
@@ -384,6 +385,14 @@ private:
     bool performHeld_ = false, performLatched_ = false;
     bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
     std::chrono::steady_clock::time_point performDown_{};
+    struct KnobTap {  // a knob that was touched and may be let go without turning it
+        int knob = -1;
+        float turned = 0.0f;
+        int project = 0;
+        Action asked = Action::None;
+        std::chrono::steady_clock::time_point since{};
+    };
+    KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;

@@ -17,6 +17,8 @@ namespace monad {
 
 using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
+constexpr auto kKnobTap = std::chrono::milliseconds(300);  // longer is a finger that rests on the knob
+constexpr float kKnobTapTurn = 0.01f;  // a finger that taps a knob moves it a little
 constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
 constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
@@ -712,6 +714,33 @@ void App::HandleStripTouch(float pos) {
             SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), uint8_t(note), vel});
         }
     }
+}
+
+// A tap on the knob that chooses a project opens it, so the hand can stay there.
+void App::WatchKnobTap(const InputEvent& e) {
+    const auto relaxed = std::memory_order_relaxed;
+    if (e.type == InputEvent::Type::EncoderTurn) {
+        if (e.index == tap_.knob) tap_.turned += std::fabs(e.value);
+        return;
+    }
+    if (e.type != InputEvent::Type::EncoderTouch) {
+        tap_.knob = -1;
+        return;
+    }
+    if (e.value > 0.5f) {
+        tap_ = {};
+        if (e.value > kHoverTouch && Overlay(model_.overlay.load(relaxed)) == Overlay::File)
+            tap_ = {e.index, 0.0f, selectedProject_, Action(model_.asked.load(relaxed)), Clock::now()};
+        return;
+    }
+    const KnobTap tap = tap_;
+    tap_ = {};
+    if (tap.knob != 0 || e.index != 0 || tap.turned > kKnobTapTurn || selectedProject_ != tap.project ||
+        Clock::now() - tap.since > kKnobTap)
+        return;
+    // Moving the knob that little must not have answered the question about unsaved changes with no.
+    model_.asked.store(uint8_t(tap.asked), relaxed);
+    RunAction(Action::OpenProject);
 }
 
 void App::LockKnobs() {
@@ -2177,6 +2206,7 @@ static bool Declines(const InputEvent& e) {
 void App::Handle(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
+    WatchKnobTap(e);  // first, it looks at what was asked
     if (Declines(e)) model_.asked.store(uint8_t(Action::None), relaxed);
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
