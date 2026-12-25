@@ -2035,6 +2035,8 @@ struct AppProbe {
     static void TestKnobTap(const std::string& folder);
     static void TestAutomationPage(const std::string& folder);
     static void TestShiftPage(const std::string& folder);
+    static void TestSoundPage();
+    static void TestFiles();
     // As if SHIFT had been down for so long.
     void WaitShift(int ms) {
         for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
@@ -4494,7 +4496,7 @@ static void TestAudioFallback() {
 
 // With names of tests, only those run.
 // The sound page: a sound is put on the track to be heard, and only USE IT keeps it.
-static void TestSoundPage() {
+void AppProbe::TestSoundPage() {
     AppProbe probe;
     App& app = *probe.app;
     const auto knobs = [&] {
@@ -4588,7 +4590,7 @@ static void TestSoundPage() {
 }
 
 // MIDI export, and a pattern to a file and back into another track.
-static void TestFiles() {
+void AppProbe::TestFiles() {
     ProjectData project;
     SeqTrackPattern& pattern = project.tracks[0].patterns[0];
     pattern.steps[0].active = true;
@@ -4665,7 +4667,7 @@ int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", TestSoundPage}, {"files", TestFiles}, {"projects", TestProjects}, {"names", TestNames},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
