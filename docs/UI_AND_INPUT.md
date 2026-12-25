@@ -172,6 +172,7 @@ From the server:
 
 `/files` and everything below it is answered by `WebFiles`, on a thread of its own: `GET /files/list`,
 `GET /files/card/SAMPLES/...` and `PUT` of the same (`?replace=1` over an existing file).
+The list also removes what a power cut left of an upload (`.name.wav.tmp`).
 
 To the server, as text:
 

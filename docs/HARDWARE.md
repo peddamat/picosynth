@@ -249,7 +249,7 @@ verified against the owner's stock board. Our own image (`image/`) makes all of 
 | `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | `1M` |
 | Kernel `luckfox_rv1106_linux_defconfig` | No `PREEMPT`, `ondemand` governor; SDK has `HID` off, stock image lacked `SND_USB_AUDIO` and `/dev/hidraw*` | `CONFIG_PREEMPT=y`, `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, `CONFIG_SND_USB_AUDIO=y`, `CONFIG_HID=y`, `CONFIG_HIDRAW=y`, `CONFIG_USB_HID=y` |
 | Buildroot `luckfox_pico_defconfig` & overlays | Samba (`12 MB` RAM), Python3, camera `rkipc`, webbee, Wi-Fi firmware | Minimal rootfs without Samba/Python/camera/Wi-Fi |
-| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
+| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `otg` since 6b-8, `host` before (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
 | Already on | `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
 
 ## Sources

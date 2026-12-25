@@ -72,6 +72,7 @@ function put(folder, name, file, line) {
 
 // files: [path below the folder, File]
 async function upload(folder, files) {
+  if (busy) say('Wait until the upload is done, then choose them again', true);
   if (busy || !card) return;
   busy = true;
   log.textContent = '';
@@ -117,7 +118,8 @@ function show() {
     drop.ondrop = async e => {
       e.preventDefault();
       drop.classList.remove('over');
-      upload(folder, await dropped(e.dataTransfer.items));
+      try { upload(folder, await dropped(e.dataTransfer.items)); }
+      catch (error) { say('The browser cannot read what was dropped', true); }
     };
     const list = el('ul', {});
     for (const [name, bytes] of card[folder])

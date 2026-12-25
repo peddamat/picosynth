@@ -305,6 +305,18 @@ static void TestWebFiles() {
     const std::string own = "\r\nOrigin: http://localhost:" + std::to_string(port);
     CHECK(status(Ask(port, "PUT /files/card/SAMPLES/a.wav HTTP/1.1" + own, "x")) == 201);
 
+    // The power failed during an upload: the next list removes the rest of it, and nothing of the program.
+    const std::string whole = left();
+    fs::create_directories(root / "PROJECTS");
+    std::ofstream(root / "SAMPLES/drums/.snare.wav.tmp") << "half";
+    std::ofstream(root / "PROJECTS/.night.monad.tmp") << "half";
+    for (const char* name : {"PROJECTS/.recovery.tmp", "PROJECTS/.last", "PROJECTS/a.monad.tmp", "SAMPLES/._mac.wav"}) std::ofstream(root / name) << "keep";
+    CHECK(status(Ask(port, "GET /files/list HTTP/1.1")) == 200);
+    CHECK(!fs::exists(root / "SAMPLES/drums/.snare.wav.tmp") && !fs::exists(root / "PROJECTS/.night.monad.tmp"));
+    for (const char* name : {"PROJECTS/.recovery.tmp", "PROJECTS/.last", "PROJECTS/a.monad.tmp", "SAMPLES/._mac.wav"})
+        CHECK(fs::remove(root / name), "%s", name);
+    CHECK(left() == whole, "%s", left().c_str());
+
     // The card is full before the end, although there was room at the start.
     rlimit before {};
     CHECK(::getrlimit(RLIMIT_FSIZE, &before) == 0);
