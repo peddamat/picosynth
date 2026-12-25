@@ -10,6 +10,7 @@
 #include "ui/EraseView.h"
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
+#include "ui/MissingView.h"
 #include "ui/MixView.h"
 #include "ui/MuteView.h"
 #include "ui/NameView.h"
@@ -321,6 +322,24 @@ Key VersionKey(const UiState& s) {
 uint64_t VersionTracksKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.tracks); }
 uint64_t VersionSongKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.song); }
 
+uint64_t MissingListKey(const UiState& s, int) {
+    const MissingState& m = sampler::StateOf(s).missing;
+    Key k;
+    k.Add(s.track).Add(m.count).Add(m.selected);
+    for (int i = 0; i < m.count; ++i)
+        k.Add(m.files[i].name).Add(m.files[i].tracks).Add(m.files[i].changed).Add(m.files[i].failed);
+    return k;
+}
+uint64_t MissingChoicesKey(const UiState& s, int) {
+    const SamplerState& p = sampler::StateOf(s);
+    const MissingState& m = p.missing;
+    Key k;
+    k.Add(s.track).Add(m.count).Add(m.listRead).Add(m.loading).Add(m.message).Add(m.choiceCount).Add(m.choice)
+        .Add(p.browser.preview).Add(p.browser.message);
+    for (int i = 0; i < m.choiceCount; ++i) k.Add(m.choices[i].name).Add(m.choices[i].bytes);
+    return k;
+}
+
 uint64_t NameFieldKey(const UiState& s, int) {
     const NameState& n = sampler::StateOf(s).naming;
     return Key().Add(s.track).Add(n.text).Add(n.place);
@@ -493,6 +512,10 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<versions::TitleOf, NoKnob>(1, {{versions::kTracks, versions::DrawTracks, VersionTracksKey, 0},
                                                 {versions::kSong, versions::DrawSong, VersionSongKey, 0}}),
     };
+    static const Page missingPages[2] = {
+        MakePage<missing::TitleOf, missing::KnobOf>(0, {{missing::kList, missing::DrawList, MissingListKey, 0}}),
+        MakePage<missing::TitleOf, missing::KnobOf>(1, {{missing::kChoices, missing::DrawChoices, MissingChoicesKey, 0}}),
+    };
     static const Page namePages[2] = {
         MakePage<naming::TitleOf, naming::KnobOf>(0, {{naming::kField, naming::DrawField, NameFieldKey, 0},
                                                       {naming::kStrip, naming::DrawStrip, NameStripKey, 0}}),
@@ -594,6 +617,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Erase: break;  // above
         case Overlay::Snapshot: return snapshotPages[screen];
         case Overlay::Automation: return automationPages[screen];
+        case Overlay::Missing: return missingPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -620,6 +644,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Erase: return erase::KnobOf;
         case Overlay::Snapshot: return snapshot::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
+        case Overlay::Missing: return missing::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

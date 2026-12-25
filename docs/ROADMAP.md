@@ -23,13 +23,14 @@ Each task should keep all tests passing and add tests of its own.
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11g and 11i to 11m are done, 11h is next |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done.** 11a to 11m of `UI_PLAN.md`. To be tried on the MK3 (section 5 there) |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
-3. **11h**, the last task of `docs/UI_PLAN.md`. It needs no hardware.
+3. **11 on the real MK3**: the owner tries the pages, buttons and lights, with the questions in section 5 of `docs/UI_PLAN.md`.
+   All tasks of that milestone are written.
 4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
@@ -287,7 +288,7 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
 
 Plan, decisions, tasks 10a to 10i and mockups are in `docs/PRESETS.md`.
 
-## Milestone 11: Subscreens for the MK3 (approved, one PR per task)
+## Milestone 11: Subscreens for the MK3 (done, to be tried on the MK3)
 
 Rules, decisions, tasks 11a to 11m and drawings are in `docs/UI_PLAN.md`.
 

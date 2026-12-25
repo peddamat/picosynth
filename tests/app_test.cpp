@@ -67,6 +67,7 @@ struct QueueMk3 final : Mk3Backend {
     std::atomic<bool> automation{false}, playing{false}, macroAssign{false};
     std::atomic<float> knob[8]{};
     std::atomic<int> scene{-1}, pattern{-1}, muted{-1}, scenesSeen{0};
+    std::atomic<int> missing{0}, listDown{0};
     std::atomic<int> key[kActionKeys]{};
 
     void Push(InputEvent::Type type, int index, float value) {
@@ -114,6 +115,8 @@ struct QueueMk3 final : Mk3Backend {
         scene = p.activeScene;
         pattern = p.activePat;
         muted = p.mutedTracks;
+        missing = p.missingTracks;
+        listDown = p.listDown;
         for (int i = 0; i < kActionKeys; ++i) key[i] = p.keys[i].state;
         scenesSeen |= 1 << p.activeScene;
     }
@@ -589,6 +592,11 @@ static void TestProjectSamples() {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             return false;
         });
+        // gone.wav is not there, so the page for missing files opens over the list, once all files are read. FILE goes back.
+        waitFor("the page for missing files", [&] { return mk3.overlay == int(Overlay::Missing); });
+        mk3.Press(Button::File);
+        waitFor("the list again", [&] { return mk3.overlay == int(Overlay::File); });
+        mk3.Press(Button::Track1);  // the page had selected the track of the file, and engines are those of the selected one
         use(mk3);
         app->Stop();
         running = false;
@@ -597,7 +605,6 @@ static void TestProjectSamples() {
 
     // A single push loads another project, although the first one knows more about its files now.
     withProject([&](QueueMk3& mk3) {
-        std::this_thread::sleep_for(std::chrono::seconds(1));  // all files have arrived, or failed to
         mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
         mk3.Press(Button::NavPush);
         waitFor("the other project, without a question", [&] { return mk3.engine == int(EngineId::Plaits); });
@@ -626,6 +633,169 @@ static void TestProjectSamples() {
             return true;
         });
     });
+    fs::remove_all(folder);
+}
+
+// The last song opens at the start with a renamed, a replaced and a lost file. The page offers what looks alike,
+// plays it, and what is chosen or skipped is what SAVE writes.
+static void TestMissingFiles() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_missing_test_" + std::to_string(std::random_device()()));
+    const fs::path samples = folder / "samples", projects = folder / "projects";
+    fs::create_directories(samples / "old");
+    fs::create_directories(samples / "breaks");
+    fs::create_directories(projects);
+    const auto textOf = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto check = [&](const std::string& bytes) {
+        char text[64];
+        std::snprintf(text, sizeof text, "bytes=%d crc32=%08x", int(bytes.size()), unsigned(Crc32(0, bytes.data(), bytes.size())));
+        return std::string(text);
+    };
+    WriteLevelWav(samples / "old" / "amen_break.wav", 12000, 400000);  // breaks/amen.wav under another name
+    WriteLevelWav(samples / "amen_165.wav", -12000, 300000);
+    WriteLevelWav(samples / "snare.wav", 100, 100);
+    WriteLevelWav(samples / "breaks" / "replaced.wav", 200, 1000);  // no longer the file of the project
+    const std::string amen = check(textOf(samples / "old" / "amen_break.wav"));
+    const std::string replaced = check(textOf(samples / "breaks" / "replaced.wav"));
+    const std::string before = check("something else"), rhodes = check("a sound font");
+    const std::string lost = "file 6 path=\"keys/rhodes.sf2\" mono=off " + rhodes + "\n";
+    std::ofstream(projects / "a.monad", std::ios::binary)
+        << "monad-project 2\ntrack 1 engine=sampler\nfile 1 path=\"breaks/replaced.wav\" " << before
+        << "\ntrack 2 engine=sampler\nfile 2 path=\"breaks/amen.wav\" " << amen
+        << "\ntrack 5 engine=sampler\nfile 5 path=\"breaks/amen.wav\" mono=on " << amen
+        << "\ntrack 6 engine=soundfont\n" << lost << "end\n";
+    std::ofstream(projects / ".last", std::ios::binary) << "a.monad";
+
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder(samples.u8string());
+    app->SetProjectFolder(projects.u8string());
+    app->SetContinueLast(true);
+    std::atomic<bool> running{true};
+    std::atomic<float> loudest{0.0f};
+    std::atomic<int> blocks{0};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            float level = 0.0f;
+            for (float v : out)
+                if (std::fabs(v) > std::fabs(level)) level = v;
+            loudest = level;
+            ++blocks;
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 5000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s (page %d, missing %d, track %d)", what, mk3.overlay.load(), mk3.missing.load(),
+              mk3.track.load());
+    };
+    const auto pageIs = [&](Overlay o) { return [&mk3, o] { return mk3.overlay == int(o); }; };
+    const auto silent = [&](const char* what) {
+        waitFor(what, [&] {
+            const int from = blocks;
+            while (blocks < from + 40) {
+                if (std::fabs(loudest.load()) > 0.001f) return false;
+                std::this_thread::sleep_for(std::chrono::microseconds(100));
+            }
+            return true;
+        });
+    };
+    const auto shifted = [&](Button b) {
+        mk3.Press(Button::Shift);
+        mk3.Press(b);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    };
+    int saves = 0;
+    const auto save = [&] {
+        char name[32];
+        std::snprintf(name, sizeof name, "PROJECT_%03d.monad", ++saves);
+        if (mk3.overlay != int(Overlay::File)) mk3.Press(Button::File);
+        waitFor("the file page", pageIs(Overlay::File));
+        shifted(Button::NavPush);  // saves as new
+        waitFor(name, [&] { return fs::exists(projects / name); });
+        return textOf(projects / name);
+    };
+
+    // By itself, with the first file selected and its track.
+    waitFor("the page", pageIs(Overlay::Missing));
+    waitFor("the groups", [&] { return mk3.missing == 0x33; });
+    CHECK(mk3.track == 0, "%d", mk3.track.load());
+
+    // The replaced file: skip it. The old name and checksum stay in the project.
+    mk3.Press(Button(int(Button::Action1) + 1));
+    waitFor("the next file", [&] { return mk3.missing == 0x32 && mk3.track == 1; });
+
+    // The amen: the file of the right size is first. Another choice is heard, and both are.
+    waitFor("choices", [&] { return mk3.listDown == 1; });
+    mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    waitFor("the second choice", [&] { return loudest < -0.05f; });
+    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    waitFor("the first choice", [&] { return loudest > 0.05f; });
+    // Leaving the page stops it. The way back is a tap on the second knob of the FILE page.
+    mk3.Press(Button::ViewSound);
+    waitFor("the view", pageIs(Overlay::None));
+    silent("the preview stops with the page");
+    CHECK(mk3.missing == 0x32);
+    const auto tapBack = [&] {
+        if (mk3.overlay != int(Overlay::File)) mk3.Press(Button::File);  // a second press would close it
+        waitFor("the file page", pageIs(Overlay::File));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        mk3.Push(InputEvent::Type::EncoderTouch, 1, 1.0f);
+        mk3.Push(InputEvent::Type::EncoderTouch, 1, 0.0f);
+        waitFor("the page again", pageIs(Overlay::Missing));
+    };
+    tapBack();
+    // All of them again, also the skipped one.
+    waitFor("all three", [&] { return mk3.missing == 0x33 && mk3.track == 0; });
+    mk3.Press(Button(int(Button::Action1) + 1));
+    waitFor("the amen", [&] { return mk3.missing == 0x32 && mk3.track == 1; });
+
+    // One choice settles both tracks that want this file.
+    mk3.Press(Button::Action1);
+    waitFor("the last file", [&] { return mk3.missing == 0x20 && mk3.track == 5; });
+    CHECK(mk3.overlay == int(Overlay::Missing));
+
+    // The last entry leads to the browser, for the track of the file.
+    mk3.Press(Button::Action1);  // nothing has a name like it, so this is the only entry
+    waitFor("the browser", pageIs(Overlay::Browser));
+    CHECK(mk3.track == 5 && mk3.missing == 0x20);
+    tapBack();  // with the skipped one again
+    waitFor("both", [&] { return mk3.missing == 0x21 && mk3.track == 0; });
+    mk3.Press(Button(int(Button::Action1) + 1));
+    waitFor("the lost one again", [&] { return mk3.missing == 0x20 && mk3.track == 5; });
+    mk3.Press(Button(int(Button::Action1) + 1));
+    waitFor("the page to close", [&] { return mk3.overlay == int(Overlay::None) && mk3.missing == 0; });
+
+    const std::string saved = save();
+    for (const std::string& line : {"file 1 path=\"breaks/replaced.wav\" mono=off " + before + "\n",
+                                    "file 2 path=\"old/amen_break.wav\" mono=off " + amen + "\n",
+                                    "file 5 path=\"old/amen_break.wav\" mono=on " + amen + "\n", lost})
+        CHECK(saved.find(line) != std::string::npos, "%s not in\n%s", line.c_str(), saved.c_str());
+
+    // The replaced file is taken on purpose: choose it, and the project keeps its checksum.
+    tapBack();
+    waitFor("the replaced one", [&] { return mk3.missing == 0x21 && mk3.track == 0 && mk3.listDown == 1; });
+    mk3.Press(Button::Action1);
+    waitFor("the lost one", [&] { return mk3.missing == 0x20; });
+    mk3.Press(Button(int(Button::Action1) + 2));  // SKIP ALL
+    waitFor("the page to close", [&] { return mk3.overlay == int(Overlay::None) && mk3.missing == 0; });
+    const std::string accepted = save();
+    for (const std::string& line : {"file 1 path=\"breaks/replaced.wav\" mono=off " + replaced + "\n", lost})
+        CHECK(accepted.find(line) != std::string::npos, "%s not in\n%s", line.c_str(), accepted.c_str());
+
+    // NEW drops all of it.
+    mk3.Press(Button(int(Button::Action1) + 2));
+    waitFor("an empty project", [&] { return mk3.engine != int(EngineId::Sampler) && mk3.engine != int(EngineId::SoundFont); });
+    CHECK(mk3.missing == 0);
+    app->Stop();
+    running = false;
+    audio.join();
     fs::remove_all(folder);
 }
 
@@ -1774,6 +1944,18 @@ struct AppProbe {
         app->PublishPattern();
         app->KeepHistory(nullptr);
         app->PublishMacros();
+        if (s.overlay == Overlay::Missing) {  // two files that are not there, and in one variant two that look like them
+            std::strcpy(app->sources_[0].file, "amen.wav");  // the track that the variant has its steps on
+            std::strcpy(app->sources_[5].file, "rhodes.sf2");
+            if (s.variant == 1) {
+                std::strcpy(app->missingName_, "amen.wav");
+                std::strcpy(app->missingChoices_[0], "amen_1.wav");
+                std::strcpy(app->missingChoices_[1], "amen_2.wav");
+                app->missingCount_ = 2;
+            }
+            app->missingState_ = App::MissingCheck::Known;
+            app->ServiceMissing();
+        }
         if (s.overlay == Overlay::Snapshot) {  // the page is only there with a snapshot
             app->LockKnobs();
             app->SetLockActive(true);
@@ -1824,6 +2006,7 @@ struct AppProbe {
     static void TestCopyHold(const std::string& folder);
     static void TestEraseHold(const std::string& folder);
     static void TestMix(const std::string& folder);
+    static void TestMissingPage(const std::string& folder);
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -1862,6 +2045,7 @@ struct AppProbe {
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
+            a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
             a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
         // What LOCK has kept.
         float kept = 0.0f;
@@ -1887,6 +2071,64 @@ struct AppProbe {
     }
 };
 }  // namespace monad
+
+// The page for missing files opens by itself only over what was there when the project arrived.
+void monad::AppProbe::TestMissingPage(const std::string& folder) {
+    const auto project = std::make_unique<ProjectData>();
+    project->tracks[2].engine = EngineId::Sampler;
+    std::strcpy(project->tracks[2].file, "gone.wav");
+    std::fill(project->scenes, project->scenes + kNumScenes, EmptyScene());
+    for (const bool moved : {false, true}) {
+        AppProbe probe({View::Sound, Overlay::File, PadMode::Pad, 0}, folder);
+        App& app = *probe.app;
+        app.ApplyProject(*project);
+        app.ServiceMissing();  // the file is still being read
+        CHECK(app.model_.missing == 0 && app.model_.overlay == int(Overlay::File));
+        if (moved) probe.Press(Button::ViewSeq);
+        app.loads_[2].wanted = false;  // as if the loader had not found it
+        app.ServiceMissing();
+        CHECK(app.model_.missing == 0x04);
+        CHECK(app.model_.overlay == int(moved ? Overlay::None : Overlay::Missing), "%d", app.model_.overlay.load());
+        // It blinks with the beat, also while another track is selected.
+        probe.Press(Button::Track1);
+        app.ServiceMissing();
+        PanelState panel = probe.Panel();
+        const Button group = Button(int(Button::Track1) + 2);
+        CHECK(LightsFor(panel)[group].level == Light::Bright);
+        panel.beat = false;
+        CHECK(LightsFor(panel)[group].level == Light::Off);
+        if (!moved) {
+            // A held page lies over this one, and it is still there afterwards.
+            probe.Press(Button::Duplicate);
+            probe.WaitHeld(1000);
+            CHECK(probe.Panel().overlay == Overlay::Copy);
+            probe.Press(Button::Duplicate, false);
+            CHECK(app.model_.overlay == int(Overlay::Missing));
+            // A copied sound takes its missing file along. The selection stays, although track 1 comes first now.
+            probe.Press(Button(int(Button::Track1) + 2));
+            app.CopySoundTo(2, 0);
+            app.ServiceMissing();
+            CHECK(app.model_.missing == 0x05 && app.model_.track == 2);
+            CHECK(app.sampler_.missing.count == 1 && app.sampler_.missing.files[0].tracks == 0x05);
+            // The copy of a skipped one is skipped too.
+            probe.Press(Button(int(Button::Action1) + 1));
+            app.ServiceMissing();
+            CHECK(app.model_.overlay == int(Overlay::None) && app.model_.missing == 0);
+            app.CopySoundTo(2, 4);
+            app.ServiceMissing();
+            CHECK(app.model_.missing == 0 && app.sampler_.project.missing == 0x15);
+            // A sound without a file settles the track.
+            app.CopySoundTo(1, 2);
+            app.ServiceMissing();
+            CHECK(app.sampler_.project.missing == 0x11);
+        }
+        // Another project drops all of it.
+        app.ApplyProject(ProjectData{});
+        app.ServiceMissing();
+        CHECK(app.model_.missing == 0 && app.model_.overlay != int(Overlay::Missing));
+        CHECK(app.sampler_.missing.count == 0 && app.sampler_.project.missing == 0);
+    }
+}
 
 // A short press is about the selected track. While MUTE or SOLO is held, the pads are about all of them.
 void monad::AppProbe::TestMuteHold(const std::string& folder) {
@@ -4066,7 +4308,7 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Erase); ++o)
+        for (int o = 1; o <= int(Overlay::Missing); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -4091,6 +4333,7 @@ static void TestLights() {
     for (std::thread& thread : threads) thread.join();
     TestSceneLights(folder.u8string());
     AppProbe::TestMix(folder.u8string());
+    AppProbe::TestMissingPage(folder.u8string());
     AppProbe::TestStepPads(folder.u8string());
     AppProbe::TestStepPage(folder.u8string());
     AppProbe::TestShiftPads(folder.u8string());
@@ -4224,7 +4467,7 @@ int main(int argc, char** argv) {
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
-        {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
+        {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes}};
     for (const auto& test : tests) {

@@ -11,6 +11,8 @@ namespace monad {
 constexpr int kFileRows = 6;
 constexpr int kBrowserRows = 7;
 constexpr int kVersionRows = 7;  // now, the last save and the five before it
+constexpr int kMissingFiles = 8;  // one for each track at most
+constexpr int kSimilarFiles = 5;  // that are offered for one of them
 
 struct FileRow {
     char name[64] = {};
@@ -61,6 +63,7 @@ struct ProjectState {
     int selectedRow = 0;
     Track tracks[8];
     bool hasVersions = false;  // VERSIONS has a project to show
+    uint8_t missing = 0;       // tracks whose file is not there or not the same, once everything has been read
 };
 
 // The VERSIONS page: older saves, and what is different in the chosen one.
@@ -77,6 +80,25 @@ struct VersionState {
     Row rows[kVersionRows];
     char tracks[8][80] = {};  // what is different, empty if nothing
     char song[80] = {};       // the same for what belongs to no track
+};
+
+// The page for files that a project misses, see AppMissing.cpp.
+struct MissingState {
+    struct File {
+        char name[64] = {};    // as the project has it
+        uint32_t bytes = 0;    // 0 if the project does not say
+        uint8_t tracks = 0;    // bit per track that waits for this file
+        bool changed = false;  // a file of this name is loaded, but not the right one
+        bool failed = false;   // it is there, but cannot be loaded
+    };
+    int count = 0, selected = 0;
+    File files[kMissingFiles];
+    // For the selected file. The entry after them leads to the browser.
+    FileRow choices[kSimilarFiles];
+    int choiceCount = 0, choice = 0;
+    bool listRead = false;
+    bool loading = false;  // the chosen one is on its way
+    char message[32] = {};  // why it could not be loaded
 };
 
 struct SamplerState {
@@ -112,6 +134,7 @@ struct SamplerState {
     ProjectState project;
     VersionState versions;
     NameState naming;
+    MissingState missing;
 };
 
 }  // namespace monad

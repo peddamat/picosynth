@@ -1,7 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g and
-11i to 11m are done, 11h is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. All tasks, 11a to 11m, are
+done. Next comes trying it on the real MK3 (section 5).
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -69,7 +69,7 @@ table.
 | 11e | Song page | 11b | L | Done |
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Done |
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | Done |
-| 11h | Missing files | 11b | M | |
+| 11h | Missing files | 11b | M | Done |
 | 11i | Mute and solo, held | 11a | M | Done |
 | 11j | Copy and erase, held | 11a | M | Done |
 | 11k | Automation page | 11b | M | Done |
@@ -148,10 +148,12 @@ delete" in `docs/DECISIONS.md`.
 **Done when:** `sample_test` renames and deletes a project with its history, and refuses a name that exists or that
 Windows does not allow.
 
-### 11h. Missing files (`missing.png`)
+### 11h. Missing files (`missing.png`) (done)
 
 Opens after loading if a sample is missing or not the same file. Offers files with a similar name and plays them. Moved
-files are already found without it. The groups of these tracks blink until this is settled.
+files are already found without it. The groups of these tracks blink until this is settled. The keys are `USE THIS`,
+`SKIP` and `SKIP ALL`. A tap on the second knob of the `FILE` page leads back. The reasons are under "Missing files" in
+`docs/DECISIONS.md`.
 
 **Done when:** `app_test` loads a project with a renamed sample, chooses the new file and saves.
 

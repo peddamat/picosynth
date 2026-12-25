@@ -120,7 +120,8 @@ from those. The names of the first four knobs depend on the engine, as on the sc
   allowed, `..` is not. `crc32` is the one of ZIP files, over the whole file. Both numbers are optional, and
   projects without them get them with the next save.
 - **A moved sample is found again.** If the file is not at its path, or is another one, all subfolders are searched
-  for the same name with the same size and checksum. A renamed file is not found.
+  for the same name with the same size and checksum. A renamed file is not found this way. The page for missing files
+  offers it.
 - **A replaced sample is loaded, and reported.** The `FILE` screen says `NOT THE SAME FILE`. The project keeps the
   checksum of the original until a file is loaded on that track by hand.
 - **Saves keep history.** Before a project is replaced, it is copied to `.history` as number 1, and the older ones

@@ -179,6 +179,12 @@ void App::CopySoundTo(int from, int to) {
     loads_[to].unloadFirst = false;
     sources_[to] = sources_[from];
     trackFile_[to] = trackFile_[from];
+    // A file that is missing comes along, and so does whether it was skipped.
+    const auto like = [from, to](uint8_t tracks) {
+        return uint8_t((tracks & ~(1u << to)) | (unsigned(tracks >> from & 1) << to));
+    };
+    skipped_ = like(skipped_);
+    loadFailed_ = like(loadFailed_);
     if (sampler_.status == SamplerState::Status::Loading && sampler_.loadTrack == to)
         sampler_.status = SamplerState::Status::Idle;
 

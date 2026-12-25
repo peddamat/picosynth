@@ -27,6 +27,7 @@ struct PanelState {
     Overlay holding = Overlay::None;  // the page of MUTE, SOLO, DUPLICATE or ERASE while it is held
     uint8_t copyTargets = 0;          // DUPLICATE: tracks whose group button would change something
     int8_t copyAsks = -1;             // and the one that waits for a second press
+    uint8_t missingTracks = 0;        // tracks whose file waits to be chosen or skipped
     uint8_t waitingTracks = 0;        // whose MUTE or SOLO changes at the next bar
     bool waitingMute = false, waitingSolo = false;
     PadMode padMode = PadMode::Pad;

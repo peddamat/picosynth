@@ -18,7 +18,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Versions = 9, Name = 10,
                                Mute = 11, Solo = 12,  // only while their button is held
                                Snapshot = 13, Automation = 14,
-                               Copy = 15, Erase = 16 };  // only while their button is held
+                               Copy = 15, Erase = 16,  // only while their button is held
+                               Missing = 17 };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
@@ -38,6 +39,7 @@ enum class Action : uint8_t {
     ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
+    UseFile, SkipFile, SkipAllFiles,
     Count
 };
 
@@ -83,6 +85,7 @@ struct UiState {
     bool muted = false;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
+    uint8_t missingTracks = 0;  // wait for a file to be chosen or skipped
     Overlay holding = Overlay::None;  // MUTE or SOLO is down. overlay follows a moment later, or with the first use
     MixWait waiting{};
     bool mixAtBar = false;  // a change from that page waits for the next bar

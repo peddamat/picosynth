@@ -25,6 +25,7 @@ constexpr Page kSnapshot = {{Action::RestoreSnapshot, Action::RestoreTrack, Acti
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
+constexpr Page kMissing = {{Action::UseFile, Action::SkipFile, Action::SkipAllFiles, Action::None}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
@@ -44,6 +45,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
+    if (overlay == Overlay::Missing) return kMissing;
     if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
 }
@@ -83,6 +85,9 @@ const char* NameOf(Action action) {
         case Action::AllOn: return "ALL ON";
         case Action::ChangeNow: return "NOW";
         case Action::ChangeNextBar: return "NEXT BAR";
+        case Action::UseFile: return "USE THIS";
+        case Action::SkipFile: return "SKIP";
+        case Action::SkipAllFiles: return "SKIP ALL";
         case Action::ClearKnob: return "CLEAR KNOB";
         case Action::ClearKnobs: return "CLEAR ALL";
         case Action::UndoChange: return "UNDO";
@@ -191,6 +196,14 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::AllOn: works = (s.mutedTracks | s.soloTracks) != 0 || s.waiting.Any(); break;
         case Action::ChangeNow: on = !s.mixAtBar; break;
         case Action::ChangeNextBar: on = s.mixAtBar; break;
+        case Action::UseFile:
+        case Action::SkipFile:
+        case Action::SkipAllFiles: {
+            const MissingState& m = sampler::StateOf(s).missing;
+            works = m.count > 0 && (k.action == Action::SkipAllFiles || !m.loading);
+            if (k.action == Action::UseFile) on = works;
+            break;
+        }
         case Action::CopyPatternOnly: on = s.copy.what == CopyWhat::Pattern; break;
         case Action::CopySoundOnly: on = s.copy.what == CopyWhat::Sound; break;
         case Action::CopyBoth: on = s.copy.what == CopyWhat::Both; break;

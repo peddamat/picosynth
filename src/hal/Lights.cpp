@@ -84,7 +84,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
         light(Button(int(Button::ViewSound) + v), (s.overlay == Overlay::None || heldPage) && s.view == v);
     light(Button::Browser, s.overlay == Overlay::Browser);
     light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions ||
-                            s.overlay == Overlay::Name);
+                            s.overlay == Overlay::Name || s.overlay == Overlay::Missing);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
     light(Button::Pattern, s.overlay == Overlay::Pattern);
@@ -138,13 +138,17 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     if (pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7) light(Button::PageNext);
 }
 
-// A track that cannot be heard is off, although its button still selects it.
+// A track that cannot be heard is off, although its button still selects it. One whose file is missing blinks until
+// that is settled.
 void LightGroups(const PanelState& s, PanelLights& l) {
     const uint8_t heard = s.soloTracks != 0 ? s.soloTracks : uint8_t(~s.mutedTracks);
     for (int t = 0; t < kNumTracks; ++t)
         l[Button(int(Button::Track1) + t)] = {uint8_t(t), t == s.track            ? Light::Bright
                                                           : (heard >> t & 1) != 0 ? Light::Dim
                                                                                   : Light::Off};
+    for (int t = 0; t < kNumTracks; ++t)
+        if ((s.missingTracks >> t & 1) != 0)
+            l[Button(int(Button::Track1) + t)] = {uint8_t(t), s.beat ? Light::Bright : Light::Off};
 }
 
 // While DUPLICATE is held: a group that would get something is lit, also if its track cannot be heard. The one that

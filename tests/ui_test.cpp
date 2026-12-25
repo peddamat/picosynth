@@ -9,6 +9,7 @@
 
 #include "check.h"
 #include "hal/Mk3Backend.h"
+#include "ui/MissingView.h"
 #include "ui/SeqView.h"
 #include "ui/SoundView.h"
 #include "ui/Ui.h"
@@ -105,6 +106,36 @@ static void ChangeVersions(Random& random) {
     }
 }
 
+// The page for missing files, and the knob on the FILE page that leads back to it.
+template <typename Random>
+static void ChangeMissing(Random& random) {
+    MissingState& m = g_sampler.missing;
+    MissingState::File& file = m.files[random(kMissingFiles)];
+    FileRow& row = m.choices[random(kSimilarFiles)];
+    switch (random(16)) {
+        case 0: m.count = random(kMissingFiles + 1); break;
+        case 1: m.selected = random(kMissingFiles); break;
+        case 2: std::snprintf(file.name, sizeof file.name, "breaks/amen_%d.wav", random(100)); break;
+        case 3: file.bytes = uint32_t(random(30000) * 100); break;
+        case 4: file.tracks = uint8_t(random(256)); break;
+        case 5: file.changed = !file.changed; break;
+        case 6: file.failed = !file.failed; break;
+        case 7: m.choiceCount = random(kSimilarFiles + 1); break;
+        case 8: m.choice = random(kSimilarFiles + 1); break;
+        case 9: std::snprintf(row.name, sizeof row.name, "old/take_%d.wav", random(100)); break;
+        case 10: row.bytes = uint32_t(random(30000) * 100); break;
+        case 11: m.listRead = !m.listRead; break;
+        case 12: m.loading = !m.loading; break;
+        case 13: std::snprintf(m.message, sizeof m.message, random(2) ? "ERROR %d" : "", random(100)); break;
+        case 14: g_sampler.browser.autoPreview = !g_sampler.browser.autoPreview; break;
+        default:
+            g_sampler.browser.preview = BrowserState::Preview(random(3));
+            std::snprintf(g_sampler.browser.message, sizeof g_sampler.browser.message, "NO %d", random(10));
+            g_sampler.project.missing = uint8_t(random(2) ? 0 : random(256));
+            break;
+    }
+}
+
 // The knobs of the Snapshot page, then and now. One at a time, like above.
 template <typename Random>
 static void ChangeSnapshot(UiState& s, Random& random) {
@@ -147,6 +178,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
+            if (stay == Overlay::Missing && random(3) == 0) ChangeMissing(random);
+            if (stay == Overlay::None && random(20) == 0) ChangeMissing(random);
             if (stay == Overlay::Automation && random(3) == 0) {  // one lock, on a page that may be shown
                 SeqStep& st = g_pattern.tracks[s.track].steps[s.seqPage * kPageSteps + random(kPageSteps)];
                 const int slot = random(kNumLockSlots);
@@ -223,7 +256,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Erase) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Missing) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -661,6 +694,40 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sname_long.ppm", panel.screens[0]);
     g_sampler.naming = {};
+
+    // As in missing.png, then eight files and no similar name.
+    {
+        MissingState& m = g_sampler.missing;
+        m.count = 2, m.listRead = true;
+        std::snprintf(m.files[0].name, sizeof m.files[0].name, "breaks/amen.wav");
+        m.files[0].bytes = 1 << 20, m.files[0].tracks = 0x10;
+        std::snprintf(m.files[1].name, sizeof m.files[1].name, "keys/rhodes.sf2");
+        m.files[1].tracks = 0x20;
+        m.choiceCount = 2;
+        std::snprintf(m.choices[0].name, sizeof m.choices[0].name, "old/amen_break.wav");
+        std::snprintf(m.choices[1].name, sizeof m.choices[1].name, "amen_165.wav");
+        m.choices[0].bytes = 1 << 20, m.choices[1].bytes = 838861;
+        const int track = s.track;
+        s.track = 4, s.view = View::Sampler, s.overlay = Overlay::Missing;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/missing_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/missing_right.ppm", panel.screens[1]);
+        m.count = kMissingFiles, m.selected = 6, m.choiceCount = 0, m.choice = 0;
+        for (int i = 0; i < kMissingFiles; ++i) {
+            std::snprintf(m.files[i].name, sizeof m.files[i].name, "a folder with a long name/and a long file name %d.wav", i);
+            m.files[i].tracks = uint8_t(i == 6 ? 0xFF : 1 << i), m.files[i].changed = i == 6, m.files[i].bytes = 900000;
+        }
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/missing_many_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/missing_many_right.ppm", panel.screens[1]);
+        g_sampler.project.missing = 0x30;
+        s.overlay = Overlay::File;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/missing_file_left.ppm", panel.screens[0]);
+        g_sampler.project.missing = 0;
+        m = {};
+        s.track = track, s.view = View::Sound;
+    }
     s.overlay = Overlay::File;
     s.shiftHeld = true;
     CHECK(ui.Render(s, panel));
@@ -896,18 +963,34 @@ static void TestStepAt() {
     CHECK(seq::StepAt(100, 10) == -1 && seq::StepAt(-1, 100) == -1 && seq::StepAt(kScreenW, 100) == -1);
 }
 
+// "Not found" is only said about files that are not there.
+static void TestMissingTitle() {
+    MissingState& m = g_sampler.missing;
+    UiState s;
+    s.sampler = &g_sampler;
+    const auto title = [&] { return std::string(missing::TitleOf(s, 0).text); };
+    m.count = 1;
+    CHECK(title() == "1 FILE NOT FOUND", "%s", title().c_str());
+    m.files[0].failed = true;
+    CHECK(title() == "1 FILE TO CHECK", "%s", title().c_str());
+    m.count = 2, m.files[0].failed = false, m.files[0].changed = m.files[1].changed = true;
+    CHECK(title() == "2 FILES NOT THE SAME", "%s", title().c_str());
+    m = {};
+}
+
 int main(int argc, char** argv) {
     TestAlignment();
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[14];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[14] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    TestMissingTitle();
+    std::thread random[15];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[15] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
-                                          Overlay::Erase, Overlay::None};
+                                          Overlay::Erase, Overlay::Missing, Overlay::None};
     // The last one has the Shift page.
-    for (unsigned i = 0; i < 14; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 13);
+    for (unsigned i = 0; i < 15; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 14);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");
