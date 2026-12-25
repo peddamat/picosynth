@@ -19,7 +19,7 @@ Each task should keep all tests passing and add tests of its own.
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **In progress.** Tasks and state in `IMAGE_PLAN.md`, nothing tried on the board yet |
-| 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
+| 7. Tracker synth engines | Tables and new engines (`TRACKER_ENGINES_PLAN.md`) | The owner's answer | Not started, plan proposed |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
@@ -260,9 +260,10 @@ The tasks 6b-1 to 6b-11, their order and the open decisions are in `docs/IMAGE_P
 - **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
   `BGR565`/RLE options, clean shutdown). Saved for the device, not per project, together with the pad sensitivity.
 
-## Milestone 7: Tracker synth engines (not started)
+## Milestone 7: Tracker synth engines (plan waits for the owner)
 
-The number is kept free for them. Needs a plan.
+Proposed in `docs/TRACKER_ENGINES_PLAN.md` on 25 December 2026, waiting for the owner: tables for every engine first,
+then the engines `WAVE` and `HYPER`, and perhaps `BRAIDS`.
 
 ## Milestone 8: Project format 2 and demo songs (in progress, one PR per task)
 
