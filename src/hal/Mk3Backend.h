@@ -53,6 +53,7 @@ struct PanelState {
     bool performHeld = false;  // the button is down, SHIFT + PERFORM works without
     uint32_t throwHeld = 0;    // bit per ThrowId
     uint8_t throwPage = 0;
+    uint32_t throwLane = 0;    // the ones that were recorded
     float throwAmount = 0.0f;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;

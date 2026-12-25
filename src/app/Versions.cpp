@@ -113,6 +113,7 @@ void DescribeChanges(const ProjectData& then, const ProjectData& now, VersionSta
     for (int i = 0; i < kNumMacros; ++i) macros = macros || !SameMacro(then.macros[i], now.macros[i]);
     if (effects) Add(to.song, "effects");
     if (macros) Add(to.song, "macros");
+    if (!(then.lane == now.lane)) Add(to.song, "effect lane");
     if (then.repeatRate != now.repeatRate || then.repeatGate != now.repeatGate || then.repeatVelocity != now.repeatVelocity ||
         then.arp != now.arp)
         Add(to.song, "note repeat");

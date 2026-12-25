@@ -83,7 +83,7 @@ Threads talk only through the types below. There is no mutex between any of thes
 |---|---|---|
 | Input → audio | `SpscRing<AudioEvent, 1024>` | Notes, knobs, mutes, engine swaps, effects |
 | MIDI → audio | `SpscRing<AudioEvent, 256>` | Notes and pitch wheel from a computer |
-| Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat |
+| Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat, recorded pad effects |
 | Input → audio | `Snapshot<PatternSwitch>` | Patterns that take over at a later step |
 | Audio → input | `SpscRing<RetireEvent, 32>` | An old engine is no longer in use and may be destroyed |
 | Audio → input | Atomics `SeqStep`, `SeqPosition`, `SwitchedId` | Where the sequencer is |
@@ -162,6 +162,7 @@ Three more flows are described where they belong:
 |---|---|
 | `ServiceStrum` | Plays the notes of a strummed chord that are still to come. While there are some, the loop waits 1 ms, not 20 |
 | `ServicePerform` | Turns a long press of `PERFORM` into the pad effects page |
+| `ServiceThrowLane` | Records the pad effects that are held |
 | `ServicePatternQueue` | Plans pattern and scene changes, and follows the song chain |
 | `ServiceBrain` | Plans the key that tracks follow, and which tracks do |
 | `ServiceAutomation` | Writes moving knobs into the step that is playing |

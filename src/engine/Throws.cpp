@@ -33,6 +33,37 @@ float StutterSteps(int id) {
     }
 }
 
+uint32_t ThrowLane::Any() const {
+    uint32_t any = 0;
+    for (int i = 0; i < length; ++i) any |= held[i];
+    return any;
+}
+
+void ThrowLane::Record(uint32_t step, int id, uint8_t tracksOf, float amount01) {
+    if (length == 0) return;
+    if (id >= kDrumThrows) drums = tracksOf;
+    else if (ThrowNeedsTracks(id)) tracks[id] = tracksOf;
+    held[step % length] |= 1u << id;
+    amount[step % length] = uint8_t(Clamp01(amount01) * 255.0f + 0.5f);
+}
+
+bool ThrowLane::Remove(int id) {
+    if (!(Any() >> id & 1)) return false;
+    for (int i = 0; i < kLaneSteps; ++i) {
+        held[i] &= ~(1u << id);
+        if (held[i] == 0) amount[i] = 0;
+    }
+    if (id < kThrowPads) tracks[id] = 0;
+    if (Any() >> kDrumThrows == 0) drums = 0;
+    if (Any() == 0) *this = ThrowLane();
+    return true;
+}
+
+bool operator==(const ThrowLane& a, const ThrowLane& b) {
+    return a.length == b.length && a.drums == b.drums && std::equal(a.tracks, a.tracks + kThrowPads, b.tracks) &&
+           std::equal(a.held, a.held + kLaneSteps, b.held) && std::equal(a.amount, a.amount + kLaneSteps, b.amount);
+}
+
 uint32_t GroupHeld(uint32_t held, int group) {
     static constexpr uint32_t kBits[8] = {kTapeBit,           kReverseBit,         kGateBit,        1u << kStutter16,
                                           1u << kLowPassThrow, 1u << kHighPassThrow, 1u << kBitcrush, kCutBit};

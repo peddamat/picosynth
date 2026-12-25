@@ -463,7 +463,10 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
     if (velocity > 0.0f && PerformActive()) {
-        StartThrow(pad);
+        if (eraseHeld_)
+            EraseThrow(pad);
+        else
+            StartThrow(pad);
         return;
     }
     const int track = model_.track.load(relaxed);
@@ -649,6 +652,39 @@ void App::StartThrow(int pad) {
     throwId_[pad] = uint8_t(id);
     model_.throwHeld.store(model_.throwHeld.load(relaxed) | 1u << id, relaxed);
     SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), float(tracks)});
+    throwTracks_[pad] = tracks;
+    if (!model_.rec.load(relaxed) || !pattern_.playing) return;
+    ThrowLane& lane = pattern_.lane;
+    if (lane.length == 0)  // as long as the longest pattern that plays
+        for (const SeqTrackPattern& track : pattern_.tracks) lane.length = std::max(lane.length, track.length);
+    RecordThrow(pad, (core_.SeqPosition() + kGateUnits / 2) / kGateUnits);  // the nearest step
+}
+
+void App::RecordThrow(int pad, uint32_t step) {
+    pattern_.lane.Record(step, throwId_[pad], throwTracks_[pad], model_.throwAmount.load(std::memory_order_relaxed));
+    throwRecorded_[pad] = step + 1;
+    PublishPattern();
+}
+
+// A pad that is still down in the middle of a step is recorded on that step too.
+void App::ServiceThrowLane() {
+    if (throwPads_ == 0 || pattern_.lane.length == 0 || !pattern_.playing ||
+        !model_.rec.load(std::memory_order_relaxed))
+        return;
+    const uint32_t now = core_.SeqPosition();
+    for (int pad = 0; pad < 16; ++pad) {
+        if (!(throwPads_ >> pad & 1)) continue;
+        // REC was switched on, or PLAY pressed again, after the pad.
+        if (throwRecorded_[pad] > now / kGateUnits + 2 || throwRecorded_[pad] + kLaneSteps < now / kGateUnits)
+            throwRecorded_[pad] = now / kGateUnits;
+        while (throwRecorded_[pad] * kGateUnits + kGateUnits / 2 <= now) RecordThrow(pad, throwRecorded_[pad]);
+    }
+}
+
+void App::EraseThrow(int pad) {
+    const int id = model_.throwPage.load(std::memory_order_relaxed) % kThrowPages * kThrowPads + pad;
+    performUsed_ = true;
+    if (pattern_.lane.Remove(id)) PublishPattern();
 }
 
 void App::EndThrow(int pad) {
@@ -1565,6 +1601,7 @@ ProjectData App::CollectProject() const {
     p.arp = pattern_.repeat.arp;
     p.arp.on = false;
     p.brain = brain_;
+    p.lane = pattern_.lane;
     p.muted = model_.muted.load(relaxed);
     p.activeScene = bank_.activeScene & 7u;
     p.quantize = bank_.quantize;
@@ -1626,6 +1663,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.rec.store(false, relaxed);
     SetLockActive(false);  // the knobs of another project are no snapshot of this one
     brain_ = p.brain;
+    pattern_.lane = p.lane;
     pattern_.brain = {};  // ServiceBrain fills it in
     PublishBrain();
     std::memcpy(projectTitle_, p.title, sizeof projectTitle_);
@@ -2147,6 +2185,7 @@ void App::InputLoop() {
         }
         ServiceStrum();
         ServicePerform();
+        ServiceThrowLane();
         ServicePatternQueue();
         ServiceBrain();
         ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
@@ -3366,6 +3405,7 @@ void App::ReadUi(UiState& s) {
     s.sampler = &uiSampler_.Read();
     s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
+    if (pat.playing) s.throwHeld |= pat.lane.At(s.audio->seqStep);
     // The knobs of the page show what they change. The Step page shows both values.
     if (monad::LocksKnobs(s) && s.view != View::Seq && s.overlay == Overlay::None)
         for (const StepLock& lock : pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].locks) {
@@ -3465,6 +3505,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.perform = s.perform;
     panel.throwHeld = s.throwHeld;
     panel.throwPage = s.throwPage;
+    panel.throwLane = s.pattern->lane.Any();
     panel.throwAmount = s.throwAmount;
     panel.masterVolume = s.masterVolume;
     panel.transportFocus = s.transportFocus;

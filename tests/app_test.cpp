@@ -1058,6 +1058,9 @@ static void TestRecordAndDouble() {
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
         waitFor(name, [&] { return Exists(folder / name); });
+        // The next save does nothing until the app has heard of this one.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         std::ifstream in(folder / name, std::ios::binary);
@@ -1558,6 +1561,9 @@ static void TestAutomation() {
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
         waitFor(name, [&] { return Exists(folder / name); });
+        // The next save does nothing until the app has heard of this one.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         std::ifstream in(folder / name, std::ios::binary);
@@ -1777,6 +1783,9 @@ static void TestMacros() {
         overlay(Button::File, Overlay::File);
         shifted(Button::NavPush);
         waitFor(name, [&] { return Exists(folder / name); });
+        // The next save does nothing until the app has heard of this one.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         overlay(Button::File, Overlay::None);
         std::ifstream in(folder / name, std::ios::binary);
         auto project = std::make_unique<ProjectData>();
@@ -2112,6 +2121,7 @@ struct AppProbe {
     static void TestBrain(const std::string& folder);
     static void TestArp(const std::string& folder);
     static void TestSampling(const std::string& folder);
+    static void TestThrowLane(const std::string& folder);
     // As if SHIFT had been down for so long.
     void WaitShift(int ms) {
         for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
@@ -2127,7 +2137,7 @@ struct AppProbe {
         std::vector<int> s = {
             m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
             m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
-            m.perform, int(m.throwHeld), m.throwPage, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
+            m.perform, int(m.throwHeld), m.throwPage, int(a.pattern_.lane.Any()), m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
             a.pattern_.repeat.arp.on, int(a.pattern_.repeat.arp.order), a.pattern_.repeat.arp.octaves, a.pattern_.repeat.arp.hold,
@@ -2801,6 +2811,69 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
 }
 
 // Records what the groovebox plays, keeps it as a file and gets it onto a track.
+// REC, PLAY and PERFORM: the pads are recorded step by step.
+void monad::AppProbe::TestThrowLane(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    float out[kAudioFrames * 2];
+    // Plays until so many steps after PLAY.
+    const auto playTo = [&](double step) {
+        while (double(app.core_.SeqPosition()) < step * kGateUnits) {
+            App::AudioCallback(&app, out, kAudioFrames);
+            app.ServiceThrowLane();
+        }
+    };
+    const ThrowLane& lane = app.pattern_.lane;
+    app.pattern_.tracks[3].length = 32;
+    probe.Press(Button::StripPerform);
+    probe.Hit(kStutter8);
+    probe.Release(kStutter8);
+    CHECK(lane.length == 0, "only while REC is on");
+    probe.Press(Button::Rec);
+    probe.Hit(kStutter8);
+    probe.Release(kStutter8);
+    CHECK(lane.length == 0, "and only while it plays");
+    probe.Press(Button::Play);
+    playTo(3.7);
+    probe.Send(InputEvent::Type::StripTouch, 0, 0.4f);
+    probe.Hit(kStutter8);  // a little early
+    playTo(6.2);
+    probe.Release(kStutter8);
+    CHECK(lane.length == 32, "as long as the longest pattern, not %d", lane.length);
+    for (int i = 0; i < 32; ++i)
+        CHECK(lane.held[i] == (i == 4 || i == 5 ? 1u << kStutter8 : 0u), "step %d: %x", i, unsigned(lane.held[i]));
+    CHECK(lane.amount[4] == 102 && lane.amount[6] == 0);
+    probe.Press(Button::PageNext);
+    playTo(31.0);
+    probe.Hit(8 + kCut);  // over the end
+    playTo(33.7);
+    probe.Release(8 + kCut);
+    CHECK(lane.held[31] == 1u << (kRestThrows + kCut) && lane.held[0] == lane.held[31] && lane.held[1] == lane.held[31]);
+    CHECK(lane.held[2] == 0);
+    probe.Press(Button::Rec);
+    probe.Press(Button::PagePrev);
+    playTo(36.3);
+    probe.app->core_.ReadSnapshot();
+    CHECK(probe.Panel().throwHeld == 1u << kStutter8, "the lane plays, and its pad is lit");
+    CHECK(app.model_.throwHeld == 0);
+
+    // Saved, and erased pad by pad.
+    ProjectData back;
+    CHECK(ReadProject(WriteProject(app.CollectProject()), back) == LoadError::None && !back.fromNewer && back.lane == lane);
+    CHECK(probe.Panel().throwLane == (1u << kStutter8 | 1u << (kRestThrows + kCut)));
+    probe.Press(Button::Erase);
+    probe.Hit(kStutter8);
+    probe.Release(kStutter8);
+    CHECK(probe.Panel().throwLane == 1u << (kRestThrows + kCut) && app.model_.throwHeld == 0);
+    probe.Press(Button::Erase, false);
+    probe.Press(Button::PageNext);
+    probe.Press(Button::Erase);
+    probe.Hit(8 + kCut);
+    CHECK(lane == ThrowLane());
+    app.ApplyProject(back);
+    CHECK(app.pattern_.lane == back.lane && !app.pattern_.playing);
+}
+
 void monad::AppProbe::TestSampling(const std::string& folder) {
     AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
     App& app = *probe.app;
@@ -5229,6 +5302,7 @@ static void TestLights() {
     AppProbe::TestBrain(folder.u8string());
     AppProbe::TestArp(folder.u8string());
     AppProbe::TestSampling(folder.u8string());
+    AppProbe::TestThrowLane(folder.u8string());
     RemoveAll(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {
