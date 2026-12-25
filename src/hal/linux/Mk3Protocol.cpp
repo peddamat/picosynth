@@ -296,9 +296,9 @@ void Mk3HidDecoder::DecodePads(const uint8_t* half, bool, std::vector<InputEvent
         const int val12 = ((int(b1) & 0x0F) << 8) | int(b2);
 
         if (evType == 0 || evType == 1) {
-            const float vel = std::min(1.0f, std::max(0.05f, float(val12) / 4095.0f));
+            const float strength = float(std::max(1, val12)) / 4095.0f;  // 0 would be a release
             heldPadNote_[size_t(pad)] = padMus;
-            out.push_back({InputEvent::Type::PadHit, uint8_t(padMus), vel});
+            out.push_back({InputEvent::Type::PadHit, uint8_t(padMus), strength});
         } else if (evType == 2 || evType == 3) {
             if (heldPadNote_[size_t(pad)] >= 0) {
                 heldPadNote_[size_t(pad)] = -1;

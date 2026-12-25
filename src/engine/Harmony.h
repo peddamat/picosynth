@@ -41,10 +41,16 @@ uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale);
 void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, const BrainState& brain, char* out,
                     size_t size, int page = 0);  // the page counts for the steps only
 
-const char* PadOverlayParamName(int slot);
+// Note velocity for how hard a pad was hit, both 0..1. The MK3 sends 0.02-0.1 for a soft hit, 0.05-0.4 in normal playing
+// and 0.75 or more only for hard hits, so a straight line (sensitivity 0) leaves most playing almost silent.
+constexpr float kDefaultPadSensitivity = 0.75f;
+float PadVelocity(float strength, float sensitivity);
+
+// Knob 4 is the velocity of all hits with FIXED VEL, and otherwise the sensitivity of the pads.
+const char* PadOverlayParamName(int slot, bool fixedVel);
 float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int octave, bool fixedVel,
-                             float fixedVelocity, EngineId engine);
+                             float fixedVelocity, float sensitivity, EngineId engine);
 void FormatPadOverlayParam(int slot, const BrainState& brain, int track, int octave, bool fixedVel, float fixedVelocity,
-                           EngineId engine, char* text, size_t size);
+                           float sensitivity, EngineId engine, char* text, size_t size);
 
 }  // namespace monad

@@ -75,6 +75,11 @@ value's bits 7-0. Values are 12-bit.
 The list ends at the first all-zero entry `[0, 0, 0]`. Bytes after it are stale. `[0, 0, v]` with
 `v != 0` is a real event for pad 0. Verified (maschine-fl, matching NI's own driver).
 
+Measured on the owner's MK3 (24 December 2026, 184 hits): soft hits send 100-420, normal playing 200-1500 and only hard
+hits 3000-4056. All of these are type 1. Type 0 is a very light or slow touch, with a strength of only 4-93 even if the
+pressure then rises to 400. `PadVelocity` raises the low values, or all but hard hits would be almost silent. Every
+release is followed by a pressure of 0. No 128-byte packets were seen in 1064 reports.
+
 Encdr reports that some packets are 128 bytes with two 64-byte halves, and that a release can appear
 only in the second half. Decode both halves in order if a 128-byte read ever arrives.
 

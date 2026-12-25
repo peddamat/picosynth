@@ -1114,6 +1114,14 @@ static void TestDx7() {
 
 static void TestHarmony() {
     // Minor scale notes on root C (0) octave 2 start at C3 (36 -> wait: (2+1)*12=36 = C2).
+    for (float sensitivity : {0.0f, 0.4f, kDefaultPadSensitivity, 1.0f}) {
+        CHECK(PadVelocity(0.0f, sensitivity) == 0.05f && PadVelocity(1.0f, sensitivity) == 1.0f);
+        for (int i = 0; i < 100; ++i)
+            CHECK(PadVelocity(float(i + 1) * 0.01f, sensitivity) >= PadVelocity(float(i) * 0.01f, sensitivity));
+    }
+    CHECK(std::fabs(PadVelocity(0.4f, 0.0f) - 0.4f) < 1e-6f);  // a straight line
+    CHECK(PadVelocity(0.05f, kDefaultPadSensitivity) > 0.25f);  // a soft hit on the MK3 must be heard
+
     CHECK(PadScaleNote(0, 2, 0, ScaleId::Minor) == 36);
     CHECK(PadScaleNote(1, 2, 0, ScaleId::Minor) == 38);
     CHECK(PadScaleNote(2, 2, 0, ScaleId::Minor) == 39);

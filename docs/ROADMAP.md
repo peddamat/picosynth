@@ -112,7 +112,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   - `KEYBOARD`: scale-quantized pads (root + scale).
   - `CHORDS`: one-pad triads / 7ths (pairs with 4-voice DX7 and SoundFont).
   - `STEP`: 16-step toggle mode in `SEQ` view.
-- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with knob 4 on the pad mode page).
+- **`FIXED VEL`:** toggle fixed velocity (`110/127`, adjustable with knob 4 on the pad mode page). While it is off,
+  knob 4 is the sensitivity of the pads. It is back at 75 % after a restart, until 6b saves settings.
 - **`SOLO`:** per-track solo bitmask alongside `MUTE` in `App` / `AudioCore`.
 - **Left mode column shortcuts:** `CHANNEL`/`PLUGIN` -> `SOUND`, `MIXER` -> `MIX / FX`,
   `SAMPLING` -> `SAMPLER`, `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
@@ -233,7 +234,7 @@ It was built before Milestone 3:
 Boots straight into `monad-pico`, with the final flash layout.
 
 - **MK3 buttons (Device image):** `SETTINGS` (audio card/buffer, MIDI channel, backlight `0xF8`/`0xF9`,
-  `BGR565`/RLE options, clean shutdown).
+  `BGR565`/RLE options, clean shutdown). Saved for the device, not per project, together with the pad sensitivity.
 
 ## Milestone 7: Tracker synth engines (not started)
 

@@ -137,6 +137,7 @@ static void TestRandom(unsigned seed) {
                 case 15:
                     s.fixedVel = !s.fixedVel;
                     s.fixedVelocity = 0.1f + float(random(91)) * 0.01f;
+                    s.padSensitivity = float(random(101)) * 0.01f;
                     break;
                 case 16:
                     s.brain.root = uint8_t(random(12));
@@ -489,6 +490,10 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::Pad;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/spad_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/spad_right.ppm", panel.screens[1]);
     s.overlay = Overlay::Macro;
     for (int t = 0; t < 8; ++t) s.engines[t] = EngineId(t % kNumEngines);
     s.macros.macros[0].value = 0.6f;

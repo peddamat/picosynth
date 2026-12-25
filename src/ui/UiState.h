@@ -33,6 +33,7 @@ struct UiState {
     Overlay overlay = Overlay::None;
     bool fixedVel = false;
     float fixedVelocity = 110.0f / 127.0f;
+    float padSensitivity = kDefaultPadSensitivity;
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;
