@@ -400,10 +400,14 @@ static void TestProjects() {
             int builtIn = 0;
             for (const Sound& sound : factory.sounds) builtIn += sound.engine == EngineId::MsfaDx7;
             const float voice8 = float(builtIn + 7) / float(builtIn + kDx7BankVoices - 1);
+            // One step, then wait until the screen shows it. A second turn sent before that is still on its way
+            // when the knob reads voice 8, and goes on to voice 9 (ThreadSanitizer is slow enough for this).
             waitFor("voice 8", [&] {
-                if (std::fabs(mk3.knob[1] - voice8) < 0.001f) return true;
-                mk3.Push(InputEvent::Type::NavTurn, 0, mk3.knob[1] < voice8 ? 1.0f : -1.0f);
-                std::this_thread::sleep_for(std::chrono::milliseconds(30));
+                const float before = mk3.knob[1];
+                if (std::fabs(before - voice8) < 0.001f) return true;
+                mk3.Push(InputEvent::Type::NavTurn, 0, before < voice8 ? 1.0f : -1.0f);
+                for (int i = 0; i < 1000 && mk3.knob[1] == before; ++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 return false;
             });
             waitFor("preview of a voice", [&] { return std::fabs(last) > 0.001f; });
