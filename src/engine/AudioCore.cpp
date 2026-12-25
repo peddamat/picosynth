@@ -403,7 +403,7 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         }
         case AudioEvent::Type::Param: {
-            SetBase(ti, e.index & 7, e.value);
+            if (e.index < kNumParams) SetBase(ti, e.index, e.value);
             if (!TrackActive(t)) {
                 t.strip.SnapTargets();
                 SnapSends(t);
