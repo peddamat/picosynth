@@ -8,11 +8,11 @@ on:
       usb_mode:
         description: "USB OTG default mode in DTS"
         type: choice
-        default: host
+        default: otg
         options:
+          - otg
           - host
           - peripheral
-          - otg
 
 permissions:
   contents: read

@@ -1,7 +1,7 @@
 #!/bin/sh
 # What a computer sees on the USB-C port: network (NCM), a stereo sound card, MIDI and ADB, all called "picosynth".
 # Replaces the SDK's script of the same name, and keeps its gadget folder, because boardtest uses that.
-# The port has to be a device already: S49usbrole, or dr_mode "peripheral".
+# The port has to be a device already. With dr_mode "otg" that is up to usb-port, so nothing happens at the start.
 # "stop" takes the gadget off the port. That has to come before a change to host.
 # tests/usb_script_test.sh runs this file on ordinary folders.
 
@@ -9,6 +9,7 @@ CONFIGFS="${PICOSYNTH_CONFIGFS:-/sys/kernel/config}"
 SYS="${PICOSYNTH_SYS:-/sys}"
 RUN="${PICOSYNTH_RUN:-/var/run}"
 FFS="${PICOSYNTH_FFS:-/dev/usb-ffs}"
+DR_MODE="${PICOSYNTH_DR_MODE:-/proc/device-tree/usbdrd/usb@ffb00000/dr_mode}"
 CPUINFO="${PICOSYNTH_CPUINFO:-/proc/cpuinfo}"
 DHCP_CONF="${PICOSYNTH_DHCP_CONF:-/etc/udhcpd.conf}"
 G="$CONFIGFS/usb_gadget/rockchip"
@@ -123,6 +124,7 @@ network() {
 case "$1" in
 start)
     ifconfig lo up
+    [ "$(tr -d '\0\n' < "$DR_MODE" 2>/dev/null)" != otg ] || [ "${PICOSYNTH_PORT:-}" = device ] || exit 0
     [ -n "$(ls "$SYS/class/udc" 2>/dev/null)" ] || exit 0  # a host
     [ -d "$C" ] || create || exit 1
     [ -z "$(cat "$G/UDC" 2>/dev/null)" ] || exit 0
@@ -136,7 +138,7 @@ stop)
 restart)
     "$0" stop
     sleep 1
-    "$0" start
+    PICOSYNTH_PORT=device "$0" start
     ;;
 *)
     echo "Usage: $0 start|stop|restart" >&2

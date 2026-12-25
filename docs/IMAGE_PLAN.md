@@ -16,7 +16,7 @@ builds them and does not reopen them.
 | Item | State | Source |
 |---|---|---|
 | Image | Boots Linux only. It contains `boardtest`, not `monad-pico` | `image/build_image.sh`, `.github/workflows/image.yml` |
-| Start script | `image/overlay/etc/init.d/S99picosynth`, MK3 only (see below) | This PR |
+| Start script | `image/overlay/etc/init.d/S99picosynth`, at first MK3 only (see below) | |
 | USB mode in the image | `host` by default, `otg` or `peripheral` by option. The owner's board ran `host` on 25 December | `build_image.sh` |
 | `--auto` | Chooses MK3 or web page once, at the start | `src/hal/linux/main.cpp` |
 | MK3 unplugged | Screens, lights and sound come back by themselves | `Mk3Usb::Reconnect`, `AudioFallback`, PR #62 |
@@ -80,8 +80,7 @@ and `--auto` does not have to change either.
    start with `--web --port 80`, and stay a device until power off.
 3. Else start over.
 
-Both waits are guesses, to be measured. The image is built with `--usb-mode otg`, so `S49usbrole` and the gadget are
-there.
+Both waits are guesses, to be measured. The image is built with `--usb-mode otg`.
 
 Our own gadget script replaces `S50usbdevice`: NCM, UAC2, MIDI and ADB, named `picosynth`. `udhcpd` hands out an
 address on `usb0` without gateway or DNS server. `dropbear` stays. `172.32.0.93` stays.
@@ -184,7 +183,7 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 | 6b-5 (written) | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
 | 6b-6 (written) | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
 | 6b-7 (written) | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
-| 6b-8 | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
+| 6b-8 (written) | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
 | 6b-9 | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
 | 6b-10 | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
 | 6b-11 | Release image: version, update instructions, whole check | All | Owner flashes the workflow's image onto the board and walks through this file |
@@ -251,6 +250,16 @@ are done and are not repeated.
   computer listens again. Tested with a model of the sound card only.
 - For the owner to try: a table per system of network, name, web page, sound, MIDI, SSH and ADB, and a song while nothing
   is recorded and while recording starts and stops.
+
+**6b-8.** The image is now built for both sides of the port (`--usb-mode otg`). **Not tried on the board.**
+
+- `usb-port find` tries host for 5 s and device for 10 s in turn, until there is an MK3 or a computer. `S99picosynth` then
+  starts `--mk3` or `--web --port 80`. The answer holds until the power goes, also over a restart of the program.
+- With `no_autostart` the port is decided all the same, so SSH and `boardtest` find it as they need it. `usb-port host` and
+  `usb-port device` set it by hand.
+- What it does meanwhile is in `/tmp/picosynth.log`.
+- For the owner to try: the MK3, a computer, nothing at first, a computer that is asleep, and a loose cable. The two times
+  are guesses.
 
 ## 9. Decisions
 

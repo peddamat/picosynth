@@ -189,9 +189,11 @@ The board has to run our image, be connected to the PC and be in `peripheral` mo
 the repository, with `boardtest` copied into it:
 
 ```
-scp -O boardtest image/usb-mode.sh image/overlay/etc/init.d/S49usbrole image/overlay/etc/init.d/S50usbdevice root@172.32.0.93:/root/
-ssh root@172.32.0.93 "chmod +x /root/boardtest && bash /root/usb-mode.sh otg"
+scp -O boardtest image/usb-mode.sh root@172.32.0.93:/root/
+ssh root@172.32.0.93 "chmod +x /root/boardtest && touch /userdata/no_autostart && bash /root/usb-mode.sh otg"
 ```
+
+(Images from 25 December 2026 on are `otg` already. For older ones, take the files of this folder from commit `d4bc090`.)
 
 The last line must say `USB mode from the next start on: otg`. If it says `ERROR`, stop and send the output. Otherwise:
 
@@ -229,6 +231,8 @@ cat /root/boardtest-role.txt
 
 The MK3's lights and screens may change each time. No pictures are sent, so its screens cannot get stuck. At the end
 the port stays a host, and `/root/monad-pico --mk3` can be started.
+
+When you are done, let the groovebox start by itself again: `rm /userdata/no_autostart`, then `reboot`.
 
 ### What to send back
 

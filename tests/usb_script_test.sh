@@ -9,7 +9,7 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAILED ($shell): $*"; find "$dir" | sort; cat "$dir/log"; exit 1; }
 
 export PICOSYNTH_CONFIGFS="$dir/cfg" PICOSYNTH_SYS="$dir/sys" PICOSYNTH_RUN="$dir/run" PICOSYNTH_FFS="$dir/ffs"
-export PICOSYNTH_CPUINFO="$dir/cpuinfo" PICOSYNTH_ADBD="$dir/adbd" PICOSYNTH_DHCP_CONF="$dir/udhcpd.conf"
+export PICOSYNTH_DR_MODE="$dir/dr_mode" PICOSYNTH_CPUINFO="$dir/cpuinfo" PICOSYNTH_ADBD="$dir/adbd" PICOSYNTH_DHCP_CONF="$dir/udhcpd.conf"
 G="$dir/cfg/usb_gadget/rockchip"
 
 # Stand-ins for everything that would touch this computer. They only write down what they were asked.
@@ -38,6 +38,10 @@ run start || fail "a host is an error"
 [ ! -e "$G/configs" ] || fail "a host gets a gadget"
 
 touch "$dir/sys/class/udc/ffb00000.usb"
+printf 'otg\0' > "$dir/dr_mode"
+run start || fail "the start with a port that can be both is an error"
+[ ! -e "$G/configs" ] || fail "it did not leave the port to usb-port"
+export PICOSYNTH_PORT=device
 run start || fail "start failed"
 [ "$(linked)" = "ncm.usb0 uac2.gs0 midi.gs0 " ] || fail "without adbd: $(linked)"
 [ "$(cat "$G/UDC")" = ffb00000.usb ] || fail "it is not on the port"
