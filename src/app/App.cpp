@@ -12,6 +12,7 @@
 #include "engine/SoundFont.h"
 #include "ui/BrowserView.h"
 #include "ui/ShiftPads.h"
+#include "ui/SnapshotView.h"
 
 namespace monad {
 
@@ -748,21 +749,103 @@ void App::WatchKnobTap(const InputEvent& e) {
     RunAction(Action::OpenProject);
 }
 
-void App::LockKnobs() {
+void App::ReadKnobs(KnobState& knobs) const {
     const auto relaxed = std::memory_order_relaxed;
     for (int t = 0; t < kNumTracks; ++t) {
-        lock_.engine[t] = EngineId(model_.engine[t].load(relaxed));
-        for (int slot = 0; slot < kNumLockSlots; ++slot) lock_.knobs[t][slot] = Knob(t, slot);
-        lock_.pump[t] = model_.pump[t].load(relaxed);
+        knobs.engine[t] = EngineId(model_.engine[t].load(relaxed));
+        for (int slot = 0; slot < kNumLockSlots; ++slot) knobs.knobs[t][slot] = Knob(t, slot);
+        knobs.pump[t] = model_.pump[t].load(relaxed);
     }
-    for (int i = 0; i < kNumFxParams; ++i) lock_.fx[i] = model_.fx[i].load(relaxed);
-    for (int i = 0; i < kNumMacros; ++i) lock_.macros[i] = macros_.macros[i].value;
+    for (int i = 0; i < kNumFxParams; ++i) knobs.fx[i] = model_.fx[i].load(relaxed);
 }
 
-void App::RestoreKnobs() {
+void App::LockKnobs() {
+    ReadKnobs(lock_);
+    for (int i = 0; i < kNumMacros; ++i) lock_.macros[i] = macros_.macros[i].value;
+    uiLock_.Back() = lock_;
+    uiLock_.Publish();
+}
+
+void App::FillSnapshot(UiState& s) const {
+    ReadKnobs(s.knobs);
+    for (int i = 0; i < kNumMacros; ++i) s.knobs.macros[i] = s.macros.macros[i].value;
+    s.snapshotRow = model_.snapshotRowTrack.load(std::memory_order_relaxed) == s.track
+                        ? model_.snapshotRow.load(std::memory_order_relaxed)
+                        : 0;
+}
+
+UiState App::SnapshotNow() const {
+    UiState s;
+    s.track = model_.track.load(std::memory_order_relaxed);
+    s.sampler = &sampler_;
+    s.macros = macros_;
+    s.stored = lock_;
+    FillSnapshot(s);
+    return s;
+}
+
+void App::SetLockActive(bool on) {
+    const auto relaxed = std::memory_order_relaxed;
+    lockActive_ = on;
+    model_.lockActive.store(on, relaxed);
+    // Without a snapshot the page has nothing to show.
+    if (!on && Overlay(model_.overlay.load(relaxed)) == Overlay::Snapshot)
+        model_.overlay.store(uint8_t(Overlay::None), relaxed);
+}
+
+// The first press keeps the knobs. The next ones open and close the page that shows what has moved since. With SHIFT
+// they all go back at once.
+void App::HandleLockButton() {
+    const auto relaxed = std::memory_order_relaxed;
+    if (shiftHeld_) {
+        if (!lockActive_) return;
+        RestoreKnobs();
+        SetLockActive(false);
+    } else if (!lockActive_) {
+        LockKnobs();
+        SetLockActive(true);
+    } else {
+        const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Snapshot;
+        model_.snapshotRow.store(0, relaxed);
+        model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Snapshot), relaxed);
+    }
+}
+
+// A key that is dark does nothing, so this asks what the screen asks.
+void App::RunSnapshotAction(Action action) {
+    if (!lockActive_) return;
+    const UiState s = SnapshotNow();
+    switch (action) {
+        case Action::RestoreSnapshot:
+            if (snapshot::Moved(s) == 0) break;
+            RestoreKnobs();
+            SetLockActive(false);
+            break;
+        case Action::RestoreTrack:
+            if (snapshot::MovedOnTrack(s, s.track) > 0) RestoreKnobs(s.track);
+            break;
+        case Action::NewSnapshot:
+            if (snapshot::Differs(s)) LockKnobs();
+            break;
+        case Action::KeepKnobs: SetLockActive(false); break;
+        default: break;
+    }
+}
+
+// Moves the list on the right screen. It stops at both ends.
+void App::ScrollSnapshot(int step) {
+    const UiState s = SnapshotNow();
+    const int total = snapshot::MovedOnTrack(s, s.track) + snapshot::MovedShared(s);
+    const int row = std::max(0, std::min(snapshot::FirstRow(s) + step, total - snapshot::kRows));
+    model_.snapshotRow.store(row, std::memory_order_relaxed);
+    model_.snapshotRowTrack.store(s.track, std::memory_order_relaxed);
+}
+
+void App::RestoreKnobs(int only) {
     const auto relaxed = std::memory_order_relaxed;
     StopAutomation();  // or it would write the knob it was following into more steps
     for (int t = 0; t < kNumTracks; ++t) {
+        if (only >= 0 && t != only) continue;
         const bool sameEngine = lock_.engine[t] == EngineId(model_.engine[t].load(relaxed));
         for (int slot = 0; slot < kNumLockSlots; ++slot) {
             if (slot < 4 && !sameEngine) {  // means something else to this engine. ENGINE brings it back
@@ -774,14 +857,13 @@ void App::RestoreKnobs() {
         }
         model_.pump[t].store(lock_.pump[t], relaxed);
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, lock_.pump[t]});
+        for (float& put : macroPut_[t]) put = -1.0f;  // no knob is ever there, so the rests are worked out anew
     }
-    for (int i = 0; i < kNumFxParams; ++i) {
+    for (int i = 0; only < 0 && i < kNumFxParams; ++i) {
         model_.fx[i].store(lock_.fx[i], relaxed);
         SendToAudio({AudioEvent::Type::Fx, 0, uint8_t(i), lock_.fx[i]});
     }
-    for (int i = 0; i < kNumMacros; ++i) macros_.macros[i].value = lock_.macros[i];
-    for (auto& track : macroPut_)
-        for (float& put : track) put = -1.0f;  // no knob is ever there, so the rests are worked out anew
+    for (int i = 0; only < 0 && i < kNumMacros; ++i) macros_.macros[i].value = lock_.macros[i];
     PublishMacros();
 }
 
@@ -797,6 +879,10 @@ bool App::MoveInList(Button direction) {
     const Overlay overlay = Overlay(model_.overlay.load(std::memory_order_relaxed));
     const bool sideways = direction == Button::PrevTrack || direction == Button::NextTrack;
     const int step = direction == Button::PrevTrack || direction == Button::OctaveUp ? -1 : 1;
+    if (overlay == Overlay::Snapshot) {  // up and down only, the sides stay the tracks
+        if (!sideways) ScrollSnapshot(step);
+        return !sideways;
+    }
     if (overlay == Overlay::Browser) {
         BrowserState& b = sampler_.browser;
         if (!sideways) {
@@ -1460,8 +1546,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.repeatGate.store(p.repeatGate, relaxed);
     model_.repeatVel.store(p.repeatVelocity, relaxed);
     model_.rec.store(false, relaxed);
-    lockActive_ = false;
-    model_.lockActive.store(false, relaxed);
+    SetLockActive(false);  // the knobs of another project are no snapshot of this one
     brain_ = p.brain;
     PublishBrain();
     std::memcpy(projectTitle_, p.title, sizeof projectTitle_);
@@ -1988,6 +2073,22 @@ static float TurnStepped(float& knob, float value, int steps, float change) {
     return knob = Clamp01(knob + change);
 }
 
+void App::TurnSnapshotKnob(int slot, float change) {
+    if (slot == 0) {
+        const int track = model_.track.load(std::memory_order_relaxed);
+        const float knob = TurnStepped(snapshotKnobs_[0], float(track) / float(kNumTracks - 1), kNumTracks - 1, change);
+        const int next = int(knob * float(kNumTracks - 1) + 0.5f);
+        if (next == track) return;
+        model_.track.store(next, std::memory_order_relaxed);
+        SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+    } else if (slot == 4) {
+        snapshotKnobs_[1] += change;
+        const int steps = int(snapshotKnobs_[1] / kBrowserStep);
+        snapshotKnobs_[1] -= float(steps) * kBrowserStep;
+        if (steps != 0) ScrollSnapshot(steps);
+    }
+}
+
 // The knobs of the Song page. They change the chosen scene, which is often not the one that plays.
 void App::TurnSceneKnob(int slot, float change) {
     const auto relaxed = std::memory_order_relaxed;
@@ -2327,6 +2428,10 @@ void App::RunAction(Action action) {
         }
         case Action::CopyScene: CopyScene(); break;
         case Action::PlaySong: ToggleSong(); break;
+        case Action::RestoreSnapshot:
+        case Action::RestoreTrack:
+        case Action::NewSnapshot:
+        case Action::KeepKnobs: RunSnapshotAction(action); break;
         case Action::Count: break;
     }
 }
@@ -2360,6 +2465,10 @@ void App::Handle(const InputEvent& e) {
             if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
             if (overlay == Overlay::Step) {
                 TurnStepKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Snapshot) {
+                TurnSnapshotKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Macro) {
@@ -2672,6 +2781,8 @@ void App::Handle(const InputEvent& e) {
                 SelectProject(dir);
             } else if (overlay == Overlay::Versions) {
                 SelectVersion(dir);
+            } else if (overlay == Overlay::Snapshot) {
+                ScrollSnapshot(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -2793,12 +2904,7 @@ void App::Handle(const InputEvent& e) {
                 model_.stepFull.store(false, relaxed);
                 StopAutomation();
             } else if (e.index == uint8_t(Button::Lock)) {
-                if (lockActive_)
-                    RestoreKnobs();
-                else
-                    LockKnobs();
-                lockActive_ = !lockActive_;
-                model_.lockActive.store(lockActive_, relaxed);
+                HandleLockButton();
             } else if (e.index == uint8_t(Button::Variation)) {
                 if (dupHeld_) {
                     const int dst = int(bank_.dupTarget) & 3;
@@ -3006,6 +3112,7 @@ void App::ReadUi(UiState& s) {
     s.masterVolume = model_.masterVolume.load(relaxed);
     s.transportFocus = model_.transportFocus.load(relaxed);
     s.lockActive = model_.lockActive.load(relaxed);
+    s.stored = uiLock_.Read();
     s.eventsMode = model_.eventsMode.load(relaxed);
     s.stepHeld = model_.stepHeld.load(relaxed);
     s.stepCopied = model_.stepCopied.load(relaxed);
@@ -3015,6 +3122,7 @@ void App::ReadUi(UiState& s) {
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
     s.macros = uiMacros_.Read();
+    if (s.lockActive) FillSnapshot(s);
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
     const Macro& macro = s.macros.macros[s.macros.selected];
     for (int i = 0; i < macro.count; ++i)
@@ -3051,6 +3159,11 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listDown = b.selectedRow + 1 < b.rowCount || (voices && b.selected + 1 < b.count[b.type]);
         panel.listLeft = b.type > 0;
         panel.listRight = b.type + 1 < BrowserState::kTypes;
+    } else if (s.overlay == Overlay::Snapshot) {
+        const int first = snapshot::FirstRow(s);
+        panel.listOpen = true;
+        panel.listUp = first > 0;
+        panel.listDown = first + snapshot::kRows < snapshot::MovedOnTrack(s, s.track) + snapshot::MovedShared(s);
     } else if (s.overlay == Overlay::File) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = panel.listLeft = files.project.selected > 0;

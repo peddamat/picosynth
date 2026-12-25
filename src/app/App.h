@@ -83,6 +83,7 @@ private:
         std::atomic<float> masterVolume{1.0f};
         std::atomic<uint8_t> transportFocus{0};
         std::atomic<bool> lockActive{false};
+        std::atomic<int> snapshotRow{0}, snapshotRowTrack{0};  // the list of another track starts at its top
         std::atomic<bool> eventsMode{false};
         std::atomic<bool> stepHeld{false}, stepCopied{false};
         std::atomic<uint8_t> noteMode{0};  // the PadMode before STEP, for choosing the note of a step
@@ -253,7 +254,15 @@ private:
     void HandleTapTempo();
     void WatchKnobTap(const InputEvent& e);
     void LockKnobs();
-    void RestoreKnobs();
+    void RestoreKnobs(int only = -1);  // only: one track, without the effects and macros
+    void ReadKnobs(KnobState& knobs) const;  // all but the macros
+    void FillSnapshot(UiState& s) const;     // the knobs as they are now, with s.track and s.macros set
+    UiState SnapshotNow() const;             // for the input thread: what the Snapshot page would show
+    void HandleLockButton();
+    void SetLockActive(bool on);
+    void RunSnapshotAction(Action action);
+    void ScrollSnapshot(int step);
+    void TurnSnapshotKnob(int slot, float change);
     bool ArrowsTurnPages() const;
     bool MoveInList(Button direction);
     void SetMod(int track, float offset, float vibrato);
@@ -371,12 +380,10 @@ private:
     float sceneKnobs_[kNumEncoders] = {};
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;
-    struct KnobLock {  // what LOCK goes back to
-        EngineId engine[kNumTracks] = {};
-        float knobs[kNumTracks][kNumLockSlots] = {}, pump[kNumTracks] = {}, fx[kNumFxParams] = {}, macros[kNumMacros] = {};
-    };
-    KnobLock lock_;
+    KnobState lock_;  // what LOCK goes back to
+    Snapshot<KnobState> uiLock_;
     bool lockActive_ = false;
+    float snapshotKnobs_[2] = {};  // TRACK and LIST of the Snapshot page
     MacroState macros_;
     Snapshot<MacroState> uiMacros_;
     // Where a macro last put each knob. If the knob is somewhere else, something else has moved it since.

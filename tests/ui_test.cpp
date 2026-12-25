@@ -105,6 +105,26 @@ static void ChangeVersions(Random& random) {
     }
 }
 
+// The knobs of the Snapshot page, then and now. One at a time, like above.
+template <typename Random>
+static void ChangeSnapshot(UiState& s, Random& random) {
+    KnobState& k = random(3) == 0 ? s.stored : s.knobs;
+    const int t = random(3) == 0 ? random(kNumTracks) : s.track;
+    const float v = float(random(101)) * 0.01f;
+    switch (random(8)) {
+        case 0:
+        case 1: k.knobs[t][random(kNumLockSlots)] = v; break;
+        case 2: k.engine[t] = EngineId(random(kNumEngines)); break;
+        case 3: k.pump[t] = v; break;
+        case 4: k.fx[random(kNumFxParams)] = v; break;
+        case 5: k.macros[random(kNumMacros)] = v; break;
+        case 6: s.snapshotRow = random(40); break;
+        default:
+            if (random(4) == 0) s.knobs = s.stored;
+            break;
+    }
+}
+
 // stay: always this page. Otherwise each page is there too rarely to find everything.
 static void TestRandom(unsigned seed, Overlay stay) {
     const unsigned first = seed;
@@ -116,6 +136,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
     for (int i = 0; i < 1500; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
+            if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
             switch (random(49)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
@@ -185,7 +206,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Solo) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Snapshot) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -689,6 +710,28 @@ static void WritePictures(const std::string& folder) {
     s.automation = s.stepFull = g_pattern.playing = false;
     s.view = View::Sampler;
 
+    s.view = View::Sound, s.overlay = Overlay::Snapshot, s.lockActive = true, s.track = 0;
+    for (int t = 0; t < kNumTracks; ++t) s.engines[t] = s.knobs.engine[t] = EngineId(t % 4);
+    s.knobs.knobs[0][kCutoff] = 0.23f, s.knobs.knobs[0][kReso] = 0.79f, s.knobs.knobs[0][kFxSend] = 0.3f;
+    s.stored = s.knobs;
+    s.knobs.knobs[0][kCutoff] = 0.61f, s.knobs.knobs[0][kReso] = 0.22f, s.knobs.knobs[0][kFxSend] = 0.65f;
+    s.knobs.knobs[2][kDecay] = 0.5f, s.knobs.knobs[5][kCutoff] = 0.5f;
+    s.engine = s.engines[0];
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssnapshot_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/ssnapshot_right.ppm", panel.screens[1]);
+    s.knobs.engine[0] = s.engines[0] = s.engine = EngineId::MsfaDx7;
+    s.knobs.knobs[0][kLockLevel] = 0.4f, s.knobs.fx[kFxFeedback] = 0.8f, s.knobs.macros[1] = 0.6f;
+    s.snapshotRow = 40;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssnapshot_more_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/ssnapshot_more_right.ppm", panel.screens[1]);
+    s.knobs = s.stored, s.snapshotRow = 0;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssnapshot_none_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::None, s.lockActive = false, s.track = 0;
+    for (EngineId& engine : s.engines) engine = EngineId::DaisyVa;
+
     s.engine = EngineId::SoundFont;
     for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::SoundFont, 0, p);
     static const char* const names[] = {"Grand Piano", "Bright Piano", "Electric Piano", "Harpsichord", "Celesta",
@@ -756,11 +799,12 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[9];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 9; ++i)
+    std::thread random[10];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 10; ++i)
         random[i] = std::thread(TestRandom, 7u + 1000u * i,
                                 i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : i == 6 ? Overlay::Versions
-                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute : Overlay::None);
+                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute
+                                : i == 9 ? Overlay::Snapshot : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

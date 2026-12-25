@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "ui/SamplerView.h"
+#include "ui/SnapshotView.h"
 #include "ui/Theme.h"
 
 namespace monad {
@@ -19,6 +20,8 @@ constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewPr
                         {Action::MakeBundle, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
 constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, Action::NameCancel}, {}};
+constexpr Page kSnapshot = {{Action::RestoreSnapshot, Action::RestoreTrack, Action::NewSnapshot, Action::KeepKnobs},
+                            {}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
@@ -29,6 +32,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Name) return kName;
+    if (overlay == Overlay::Snapshot) return kSnapshot;
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
@@ -54,6 +58,10 @@ const char* NameOf(Action action) {
         case Action::NameSpace: return "SPACE";
         case Action::NameDelete: return "DELETE";
         case Action::NameCancel: return "CANCEL";
+        case Action::RestoreSnapshot: return "RESTORE";
+        case Action::RestoreTrack: return "TRACK ONLY";
+        case Action::NewSnapshot: return "NEW";
+        case Action::KeepKnobs: return "KEEP";
         case Action::MixPatterns: return "MIX";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
@@ -98,6 +106,11 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::BackToFiles:
         case Action::Engine: break;
         case Action::Play: on = theme::Playing(s); break;
+        // One press is enough: the page shows what it does, and it is used while playing.
+        case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;
+        case Action::RestoreTrack: works = snapshot::MovedOnTrack(s, s.track) > 0; break;
+        case Action::NewSnapshot: works = snapshot::Differs(s); break;
+        case Action::KeepKnobs: break;
         case Action::Mute:
             on = s.muted;
             if (on) std::snprintf(k.name, sizeof k.name, "MUTED");

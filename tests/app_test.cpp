@@ -20,6 +20,7 @@
 #include "hal/AudioFallback.h"
 #include "hal/Lights.h"
 #include "ui/ShiftPads.h"
+#include "ui/SnapshotView.h"
 
 using namespace monad;
 
@@ -1767,6 +1768,19 @@ struct AppProbe {
         app->PublishPattern();
         app->KeepHistory(nullptr);
         app->PublishMacros();
+        if (s.overlay == Overlay::Snapshot) {  // the page is only there with a snapshot
+            app->LockKnobs();
+            app->SetLockActive(true);
+            m.overlay.store(uint8_t(s.overlay), relaxed);
+            const int track = m.track.load(relaxed);
+            if (s.variant == 0) app->SetKnob(track, kCutoff, 0.1f);
+            if (s.variant == 1) {  // more than the list shows, and it is not at its top
+                for (int slot : {0, 1, int(kCutoff), int(kReso), int(kLockLevel)}) app->SetKnob(track, slot, 0.13f);
+                m.fx[kFxSize].store(0.9f, relaxed);
+                m.snapshotRow.store(1, relaxed);
+                m.snapshotRowTrack.store(track, relaxed);
+            }
+        }
         if (s.overlay == Overlay::Versions && s.variant == 1) {
             app->versions_ = std::make_unique<ProjectVersions>();
             app->versions_->saves[0] = {LoadError::None, std::make_unique<ProjectData>()};
@@ -1823,8 +1837,19 @@ struct AppProbe {
             m.holding, m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
-            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, a.sampler_.versions.selected,
+            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
+        // What LOCK has kept.
+        float kept = 0.0f;
+        for (int t = 0; t < kNumTracks; ++t)
+            for (int slot = 0; slot < kNumLockSlots; ++slot) kept += a.lock_.knobs[t][slot] * float(1 + t * 13 + slot);
+        for (int i = 0; i < kNumFxParams; ++i) kept += a.lock_.fx[i] * float(200 + i);
+        s.push_back(int(kept * 100.0f));
+        // And the knobs themselves, which RESTORE moves.
+        float knobs = 0.0f;
+        for (int t = 0; t < kNumTracks; ++t)
+            for (int slot = 0; slot < kNumLockSlots; ++slot) knobs += a.Knob(t, slot) * float(1 + t * 13 + slot);
+        s.push_back(int(knobs * 100.0f));
         for (int t = 0; t < kNumTracks; ++t) {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
             s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
@@ -2719,8 +2744,27 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     int changed = 0;
     for (size_t i = 0; i < before.size(); ++i) changed += std::fabs(turned[i] - before[i]) > 0.0001f;
     CHECK(changed > 30, "%d", changed);
+    const auto shiftLock = [&] {
+        probe.Press(Button::Shift);
+        probe.Press(Button::Lock);
+        probe.Press(Button::Shift, false);
+    };
+    const auto key = [&](int k) { probe.Press(Button(int(Button::Action1) + k)); };
+    const auto page = [&] { return Overlay(int(m.overlay)); };
     probe.Press(Button::Lock);
-    CHECK(!m.lockActive && same(values(), before), "LOCK must bring every knob back");
+    CHECK(m.lockActive && page() == Overlay::Snapshot && same(values(), turned), "the second press only looks");
+    probe.Press(Button::Lock);
+    CHECK(m.lockActive && page() == Overlay::None);
+    shiftLock();
+    CHECK(!m.lockActive && same(values(), before), "SHIFT + LOCK must bring every knob back");
+    shiftLock();
+    CHECK(!m.lockActive, "SHIFT + LOCK alone stores nothing");
+
+    probe.Press(Button::Lock);
+    turnAll();
+    probe.Press(Button::Lock);
+    key(0);  // RESTORE
+    CHECK(!m.lockActive && page() == Overlay::None && same(values(), before), "RESTORE must bring every knob back");
 
     // Another engine keeps its own four knobs. The locked ones wait for the first engine.
     probe.Press(Button::Track1);
@@ -2732,9 +2776,87 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     probe.Turn(kCutoff, -0.2f);
     probe.Press(Button::Engine);
     const float other = app.Knob(0, 0), cutoff = before[kCutoff];
-    probe.Press(Button::Lock);
+    UiState seen = app.SnapshotNow();
+    CHECK(snapshot::MovedOnTrack(seen, 0) == 1 && snapshot::Differs(seen), "only the cutoff means the same");
+    shiftLock();
     CHECK(app.Knob(0, 0) == other && app.Knob(0, kCutoff) == cutoff);
     CHECK(app.engineKnobs_[0][int(engine)][0] == knob);
+
+    // What the page counts, and what its keys do.
+    const auto moved = [&](int track) { return snapshot::MovedOnTrack(app.SnapshotNow(), track); };
+    const auto shared = [&] { return snapshot::MovedShared(app.SnapshotNow()); };
+    probe.Press(Button::Lock);
+    probe.Turn(kCutoff, -0.2f);
+    CHECK(moved(0) == 1);
+    probe.Turn(kCutoff, 0.2f);
+    CHECK(moved(0) == 0 && !snapshot::Differs(app.SnapshotNow()), "turned back is the same");
+    const float level = app.Knob(1, kLockLevel), reso = app.Knob(0, kReso), size = m.fx[kFxSize];
+    probe.Turn(kReso, 0.2f);
+    app.SetKnob(1, kLockLevel, 0.3f);
+    m.fx[kFxSize].store(0.9f);
+    CHECK(moved(0) == 1 && moved(1) == 1 && shared() == 1 && snapshot::Moved(app.SnapshotNow()) == 3);
+    probe.Press(Button::Lock);
+    probe.Turn(0, 1.0f / 7.0f);  // TRACK
+    CHECK(m.track == 1);
+    key(1);  // TRACK ONLY
+    CHECK(app.Knob(1, kLockLevel) == level && app.Knob(0, kReso) != reso && m.fx[kFxSize] != size);
+    CHECK(m.lockActive && page() == Overlay::Snapshot && moved(1) == 0 && moved(0) == 1);
+    key(2);  // NEW
+    CHECK(m.lockActive && page() == Overlay::Snapshot && snapshot::Moved(app.SnapshotNow()) == 0);
+    const float kept = app.Knob(0, kReso);
+    app.SetKnob(0, kReso, 0.05f);
+    key(0);
+    CHECK(app.Knob(0, kReso) == kept && m.fx[kFxSize] != size, "NEW is what RESTORE goes back to");
+
+    // A list that is longer than the screen.
+    probe.Press(Button::Track1);
+    probe.Press(Button::Lock);
+    for (int slot : {int(kCutoff), int(kReso), int(kDecay), int(kFxSend)}) app.SetKnob(0, slot, 0.07f);
+    m.fx[kFxSize].store(0.1f);
+    probe.Press(Button::Lock);
+    const auto first = [&] { return snapshot::FirstRow(app.SnapshotNow()); };
+    CHECK(first() == 0);
+    probe.Turn(4, 1.0f);
+    CHECK(first() == 5 - snapshot::kRows, "%d", first());
+    probe.Press(Button::OctaveUp);
+    CHECK(first() == 4 - snapshot::kRows);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(first() == 0);
+    key(3);  // KEEP
+    CHECK(!m.lockActive && page() == Overlay::None && app.Knob(0, kCutoff) == 0.07f && m.fx[kFxSize] == 0.1f);
+
+    // Mutes are no knobs: LOCK neither keeps nor restores them.
+    probe.Press(Button::Lock);
+    probe.Press(Button::Mute);
+    probe.Press(Button::Mute, false);
+    const int muted = m.muted;
+    CHECK(muted != 0 && snapshot::Moved(app.SnapshotNow()) == 0 && !snapshot::Differs(app.SnapshotNow()));
+    app.SetKnob(0, kReso, 0.9f);
+    shiftLock();
+    CHECK(!m.lockActive && m.muted == muted);
+
+    // While MUTE or SOLO is held, the knobs of the page do nothing.
+    probe.Press(Button::Lock);
+    for (int slot : {int(kCutoff), int(kReso), int(kDecay), int(kFxSend)}) app.SetKnob(0, slot, 0.93f);
+    probe.Press(Button::Lock);
+    for (const Button held : {Button::Mute, Button::Solo}) {
+        probe.Press(held);
+        probe.Turn(0, 1.0f);
+        probe.Turn(4, 1.0f);
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        CHECK(m.track == 0 && first() == 0 && app.Knob(0, kCutoff) == 0.93f && page() == Overlay::Snapshot);
+        probe.Press(held, false);
+    }
+    CHECK(m.lockActive);
+    probe.Turn(4, 1.0f);
+    CHECK(first() > 0, "and work again after it");
+    shiftLock();
+
+    // Another project drops the snapshot, and the page with it.
+    probe.Press(Button::Lock);
+    probe.Press(Button::Lock);
+    app.ApplyProject(*std::make_unique<ProjectData>());
+    CHECK(!m.lockActive && page() == Overlay::None);
 }
 
 // < and >: octave, or the pages of steps where they are seen. The 4D encoder pushed to a side: moves in lists.
@@ -3245,18 +3367,26 @@ static void TestNames() {
     mk3.Tap(Button::Mute);
     waitFor("unmuted", [&] { return mk3.muted == 0; });
     waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    // Windows does not replace a file that is open, so waiting must not read what is being saved.
+    const auto written = fs::last_write_time(folder / "BD.monad");
     key(1);
-    waitFor("saved under its new name", [&] { return textOf(folder / "BD.monad") != first; });
+    waitFor("saved under its new name", [&] {
+        std::error_code error;
+        const auto now = fs::last_write_time(folder / "BD.monad", error);
+        return !error && now != written;
+    });
     CHECK(!fs::exists(folder / "PROJECT_001.monad"));
 
     waitFor("SAVE AS NEW", [&] { return mk3.key[1] == ActionKey::Ready; });
     settle();
+    CHECK(textOf(folder / "BD.monad") != first);
     shift(true);
     key(1);
     shift(false);
-    waitFor("a second one", [&] { return textOf(folder / ".last") == "PROJECT_001.monad"; });
-    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    waitFor("a second one", [&] { return fs::exists(folder / "PROJECT_001.monad"); });
     settle();
+    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    CHECK(textOf(folder / ".last") == "PROJECT_001.monad");
 
     renameToBd();  // a name that exists: the page stays, and nothing changes
     settle();
@@ -3294,7 +3424,7 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Solo); ++o)
+        for (int o = 1; o <= int(Overlay::Snapshot); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
