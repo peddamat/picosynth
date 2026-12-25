@@ -5188,6 +5188,7 @@ void AppProbe::TestFiles() {
     }();
     CHECK(count == 1 + kNumTracks);
     project.songChain = true;
+    for (int i = 0; i < kNumScenes; ++i) project.scenes[i].inChain = i < 4;
     CHECK(ExportParts(project).size() == 4, "the four scenes of the song");
 
     const std::filesystem::path folder =
