@@ -71,7 +71,9 @@ Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX 
 again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
 knobs with the other hand. A short hit adds or removes the step.
 On the controller and the web page, `SHIFT` + a pad does what is printed on the pad. The `Ctrl` keys above are the same
-functions. Lit pads do something now.
+functions. Lit pads do something now. Hold `SHIFT` for half a second on the controller or the web page, and the screens
+list what it does with the buttons and pads. What does nothing now is dim. The page goes when `SHIFT` is let go, or as
+soon as you use one of the functions.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.

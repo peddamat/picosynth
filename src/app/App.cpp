@@ -11,6 +11,7 @@
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
 #include "ui/AutomationView.h"
+#include "ui/ShiftButtons.h"
 #include "ui/BrowserView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
@@ -2494,6 +2495,7 @@ void App::Handle(const InputEvent& e) {
     const int track = model_.track.load(relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
     if (Declines(e)) model_.asked.store(uint8_t(Action::None), relaxed);
+    WatchShift(e);  // only looks, SHIFT combines with everything
     if (HandleHold(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
@@ -3150,6 +3152,7 @@ void App::ReadUi(UiState& s) {
     s.rec = model_.rec.load(relaxed);
     s.follow = model_.follow.load(relaxed);
     s.shiftHeld = model_.shiftHeld.load(relaxed);
+    s.shiftPage = model_.shiftShown.load(relaxed);
     s.eraseHeld = model_.eraseHeld.load(relaxed);
     s.noteRepeat = model_.noteRepeat.load(relaxed);
     s.repeatRate = RepeatRate(model_.repeatRate.load(relaxed));
@@ -3291,7 +3294,10 @@ PanelState App::PanelFor(const UiState& s) {
     panel.performHeld = model_.performHeld.load(relaxed);
     panel.padsHeld = model_.padsHeld.load(relaxed);
     if (s.overlay == Overlay::Name) panel.namePad = int8_t(NamePadOf(s.sampler->naming));
-    if (s.shiftHeld) panel.shiftPads = WorkingShiftPads(s);
+    if (s.shiftHeld) {
+        panel.shiftPads = WorkingShiftPads(s);
+        panel.shiftButtons = WorkingShiftButtons(s);
+    }
     ListLights(s, panel);
     panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count[s.sampler->browser.type] > 0;
     panel.activePat = s.bank.activePat[s.track];

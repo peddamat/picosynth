@@ -60,6 +60,7 @@ private:
         std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> holding{0};  // Overlay::Mute or Solo while the button is down
         std::atomic<bool> holdShown{false}, mixAtBar{false};
+        std::atomic<bool> shiftShown{false};  // the Shift page
         std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
@@ -115,6 +116,10 @@ private:
     void SendToAudio(const AudioEvent& event);
     void SetTrim(int track, float db);
     void SyncTrackMutes();
+    // The Shift page, see ShiftPage.cpp.
+    void WatchShift(const InputEvent& e);
+    void ServiceShift();
+
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();
@@ -415,6 +420,7 @@ private:
     PatternSwitch nextSwitch_;  // the last one that went to the audio thread
     PlannedSwitch planned_;     // what it does. Empty once it is done
     ButtonHold hold_;
+    ButtonHold shiftHold_;  // only SHIFT, see ShiftPage.cpp
     uint32_t waitStep_ = 0;  // the bar that Model::waiting is for
     uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};

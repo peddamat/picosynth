@@ -16,6 +16,9 @@
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
 #include "ui/SeqView.h"
+#include "ui/ShiftButtons.h"
+#include "ui/ShiftPads.h"
+#include "ui/ShiftView.h"
 #include "ui/SongView.h"
 #include "ui/SoundView.h"
 #include "ui/StepView.h"
@@ -387,6 +390,13 @@ uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
+uint64_t ShiftButtonsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftButtons(s)); }
+uint64_t ShiftPadsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftPads(s)); }
+
+KnobFn KnobsOf(const UiState& state);
+// The Shift page covers the pictures only. The knobs stay those of the page below.
+theme::Knob BelowKnob(const UiState& s, int slot) { return KnobsOf(s)(s, slot); }
+
 const Page& PageFor(const UiState& state, int screen) {
     static const Page soundPages[2] = {
         MakePage<sound::TitleOf, sound::KnobOf>(0, {{sound::kEngines, sound::DrawEngines, EnginesKey, 0},
@@ -513,6 +523,10 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<automation::TitleOf, automation::KnobOf>(0, {{automation::kGraph, automation::DrawGraph, AutomationKey, 0}}),
         MakePage<automation::TitleOf, NoKnob>(1, {{automation::kList, automation::DrawList, AutomationKey, 1}}),
     };
+    static const Page shiftPages[2] = {
+        MakePage<shift::TitleOf, BelowKnob>(0, {{shift::kList, shift::DrawButtons, ShiftButtonsKey, 0}}),
+        MakePage<shift::TitleOf, BelowKnob>(1, {{shift::kList, shift::DrawPads, ShiftPadsKey, 0}}),
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -523,6 +537,7 @@ const Page& PageFor(const UiState& state, int screen) {
     // While MUTE or SOLO is held, its page is over everything.
     if (state.overlay == Overlay::Mute || state.overlay == Overlay::Solo) return mutePages[screen];
     if (state.perform && screen == 1) return performPage;
+    if (state.shiftPage) return shiftPages[screen];
     switch (state.overlay) {
         case Overlay::None: break;
         case Overlay::Pad: return padPages[screen];
@@ -582,11 +597,13 @@ void Ui::Invalidate() {
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
     const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
-                         state.fxPage != shownFxPage_ || state.perform != shownPerform_;
+                         state.fxPage != shownFxPage_ || state.perform != shownPerform_ ||
+                         state.shiftPage != shownShift_;
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
     shownFxPage_ = state.fxPage;
     shownPerform_ = state.perform;
+    shownShift_ = state.shiftPage;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];

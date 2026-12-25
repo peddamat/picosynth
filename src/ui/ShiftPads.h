@@ -11,6 +11,7 @@ enum class PadEdit : uint8_t {
 struct ShiftPad {
     const char* printed;  // on the MK3
     PadEdit edit;         // None: not made yet, so the pad stays dark
+    const char* says;     // on the Shift page. A word may go on from the one of the pad before
 };
 const ShiftPad& ShiftPadOf(int pad);
 

@@ -1,4 +1,5 @@
 #include "ui/SeqView.h"
+#include "ui/StepView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +57,8 @@ Title TitleOf(const UiState& s, int screen) {
 }
 
 Knob KnobOf(const UiState& s, int slot) {
+    // With SHIFT, CHANCE and LENGTH turn how often the step plays and how often it repeats.
+    if (s.shiftHeld && (slot == 2 || slot == 3)) return step::KnobOf(s, slot + 2);
     const PatternState& pat = PatternOf(s);
     const SeqTrackPattern& track = pat.tracks[s.track];
     const float value = SeqEncoderValue(slot, pat, s.track, Selected(s));

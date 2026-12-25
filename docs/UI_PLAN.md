@@ -1,7 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
 Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g,
-11i, 11k and 11l are done, 11h is next.
+11i and 11k to 11m are done, 11h is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -74,7 +74,7 @@ table.
 | 11j | Copy and erase, held | 11a | M | |
 | 11k | Automation page | 11b | M | Done |
 | 11l | Snapshot page | 11b | S | Done |
-| 11m | Shift page | 11d | S | |
+| 11m | Shift page | 11d | S | Done |
 
 ### 11a. One function decides all lights (done)
 
@@ -186,10 +186,11 @@ rows at the end of the list. The reasons are under "Snapshot page" in `docs/DECI
 
 **Done when:** `app_test` restores one track and leaves the others alone.
 
-### 11m. Shift page (`shift.png`)
+### 11m. Shift page (`shift.png`) (done)
 
 Shows after `SHIFT` was held for half a second. Its text comes from the same table as the functions, so the two cannot
-disagree.
+disagree. The left screen has the buttons, the right one the pads, and the knobs stay those of the page below. Using
+anything puts the page away until `SHIFT` is pressed again. The reasons are under "Shift page" in `docs/DECISIONS.md`.
 
 **Done when:** a test finds every `SHIFT` function of 11d on the page.
 

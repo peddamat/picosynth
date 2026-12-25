@@ -121,6 +121,7 @@ void App::PlanMutes(PlannedSwitch& plan) const {
 
 void App::ServiceHold() {
     model_.holdShown.store(hold_.Shown(ButtonHold::Clock::now(), kButtonHold), std::memory_order_relaxed);
+    ServiceShift();
 }
 
 // Comes before everything else in Handle. True if the event is done with.

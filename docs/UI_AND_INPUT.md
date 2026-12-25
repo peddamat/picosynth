@@ -210,6 +210,12 @@ sends the full screens again.
    that. Otherwise do it in `App::ShiftPadHit`, and say in `WorkingShiftPads` when it can do something.
 3. Add a line to `TestShiftPads` in `app_test`. Undo and redo need nothing: `App::KeepHistory` finds every change.
 
+### Add a function to `SHIFT` + button
+
+1. Add a row to the table in `ShiftButtons.cpp`: the button, its name on the MK3, the name of the function and when it
+   works. The light and the Shift page follow from that. Count it in `kNumShiftButtons`. The page has room for ten lines.
+2. Do it in `App::Handle`.
+
 ### Add a button
 
 1. Add it at the end of `Button` and move `Last`. The numbers are part of the web protocol, so never change them.
