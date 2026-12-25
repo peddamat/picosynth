@@ -467,6 +467,21 @@ static void TestFactorySounds() {
         CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));
 }
 
+// The two quietest Plaits models are raised by 8 dB. A plucked string dies away, so it still measures a little lower.
+static void TestStringLoudness() {
+    for (int model : {6, 19}) {
+        Sound s;
+        s.engine = EngineId::Plaits;
+        for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::Plaits, 0, p);
+        s.params[0] = float(model) / float(kNumPlaitsModels - 1);
+        double loudness = 0.0;
+        float peak = 0.0f;
+        Measure(s, loudness, peak);
+        CHECK(loudness > kQuietest - 2.0 && loudness < kLoudest && peak < 0.89f, "%s is at %.1f dB, peak %.2f",
+              PlaitsModelName(model), loudness, double(peak));
+    }
+}
+
 static void TestNoHeap() {
     SamplePool pool;
     std::shared_ptr<Sample> sample = pool.Allocate(9600, 2);
@@ -545,6 +560,9 @@ static void TestNoHeap() {
         }
         if (i % 64 == 20) c->Send({AudioEvent::Type::PreviewLevel, 0, 0, float(i % 5) * 0.25f});
         if (i % 64 == 40) c->StopPreview();
+        if (i % 512 == 100) c->Send({AudioEvent::Type::TestTone, 0, 0, 0.5f});
+        c->SendMidi({i % 3 ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, uint8_t(i & 7), uint8_t(40 + i % 12), 0.7f});
+        c->SendMidi({AudioEvent::Type::PitchBend, uint8_t(i & 7), 0, float(i % 5) - 2.0f});
         if (i % 256 == 128) {
             c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
         }
@@ -2228,9 +2246,28 @@ static void TestMuteAtBar() {
     CHECK(Peak(on) > 0.01f && first(in, on) == in.size(), "differs at %zu", first(in, on));
 }
 
+// Left, then right, at the same level whatever the master volume is, and then nothing.
+static void TestTestTone() {
+    Core c = std::make_unique<AudioCore>();
+    c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.0f});
+    c->Send({AudioEvent::Type::TestTone, 0, 0, 1.0f});
+    float peak[3][2] = {};
+    for (int half = 0; half < 3; ++half)
+        for (int n = 0; n < kSampleRate / 2 / int(kAudioFrames); ++n) {
+            float out[kAudioFrames * 2];
+            c->Process(out, kAudioFrames);
+            if (n < 4) continue;  // the limiter is a little late
+            for (size_t i = 0; i < kAudioFrames * 2; ++i) peak[half][i & 1] = std::max(peak[half][i & 1], std::fabs(out[i]));
+        }
+    CHECK(peak[0][0] > 0.12f && peak[0][0] < 0.13f && peak[0][1] == 0.0f, "%f %f", peak[0][0], peak[0][1]);
+    CHECK(peak[1][1] > 0.12f && peak[1][1] < 0.13f && peak[1][0] == 0.0f, "%f %f", peak[1][0], peak[1][1]);
+    CHECK(peak[2][0] == 0.0f && peak[2][1] == 0.0f);
+}
+
 int main(int argc, char** argv) {
     EnableFlushToZero();
     if (argc == 3 && std::strcmp(argv[1], "sounds") == 0) return RenderSounds(argv[2]);
+    TestTestTone();
     TestPitch();
     TestKnobs();
     TestLevels();
@@ -2261,6 +2298,7 @@ int main(int argc, char** argv) {
     TestMixer();
     TestTrim();
     TestFactorySounds();
+    TestStringLoudness();
     TestPump();
     TestMasterThrows();
     TestThrows();

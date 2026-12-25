@@ -85,6 +85,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Browser, s.overlay == Overlay::Browser);
     light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Export || s.overlay == Overlay::Versions ||
                             s.overlay == Overlay::Name || s.overlay == Overlay::Missing);
+    light(Button::Settings, s.overlay == Overlay::Settings);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
     light(Button::Pattern, s.overlay == Overlay::Pattern);
@@ -267,6 +268,7 @@ PanelLights LightsFor(const PanelState& s) {
         l[Button::Play] = {Light::kWhite, Light::Bright};
         return l;
     }
+    if (s.overlay == Overlay::Goodbye) return l;
     const Held held = HeldButton(s);
     if (held == Held::Nothing)
         LightButtons(s, l);

@@ -103,6 +103,7 @@ void SampleLoader::Stop() {
     while (requests_.Pop(request)) {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
         if (request.kind == Kind::StoreRecovery) delete request.recovery;  // App makes a newer one
+        if (request.kind == Kind::SaveSettings) SaveSettings(*std::unique_ptr<std::string>(request.text));
         if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
 }
@@ -162,9 +163,11 @@ bool SampleLoader::RequestPreview(const char* name, bool downmix) {
 
 void SampleLoader::Loop() {
     if (setup_) setup_();
+    if (!demoFolder_.empty() && !noCard_) demos_ = std::make_unique<DemoCopy>(demoFolder_, bundleFolder_, flush_);
     Request request{};
     while (running_) {
         if (!requests_.Pop(request)) {
+            if (demos_) CopyDemos();
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
@@ -200,8 +203,15 @@ void SampleLoader::Loop() {
                 if (!WriteWhole(soundFolder_, request.name, *text)) writeFailed_ = true;
                 break;
             }
+            case Kind::SaveSettings: SaveSettings(*std::unique_ptr<std::string>(request.text)); break;
         }
     }
+}
+
+void SampleLoader::CopyDemos() {
+    if (demos_->Step()) return;
+    if (demos_->Added() > 0) ListProjects();
+    demos_.reset();
 }
 
 namespace {
@@ -382,21 +392,21 @@ bool SampleLoader::RequestStoreRecovery(std::unique_ptr<Recovery> recovery) {
     return true;
 }
 
-void SampleLoader::StoreRecovery(const Recovery& recovery) {
-    if (noCard_) return;
+SampleLoader::Kept SampleLoader::StoreRecovery(const Recovery& recovery) {
     const std::string text = WriteProject(recovery.project);
     const FileCheck check = CheckOf(text);
     if (text == recovery.saved || (projectKept_.known && check == projectKept_)) {
         RemoveRecovery();
-        return;
+        return Kept::NotNeeded;
     }
-    if (recoveryKept_.known && check == recoveryKept_) return;  // spares the card
+    if (recoveryKept_.known && check == recoveryKept_) return Kept::Yes;  // spares the card
     const std::string head =
         std::string(kRecoveryHead) + (recovery.project.fromNewer ? "newer " : "same  ") + recovery.name + "\n";
-    if (!WriteWhole(projectFolder_, kRecovery[0], head + text)) return;
+    if (!WriteWhole(projectFolder_, kRecovery[0], head + text)) return Kept::Failed;
     recoveryKept_ = check;
     std::error_code error;
     for (int n = 1; n < kRecoveryTries; ++n) fs::remove(fs::u8path(projectFolder_) / kRecovery[n], error);
+    return Kept::Yes;
 }
 
 void SampleLoader::RemoveRecovery() {
@@ -467,9 +477,16 @@ std::string SampleLoader::NextProjectName() const {
 // out in between, the old file is still whole.
 bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name, const std::string& text) {
     if (noCard_) return false;
-    const fs::path path = fs::u8path(folder) / fs::u8path(name), unfinished = fs::u8path(folder) / fs::u8path(name + ".tmp");
     std::error_code error;
     fs::create_directories(fs::u8path(folder), error);
+    return WriteFile(folder + "/" + name, text);
+}
+
+bool SampleLoader::SaveSettings(const std::string& text) { return !settingsFile_.empty() && WriteFile(settingsFile_, text); }
+
+bool SampleLoader::WriteFile(const std::string& utf8, const std::string& text) {
+    const fs::path path = fs::u8path(utf8), unfinished = fs::u8path(utf8 + ".tmp");
+    std::error_code error;
     std::ofstream out(unfinished, std::ios::binary | std::ios::trunc);
     out.write(text.data(), std::streamsize(text.size()));
     out.close();
@@ -477,7 +494,17 @@ bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name
     if (good) {
         if (flush_) flush_();
         error.clear();
-        fs::rename(unfinished, path, error);
+        // Windows refuses while another program, such as a virus scanner, has the old file open for a moment.
+#ifdef _WIN32
+        constexpr int kRenameTries = 20;
+#else
+        constexpr int kRenameTries = 1;
+#endif
+        for (int i = 0; i < kRenameTries; ++i) {
+            if (i > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            fs::rename(unfinished, path, error);
+            if (!error) break;
+        }
         good = !error;
         if (flush_) flush_();
     }

@@ -8,6 +8,7 @@
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
+#include "ui/DeviceState.h"
 #include "ui/SamplerState.h"
 #include "ui/SnapshotState.h"
 
@@ -21,7 +22,12 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Copy = 15, Erase = 16,  // only while their button is held
                                Missing = 17,
                                NoCard = 18,  // a message, see ui/MessageView.h
-                               Export = 19 };  // a part of FILE
+                               Export = 19,    // a part of FILE
+                               Settings = 20,
+                               Goodbye = 21 };  // a message too, the last one
+constexpr int kNumOverlays = 22;
+// What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
+enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
@@ -44,6 +50,7 @@ enum class Action : uint8_t {
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
     UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
+    TestTone, DefaultSettings, ShutDown, CloseSettings,
     Count
 };
 
@@ -143,6 +150,8 @@ struct UiState {
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
+    DeviceState device{};
+    Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const SamplerState* sampler = nullptr;

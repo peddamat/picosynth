@@ -31,6 +31,11 @@ float ChiptuneShape(float seconds) {
     }
     return high;
 }
+
+// The string machine and the plucked string come out of Plaits 8 dB or more below the other models. The rest is
+// uneven too, but there a change would upset the balance of songs that exist.
+constexpr int kStringMachine = 6, kPluckedString = 19;
+float ModelGain(int model) { return model == kStringMachine || model == kPluckedString ? 2.5f : 1.0f; }  // 8 dB
 }  // namespace
 
 // The patches are packed as in a DX7 bank dump, with the name in the last ten bytes. The patch that
@@ -160,7 +165,7 @@ void PlaitsVoice::Process(float* out, size_t frames) {
 
     voice_.Render(patch_, mod_, frames_, frames);
 
-    const float scale = (hold ? 1.0f : velocity_) / 32768.0f;
+    const float scale = ModelGain(patch_.engine) * (hold ? 1.0f : velocity_) / 32768.0f;
     float peak = 0.0f;
     for (size_t i = 0; i < frames; ++i) {
         const float s = float(frames_[i].out) * scale;

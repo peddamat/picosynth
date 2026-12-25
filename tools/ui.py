@@ -18,6 +18,7 @@ BUTTONS = {"channel": 0, "plug-in": 5, "arranger": 1, "sampling": 2, "mixer": 3,
                "play solo pad-mode keyboard chords step fixed-vel prev next octave-down octave-up nav-push shift "
                "restart stop rec erase tap follow tempo swing volume note-repeat pitch mod perform notes scene "
                "pattern events variation duplicate select lock browser file auto macro page-prev page-next".split())},
+           "settings": 58,
            **{f"soft{i + 1}": i if i < 4 else 50 + i for i in range(8)}}
 
 

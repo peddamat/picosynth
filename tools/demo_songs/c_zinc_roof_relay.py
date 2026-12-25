@@ -260,7 +260,7 @@ def song():
                           (33, "F#4", 108, 12, throw(.6))), 64)
 
     # 6: a muted guitar plays the bass line two octaves up, or picks on its own over twelve steps.
-    s.track(6, "plaits", dict(level=0.84, pan=0.28, sendb=0.12, trim=9),
+    s.track(6, "plaits", dict(level=0.84, pan=0.28, sendb=0.12, trim=1),
             dict(model="string", harmonics=0.25, timbre=0.4, morph=0.2, cutoff=0.8, reso=0.05, decay=0.4,
                  fxsend=0.08))
     s.pattern(6, 1, {at: (e[0] + 24, max(60, e[1] - 8), "gate=0.6",

@@ -159,7 +159,9 @@ sent in chunks of 16 KB.
 ### Web protocol
 
 The page is in `WebUiHtml.h`, and `WebMk3` serves it on `/` and the WebSocket on `/ws`. There is no login, so use it only
-in a network you trust.
+in a network you trust. A web site that is open in the same browser is kept out: `Host` must be a name of ours or an IP
+address (`OwnHost`), and `Origin` must be the page itself (`OwnOrigin`). Otherwise the answer is 403. If the board gets
+another name, add it to `OwnHost`.
 
 From the server:
 
@@ -167,6 +169,9 @@ From the server:
 |---|---|
 | Binary | `1`, screen, then x, y, w, h as 16-bit little endian, then the RGB565 pixels, little endian |
 | Text | `PanelState` and the lights as JSON, with audio load and status. A light is two digits: colour and level |
+
+`/files` and everything below it is answered by `WebFiles`, on a thread of its own: `GET /files/list`,
+`GET /files/card/SAMPLES/...` and `PUT` of the same (`?replace=1` over an existing file).
 
 To the server, as text:
 

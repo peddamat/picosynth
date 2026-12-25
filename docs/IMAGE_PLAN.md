@@ -16,7 +16,7 @@ builds them and does not reopen them.
 | Item | State | Source |
 |---|---|---|
 | Image | Boots Linux only. It contains `boardtest`, not `monad-pico` | `image/build_image.sh`, `.github/workflows/image.yml` |
-| Start script | `image/overlay/etc/init.d/S99picosynth`, MK3 only (see below) | This PR |
+| Start script | `image/overlay/etc/init.d/S99picosynth`, at first MK3 only (see below) | |
 | USB mode in the image | `host` by default, `otg` or `peripheral` by option. The owner's board ran `host` on 25 December | `build_image.sh` |
 | `--auto` | Chooses MK3 or web page once, at the start | `src/hal/linux/main.cpp` |
 | MK3 unplugged | Screens, lights and sound come back by themselves | `Mk3Usb::Reconnect`, `AudioFallback`, PR #62 |
@@ -80,8 +80,7 @@ and `--auto` does not have to change either.
    start with `--web --port 80`, and stay a device until power off.
 3. Else start over.
 
-Both waits are guesses, to be measured. The image is built with `--usb-mode otg`, so `S49usbrole` and the gadget are
-there.
+Both waits are guesses, to be measured. The image is built with `--usb-mode otg`.
 
 Our own gadget script replaces `S50usbdevice`: NCM, UAC2, MIDI and ADB, named `picosynth`. `udhcpd` hands out an
 address on `usb0` without gateway or DNS server. `dropbear` stays. `172.32.0.93` stays.
@@ -91,8 +90,7 @@ Not verified, and each can change the design:
 - Whether NCM, UAC2, MIDI and ADB fit the controller's endpoints, and whether Windows 11, macOS and Linux accept the mix.
   Windows 11 may need extra descriptors for NCM.
 - **What the sound card does while the computer records nothing.** The audio callback is the sequencer's clock. If the
-  writes to the gadget stall, `AlsaBackend` takes the card as lost and the song may stutter between the card and
-  `LinuxNullAudioBackend`. 6b-7 measures this first.
+  writes to the gadget stall, the song would stop. 6b-7 has an answer to that, to be tried on the board.
 
 ## 4. `SETTINGS` and shutdown
 
@@ -180,15 +178,15 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 |---|---|---|---|
 | 6b-1 (written) | The image starts the groovebox on the MK3. Start script, program in the image and the workflow, kept log, U-Boot that serial input cannot stop | Luckfox, MK3, one flash | A new shell test of the script with a stand-in program, in `ctest`. Owner: 10 power cycles, `kill -SEGV`, `stop`, `no_autostart`, start without the MK3 and plug it in |
 | 6b-2 (written) | Recovery copy, and `No card` | Desktop, then the board | `app_test`: stop without saving and start again; damaged copy; no mount. `ui_test`. Owner: pull the power while playing and while saving, 20 times |
-| 6b-3 | Device settings and the `SETTINGS` page | Desktop, then MK3 | `app_test` with a stand-in `System`, `TestLights`, `ui_test`, `mk3_test` for the backlight bytes. Owner: buffer and backlight |
-| 6b-4 | `SHUT DOWN` | Desktop, then board and MK3 | `app_test`: order of save, unmount, draw, exit status. Owner: the screens after `poweroff`, and the card on a PC (not dirty) |
-| 6b-5 | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
-| 6b-6 | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
-| 6b-7 | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
-| 6b-8 | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
-| 6b-9 | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
-| 6b-10 | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
-| 6b-11 | Release image: version, update instructions, whole check | All | Owner flashes the workflow's image onto the board and walks through this file |
+| 6b-3 (written) | Device settings and the `SETTINGS` page | Desktop, then MK3 | `app_test` with a stand-in `System`, `TestLights`, `ui_test`, `mk3_test` for the backlight bytes. Owner: buffer and backlight |
+| 6b-4 (written) | `SHUT DOWN` | Desktop, then board and MK3 | `app_test`: order of save, unmount, draw, exit status. Owner: the screens after `poweroff`, and the card on a PC (not dirty) |
+| 6b-5 (written) | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
+| 6b-6 (written) | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
+| 6b-7 (written) | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
+| 6b-8 (written) | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
+| 6b-9 (written) | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
+| 6b-10 (written) | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
+| 6b-11 (prepared) | Release image: version, update instructions, whole check | All | Owner flashes the workflow's image onto the board and walks through this file |
 
 6b-1 and 6b-2 give an instrument that can be switched off without loss. `SIGTERM` handling and the reconnect of the MK3
 are done and are not repeated.
@@ -211,6 +209,77 @@ are done and are not repeated.
 - `PROJECTS/.recovery`, as in section 5. How it works is under "Unsaved work" in `STORAGE.md`. The simulator does it too.
 - `No card`, with `--require-mount`, which `S99picosynth` passes. **A `monad-pico` from before this in `/root` does not know
   that option and will not start with the new script**, so replace both.
+
+**6b-3.** For the owner to try: the buffer with a full song, the backlight, and `TEST TONE`.
+
+- `SETTINGS` opens the page. Knob 1 chooses its page, knobs 5 and 6 change what is on it. `F9` in the simulator.
+- **Different from the plan:** there is no `System` interface. The main thread already has the sound card and the
+  controller, so it asks `App` what is wanted and says how things are (`SetDevice`). The page for MIDI comes with 6b-9.
+- The settings are in `/userdata/picosynth.conf`, or `--settings FILE`. They are written 2 s after the last turn.
+- **The backlight report has never been sent to a real MK3 by us.** It is only touched while the page is open or once a
+  value was set, and not at all if bytes 1 to 4 are not the known ones.
+
+**6b-4.** For the owner to try: `SHUT DOWN` with unsaved changes, whether the message stays on the MK3's screens after
+`poweroff`, and whether a PC finds the card clean.
+
+- `SHUT DOWN` is on the `SETTINGS` page and wants a second press. It stops the song, writes the recovery copy, takes the
+  card out of the system, says so on the screens and ends with status 3. `S99picosynth` then runs `poweroff`.
+- The left screen says what became of the work: everything is saved, the changes are kept for the next start, or they
+  could not be written.
+
+**6b-5.** For the owner to try: the first start with an empty card, and how long the copying takes.
+
+- The image has the demos in `/usr/share/picosynth/demos`. The loader thread copies the missing ones to `BUNDLES` while it
+  has nothing else to do, one file at a time.
+- `.demos` in that folder names those that were there once. Deleting a demo is final, deleting `.demos` brings all back.
+
+**6b-6.** Nothing to try by itself, it shows with 6b-8.
+
+- The page answers only to its own names: `picosynth.local`, `picosynth`, `localhost`, the name of the computer it runs
+  on, and any IP address. A connection for control must come from a page of the same address. Everything else gets 403.
+- Programs that are no browser send no `Origin` and are let in, for `tools/ui.py` and the like.
+- Port 80 is an option as before (`--port 80`). The start script gives it with 6b-8.
+
+**6b-7.** Written without the board. **Nothing of it has run on it**, and the kernel may refuse the mix.
+
+- `S50usbdevice` replaces the SDK's script, `S55uac2` and `S90usb0`: network (NCM), sound, MIDI and ADB, named
+  `picosynth`. If the controller refuses all four, it leaves out ADB, then MIDI, then the sound, and says which are on.
+- `udhcpd` gives the computer an address, and `avahi-daemon` answers `picosynth.local`. Both are new in the image.
+- **A computer that records nothing no longer stops the song.** From the kernel's source: the gadget then takes no sound,
+  and a write waits 10 s. `GadgetPace` notices after about 11 ms, drops the sound and keeps the time with the clock until the
+  computer listens again. Tested with a model of the sound card only.
+- For the owner to try: a table per system of network, name, web page, sound, MIDI, SSH and ADB, and a song while nothing
+  is recorded and while recording starts and stops.
+
+**6b-8.** The image is now built for both sides of the port (`--usb-mode otg`). **Not tried on the board.**
+
+- `usb-port find` tries host for 5 s and device for 10 s in turn, until there is an MK3 or a computer. `S99picosynth` then
+  starts `--mk3` or `--web --port 80`. The answer holds until the power goes, also over a restart of the program.
+- With `no_autostart` the port is decided all the same, so SSH and `boardtest` find it as they need it. `usb-port host` and
+  `usb-port device` set it by hand.
+- What it does meanwhile is in `/tmp/picosynth.log`.
+- For the owner to try: the MK3, a computer, nothing at first, a computer that is asleep, and a loose cable. The two times
+  are guesses.
+
+**6b-9.** For the owner to try: a DAW that plays all eight tracks, and how tight it is.
+
+- Track 1 listens on the `CHANNEL` of the MIDI page in `SETTINGS` (1 to 9, at first 1), tracks 2 to 8 on the next ones.
+  Notes, the sustain pedal and the pitch wheel. Other messages, among them clock, are ignored.
+- The notes go straight to the audio thread, so they are not recorded with `REC` and choose no note of a step.
+- The MIDI input of the MK3 is not used, only the port to a computer (decision 11).
+
+**6b-10.** For the owner to try on the board: how fast it is, and whether the sound stays clean during an upload.
+
+- `FILES` in the web page opens `/files`: the three folders of the card, download, and upload by choosing or dropping files.
+- An upload goes to a hidden `.tmp` file and gets its name when it is whole and flushed. An existing file is replaced only
+  after a question. 2 MB stay free on the card.
+- Only WAV, SF2, SYX and project files, no hidden ones, no links, nothing outside the three folders. Nothing can be
+  deleted.
+- It has a thread of its own with a low priority, one connection at a time, and stops before `SHUT DOWN` lets go of the
+  card.
+
+**6b-11.** Prepared, not done. The check list is "Before a release" in `image/README.md`, and flashing is the owner's.
+The version is 0.9.0 (`project` in `CMakeLists.txt`) and becomes 1.0.0 when the list has been gone through.
 
 ## 9. Decisions
 

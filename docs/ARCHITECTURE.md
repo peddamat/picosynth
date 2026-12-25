@@ -56,7 +56,9 @@ Everything except `src/hal/desktop` and `src/hal/linux` is portable C++17 and go
 | Input | `App::InputLoop` | Every control, at the latest every 20 ms | Default |
 | UI | `App::UiLoop` | 33 ms per frame | Default |
 | Loader | `SampleLoader::Loop` | Looks for requests every 20 ms | Nice 10, set in `main.cpp` |
+| MIDI | `MidiPort::Run` | Every message | `SCHED_FIFO` 80 |
 | Web server | `WebMk3` only | `poll` on its sockets | Default, 256 KB stack |
+| Web files | `WebFiles::Run`, with `WebMk3` only | One request after the other | Nice 10 |
 | Main | `main` | Waits for a signal. In the simulator it runs SDL | Default |
 
 The roles are strict:
@@ -67,7 +69,8 @@ The roles are strict:
 - **The audio thread owns the sound.** Nothing else touches a running engine, filter or effect.
 - **The UI thread only reads.** It copies what it needs into a `UiState`, draws it and sends the pixels.
 - **The loader thread does all file access**, so a slow card never holds up the controls, screens or sound.
-  The one exception is `App::LoadFile`, for the `--wav` option before `App::Start`.
+  The exceptions are `App::LoadFile`, for the `--wav` option before `App::Start`, and `WebFiles`, which only shares the
+  folders with it: both write under another name first, so neither sees half a file of the other.
 
 > The input and UI threads both have the default priority and stack size, and the device program does not call
 > `mlockall`. [DECISIONS.md](DECISIONS.md) plans more than that. Only `boardtest` locks its memory so far.
@@ -79,6 +82,7 @@ Threads talk only through the types below. There is no mutex between any of thes
 | From → to | Channel | Carries |
 |---|---|---|
 | Input → audio | `SpscRing<AudioEvent, 1024>` | Notes, knobs, mutes, engine swaps, effects |
+| MIDI → audio | `SpscRing<AudioEvent, 256>` | Notes and pitch wheel from a computer |
 | Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat |
 | Input → audio | `Snapshot<PatternSwitch>` | Patterns that take over at a later step |
 | Audio → input | `SpscRing<RetireEvent, 32>` | An old engine is no longer in use and may be destroyed |
@@ -87,6 +91,8 @@ Threads talk only through the types below. There is no mutex between any of thes
 | Input → UI | Atomics in `App::Model` | Knobs, view, track, modes |
 | Input → UI | `Snapshot`s `uiPattern_`, `uiBrain_`, `uiBank_`, `uiMacros_`, `uiSampler_` | Larger state |
 | Input → loader | Ring of requests, 16 | List, load, save, bundle |
+| Input → main | Atomics: `WantedPeriods`, `WantedBacklight`, `DeviceShown` | What the `SETTINGS` page wants from the sound card and the MK3 |
+| Main → UI | `Snapshot<DeviceStatus>` | How the device is doing, for the `SETTINGS` page |
 | Loader → input | Rings of results, `Snapshot<FileList>` | Loaded files, errors, file lists |
 
 ### SpscRing: every item arrives
@@ -206,6 +212,9 @@ is gone (`AudioFallback`): until the same card is back, the song goes on with `L
 It stops in the opposite order: `App::Stop` joins the input and UI threads and then the loader, which still
 writes a project that was waiting to be saved. Then audio stops, then the controller. `SIGINT` and `SIGTERM` both
 do this. The simulator does the same when its window closes.
+
+`SHUT DOWN` in the settings does the same, and then writes out the card, unmounts it and draws the last page
+(`App::SayGoodbye`). The exit status is 3, which asks the start script to switch the board off.
 
 **Always stop the device program this way when an MK3 is connected.** A process that is killed during a screen
 transfer leaves the MK3's screens locked until a power cycle.

@@ -132,6 +132,12 @@ song. Projects are never written by this.
   name: `.recovery`, `.recovery.1`, `.recovery.2`. The next copy starts from the front again. After three starts that
   never got that far it is `.recovery.bad`, which is not opened any more. A copy that cannot be read goes there at once.
 
+### Settings of the device
+
+They are not in the project. `DeviceSettings.cpp` reads and writes a small text file (`--settings`), one value per line
+between `monad-settings 1` and `end`. A damaged or cut file means the defaults. An unknown name is skipped, so an older
+version can read a newer file. It is written like a project, by the loader thread, and also without a card.
+
 ### Without a card
 
 With `--require-mount` the program looks at the start whether the folder for projects is on another file system than `/`

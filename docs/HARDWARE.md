@@ -111,7 +111,7 @@ Status of the rest: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `d
 full offset tables and palette. **Send no other output or feature reports.** Unknown reports may
 change settings or touch the firmware. The one known-safe exception is the screen backlight: read
 feature report `0xF8`, check bytes 1-4 are `e0 01 10 01`, change byte 8 (0-100), write it back as
-`0xF9` (verified, maschine-fl).
+`0xF9` (verified, maschine-fl). `Mk3Usb::SetBacklight` does that since 25 December 2026, **not yet tried on our MK3**.
 
 ### Screens: interface 5, endpoint `0x04`
 
@@ -147,7 +147,7 @@ flat areas. Verified (maschine-fl, in daily use).
   Luckfox Buildroot, login `root` / `luckfox`, `preempt no`, `MemTotal 32.8 MB` / `MemAvailable
   14.2 MB` (`CmaTotal 24.0 MB`, `CmaFree 0.0 MB`), Samba (`smbd`/`nmbd`) using ~12 MB, `hid yes`,
   `/dev/hidraw*` absent, `usb sound NO`, `usb host yes`. Over the USB cable the board is at
-  `172.32.0.93` (RNDIS), with SSH and ADB.
+  `172.32.0.93` (RNDIS), with SSH and ADB. Our image will use NCM instead (6b-7, not tried yet).
 - The SDK compiler is `arm-rockchip830-linux-uclibcgnueabihf`. This project builds with Debian's
   `arm-linux-gnueabihf` and links statically, which runs on the stock system.
 

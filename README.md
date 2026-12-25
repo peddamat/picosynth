@@ -63,6 +63,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
+| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS` |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
@@ -174,6 +175,12 @@ the 8 encoders, the Smart Strip or the 4D turn. The map is saved in the browser;
 Browsers allow MIDI only on `localhost` and HTTPS pages. For a page served by the Luckfox, either forward the
 port (`ssh -L 8080:localhost:8080 root@<board>`, then open `http://localhost:8080`), or add `http://<board>:8080`
 in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
+
+On the Luckfox there is a second way: a computer on the USB port also sees a MIDI port called `picosynth`. Each track has
+its own channel there, from the `CHANNEL` in `SETTINGS` on. **Not yet tried on the board.**
+
+`FILES` in the web page of the Luckfox shows the files on its card. Samples, SoundFonts, DX7 banks, projects and whole
+bundles can be downloaded, and uploaded by dropping them there.
 
 ## How it works
 

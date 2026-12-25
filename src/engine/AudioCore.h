@@ -53,6 +53,9 @@ public:
 
     // Input thread only. False means the queue is full: wait and retry.
     bool Send(const AudioEvent& event) { return events_.Push(event); }
+    // The same for the thread of the MIDI port, with a queue of its own. Notes and PitchBend only: the state of everything
+    // else belongs to the input thread.
+    bool SendMidi(const AudioEvent& event) { return midi_.Push(event); }
 
     // Input thread only. Publishes the latest sequencer pattern snapshot lock-free.
     void SetPattern(const PatternState& pattern);
@@ -134,6 +137,7 @@ private:
     void Apply(const AudioEvent& event);
     void CompleteSwap(int trackIndex);
     void RenderPreview();
+    void AddTestTone();
     void CaptureScope(const float* block, size_t frames);
     void Publish();
     void PublishScope();
@@ -199,6 +203,7 @@ private:
     enum class PreviewUse : uint8_t { Free, Playing, Stopping };
 
     SpscRing<AudioEvent, 1024> events_;
+    SpscRing<AudioEvent, 256> midi_;
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
     Snapshot<PatternState> pattern_;
@@ -235,6 +240,7 @@ private:
     bool freezeKnob_ = false;
     Limiter limiter_;
     float outputMeter_[2] = {};
+    int toneFrames_ = 0, toneAt_ = 0;  // length of the test tone, 0 without one, and how far it is
     int meterClock_ = 0;
     bool metersShown_ = false;  // the snapshot holds a meter that is not zero
     std::atomic<uint32_t> seqStep_{0};

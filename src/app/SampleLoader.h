@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "app/DemoCopy.h"
 #include "app/Project.h"
 #include "app/Versions.h"
 #include "core/Snapshot.h"
@@ -134,12 +135,15 @@ public:
     bool RequestSavePattern(std::string text) { return RequestText(Kind::SavePattern, "", std::move(text)); }
     bool RequestNextPattern(const char* after) { return requests_.Push(Make(Kind::LoadPattern, after)); }
     bool PopPattern(PatternResult& result) { return patternsDone_.Pop(result); }
+    // Songs that are copied into the bundle folder while there is nothing else to do, see DemoCopy.h. Before Start.
+    void SetDemoFolder(const std::string& utf8) { demoFolder_ = utf8; }
     // Called after a project was written, to get it out of the system's cache. Before Start.
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Without a card nothing is written, so that nothing lands in the folder the card would cover. Before Start.
     void SetNoCard(bool on) { noCard_ = on; }
     bool NoCard() const { return noCard_; }
     void (*Flush() const)() { return flush_; }
+    void SetSettingsFile(const std::string& utf8) { settingsFile_ = utf8; }  // before Start
     // Runs first on the new thread, for example to lower its priority. Before Start.
     void SetThreadSetup(void (*setup)()) { setup_ = setup; }
     void (*ThreadSetup() const)() { return setup_; }
@@ -167,10 +171,14 @@ public:
     bool RequestRecovered() { return requests_.Push(Make(Kind::Recovered)); }
     // Keeps unsaved work in a file of its own, never over a project. SAVE and opening another project remove it.
     bool RequestStoreRecovery(std::unique_ptr<Recovery> recovery);
-    void StoreRecovery(const Recovery& recovery);  // at once, only after Stop
+    enum class Kept : uint8_t { NotNeeded, Yes, Failed };
+    Kept StoreRecovery(const Recovery& recovery);  // at once, only after Stop
     // Reads a project file and its older versions. The caller owns what PopVersions gives, null if there is nothing.
     bool RequestVersions(const char* name) { return requests_.Push(Make(Kind::Versions, name)); }
     std::unique_ptr<ProjectVersions> PopVersions();
+    // The settings of the device. They are not on the card, so they are kept without one too.
+    bool RequestSaveSettings(std::string text) { return RequestText(Kind::SaveSettings, "", std::move(text)); }
+    bool SaveSettings(const std::string& text);  // at once, only after Stop
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
@@ -187,7 +195,7 @@ public:
 
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
-                               Rename, Delete, Recovered, StoreRecovery, SoundFile,
+                               Rename, Delete, Recovered, StoreRecovery, SaveSettings, SoundFile,
                                Export, SavePattern, LoadPattern };
     struct Request {
         Kind kind;
@@ -195,7 +203,7 @@ private:
         uint8_t track;
         uint32_t serial;
         char name[kMaxFileName];
-        std::string* text;  // SaveProject, Bundle and Rename: owned by the request
+        std::string* text;  // SaveProject, Bundle, Rename and SaveSettings: owned by the request
         FileCheck check;    // Load: what the file should be
         Recovery* recovery;  // StoreRecovery: owned by the request
     };
@@ -212,6 +220,7 @@ private:
     };
 
     void Loop();
+    void CopyDemos();
     void ListFolder();
     void ListProjects();
     void ReadBank(const Request& request);
@@ -234,6 +243,7 @@ private:
     bool Exists(const std::string& name) const;  // a project or bundle of the list
     bool Taken(const std::string& name, const std::string& to) const;
     bool WriteWhole(const std::string& folder, const std::string& name, const std::string& text);
+    bool WriteFile(const std::string& utf8, const std::string& text);  // all of it or nothing
     std::string NextProjectName() const;
     // Waits for room. False when the program ends, and then the caller still owns what is in the result.
     template <typename Ring, typename Result>
@@ -266,6 +276,8 @@ private:
     Snapshot<FileList> files_, banks_, projects_;
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
+    std::string settingsFile_, demoFolder_;
+    std::unique_ptr<DemoCopy> demos_;  // loader thread, while it is not done
     bool noCard_ = false;
     FileCheck recoveryKept_;  // of the copy on the card, not known if there is none or it is an old one
     FileCheck projectKept_;   // of the project text that was last saved

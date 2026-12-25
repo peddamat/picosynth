@@ -50,4 +50,11 @@ void EncodeMk3ScreenPacket(int screen, const Rect& area, const uint16_t* pixels,
 void BuildMk3PadLedReport(const PanelLights& lights, uint8_t out[42]);  // and the touch strip
 void BuildMk3ButtonLedReport(const PanelLights& lights, uint8_t out[63]);
 
+// The backlight of the screens, in percent. report is feature report 0xF8 as it was read. -1 if it does not look as in
+// docs/HARDWARE.md, and then nothing may be written.
+constexpr size_t kBacklightByte = 8;
+int Mk3Backlight(const uint8_t* report, size_t size);
+// Makes it into report 0xF9, to be written back. Everything else in it stays as it was read.
+bool SetMk3Backlight(uint8_t* report, size_t size, int percent);
+
 }  // namespace monad

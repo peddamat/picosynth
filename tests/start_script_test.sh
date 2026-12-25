@@ -26,6 +26,7 @@ case "\$(cat "$dir/do")" in
 fail) exit 1 ;;
 crash) kill -SEGV \$\$ ;;
 done) exit 0 ;;
+shut_down) exit 3 ;;
 esac
 while :; do sleep 0.05; done
 STAND_IN
@@ -43,12 +44,23 @@ until_true() {  # up to 10 s, because the PC may be busy
     done
 }
 S99() { $shell "$dir/S99" "$@"; }
+# In place of usb-port: says what the file "port" says, once there is one.
+cat > "$dir/usb-port" <<STAND_IN
+#!/bin/sh
+echo "\$1" >> "$dir/asked"
+until [ -e "$dir/port" ]; do sleep 0.05; done
+cat "$dir/port"
+STAND_IN
+chmod +x "$dir/usb-port"
+export PICOSYNTH_USB_PORT="$dir/usb-port"
+echo mk3 > "$dir/port"
 
 echo run > "$dir/do"
 touch "$dir/off"
 S99 start
 sleep 0.3
 [ "$(starts)" -eq 0 ] || fail "it started with the off switch set"
+[ "$(cat "$dir/asked")" = find ] || fail "with the off switch set nobody looks after the port"
 rm "$dir/off"
 
 S99 start
@@ -88,5 +100,26 @@ S99 start
 until_true '[ "$(starts)" -eq 1 ] && [ ! -e "$dir/pid" ]' "it did not end with the program"
 sleep 0.3
 [ "$(starts)" -eq 1 ] || fail "it was started again after it ended by itself"
+
+rm "$dir/starts"
+echo shut_down > "$dir/do"
+export PICOSYNTH_POWEROFF="touch $dir/off_now"
+S99 start
+until_true '[ -e "$dir/off_now" ]' "SHUT DOWN did not switch off"
+sleep 0.3
+[ "$(starts)" -eq 1 ] && [ ! -e "$dir/pid" ] || fail "it was started again after SHUT DOWN"
+
+rm "$dir/starts" "$dir/port"
+echo run > "$dir/do"
+S99 start
+sleep 0.5
+[ "$(starts)" -eq 0 ] || fail "it did not wait for the MK3 or a computer"
+S99 stop || fail "stop reported an error while it was waiting"
+[ ! -e "$dir/pid" ] || fail "it is still waiting after stop"
+S99 start
+echo computer > "$dir/port"
+until_true '[ "$(starts)" -eq 1 ]' "it did not start for a computer"
+[ "$(cat "$dir/starts")" = "--web --port 80 --require-mount" ] || fail "wrong options for a computer"
+S99 stop || fail "stop reported an error with a computer"
 
 echo "start_script_test ok ($shell)"

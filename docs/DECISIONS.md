@@ -118,6 +118,48 @@ prevent it, and it can do damage.
 - **U-Boot has no prompt.** Without it no serial noise can stop the boot. What is given up is repair from the prompt, which
   `BOOT` with `RKDevTool` does as well.
 
+### Settings and shutdown (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **Pad sensitivity and `FIXED VEL` belong to the device**, not to a project or to one run of the program. So a new
+  start keeps them.
+- **The backlight does not go below 10 %**, because the way back is on the screen.
+- **A buffer that does not open falls back to the shortest one that does.** The setting stays as it was chosen.
+- **`SHUT DOWN` does not save the project.** Unsaved changes go into the recovery copy and are there at the next start.
+  So a try-out never replaces a good save because the instrument was switched off.
+- **The card is taken out of the system only on the board** (`--require-mount`). Elsewhere it belongs to someone else.
+
+### The web page (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **The `Host` of a request is checked too, not only the `Origin`.** Otherwise a web site could point its own name at the
+  board's address, and its page would then have the "right" origin.
+- **Any IP address is accepted as `Host`**, because no foreign name is involved then, and the board's address may change.
+
+### The gadget (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **The computer gets an address from `172.32.0.101` to `.110`, and the mask is `255.255.255.0`.** The mask was
+  `255.255.0.0`. `172.32` belongs to the public internet, so the smaller the part we take the better. A computer with the
+  old fixed address `172.32.0.100` still works.
+- **The board is called `picosynth`**, not `monad-pico`.
+- **Without room for all functions, ADB goes first, then MIDI**, and the script finds that out by trying.
+
+### Finding out what is on the port (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **It goes on looking for ever**, instead of ending with a guess. An MK3 that is plugged in late is found within 15 s.
+- **What was found holds until the power goes**, also when the program is restarted. Otherwise each restart would cut the
+  computer's connection for some seconds.
+
+### USB MIDI (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **MIDI notes have their own queue to the audio thread.** Through the input thread they would be up to 20 ms late, and
+  not evenly so.
+- **Only track 1 has a channel to choose**, and the others follow. Eight settings would need a page of their own.
+
+### The card's files in the web page (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **Nothing can be deleted or renamed there.** Without a login, the worst that a mistake can do is a replaced file. The
+  project list and `SHUT DOWN` with a card reader do the rest.
+- **A bundle is uploaded as a folder, its project last.** So a cut leaves a folder without a project, which no list shows.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
@@ -127,8 +169,6 @@ prevent it, and it can do damage.
   to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
 - **Replacing controller and sound card while the program runs.** An MK3 that was unplugged comes back without a restart
   (PR #62, tried on the MK3). Still missing: `--auto` chooses between MK3 and web page once, at the start.
-- **`WebMk3` has to check the `Origin` of a connection.** It accepts any now, so a web site open in the computer's browser
-  could control the groovebox, and with file access also reach the card.
 
 ## Architecture
 
@@ -587,6 +627,18 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   file put it back to 0 dB, because the sound it belonged to is gone.
 - **The factory sounds are one text file, built into the program as bytes** (`cmake/embed_text.cmake`). Nothing has
   to be installed on the card, and MSVC limits the length of a string literal.
+
+## Louder STRINGS and STRING (25 December 2026)
+
+*Decided overnight from the owner's note about quiet pads, not yet heard by him.*
+
+- **Two Plaits models get 8 dB, in `PlaitsVoice`.** Measured with each model's default knobs at notes 36 to 72, `STRINGS`
+  was at -23 to -27 dB and `STRING` at -32 to -36 dB (RMS), most others at -14 to -23 dB. A gain in the engine works for
+  the browser, factory sounds and new tracks alike, and needs no trim.
+- **The other models keep their level**, though they are uneven too: `6-OP A` and `CHIPTUNE` are at -6 dB, `HI-HAT` and
+  `SNARE` between -22 and -32 dB. Songs were balanced with these levels.
+- **Songs made before sound different on these two models.** The five demo songs that use them have 8 dB less trim now, so
+  they sound as before. A song of your own needs `TRIM` or `LEVEL` turned down by 8 dB on such a track.
 
 ## 808 kick and hi-hat (24 December 2026)
 

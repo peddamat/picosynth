@@ -1,5 +1,7 @@
 #include "app/App.h"
 
+#include "app/DeviceSettings.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -922,6 +924,10 @@ bool App::MoveInList(Button direction) {
         if (!sideways) SelectVersion(step);  // all of them are on the screen
         return true;
     }
+    if (overlay == Overlay::Settings) {
+        if (!sideways) SelectSettingsPage(step);  // all of them are on the screen
+        return true;
+    }
     if (overlay == Overlay::Missing) {
         if (sideways)
             SelectMissing(step);
@@ -1006,7 +1012,16 @@ void App::Stop() {
     StopStems();
     loader_.Stop();
     // Not while the last project was still being read: what is here then is only the greeting.
-    if (ran && keepUnsaved_ && !opening_) loader_.StoreRecovery(*MakeRecovery());
+    if (ran && !opening_) {
+        // Without a card, or with a project that is not to be continued, unsaved work has nowhere to go.
+        const SampleLoader::Kept kept = keepUnsaved_ ? loader_.StoreRecovery(*MakeRecovery())
+                                        : Unsaved()  ? SampleLoader::Kept::Failed
+                                                     : SampleLoader::Kept::NotNeeded;
+        goodbye_ = kept == SampleLoader::Kept::NotNeeded ? Goodbye::Saved
+                   : kept == SampleLoader::Kept::Yes     ? Goodbye::Kept
+                                                         : Goodbye::Lost;
+    }
+    if (ran && keepSettings_ && SettingsNow() != settingsKept_) loader_.SaveSettings(WriteDeviceSettings(SettingsNow()));
 }
 
 void App::AudioCallback(void* user, float* stereo, size_t frames) {
@@ -2049,6 +2064,7 @@ void App::InputLoop() {
         ServiceSounds();
         ServiceFiles();
         ServiceRecovery();
+        ServiceSettings();
     }
 }
 
@@ -2467,6 +2483,10 @@ void App::RunAction(Action action) {
             break;
         case Action::UndoChange: Undo(model_.track.load(std::memory_order_relaxed)); break;
         case Action::CloseAutomation: ToggleAutomationPage(); break;
+        case Action::TestTone:
+        case Action::DefaultSettings:
+        case Action::ShutDown:
+        case Action::CloseSettings: SettingsAction(action); break;
         case Action::Count: break;
     }
 }
@@ -2492,6 +2512,7 @@ void App::Handle(const InputEvent& e) {
             model_.overlay.store(uint8_t(Overlay::None), relaxed);
         return;
     }
+    if (Overlay(model_.overlay.load(relaxed)) == Overlay::Goodbye) return;
     const int track = model_.track.load(relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
     if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);
@@ -2518,6 +2539,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (overlay == Overlay::Macro) {
                 TurnMacroKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Settings) {
+                TurnSettingsKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Name) {
@@ -2834,6 +2859,8 @@ void App::Handle(const InputEvent& e) {
                 SelectVersion(dir);
             } else if (overlay == Overlay::Snapshot) {
                 ScrollSnapshot(dir);
+            } else if (overlay == Overlay::Settings) {
+                SelectSettingsPage(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -2944,6 +2971,9 @@ void App::Handle(const InputEvent& e) {
                         PublishSampler();
                     }
                 }
+            } else if (e.index == uint8_t(Button::Settings)) {
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Settings;
+                model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Settings), relaxed);
             } else if (e.index == uint8_t(Button::Events)) {
                 OpenHeldStep();
                 SetEventsMode(!PadsChoose());  // from another page it comes back first
@@ -3054,7 +3084,8 @@ void App::Handle(const InputEvent& e) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
                 if (overlay == Overlay::Name) {
                     NameAction(Action::NameOk);
-                } else if (overlay == Overlay::Macro || overlay == Overlay::Automation) {
+                } else if (overlay == Overlay::Macro || overlay == Overlay::Automation ||
+                           overlay == Overlay::Settings) {
                     // Nothing. What is under this page must not change unseen.
                 } else if (overlay == Overlay::Song) {
                     model_.asked.store(uint8_t(Action::None), relaxed);
@@ -3193,6 +3224,12 @@ void App::ReadUi(UiState& s) {
     const Macro& macro = s.macros.macros[s.macros.selected];
     for (int i = 0; i < macro.count; ++i)
         s.macroKnobs[i] = Knob(macro.targets[i].track, macro.targets[i].slot);
+    if (s.overlay == Overlay::Settings) {
+        s.device.page = DevicePage(model_.settingsPage.load(relaxed));
+        s.device.settings = SettingsNow();
+        s.device.status = uiDevice_.Read();
+        s.device.load = int(AudioLoad() * 100.0f + 0.5f);
+    }
     s.bank = uiBank_.Read();
     s.brain = uiBrain_.Read();
     for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);
@@ -3237,6 +3274,10 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = files.versions.selected > 0;
         panel.listDown = files.versions.selected + 1 < files.versions.count;
+    } else if (s.overlay == Overlay::Settings) {
+        panel.listOpen = panel.listSideways = true;
+        panel.listUp = int(s.device.page) > 0;
+        panel.listDown = int(s.device.page) + 1 < int(DevicePage::Count);
     } else if (s.overlay == Overlay::Missing) {  // up and down the choices, sideways the files
         const MissingState& m = files.missing;
         panel.listOpen = panel.listSideways = true;

@@ -20,6 +20,7 @@
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
 #include "ui/SeqView.h"
+#include "ui/SettingsView.h"
 #include "ui/ShiftButtons.h"
 #include "ui/ShiftPads.h"
 #include "ui/ShiftView.h"
@@ -438,6 +439,24 @@ uint64_t EraseKey(const UiState& s, int) {
     return k;
 }
 
+uint64_t GoodbyeKey(const UiState& s, int) { return Key().Add(s.goodbye); }
+
+uint64_t SettingsListKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.device.page);
+    for (int i = 0; i < int(DevicePage::Count); ++i) {
+        char text[48] = {};
+        settings::Summary(s, DevicePage(i), text, sizeof text);
+        for (const char* c = text; *c; ++c) k.Add(*c);
+        k.Add(i);
+    }
+    return k;
+}
+uint64_t SettingsCardKey(const UiState& s, int card) {
+    const settings::Card c = settings::CardOf(s, card);
+    return Key().Add(s.track).Add(s.device.page).Add(c.heading).Add(c.text).Add(c.detail).Add(c.bar).Add(c.small);
+}
+
 uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
@@ -591,9 +610,20 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<shift::TitleOf, BelowKnob>(0, {{shift::kList, shift::DrawButtons, ShiftButtonsKey, 0}}),
         MakePage<shift::TitleOf, BelowKnob>(1, {{shift::kList, shift::DrawPads, ShiftPadsKey, 0}}),
     };
+    static const Page settingsPages[2] = {
+        MakePage<settings::TitleOf, settings::KnobOf>(0, {{settings::kList, settings::DrawList, SettingsListKey, 0}}),
+        MakePage<settings::TitleOf, settings::KnobOf>(1, {{settings::CardRect(0), settings::DrawCard, SettingsCardKey, 0},
+                                                          {settings::CardRect(1), settings::DrawCard, SettingsCardKey, 1},
+                                                          {settings::CardRect(2), settings::DrawCard, SettingsCardKey, 2},
+                                                          {settings::CardRect(3), settings::DrawCard, SettingsCardKey, 3}}),
+    };
     static const Page messagePages[2] = {
         {{{kFullScreen, message::Draw, FixedKey, 0}}, 1},
         {{{kFullScreen, message::Draw, FixedKey, 1}}, 1},
+    };
+    static const Page goodbyePages[2] = {
+        {{{kFullScreen, message::DrawGoodbye, GoodbyeKey, 0}}, 1},
+        {{{kFullScreen, message::DrawGoodbye, FixedKey, 1}}, 1},
     };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
@@ -603,6 +633,7 @@ const Page& PageFor(const UiState& state, int screen) {
     }();
 
     if (state.overlay == Overlay::NoCard) return messagePages[screen];
+    if (state.overlay == Overlay::Goodbye) return goodbyePages[screen];
     // While a button is held, its page is over everything.
     if (state.overlay == Overlay::Copy) return copyPages[screen];
     if (state.overlay == Overlay::Erase) return erasePages[screen];
@@ -629,7 +660,9 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Snapshot: return snapshotPages[screen];
         case Overlay::Automation: return automationPages[screen];
         case Overlay::Missing: return missingPages[screen];
-        case Overlay::NoCard: break;  // above
+        case Overlay::Settings: return settingsPages[screen];
+        case Overlay::NoCard:
+        case Overlay::Goodbye: break;  // above
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -658,7 +691,9 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Snapshot: return snapshot::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
         case Overlay::Missing: return missing::KnobOf;
-        case Overlay::NoCard: return NoKnob;
+        case Overlay::Settings: return settings::KnobOf;
+        case Overlay::NoCard:
+        case Overlay::Goodbye: return NoKnob;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

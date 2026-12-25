@@ -18,7 +18,7 @@ Each task should keep all tests passing and add tests of its own.
 | 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
-| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **In progress.** Tasks and state in `IMAGE_PLAN.md`, nothing tried on the board yet |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **Written**, state in `IMAGE_PLAN.md`. To be flashed and tried by the owner |
 | 7. Tracker synth engines | Tables and new engines (`TRACKER_ENGINES_PLAN.md`) | The owner's answer | Not started, plan proposed |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
@@ -247,11 +247,11 @@ It was built before Milestone 3:
 
 Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
 computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
-The tasks 6b-1 to 6b-11, their order and the open decisions are in `docs/IMAGE_PLAN.md`. A first start script,
-`image/overlay/etc/init.d/S99picosynth`, is on the owner's board and has not been tested over a power cycle.
+The tasks 6b-1 to 6b-11, their order and the open decisions are in `docs/IMAGE_PLAN.md`. **All of it is
+written and tested as far as that goes without the board. Nothing has run on it yet.** What to try is in "What is written"
+there, and the whole list is "Before a release" in `image/README.md`.
 
-1. Try on the board whether the USB port changes its role while running. Everything below depends on it. Done with the
-   MK3 (it works), open with a computer.
+1. Try on the board whether the USB port changes its role while running. Done, it works with the MK3 and with a computer.
 2. Network (NCM), stereo sound and ADB on Windows 11, macOS and Linux, at `http://picosynth.local` without set-up.
 3. Start at power-on, find the MK3 or the computer, and take the MK3 back after a loose cable.
 4. A recovery copy of unsaved work, opened at the next start. After 11f.
@@ -280,7 +280,7 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
 4. **8d. Demo songs:** **To be heard by the owner.** 18 bundles in `demos/` that together use every engine, Plaits model
    and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
    The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
-   found and is not fixed yet. Copying them to the card is part of 6b.
+   found and is not fixed yet. 6b-5 copies them to the card.
 5. **8e. Done** (25 December 2026): saved sounds (10i), pattern files with `SAVE FILE` and `LOAD FILE` on the
    `PATTERN` page, and `EXPORT` on the `FILE` page: `BUNDLE`, `MIDI` and `STEMS` (`PROJECT_FORMAT.md`, "Export").
    **To be tried on the board:** how long stems take, and that the sound does not drop out meanwhile.

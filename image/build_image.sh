@@ -19,7 +19,7 @@ ARM_DIR="${HOME}/picosynth-build/$(basename "${REPO_ROOT}")/arm"
 [ -f "${ARM_DIR}/monad-pico" ] || ARM_DIR="${REPO_ROOT}/build-arm"
 BOARDTEST_BIN="${ARM_DIR}/boardtest/boardtest"
 MONAD_BIN="${ARM_DIR}/monad-pico"
-USB_MODE="host"
+USB_MODE="otg"  # the groovebox finds out by itself. The other two are for one side only
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -86,6 +86,7 @@ ln -sf "project/cfg/BoardConfig_IPC/BoardConfig-monad-pico-nand.mk" "${SDK_DIR}/
 
 cp "${SCRIPT_DIR}/monad-pico.config" "${SDK_DIR}/sysdrv/source/kernel/arch/arm/configs/monad-pico.config"
 cp "${SCRIPT_DIR}/monad_pico_defconfig" "${SDK_DIR}/${BR_DEFCONFIG_REL}"
+cp "${SCRIPT_DIR}/monad-pico-busybox.config" "$(dirname "${SDK_DIR}/${BR_DEFCONFIG_REL}")/"
 grep -v '^#' "${SDK_DIR}/${UBOOT_REL}/configs/rk-sfc.config" | grep . | while read -r line; do
     grep -qx "${line}" "${SCRIPT_DIR}/monad-pico-uboot.config" || { echo "ERROR: ${line} missing in monad-pico-uboot.config" >&2; exit 1; }
 done
@@ -119,9 +120,12 @@ OVERLAY_DST="${SDK_DIR}/project/cfg/BoardConfig_IPC/overlay/overlay-monad-pico"
 rm -rf "${OVERLAY_DST}"
 mkdir -p "${OVERLAY_DST}/usr/local/bin"
 cp -a "${SCRIPT_DIR}/overlay/." "${OVERLAY_DST}/"
-chmod 755 "${OVERLAY_DST}"/etc/init.d/S*
+chmod 755 "${OVERLAY_DST}"/etc/init.d/S* "${OVERLAY_DST}/usr/local/bin/usb-port"
 install -m 755 "${BOARDTEST_BIN}" "${OVERLAY_DST}/usr/local/bin/boardtest"
 install -m 755 "${MONAD_BIN}" "${OVERLAY_DST}/usr/local/bin/monad-pico"
+# monad-pico copies them to the card, each one once.
+mkdir -p "${OVERLAY_DST}/usr/share/picosynth"
+cp -r "${REPO_ROOT}/demos" "${OVERLAY_DST}/usr/share/picosynth/"
 
 echo "==> Building U-Boot, kernel, and minimal Buildroot rootfs (skipping camera media/app)"
 # Buildroot rejects PATH entries containing whitespace (e.g. Windows Program Files on WSL2).
@@ -172,6 +176,10 @@ REQUIRED_SYMBOLS=(
     "CONFIG_USB_XHCI_HCD=y"
     "CONFIG_USB_DWC3=y"
     "CONFIG_USB_DWC3_DUAL_ROLE=y"
+    "CONFIG_USB_CONFIGFS_NCM=y"
+    "CONFIG_USB_CONFIGFS_F_UAC2=y"
+    "CONFIG_USB_CONFIGFS_F_MIDI=y"
+    "CONFIG_USB_CONFIGFS_F_FS=y"
     "CONFIG_IKCONFIG_PROC=y"
 )
 missing=0
@@ -192,6 +200,14 @@ for sym in "CONFIG_BOOTDELAY=-2" "CONFIG_CONSOLE_DISABLE_CLI=y" "CONFIG_ROCKCHIP
 done
 echo "    U-Boot does not stop for serial input"
 echo "    All ${#REQUIRED_SYMBOLS[@]} required kernel options verified in ${KERNEL_CFG}"
+
+ROOTFS_DIR="${SDK_DIR}/sysdrv/source/buildroot/buildroot-2023.02.6/output/target"
+for file in usr/sbin/udhcpd usr/sbin/avahi-daemon; do
+    if [ ! -e "${ROOTFS_DIR}/${file}" ]; then
+        echo "ERROR: ${file} is missing in the root file system" >&2
+        exit 1
+    fi
+done
 
 echo "==> Packaging SPI NAND partition images and update.img"
 (

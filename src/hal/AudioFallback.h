@@ -19,6 +19,9 @@ public:
     // returns true. Only one of the two ever runs, so the callback never runs twice at once.
     bool Service();
 
+    // Opens the card again, after its settings were changed. Same thread as Service.
+    void Reopen();
+
     bool OnCard() const { return now_ == &card_; }
     const char* Error() const override { return OnCard() ? card_.Error() : silent_.Error(); }
     const char* Description() const override { return now_ ? now_->Description() : ""; }
