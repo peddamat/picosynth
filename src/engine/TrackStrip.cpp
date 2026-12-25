@@ -74,7 +74,7 @@ void TrackStrip::SetMuted(bool muted) {
 }
 
 void TrackStrip::SetModOffset(float offset01) {
-    modOffset_ = offset01 < -0.5f ? -0.5f : (offset01 > 0.5f ? 0.5f : offset01);
+    modOffset_ = offset01 < -1.0f ? -1.0f : (offset01 > 1.0f ? 1.0f : offset01);
 }
 
 // While silent, changes apply at once. Otherwise a track that was muted while silent

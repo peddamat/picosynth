@@ -55,6 +55,9 @@ struct PanelState {
     bool tapped = false;      // for a moment after each TAP
     bool beat = true;         // the first half of a beat, for lights that blink
     uint16_t shiftPads = 0;   // with SHIFT, these do something. See ui/ShiftPads.h
+    // The 4D encoder pushed to a side moves in a list. Sideways only on some pages, elsewhere that is the track.
+    bool listOpen = false, listSideways = false;
+    bool listUp = false, listDown = false, listLeft = false, listRight = false;  // there is something to go to
     bool canPreview = false;  // the browser has a file to play
     uint8_t activePat = 0;
     int8_t queuedPat = -1;

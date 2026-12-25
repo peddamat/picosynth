@@ -737,14 +737,26 @@ void TestButtonLights() {
     s.fixedVel = s.lockActive = s.eventsMode = s.automation = true;
     s.keys[0].state = ActionKey::On;
     // Arranger, display keys 2 and 5, play, solo, chords, fixed velocity, lock, events, auto, pitch, follow.
-    // Dim: channel, display key 1, rec, pad mode, mute, tap, shift, erase, around the 4D encoder. No other page.
-    check(s, {3, 14, 17, 42, 57, 49, 46, 25, 53, 11, 26, 41}, {1, 13, 43, 47, 58, 40, 45, 39, 59, 60, 61, 62}, {7, 8});
+    // Dim: channel, display key 1, rec, pad mode, mute, tap, shift, erase, around the 4D encoder, and < and >, which are the octave.
+    check(s, {3, 14, 17, 42, 57, 49, 46, 25, 53, 11, 26, 41}, {1, 13, 43, 47, 58, 40, 45, 39, 59, 60, 61, 62, 7, 8}, {});
     s.tapped = true;
     check(s, {40}, {}, {});
     s.octave = 7;
-    check(s, {}, {60, 61, 62}, {59});
+    check(s, {}, {60, 61, 62, 7}, {59, 8});
     s.octave = 0;
-    check(s, {}, {59}, {62});
+    check(s, {}, {59, 8}, {62, 7});
+    s.seqPages = 2;  // on SEQ they turn the pages of a longer pattern
+    check(s, {}, {8}, {7});
+    s.seqPage = 1;
+    check(s, {}, {7}, {8});
+    s.seqPages = 1;
+    s.seqPage = 0;
+    // In a list, around the 4D encoder is what there is to go to.
+    s.overlay = Overlay::Browser;
+    s.listOpen = s.listSideways = s.listDown = s.listRight = true;
+    check(s, {}, {61, 62}, {59, 60});
+    s.overlay = Overlay::None;
+    s.listOpen = s.listSideways = s.listDown = s.listRight = false;
 
     // The keys above the right screen, also with SHIFT.
     s.keys[1].state = ActionKey::Ready;
@@ -779,6 +791,7 @@ void TestButtonLights() {
     check(s, {}, {}, {12});  // waits for a knob
 
     s = PanelState();
+    s.view = 1;
     s.seqPages = 4;
     check(s, {}, {8}, {7});
     s.seqPage = 2;
@@ -800,6 +813,7 @@ void TestButtonLights() {
     s = PanelState();
     s.playing = true;
     s.eraseHeld = true;
+    s.view = 1;
     s.seqPages = 2;
     check(s, {39, 8, 30}, {31}, {7, 42, 17, 47, 45, 1});
     s.eraseHeld = false;

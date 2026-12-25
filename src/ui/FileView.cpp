@@ -87,6 +87,7 @@ void DrawHelp(Framebuffer& fb, const UiState&, int) {
     fb.Fill(kHelp, kBlack);
     fb.Fill({kLeft, kHelp.y + 8, kWidth, 1}, kRaised);
     Caption(fb, kLeft, kHelp.y + 28, "THE KEYS WITH SHIFT");
+    Hint(fb, kLeft + 2 * kColumnW, kHelp.y + 28, "TAP KNOB 1", "opens the project");
     ShiftKeys(fb, kHelp.y + 49, Overlay::File);
 }
 

@@ -17,7 +17,7 @@ public:
     void NoteOff();
     void SetParam(int slot, float value01);  // slots kCutoff..kFxSend
     void SetMuted(bool muted);
-    void SetModOffset(float offset01);  // Smart Strip cutoff offset, clamped to [-0.5, 0.5]
+    void SetModOffset(float offset01);  // Smart Strip cutoff offset, clamped to [-1, 1]
     void Process(float* buffer, size_t frames) { Process(buffer, nullptr, frames); }  // in place
     void Process(float* left, float* right, size_t frames);  // right is null on mono tracks
 
