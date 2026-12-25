@@ -104,6 +104,12 @@ public:
     void SetProjectFolder(const std::string& utf8) { projectFolder_ = utf8; }  // before Start
     const std::string& ProjectFolder() const { return projectFolder_; }
     void SetBundleFolder(const std::string& utf8) { bundleFolder_ = utf8; }  // before Start
+    // Saved sounds and the list of favourites are kept here. Empty keeps them in RAM only. Before Start.
+    void SetSoundFolder(const std::string& utf8) { soundFolder_ = utf8; }
+    const std::string& SoundFolder() const { return soundFolder_; }
+    // Writes a small file of that folder. TakeWriteFailure says later if it did not work.
+    bool RequestSoundFile(const char* name, std::string text) { return RequestText(Kind::SoundFile, name, std::move(text)); }
+    bool TakeWriteFailure() { return writeFailed_.exchange(false); }
     // Called after a project was written, to get it out of the system's cache. Before Start.
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Runs first on the new thread, for example to lower its priority. Before Start.
@@ -146,7 +152,7 @@ public:
 
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
-                               Rename, Delete };
+                               Rename, Delete, SoundFile };
     struct Request {
         Kind kind;
         bool downmix;
@@ -204,6 +210,8 @@ private:
 
     SamplePool& pool_;
     std::string folder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
+    std::string soundFolder_;
+    std::atomic<bool> writeFailed_{false};
     void (*setup_)() = nullptr;
     void (*flush_)() = nullptr;
     SpscRing<Request, 16> requests_;

@@ -81,6 +81,7 @@ int Usage(FILE* out) {
                  "  --periods N   audio buffer, 2-8 periods of 128 frames (default: shortest that opens)\n"
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
+                 "  --sounds DIR  where saved sounds are kept (default /mnt/sd/SOUNDS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
                  "  --new         start with a new project, not with the last one\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
@@ -102,6 +103,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
+    std::string sounds = "/mnt/sd/SOUNDS";
     bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES";
     Mode mode = Mode::Auto;
@@ -138,6 +140,8 @@ int main(int argc, char** argv) {
             samples = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
             projects = argv[++i];
+        } else if (is("--sounds") && i + 1 < argc) {
+            sounds = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
@@ -193,6 +197,7 @@ int main(int argc, char** argv) {
     auto app = std::make_unique<App>(*backend);
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
+    app->SetSoundFolder(sounds);
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
     // On Linux this changes the calling thread only, not the whole process.

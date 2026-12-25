@@ -42,6 +42,8 @@ public:
     // Before Start only. The loader's setup function runs on its own thread.
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
+    // Saved sounds and favourites, read now. Before Start. Without it they last until the program ends.
+    void SetSoundFolder(const std::string& utf8);
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
@@ -272,6 +274,11 @@ private:
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
     void CycleEngine();
+    void SaveSound();
+    void SaveNamed(Action action);
+    void DeleteSound();
+    void FavouriteSound();
+    void WriteSoundFiles(bool favourites);
     void SelectBrowserFile(int direction);
     void RequestPreview(std::chrono::milliseconds delay);
     void DropPreview();
@@ -439,6 +446,10 @@ private:
     SoundList factory_, mine_;
     char soundName_[kNumTracks][kMaxSoundName] = {};  // empty: none was chosen for the track
     int soundAt_[BrowserState::kTabs] = {};
+    std::vector<std::string> favourites_;
+    Sound saveDraft_;
+    char replaceAsked_[kMaxSoundName] = {};
+    char deleteSound_[kMaxSoundName] = {};
     Audition audition_;
     uint32_t seenProjects_ = 0;
     int selectedProject_ = 0;

@@ -2416,9 +2416,9 @@ void App::RunAction(Action action) {
         case Action::UseSound: UseSound(); break;
         case Action::UndoSound: UndoSound(); break;
         case Action::CloseSounds: model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed); break;
-        case Action::SaveSound:
-        case Action::FavouriteSound:
-        case Action::DeleteSound: break;
+        case Action::SaveSound: SaveSound(); break;
+        case Action::FavouriteSound: FavouriteSound(); break;
+        case Action::DeleteSound: DeleteSound(); break;
         case Action::RestoreSnapshot:
         case Action::RestoreTrack:
         case Action::NewSnapshot:

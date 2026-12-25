@@ -6,6 +6,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 #include "app/App.h"
 #include "ui/BrowserView.h"
@@ -161,7 +164,146 @@ void App::ChooseBank() {
     voice_ = past < 0 ? 0 : past % kDx7BankVoices;
 }
 
-bool App::IsFavourite(const Sound&) const { return false; }
+namespace {
+std::string FavouriteKey(const Sound& s) { return std::to_string(int(s.engine)) + "\t" + s.name; }
+
+std::string ReadWhole(const std::string& path) {
+    std::ifstream in(std::filesystem::u8path(path), std::ios::binary);
+    std::string text(size_t(1) << 20, '\0');
+    in.read(&text[0], std::streamsize(text.size()));
+    text.resize(size_t(in.gcount()));
+    return text;
+}
+}  // namespace
+
+void App::SetSoundFolder(const std::string& utf8) {
+    loader_.SetSoundFolder(utf8);
+    mine_ = {};
+    favourites_.clear();
+    ReadSounds(ReadWhole(utf8 + "/mine.sounds"), mine_);  // stays empty if there is none
+    std::istringstream lines(ReadWhole(utf8 + "/favourites.txt"));
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty()) favourites_.push_back(line);
+    }
+}
+
+void App::WriteSoundFiles(bool favourites) {
+    if (loader_.SoundFolder().empty()) return;
+    std::string text;
+    if (favourites)
+        for (const std::string& line : favourites_) text += line + "\n";
+    else
+        text = WriteSounds(mine_);
+    // A file with something this program does not know is from a later one, and would lose it.
+    const bool refused = !favourites && mine_.fromNewer;
+    if (refused || !loader_.RequestSoundFile(favourites ? "favourites.txt" : "mine.sounds", std::move(text)))
+        Copy(sampler_.browser.message, "NOT SAVED TO THE CARD");
+}
+
+bool App::IsFavourite(const Sound& s) const {
+    return std::find(favourites_.begin(), favourites_.end(), FavouriteKey(s)) != favourites_.end();
+}
+
+void App::FavouriteSound() {
+    Sound sound;
+    const int tab = sampler_.browser.tab;
+    if (tab == BrowserState::Files || !SoundAt(tab, SelectedEntry(), sound) || !sampler_.browser.canFavourite) return;
+    const std::string key = FavouriteKey(sound);
+    const auto at = std::find(favourites_.begin(), favourites_.end(), key);
+    if (at == favourites_.end()) favourites_.push_back(key);
+    else favourites_.erase(at);
+    sampler_.browser.message[0] = 0;
+    WriteSoundFiles(true);
+    PublishSampler();
+}
+
+// SAVE MINE: keeps what is on the track, then asks for a name.
+void App::SaveSound() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    if (model_.engine[track].load(std::memory_order_relaxed) >= kFirstSynthTabs) return;
+    if (audition_.wanted) AuditionNow();
+    if (audition_.pending) UseSound();
+    const TrackSound now = CaptureSound(track);
+    saveDraft_ = {};
+    saveDraft_.engine = now.engine;
+    for (int p = 0; p < kNumParams; ++p)
+        if (p != kFxSend) saveDraft_.params[p] = now.params[p];
+    saveDraft_.trim = now.trim;
+    saveDraft_.hasPatch = now.engine == EngineId::MsfaDx7 && now.hasPatch;
+    if (saveDraft_.hasPatch) saveDraft_.patch = now.patch;
+    const Sound* from = FindSound(now.engine, now.name);
+    saveDraft_.category = from && from->category != "bank" ? from->category : "mine";
+    saveDraft_.about = "Saved here.";
+    const std::string suggestion = now.name[0] ? std::string(now.name) : std::string("MY SOUND");
+    char of[64];
+    std::snprintf(of, sizeof of, "the sound of track %d", track + 1);
+    StartName(sampler_.naming, suggestion.c_str(), of);
+    sampler_.naming.saving = true;
+    replaceAsked_[0] = 0;
+    namePad_ = -1;
+    nameTurn_[0] = nameTurn_[1] = 0.0f;
+    model_.overlay.store(uint8_t(Overlay::Name), std::memory_order_relaxed);
+    PublishSampler();
+}
+
+// The keys of the Name page, when it names a sound.
+void App::SaveNamed(Action action) {
+    NameState& naming = sampler_.naming;
+    namePad_ = -1;
+    naming.message[0] = 0;
+    const auto back = [this] {
+        model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed);
+        ToggleSoundPage();
+    };
+    if (action == Action::NameSpace) {
+        AddSpace(naming);
+    } else if (action == Action::NameDelete) {
+        EraseChosen(naming);
+    } else if (action == Action::NameCancel) {
+        back();
+        return;
+    } else if (naming.text[0] != 0) {
+        const std::string name = naming.text;
+        const auto taken = [&](const Sound& s) { return s.name == name && s.engine == saveDraft_.engine; };
+        const auto mine = std::find_if(mine_.sounds.begin(), mine_.sounds.end(), taken);
+        if (name.size() >= size_t(kMaxSoundName)) {
+            Copy(naming.message, "TOO LONG FOR A SOUND");
+        } else if (std::any_of(factory_.sounds.begin(), factory_.sounds.end(), taken)) {
+            Copy(naming.message, "A FACTORY SOUND HAS IT");
+        } else if (mine != mine_.sounds.end() && name != replaceAsked_) {
+            Copy(replaceAsked_, name.c_str());
+            Copy(naming.message, "OK AGAIN REPLACES IT");
+        } else {
+            saveDraft_.name = name;
+            size_t at = size_t(mine - mine_.sounds.begin());
+            if (mine != mine_.sounds.end()) *mine = saveDraft_;
+            else mine_.sounds.push_back(saveDraft_);
+            const int track = model_.track.load(std::memory_order_relaxed);
+            Copy(soundName_[track], name.c_str());
+            soundAt_[BrowserState::Mine] = int(at);
+            back();
+            SetSoundTab(BrowserState::Mine);
+            WriteSoundFiles(false);
+        }
+    }
+    PublishSampler();
+}
+
+// DELETE on MINE, after a second press for the same sound.
+void App::DeleteSound() {
+    const int at = SelectedEntry();
+    if (sampler_.browser.tab != BrowserState::Mine || at < 0 || at >= int(mine_.sounds.size())) return;
+    const std::string name = mine_.sounds[size_t(at)].name;
+    if (name != deleteSound_) model_.asked.store(uint8_t(Action::None), std::memory_order_relaxed);
+    Copy(deleteSound_, name.c_str());
+    if (!Confirmed(Action::DeleteSound)) return;
+    mine_.sounds.erase(mine_.sounds.begin() + at);
+    deleteSound_[0] = 0;
+    audition_.wanted = false;
+    WriteSoundFiles(false);
+    PublishSampler();
+}
 
 void App::ToggleSoundPage() {
     const auto relaxed = std::memory_order_relaxed;
@@ -268,6 +410,10 @@ void App::AuditionNow() {
 
 // Input thread, every 20 ms or sooner.
 void App::ServiceSounds() {
+    if (loader_.TakeWriteFailure()) {
+        Copy(sampler_.browser.message, "NOT SAVED TO THE CARD");
+        PublishSampler();
+    }
     SyncSoundPage();
     if (!audition_.open) return;
     const auto now = Clock::now();
@@ -404,6 +550,7 @@ void App::FillSoundState(SamplerState& s) {
     b.canSave = false;
     b.locksWarn = false;
     b.favourite = false;
+    b.canFavourite = false;
     b.mine = false;
     if (tab == BrowserState::Files) {
         const BrowserList& list = browserLists_[kFileList];
@@ -473,6 +620,7 @@ void App::FillSoundState(SamplerState& s) {
     b.locksWarn = highlighted.engine != now.engine && (LockedSlots(pattern_.tracks[track]) & engineSlots) != 0;
     b.favourite = IsFavourite(highlighted);
     b.mine = tab == BrowserState::Mine && b.selected < int(mine_.sounds.size());
+    b.canFavourite = !b.mine && highlighted.category != "bank";
 }
 
 bool App::SameSounds(const TrackSound& a, const TrackSound& b) {

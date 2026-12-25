@@ -4533,6 +4533,55 @@ static void TestSoundPage() {
     CHECK(app.model_.overlay == uint8_t(Overlay::None) && knobs() == chosen && app.soundName_[0][0]);
     saved = app.CollectProject();
     CHECK(std::strcmp(saved.tracks[0].sound, app.soundName_[0]) == 0);
+
+    // SAVE MINE asks for a name, FAVOURITE and DELETE work on the MINE tab, and it all comes back.
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_sounds_test_" + std::to_string(std::random_device()()));
+    const std::string where = folder.u8string();
+    const std::vector<float> mine = knobs();
+    const auto onCard = [&](AppProbe& other) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        other.app->SetSoundFolder(where);
+        return other.app->mine_.sounds.size();
+    };
+    app.loader_.SetSoundFolder(where);
+    app.loader_.Start();
+    probe.Press(Button::Browser);
+    key(1);  // SAVE MINE
+    CHECK(app.model_.overlay == uint8_t(Overlay::Name) && app.sampler_.naming.saving);
+    key(0);  // OK: the name of a factory sound is taken
+    CHECK(app.model_.overlay == uint8_t(Overlay::Name) && app.sampler_.naming.message[0]);
+    StartName(app.sampler_.naming, "Night One", "");
+    app.sampler_.naming.saving = true;
+    key(0);
+    CHECK(app.model_.overlay == uint8_t(Overlay::Browser) && app.sampler_.browser.tab == BrowserState::Mine);
+    CHECK(app.mine_.sounds.size() == 1 && app.mine_.sounds[0].name == "Night One" && knobs() == mine);
+    {
+        AppProbe other;
+        CHECK(onCard(other) == 1 && other.app->mine_.sounds[0].engine == app.mine_.sounds[0].engine);
+        CHECK(WriteSounds(other.app->mine_) == WriteSounds(app.mine_));
+    }
+    probe.Press(Button::PrevTrack);
+    while (app.sampler_.browser.tab != BrowserState::Analog) probe.Press(Button::PrevTrack);
+    turn(-1.0f);
+    probe.Press(Button::Shift);
+    key(0);  // FAVOURITE
+    probe.Press(Button::Shift, false);
+    CHECK(app.favourites_.size() == 1 && app.SoundCount(BrowserState::Mine) == 2);
+    while (app.sampler_.browser.tab != BrowserState::Mine) probe.Press(Button::NextTrack);
+    for (int i = 0; i < 4; ++i) turn(-1.0f);
+    probe.Press(Button::Shift);
+    key(1);  // DELETE asks first
+    CHECK(app.mine_.sounds.size() == 1);
+    key(1);
+    probe.Press(Button::Shift, false);
+    CHECK(app.mine_.sounds.empty() && app.SoundCount(BrowserState::Mine) == 1);
+    {
+        AppProbe other;
+        CHECK(onCard(other) == 0 && other.app->favourites_ == app.favourites_);
+    }
+    app.loader_.Stop();
+    std::filesystem::remove_all(folder);
 }
 
 int main(int argc, char** argv) {

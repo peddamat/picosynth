@@ -397,6 +397,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     b.canSave = random(2) == 1;
                     b.locksWarn = random(4) == 0;
                     b.favourite = random(2) == 1;
+                    b.canFavourite = random(2) == 1;
                     b.mine = random(2) == 1;
                     break;
                 }

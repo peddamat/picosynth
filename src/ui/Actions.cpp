@@ -31,7 +31,8 @@ constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNext
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
 constexpr Page kHeldErase = {};
 
-constexpr Page kSounds = {{Action::UseSound, Action::None, Action::UndoSound, Action::CloseSounds}, {}};
+constexpr Page kSounds = {{Action::UseSound, Action::SaveSound, Action::UndoSound, Action::CloseSounds},
+                          {Action::FavouriteSound, Action::DeleteSound, Action::None, Action::None}};
 
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
@@ -153,7 +154,8 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::CloseSounds: break;
         case Action::FavouriteSound: {
             const BrowserState& b = sampler::StateOf(s).browser;
-            works = b.tab != BrowserState::Files && b.count > 0;
+            // Saved sounds are on MINE anyway, and the voices of a bank have to be saved.
+            works = b.tab != BrowserState::Files && b.count > 0 && b.canFavourite;
             on = works && b.favourite;
             break;
         }

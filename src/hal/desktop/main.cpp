@@ -20,6 +20,7 @@ static int Usage() {
         "  --no-audio        run without a sound card\n"
         "  --samples FOLDER  where the SAMPLER view looks for WAV and SF2 files (default: samples)\n"
         "  --projects FOLDER where projects are saved (default: projects)\n"
+        "  --sounds FOLDER   where saved sounds are kept (default: sounds)\n"
         "  --bundles FOLDER  where bundles are made: a project with its samples (default: bundles)\n"
         "  --new             start with a new project, not with the last one\n"
         "  --wav FILE        play a WAV or SF2 file on the next track, up to 8 times\n"
@@ -36,6 +37,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "samples";
     std::string projects = "projects";
+    std::string sounds = "sounds";
     bool continueLast = true;
     std::string bundles = "bundles";
     for (int i = 1; i < argc; ++i) {
@@ -49,6 +51,8 @@ int main(int argc, char** argv) {
             samples = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
             projects = argv[++i];
+        } else if (is("--sounds") && i + 1 < argc) {
+            sounds = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
@@ -78,6 +82,7 @@ int main(int argc, char** argv) {
     auto app = std::make_unique<App>(mk3);
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
+    app->SetSoundFolder(sounds);
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
     for (size_t i = 0; i < wavs.size(); ++i) {

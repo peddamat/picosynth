@@ -166,6 +166,11 @@ void SampleLoader::Loop() {
             case Kind::Versions: ReadVersions(request); break;
             case Kind::Rename: Rename(request); break;
             case Kind::Delete: Delete(request); break;
+            case Kind::SoundFile: {
+                const std::unique_ptr<std::string> text(request.text);
+                if (!WriteWhole(soundFolder_, request.name, *text)) writeFailed_ = true;
+                break;
+            }
         }
     }
 }

@@ -871,6 +871,34 @@ LoadError ReadSounds(const std::string& text, SoundList& list) {
     return LoadError::None;
 }
 
+std::string WriteSounds(const SoundList& list) {
+    std::string out = "monad-sounds " + std::to_string(kSoundsVersion) + "\n";
+    for (const Sound& sound : list.sounds) {
+        LineWriter line(out, "sound");
+        line.Add("engine", kEngines[int(sound.engine)]);
+        if (!sound.category.empty()) line.Text("category", sound.category.c_str());
+        line.Text("name", sound.name.c_str());
+        for (int i = 0; i < kNumParams; ++i) {
+            Choice choice;
+            if (i == kFxSend) continue;
+            if (i >= kEnvAmt && sound.params[i] == DefaultParam(sound.engine, 0, i)) continue;
+            if (ChoiceOf(sound.engine, i, choice)) line.Pick(SlotName(sound.engine, i), choice, sound.params[i]);
+            else line.Float(SlotName(sound.engine, i), sound.params[i]);
+        }
+        if (sound.trim != 0.0f) line.Float("trim", sound.trim);
+        if (sound.hasPatch) {
+            std::string hex;
+            for (uint8_t b : sound.patch.bytes) {
+                hex += "0123456789abcdef"[b >> 4];
+                hex += "0123456789abcdef"[b & 15];
+            }
+            line.Add("dx7", hex);
+        }
+        if (!sound.about.empty()) line.Text("about", sound.about.c_str());
+    }
+    return out + "end\n";
+}
+
 LoadError ReadProject(const std::string& text, ProjectData& project) {
     const std::string mark = "monad-project ";
     const std::string first = text.substr(0, std::min<size_t>(text.find_first_of("\r\n"), 64));

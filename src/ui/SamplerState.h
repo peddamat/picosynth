@@ -58,6 +58,7 @@ struct BrowserState {
     bool canSave = false;    // the track has a synth sound
     bool locksWarn = false;  // another engine, so the locks move other knobs
     bool favourite = false;
+    bool canFavourite = false;
     bool mine = false;  // a saved sound, which can be deleted
 };
 
