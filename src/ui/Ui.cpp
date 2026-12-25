@@ -490,7 +490,8 @@ uint64_t SettingsCardKey(const UiState& s, int card) {
 }
 
 uint64_t PerformPadKey(const UiState& s, int pad) {
-    return Key().Add(s.throwPage).Add(s.throwHeld >> (s.throwPage * kThrowPads + pad) & 1);
+    const int id = s.throwPage * kThrowPads + pad;
+    return Key().Add(s.throwPage).Add(s.throwHeld >> id & 1).Add(theme::PatternOf(s).lane.Any() >> id & 1);
 }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 

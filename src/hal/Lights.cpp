@@ -217,6 +217,8 @@ Light Pad(const PanelState& s, Held held, int pad) {
         if ((s.waitingTracks >> pad & 1) != 0) return {uint8_t(pad), s.beat ? Light::Bright : Light::Off};
         return {uint8_t(pad), on ? Light::Bright : Light::Dim};
     }
+    if (s.perform && held == Held::Erase)
+        return (s.throwLane >> (s.throwPage * kThrowPads + pad) & 1) != 0 ? Light{Light::kRed, Light::Bright} : Light{};
     if (s.perform)
         return (s.throwHeld >> (s.throwPage * kThrowPads + pad) & 1) != 0 ? Light{Light::kWhite, Light::Bright}
                                                                           : Light{track, Light::Dim};

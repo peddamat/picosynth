@@ -49,6 +49,13 @@ constexpr const char* kDelayTimes[] = {"1/32", "1/16t", "1/16", "1/8t", "1/16d",
 constexpr const char* kOffOn[] = {"off", "on"};
 constexpr const char* kRates[] = {"1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"};
 constexpr const char* kTricks[] = {"none", "octave", "inkey", "loudness", "skipnext", "tostart", "turnback"};
+constexpr const char* kThrows[] = {
+    "repeat4", "repeat8", "repeat16", "repeat32", "lowpass", "highpass", "octavedown", "octaveup",
+    "drumbreak", "bitcrush", "freeze", "delay", "repeat8t", "repeat16t", "solo", "clouds",
+    "drums.tapestop", "drums.reverse", "drums.gate", "drums.repeat16", "drums.lowpass", "drums.highpass",
+    "drums.bitcrush", "drums.cut",
+    "rest.tapestop", "rest.reverse", "rest.gate", "rest.repeat16", "rest.lowpass", "rest.highpass",
+    "rest.bitcrush", "rest.cut"};
 constexpr const char* kArpOrders[] = {"up", "down", "updown", "random", "played"};
 constexpr const char* kStrumOrders[] = {"up", "down"};
 constexpr const char* kQuantize[] = {"off", "bar", "1/2", "1/4"};
@@ -61,6 +68,7 @@ static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof 
                   CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
                   CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
                   CountOf(kRates) == int(RepeatRate::Count) && CountOf(kArpOrders) == int(ArpOrder::Count) &&
+                  CountOf(kThrows) == kNumThrows &&
                   CountOf(kTricks) == int(StepTrick::Count) &&
                   CountOf(kQuantize) == int(QuantizeMode::Count) &&
                   CountOf(kScales) == int(ScaleId::Count) && CountOf(kChords) == int(ChordType::Count),
@@ -311,6 +319,7 @@ private:
         std::memcpy(value, text.data(), text.size());
     }
     void Tracks(const std::string& text, uint8_t& mask);
+    void Throws(const std::string& text, uint32_t& held);
     void Patterns(const std::string& text, uint8_t (&slots)[kNumTracks]);
 
     // Whether the record is one that exists here, such as track 3.
@@ -475,6 +484,10 @@ void Reader::Target(const Field& f, Macro& macro) {
 
 // Without a rest position, the macros have put the knob where the file says it is.
 void Reader::Finish() {
+    ThrowLane& lane = p_.lane;  // nothing beyond its end, and nothing at all if nothing is held
+    for (int i = 0; i < kLaneSteps; ++i)
+        if (i >= lane.length || lane.held[i] == 0) lane.held[i] = 0, lane.amount[i] = 0;
+    if (lane.Any() == 0) lane = ThrowLane();
     // A track that does not say is on the pattern of the current scene.
     for (int t = 0; t < kNumTracks; ++t)
         if (!(hasPattern_ >> t & 1)) p_.tracks[t].activePattern = p_.scenes[p_.activeScene].patternIdx[t];
@@ -507,11 +520,23 @@ void Reader::ReadEngine(const std::string& line) {
     for (int i = 0; i < kNumParams; ++i) track.params[i] = DefaultParam(track.engine, t, i);
 }
 
+void Reader::Throws(const std::string& text, uint32_t& held) {
+    for (size_t at = 0; at <= text.size();) {
+        const size_t comma = std::min(text.size(), text.find(',', at));
+        const std::string name = text.substr(at, comma - at);
+        int id = 0;
+        while (id < kNumThrows && name != kThrows[id]) ++id;
+        if (id == kNumThrows) Newer();
+        else held |= 1u << id;
+        at = comma + 1;
+    }
+}
+
 void Reader::ReadLine(const std::string& line) {
     const size_t end = KeyEnd(line);
     const std::string key = line.substr(0, end);
     static constexpr const char* kKeys[] = {"meta", "tempo", "repeat", "key", "song", "scene", "fx",
-                                            "track", "param", "file", "patch", "pattern", "step", "macro"};
+                                            "track", "param", "file", "patch", "pattern", "step", "macro", "lane", "throw"};
     bool known = false;
     for (const char* k : kKeys) known |= key == k;
     if (key.empty()) return;
@@ -576,6 +601,30 @@ void Reader::ReadLine(const std::string& line) {
             else if (f.name == "chain") Name(f.value, scene.inChain, kOffOn);
             else if (f.name == "patterns") Patterns(f.value, scene.patternIdx);
             else Newer();
+        }
+    } else if (key == "lane") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            int id = 0;
+            while (id < kThrowPads && !(ThrowNeedsTracks(id) && f.name == kThrows[id])) ++id;
+            if (f.name == "length") Int(f.value, p_.lane.length, 1, kLaneSteps, Room);
+            else if (f.name == "drums") Tracks(f.value, p_.lane.drums);
+            else if (id < kThrowPads) Tracks(f.value, p_.lane.tracks[id]);
+            else Newer();
+        }
+    } else if (key == "throw") {
+        if (!Which(r, {kLaneSteps})) return;
+        const int step = r.which[0] - 1;
+        for (const Field& f : r.fields) {
+            float amount = 0.0f;
+            if (f.name == "amount") {
+                Float(f.value, amount, 0.0f, 1.0f);
+                p_.lane.amount[step] = uint8_t(amount * 255.0f + 0.5f);
+            } else if (f.name == "on") {
+                Throws(f.value, p_.lane.held[step]);
+            } else {
+                Newer();
+            }
         }
     } else if (key == "fx") {
         if (!Which(r, {})) return;
@@ -799,6 +848,25 @@ std::string WriteProject(const ProjectData& p) {
         line.Int("bars", s.bars);
         line.Add("chain", kOffOn[s.inChain]);
         line.Add("patterns", slots);
+    }
+    if (p.lane.Any() != 0) {
+        const uint32_t any = p.lane.Any();
+        {
+            LineWriter line(out, "lane");
+            line.Int("length", p.lane.length);
+            if (any >> kDrumThrows != 0) line.Tracks("drums", p.lane.drums);
+            for (int id = 0; id < kThrowPads; ++id)
+                if (ThrowNeedsTracks(id) && (any >> id & 1)) line.Tracks(kThrows[id], p.lane.tracks[id]);
+        }
+        for (int i = 0; i < p.lane.length; ++i) {
+            if (p.lane.held[i] == 0) continue;
+            std::string on;
+            for (int id = 0; id < kNumThrows; ++id)
+                if (p.lane.held[i] >> id & 1) on += (on.empty() ? "" : ",") + std::string(kThrows[id]);
+            LineWriter line(out, "throw", {i + 1});
+            line.Lock("amount", p.lane.amount[i]);
+            line.Add("on", on);
+        }
     }
     for (const char* group : {"clouds.", "delay.", "pump."}) {
         LineWriter line(out, "fx");

@@ -112,6 +112,8 @@ While `PERFORM` is held, the 16 pads are effects that last as long as the pad is
 octaves, a drum break and more. `<` and `>` (Left / Right) change to a second page: tape stop, reverse, gate, repeat, filters,
 bitcrush and cut, on the lower two rows for the drum tracks and on the upper two for all others. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
+With `REC` on while the sequencer plays, the pads of both pages are recorded step by step and play again by themselves. A
+small square marks them. `ERASE` + the pad removes one.
 
 With `BRAIN` on, on the page of the pad modes, the patterns of all tracks with `FOLLOW` are heard in the key of `ROOT` and
 `SCALE`. The steps keep their own notes, and drums and sliced samples stay as they are. `LEAD` puts the chords of the

@@ -36,6 +36,7 @@ struct ProjectData {
     float repeatGate = 0.65f, repeatVelocity = 0.88f;
     ArpSettings arp;  // whether it is on is not saved, as with NOTE REPEAT
     BrainState brain;
+    ThrowLane lane;
     uint8_t muted = 0;
     uint8_t activeScene = 0;
     QuantizeMode quantize = QuantizeMode::Bar;

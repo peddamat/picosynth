@@ -51,6 +51,8 @@ void DrawPad(Framebuffer& fb, const UiState& s, int place) {
     } else {
         fb.Text(kFontBodyBold, area.x + 8, area.y + 25, name, held ? kBlack : kText);
     }
+    // Recorded.
+    if (PatternOf(s).lane.Any() >> pad & 1) fb.Fill({area.x + area.w - 12, area.y + 6, 6, 6}, held ? kBlack : kText);
 }
 
 void DrawAmount(Framebuffer& fb, const UiState& s, int) {
