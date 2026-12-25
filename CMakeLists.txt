@@ -59,7 +59,7 @@ add_library(monad_core STATIC
     src/ui/PatternView.cpp src/ui/PerformView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp
     src/ui/AutomationView.cpp src/ui/ShiftPads.cpp src/ui/SongView.cpp src/ui/StepView.cpp
     src/ui/Actions.cpp src/ui/Theme.cpp src/ui/TransportView.cpp src/ui/Ui.cpp src/ui/VersionsView.cpp
-    src/ui/NameEdit.cpp src/ui/NameView.cpp)
+    src/ui/NameEdit.cpp src/ui/NameView.cpp src/ui/SnapshotView.cpp)
 target_include_directories(monad_core PUBLIC src)
 target_include_directories(monad_core SYSTEM PRIVATE ${tinysoundfont_SOURCE_DIR})
 target_link_libraries(monad_core PUBLIC daisysp_used clouds_used plaits_used msfa_used Threads::Threads)
