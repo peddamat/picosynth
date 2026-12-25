@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the minimal MONAD-PICO SPI NAND Buildroot image for Luckfox Pico Mini B.
 # Clones LuckfoxTECH/luckfox-pico at a pinned commit, applies our BoardConfig, kernel fragment,
-# minimal Buildroot defconfig, USB host DTS patch, and rootfs overlay (including boardtest),
+# U-Boot fragment and patch, minimal Buildroot defconfig, USB host DTS patch, and rootfs overlay (including monad-pico
+# and boardtest),
 # then builds U-Boot, kernel, Buildroot rootfs, SPI NAND partition images, and update.img.
 set -euo pipefail
 
@@ -14,8 +15,10 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SDK_DIR="${REPO_ROOT}/build-sdk"
 OUT_DIR="${REPO_ROOT}/build-image"
 # The "arm" preset's folder if it exists, so a stale build-arm is not picked up.
-BOARDTEST_BIN="${HOME}/picosynth-build/$(basename "${REPO_ROOT}")/arm/boardtest/boardtest"
-[ -f "${BOARDTEST_BIN}" ] || BOARDTEST_BIN="${REPO_ROOT}/build-arm/boardtest/boardtest"
+ARM_DIR="${HOME}/picosynth-build/$(basename "${REPO_ROOT}")/arm"
+[ -f "${ARM_DIR}/monad-pico" ] || ARM_DIR="${REPO_ROOT}/build-arm"
+BOARDTEST_BIN="${ARM_DIR}/boardtest/boardtest"
+MONAD_BIN="${ARM_DIR}/monad-pico"
 USB_MODE="host"
 
 while [ $# -gt 0 ]; do
@@ -23,10 +26,12 @@ while [ $# -gt 0 ]; do
         --sdk-dir) SDK_DIR="$2"; shift 2 ;;
         --out-dir) OUT_DIR="$2"; shift 2 ;;
         --boardtest) BOARDTEST_BIN="$2"; shift 2 ;;
+        --monad-pico) MONAD_BIN="$2"; shift 2 ;;
         --usb-mode) USB_MODE="$2"; shift 2 ;;
         -h|--help)
             cat <<EOF
-Usage: $0 [--sdk-dir DIR] [--out-dir DIR] [--boardtest PATH] [--usb-mode host|peripheral|otg]
+Usage: $0 [--sdk-dir DIR] [--out-dir DIR] [--monad-pico PATH] [--boardtest PATH]
+       [--usb-mode host|peripheral|otg]
 EOF
             exit 0
             ;;
@@ -39,11 +44,13 @@ if [ "${USB_MODE}" != "host" ] && [ "${USB_MODE}" != "peripheral" ] && [ "${USB_
     exit 1
 fi
 
-if [ ! -f "${BOARDTEST_BIN}" ]; then
-    echo "ERROR: boardtest binary not found at ${BOARDTEST_BIN}" >&2
-    echo "Build build-arm/boardtest/boardtest first, or pass --boardtest PATH." >&2
-    exit 1
-fi
+for bin in "${MONAD_BIN}" "${BOARDTEST_BIN}"; do
+    if [ ! -f "${bin}" ]; then
+        echo "ERROR: ${bin} not found" >&2
+        echo "Build monad-pico and boardtest for the Cortex-A7 first, or pass --monad-pico and --boardtest PATH." >&2
+        exit 1
+    fi
+done
 
 echo "==> Preparing Luckfox SDK at ${SDK_DIR} (commit ${LUCKFOX_SDK_COMMIT})"
 STAMP_FILE="${SDK_DIR}/.monad_sdk_commit"
@@ -63,7 +70,8 @@ fi
 DTS_REL="sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts"
 CPUFREQ_REL="sysdrv/source/kernel/drivers/cpufreq/rockchip-cpufreq.c"
 BR_DEFCONFIG_REL="sysdrv/tools/board/buildroot/luckfox_pico_defconfig"
-for rel in "${DTS_REL}" "${CPUFREQ_REL}"; do
+UBOOT_REL="sysdrv/source/uboot/u-boot"
+for rel in "${DTS_REL}" "${CPUFREQ_REL}" "${UBOOT_REL}/common/console.c" "${UBOOT_REL}/arch/arm/mach-rockchip/board.c"; do
     if [ ! -f "${SDK_DIR}/${rel}.orig" ]; then
         cp "${SDK_DIR}/${rel}" "${SDK_DIR}/${rel}.orig"
     else
@@ -78,6 +86,10 @@ ln -sf "project/cfg/BoardConfig_IPC/BoardConfig-monad-pico-nand.mk" "${SDK_DIR}/
 
 cp "${SCRIPT_DIR}/monad-pico.config" "${SDK_DIR}/sysdrv/source/kernel/arch/arm/configs/monad-pico.config"
 cp "${SCRIPT_DIR}/monad_pico_defconfig" "${SDK_DIR}/${BR_DEFCONFIG_REL}"
+grep -v '^#' "${SDK_DIR}/${UBOOT_REL}/configs/rk-sfc.config" | grep . | while read -r line; do
+    grep -qx "${line}" "${SCRIPT_DIR}/monad-pico-uboot.config" || { echo "ERROR: ${line} missing in monad-pico-uboot.config" >&2; exit 1; }
+done
+cp "${SCRIPT_DIR}/monad-pico-uboot.config" "${SDK_DIR}/${UBOOT_REL}/configs/"
 
 # If Buildroot was already unpacked in an incremental build, update its configs/ copy too.
 for cfgdir in "${SDK_DIR}"/sysdrv/source/buildroot/buildroot-*/configs; do
@@ -90,6 +102,10 @@ echo "==> Applying UP CONFIG_PREEMPT kernel patch (fail-fast check)"
 patch -d "${SDK_DIR}" -p1 --dry-run < "${SCRIPT_DIR}/kernel-preempt-up.patch"
 patch -d "${SDK_DIR}" -p1 < "${SCRIPT_DIR}/kernel-preempt-up.patch"
 
+echo "==> Applying U-Boot patch against serial input (fail-fast check)"
+patch -d "${SDK_DIR}" -p1 --dry-run < "${SCRIPT_DIR}/uboot-ignore-serial.patch"
+patch -d "${SDK_DIR}" -p1 < "${SCRIPT_DIR}/uboot-ignore-serial.patch"
+
 if [ "${USB_MODE}" != "peripheral" ]; then
     echo "==> Applying USB ${USB_MODE} mode DTS patch (fail-fast check)"
     patch -d "${SDK_DIR}" -p1 --dry-run < "${SCRIPT_DIR}/dts-usb-${USB_MODE}.patch"
@@ -98,13 +114,14 @@ else
     echo "==> Keeping USB peripheral mode in DTS (--usb-mode peripheral)"
 fi
 
-echo "==> Preparing rootfs overlay with init scripts and boardtest"
+echo "==> Preparing rootfs overlay with init scripts, monad-pico and boardtest"
 OVERLAY_DST="${SDK_DIR}/project/cfg/BoardConfig_IPC/overlay/overlay-monad-pico"
 rm -rf "${OVERLAY_DST}"
 mkdir -p "${OVERLAY_DST}/usr/local/bin"
 cp -a "${SCRIPT_DIR}/overlay/." "${OVERLAY_DST}/"
 chmod 755 "${OVERLAY_DST}"/etc/init.d/S*
 install -m 755 "${BOARDTEST_BIN}" "${OVERLAY_DST}/usr/local/bin/boardtest"
+install -m 755 "${MONAD_BIN}" "${OVERLAY_DST}/usr/local/bin/monad-pico"
 
 echo "==> Building U-Boot, kernel, and minimal Buildroot rootfs (skipping camera media/app)"
 # Buildroot rejects PATH entries containing whitespace (e.g. Windows Program Files on WSL2).
@@ -167,6 +184,13 @@ done
 if [ "${missing}" -ne 0 ]; then
     exit 1
 fi
+for sym in "CONFIG_BOOTDELAY=-2" "CONFIG_CONSOLE_DISABLE_CLI=y" "CONFIG_ROCKCHIP_SFC_IOMUX=y"; do
+    if ! grep -qx "${sym}" "${SDK_DIR}/${UBOOT_REL}/.config"; then
+        echo "ERROR: required U-Boot option missing: ${sym}" >&2
+        exit 1
+    fi
+done
+echo "    U-Boot does not stop for serial input"
 echo "    All ${#REQUIRED_SYMBOLS[@]} required kernel options verified in ${KERNEL_CFG}"
 
 echo "==> Packaging SPI NAND partition images and update.img"

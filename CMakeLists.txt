@@ -140,5 +140,18 @@ if(MONAD_TESTS)
         target_compile_options(mk3_test PRIVATE -Wall -Wextra)
         add_test(NAME mk3_test COMMAND mk3_test)
         set_tests_properties(mk3_test PROPERTIES TIMEOUT 60)
+
+        if(NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
+            set(START_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/image/overlay/etc/init.d/S99picosynth)
+            add_test(NAME start_script_test
+                     COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/start_script_test.sh ${START_SCRIPT})
+            set_tests_properties(start_script_test PROPERTIES TIMEOUT 120)
+            find_program(BUSYBOX busybox)  # the board's shell
+            if(BUSYBOX)
+                add_test(NAME start_script_test_busybox
+                         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/start_script_test.sh ${START_SCRIPT} "busybox sh")
+                set_tests_properties(start_script_test_busybox PROPERTIES TIMEOUT 120)
+            endif()
+        endif()
     endif()
 endif()

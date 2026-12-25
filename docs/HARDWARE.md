@@ -177,6 +177,19 @@ The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB 
   back by itself.
 - **Again and again, every 2 s:** seen with the supply limited to 1 A. 2.5 A is enough.
 
+### If the MK3 is on USB but has no controls
+
+Seen once, on 25 December 2026, after a power-up with the MK3 attached. The MK3 enumerated, but the kernel log had
+`usbhid 1-1:1.4: can't add hid device: -110` (a time-out), and there was no `/dev/hidraw*`.
+
+- Binding `usbhid` again did not help. Neither did setting the device's `authorized` to 0 and 1, which ended in
+  `can't set config #1, error -110`. So the MK3 did not answer Linux any more, and probably needs its power cut.
+- **The cause is not known.** One guess is that Linux starts to talk to the MK3 while it is still starting itself, as both
+  get their power at the same moment.
+- `monad-pico --mk3` waits, says this in its log, and resets the USB port three times (after 10, 30 and 50 s). **Nobody
+  has seen yet whether a reset helps.** If not, pull the MK3's USB cable, and its own supply if it has one.
+- To send back if it happens again: `dmesg | grep -iE 'usb|hid'` and `/tmp/picosynth.log`.
+
 ### Console and USB host mode
 
 - Serial console on header pin 4 (`UART2_TX`), pin 5 (`UART2_RX`), pin 2 (GND), 3.3 V levels,
@@ -189,9 +202,13 @@ The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB 
   With the owner's Windows PC (25 December 2026): 10 of 10 changes each way, no kernel errors. The PC answered after
   4.7 s in 8 rounds, 0.4 s in the first and 14.7 s in the second. Tried with the network gadget of the current image,
   not yet with sound or MIDI.
-- **U-Boot can stop at its `=>` prompt at power-up** and wait there. Seen once (25 December 2026), powered from the PC
-  with the ESP-01 wired to `UART2`. Garbage bytes were waiting at the prompt, so input on the serial line (perhaps the
-  ESP-01's own boot messages) is the likely cause. Not confirmed. `boot` on the console starts the board.
+- **U-Boot can stop at its `=>` prompt at power-up** and wait there. Seen twice (25 December 2026), with the ESP-01
+  wired to `UART2`. Garbage bytes were waiting at the prompt, so input on the serial line (perhaps the ESP-01's own boot
+  messages) is the likely cause. Not confirmed. `boot` on the console starts the board.
+  - What can stop it, from U-Boot's source at the SDK's commit: `Ctrl+C` (`0x03`) at the boot delay or while the kernel
+    loads, and the first byte received, which can be a hotkey (`0x01` and `0x0c` open the prompt, `0x02`, `0x04` and
+    `0x06` wait for a download).
+  - `image/monad-pico-uboot.config` and `uboot-ignore-serial.patch` turn all of that off. Not tried on the board yet.
 - **The letters `fiq` sent to the console switch it to the kernel's FIQ debugger** (`debug>` prompt), also in the
   middle of a line. `console` leaves it, without a restart.
 

@@ -157,12 +157,12 @@ bool Mk3Usb::Open(std::string& error) {
     Close();
 
     std::string hidPath, usbPath;
-    if (!FindHidrawPath(hidPath)) {
-        error = "Maschine MK3 hidraw device not found";
+    if (!FindUsbDevPath(usbPath)) {
+        error = "No Maschine MK3 on USB";
         return false;
     }
-    if (!FindUsbDevPath(usbPath)) {
-        error = "Maschine MK3 USB device not found";
+    if (!FindHidrawPath(hidPath)) {
+        error = "The Maschine MK3 is on USB, but there is no hidraw device for its controls";
         return false;
     }
     const int hid = ::open(hidPath.c_str(), O_RDWR | O_NONBLOCK);
@@ -220,6 +220,34 @@ void Mk3Usb::Close() {
     }
 }
 
+bool Mk3Usb::TryOpen() {
+    std::string error;
+    if (Open(error)) {
+        watch_.Opened();
+        openError_.clear();
+        return true;
+    }
+    std::string usbPath, hidPath;
+    const bool onUsb = FindUsbDevPath(usbPath);
+    const bool hasHidraw = onUsb && FindHidrawPath(hidPath);
+    const Mk3Watch::Advice advice = watch_.Look(onUsb, hasHidraw, std::chrono::steady_clock::now());
+    if (advice.say) {
+        std::fprintf(stderr, "%s\n", advice.say);
+    } else if (hasHidraw && error != openError_) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        openError_ = error;
+    }
+    if (advice.reset) {
+        const int usb = ::open(usbPath.c_str(), O_RDWR);
+        if (usb < 0 || ::ioctl(usb, USBDEVFS_RESET, nullptr) < 0) {
+            std::fprintf(stderr, "The reset failed: %s\n", std::strerror(errno));
+        }
+        if (usb >= 0) ::close(usb);
+    }
+    std::fflush(stderr);
+    return false;
+}
+
 int Mk3Usb::ReadReport(uint8_t* data, size_t size, int timeoutMs) {
     if (hidFd_ < 0 || gone_) {
         // Wait as if nothing was pressed. Otherwise the input thread would take the whole CPU.
@@ -258,10 +286,8 @@ void Mk3Usb::Reconnect() {
         pending_.insert(pending_.end(), released.begin(), released.end());
     } else if (now < nextTry_) {
         return;
-    } else {
-        // Fails while Linux is still setting up the new device, so the reason is of no interest.
-        std::string error;
-        if (Open(error)) std::fprintf(stderr, "MK3 connected again.\n");
+    } else if (TryOpen()) {
+        std::fprintf(stderr, "MK3 connected again.\n");
     }
     nextTry_ = now + std::chrono::milliseconds(300);
 }
