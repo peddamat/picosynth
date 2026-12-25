@@ -167,8 +167,9 @@ On the Pico Mini, the USB-C power pin, header pin 1 (`VBUS`) and the board's 5 V
 The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB disconnect"`).
 
 - **The Luckfox goes on running, and the MK3 is back after about 0.5 s:** seen twice within 4 s when the MK3 was lifted,
-  with soldered 5 V leads (24 December 2026). The Luckfox did not restart, so suspect the plugs and the cable between
-  the two first.
+  with soldered 5 V leads (24 December 2026). The Luckfox did not restart, so the connection between the two is more
+  likely than the supply. The cause is not found: wiggling each plug afterwards did nothing. The program takes the MK3
+  back by itself.
 - **Again and again, every 2 s:** seen with the supply limited to 1 A. 2.5 A is enough.
 
 ### Console and USB host mode
