@@ -30,6 +30,27 @@ float StutterSteps(int id);  // length of a repeat in sixteenth notes
 constexpr uint32_t kTapeBit = 1u << 16, kReverseBit = 1u << 17, kGateBit = 1u << 18, kCutBit = 1u << 19;
 uint32_t GroupHeld(uint32_t held, int group);
 
+// Effects that were recorded: what is held at each step, over and over while the sequencer plays. One lane for the
+// whole project.
+constexpr int kLaneSteps = 64;
+struct ThrowLane {
+    uint8_t length = 0;  // 0 = nothing recorded, else 1..kLaneSteps
+    uint8_t drums = 0;   // tracks of the lower half of the second page, bit per track
+    uint8_t tracks[kThrowPads] = {};  // of the effects that are for some tracks only
+    uint32_t held[kLaneSteps] = {};   // bit per ThrowId
+    uint8_t amount[kLaneSteps] = {};  // 0..255
+
+    uint32_t At(uint32_t step) const { return length > 0 ? held[step % length] : 0u; }
+    uint32_t Any() const;  // every effect that is in it somewhere
+    // tracks is ignored for the effects that do not need it.
+    void Record(uint32_t step, int id, uint8_t tracksOf, float amount01);
+    bool Remove(int id);  // false if it was not in it. The last one empties the lane
+};
+bool operator==(const ThrowLane& a, const ThrowLane& b);
+constexpr bool ThrowNeedsTracks(int id) {
+    return id == kDrumBreak || id == kSoloThrow || id == kDelayThrow || id == kCloudsThrow;
+}
+
 constexpr float kThrowAmount = 0.7f;  // where the strip starts. Effects without a sweep are complete here
 float ThrowStrength(float amount01);  // 0..1, for those
 float ThrowLowPassHz(float amount01);

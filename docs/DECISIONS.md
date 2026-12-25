@@ -768,6 +768,20 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
   per block. The effects themselves cost about what those of the first page do. To be measured on the board: the 69 %
   of 5c with seven pads held, now with pads of both pages.
 
+## The effect lane
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **One lane for the whole project**, not per pattern or scene: these effects are about the mix. It repeats after its own
+  length, which is that of the longest pattern that plays when the first effect is recorded, up to 64 steps.
+- **`REC` records it**, together with `PERFORM`. `AUTO` stays about knobs.
+- **Whole steps.** The start goes to the nearest step, and a step counts as held if the pad is still down in its middle.
+- **Recording only adds.** `ERASE` + pad, while `PERFORM` is active, removes one effect from the whole lane. `UNDO` does not
+  reach it, because its history is per track.
+- **The pads come first:** while one is held, the strip sets the amount, and else the recorded one counts.
+- **`SOLO`, `DELAY`, `CLOUDS` and the drum half keep the tracks they were recorded with.**
+- **An older program does not know the lane.** It loads the project without it and will not save over it.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but

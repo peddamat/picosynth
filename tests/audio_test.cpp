@@ -2308,6 +2308,43 @@ static void TestThrows() {
         }
     }
 
+    // The lane holds effects by itself while the sequencer plays. A pad adds to it.
+    {
+        ThrowLane lane;
+        lane.length = 8;
+        CHECK(!lane.Remove(kCut));
+        for (uint32_t step : {4u, 5u, 6u, 7u}) lane.Record(step, kRestThrows + kCut, 0, 1.0f);
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 1, kDecay, 1.0f);
+        PatternState pattern;  // without steps
+        pattern.bpm = 120.0f;  // a step is 6000 frames
+        pattern.lane = lane;
+        c->SetPattern(pattern);
+        Note(*c, 1, 57, true);
+        CHECK(Rms(Render(*c, 48000)) > 0.001, "nothing happens while stopped");
+        pattern.playing = true;
+        c->SetPattern(pattern);
+        for (int round = 0; round < 2; ++round) {
+            CHECK(Rms(Render(*c, 24000)) > 0.001);
+            Render(*c, 1000);
+            CHECK(Peak(Render(*c, 22000)) == 0.0f, "round %d", round);
+            Render(*c, 1000);
+        }
+        Throw(*c, kRestThrows + kCut, true, 1);  // track 1 is the drums
+        Render(*c, 1000);
+        CHECK(Peak(Render(*c, 46000)) == 0.0f, "by hand");
+        Render(*c, 1000);
+        Throw(*c, kRestThrows + kCut, false);
+        Render(*c, 1000);
+        CHECK(Rms(Render(*c, 20000)) > 0.001, "back to the lane");
+        CHECK(lane.Remove(kRestThrows + kCut) && lane == ThrowLane());
+        lane.length = 4;
+        lane.Record(0, kSoloThrow, 3, 0.5f);
+        lane.Record(5, kDrumThrows, 6, 0.0f);
+        CHECK(lane.tracks[kSoloThrow] == 3 && lane.drums == 6 && lane.held[1] == 1u << kDrumThrows);
+        CHECK(lane.Remove(kSoloThrow) && lane.tracks[kSoloThrow] == 0 && lane.Any() == 1u << kDrumThrows);
+    }
+
     // The card's buffer size changes nothing, whatever is held. Panic lets go of everything.
     Core a = std::make_unique<AudioCore>(), b = std::make_unique<AudioCore>();
     for (AudioCore* c : {a.get(), b.get()}) {
@@ -2319,6 +2356,10 @@ static void TestThrows() {
         for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush),
                        kDrumThrows + kGateChop, kRestThrows + kReverse, kRestThrows + kGroupRepeat})
             Throw(*c, id, true, id >= kDrumThrows ? 1 : 255);
+        pattern.lane.length = 5;
+        pattern.lane.Record(1, kStutter4, 0, 0.3f);
+        pattern.lane.Record(3, kDrumThrows + kTapeStop, 0, 0.6f);
+        c->SetPattern(pattern);
     }
     const auto loud = RenderStereo(*a, 96000);
     CHECK(loud == RenderStereo(*b, 96000, 37));

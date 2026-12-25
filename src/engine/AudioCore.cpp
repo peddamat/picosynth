@@ -188,6 +188,29 @@ void AudioCore::SetThrows(uint32_t held) {
         for (Track& tr : tracks_) ApplyBend(tr);
 }
 
+void AudioCore::SetThrowAmount(float amount) {
+    throws_.SetAmount(amount);
+    for (MasterThrows& group : groupThrows_) group.SetAmount(amount);
+    throwStrength_ = ThrowStrength(amount);
+}
+
+// On every control block, so that a change of the lane is heard at once. The pads and the strip come first: what they
+// do decides the amount and the tracks.
+void AudioCore::PlayLane(const ThrowLane& lane) {
+    const uint32_t step = seq_.StepCount();
+    const uint32_t held = seq_.Playing() ? lane.At(step) : 0u;
+    const uint8_t amount = held != 0 ? lane.amount[step % lane.length] : uint8_t(0);
+    if (held == laneHeld_ && amount == laneAmount_) return;
+    const uint32_t starts = held & ~laneHeld_ & ~throwPads_;
+    for (int id = 0; id < kThrowPads; ++id)
+        if (ThrowNeedsTracks(id) && (starts >> id & 1)) throwTracks_[id] = lane.tracks[id];
+    if (starts >> kDrumThrows != 0 && throwPads_ >> kDrumThrows == 0) drumTracks_ = lane.drums;
+    laneHeld_ = held;
+    laneAmount_ = amount;
+    if (throwPads_ == 0) SetThrowAmount(held != 0 ? float(amount) / 255.0f : throwAmount_);
+    SetThrows(throwPads_ | laneHeld_);
+}
+
 void AudioCore::ApplyBend(Track& tr) {
     const int octave = int(throwHeld_ >> kOctaveUp & 1) - int(throwHeld_ >> kOctaveDown & 1);
     tr.slotPtr[tr.activeBank]->SetPitchBend(tr.bend + tr.vibrato * vibratoNow_ + 12.0f * float(octave));
@@ -436,13 +459,14 @@ void AudioCore::Apply(const AudioEvent& e) {
             const int id = e.index & (kNumThrows - 1);
             const uint32_t bit = 1u << id;
             if (e.value >= 0.0f) (id >= kDrumThrows ? drumTracks_ : throwTracks_[id]) = uint8_t(e.value);
-            SetThrows(e.value < 0.0f ? throwHeld_ & ~bit : throwHeld_ | bit);
+            throwPads_ = e.value < 0.0f ? throwPads_ & ~bit : throwPads_ | bit;
+            SetThrowAmount(throwPads_ == 0 && laneHeld_ != 0 ? float(laneAmount_) / 255.0f : throwAmount_);
+            SetThrows(throwPads_ | laneHeld_);
             break;
         }
         case AudioEvent::Type::ThrowAmount:
-            throws_.SetAmount(e.value);
-            for (MasterThrows& group : groupThrows_) group.SetAmount(e.value);
-            throwStrength_ = ThrowStrength(e.value);
+            throwAmount_ = e.value;
+            if (throwPads_ != 0 || laneHeld_ == 0) SetThrowAmount(e.value);
             break;
         case AudioEvent::Type::Fx:
             SetFx(e.index, e.value);
@@ -464,6 +488,9 @@ void AudioCore::Apply(const AudioEvent& e) {
             }
             break;
         case AudioEvent::Type::Panic:
+            throwPads_ = laneHeld_ = 0;  // what the lane holds starts again with the next block, if it still plays
+            laneAmount_ = 0;
+            SetThrowAmount(throwAmount_);
             SetThrows(0);
             throws_.Clear();
             for (MasterThrows& group : groupThrows_) group.Clear();
@@ -574,6 +601,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 Publish();
             }
 
+            PlayLane(pat.lane);
             StepDucking();
             StepVibrato();
             std::memset(mix_, 0, sizeof mix_);

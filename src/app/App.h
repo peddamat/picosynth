@@ -617,6 +617,11 @@ private:
     KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     uint8_t throwId_[16]{};     // which one: the page may have changed since
+    uint8_t throwTracks_[16]{};
+    uint32_t throwRecorded_[16]{};  // the first step that is not recorded yet
+    void RecordThrow(int pad, uint32_t step);
+    void ServiceThrowLane();
+    void EraseThrow(int pad);
     uint8_t padOrder_[16]{};  // pads of NOTE REPEAT, in the order they were hit
     int padOrderCount_ = 0;
     uint16_t padRepeats_ = 0;  // held pads whose notes come from NOTE REPEAT

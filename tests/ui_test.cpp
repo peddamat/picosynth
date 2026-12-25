@@ -537,6 +537,13 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
                 case 43:
                     if (random(4) == 0) s.throwPage = uint8_t(random(kThrowPages));
+                    if (random(3) == 0) {
+                        ThrowLane& lane = g_pattern.lane;
+                        lane.length = kLaneSteps;
+                        const int id = random(kNumThrows);
+                        if (!lane.Remove(id)) lane.Record(uint32_t(random(kLaneSteps)), id, 1, 0.5f);
+                        break;
+                    }
                     s.throwHeld ^= 1u << random(kNumThrows);
                     break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
@@ -729,9 +736,12 @@ static void WritePictures(const std::string& folder) {
     s.perform = true, s.throwHeld = 1u << kLowPassThrow | 1u << kStutter16;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/smix_perform.ppm", panel.screens[1]);
+    g_pattern.lane.length = 16;
+    for (int id : {int(kTapeStop), int(kGateChop)}) g_pattern.lane.Record(0, kDrumThrows + id, 1, 0.5f);
     s.throwPage = 1, s.throwHeld = 1u << (kDrumThrows + kTapeStop) | 1u << (kRestThrows + kGroupRepeat);
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/smix_perform2.ppm", panel.screens[1]);
+    g_pattern.lane = {};
     s.throwPage = 0;
     s.perform = false;
     s.view = View::Sampler, s.touchedEncoder = -1;

@@ -88,7 +88,9 @@ end
 bytes of a DX7 voice. `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
 off. `order=`, `octaves=`, `hold=`, `strum=` (ms) and `strumorder=` on the `repeat` record are the arpeggio and
 the strum, each written only if it is not the default. `trick=` on a `step` is `octave`, `inkey`, `loudness`, `skipnext`,
-`tostart` or `turnback`. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
+`tostart` or `turnback`. `lane length=16 solo=1 drums=1,2` and
+`throw 5 amount=0.7 on=repeat8,drums.cut` are the recorded pad effects: what is held at step 5 of the lane, and which tracks
+some of them are for. Both are left out if nothing is recorded. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
 written only when it is not 0. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
 that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
 can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows

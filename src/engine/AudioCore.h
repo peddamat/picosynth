@@ -241,6 +241,12 @@ private:
     int pumpSource_ = 0;
     MasterThrows throws_;
     uint32_t throwHeld_ = 0;  // bit per ThrowId
+    uint32_t throwPads_ = 0;  // the ones that a pad holds. The others come from the lane
+    uint32_t laneHeld_ = 0;
+    uint8_t laneAmount_ = 0;
+    float throwAmount_ = kThrowAmount;  // of the strip
+    void PlayLane(const ThrowLane& lane);
+    void SetThrowAmount(float amount);
     uint8_t drumTracks_ = 0;  // which tracks the lower half of the second page is for
     MasterThrows groupThrows_[2];             // the drums and the rest
     float group_[2][2][kControlFrames] = {};  // their mix, before the effects

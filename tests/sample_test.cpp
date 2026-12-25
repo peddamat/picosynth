@@ -765,6 +765,12 @@ static ProjectData RandomProject(std::minstd_rand& random) {
     p.arp.octaves = uint8_t(1 + pick(kMaxArpOctaves));
     p.arp.hold = pick(2) == 1, p.arp.strumDown = pick(2) == 1;
     p.arp.strumMs = uint8_t(pick(kMaxStrumMs + 1));
+    if (pick(2)) {
+        p.lane.length = uint8_t(1 + pick(kLaneSteps));
+        p.lane.Record(uint32_t(pick(kLaneSteps)), kSoloThrow, uint8_t(pick(256)), part());
+        for (int i = 0; i < 20; ++i)
+            p.lane.Record(uint32_t(pick(kLaneSteps)), pick(kNumThrows), uint8_t(pick(256)), part());
+    }
     p.muted = uint8_t(pick(256));
     p.activeScene = uint8_t(pick(kNumScenes));
     p.quantize = QuantizeMode(pick(int(QuantizeMode::Count)));
@@ -824,6 +830,13 @@ static std::string DescribeProject(const ProjectData& p) {
     if (p.arp != ArpSettings{})
         add("arp %s %d %d strum %d %d\n", ArpOrderName(p.arp.order), p.arp.octaves, int(p.arp.hold), p.arp.strumMs,
             int(p.arp.strumDown));
+    if (p.lane.length > 0) {
+        add("lane %d drums %02x\n", int(p.lane.length), unsigned(p.lane.drums));
+        for (int i = 0; i < kThrowPads; ++i)
+            if (p.lane.tracks[i]) add("  %s %02x\n", ThrowName(i), unsigned(p.lane.tracks[i]));
+        for (int i = 0; i < p.lane.length; ++i)
+            if (p.lane.held[i]) add("  %d %08x %d\n", i + 1, unsigned(p.lane.held[i]), int(p.lane.amount[i]));
+    }
     add("scene %d quantize %s chain %d muted %02x\n", p.activeScene + 1, QuantizeModeName(p.quantize), int(p.songChain),
         unsigned(p.muted));
     for (const SceneSlot& s : p.scenes) {
@@ -956,6 +969,11 @@ static void TestProjectFormat() {
 
     // Version 2. What is absent has its default, also the knobs, which depend on the engine.
     const std::string head2 = "monad-project 2\n";
+    CHECK(read(head2 + "lane length=8 drums=1,2\nthrow 3 amount=0.5 on=drums.cut,solo\nthrow 9 on=repeat4\nend\n") ==
+              LoadError::None && !back->fromNewer);
+    CHECK(back->lane.length == 8 && back->lane.drums == 3 && back->lane.amount[2] == 128 &&
+          back->lane.Any() == (1u << (kDrumThrows + kCut) | 1u << kSoloThrow), "what is beyond the end is left out");
+    CHECK(read(head2 + "throw 3 on=wobble\nend\n") == LoadError::None && back->fromNewer && back->lane.length == 0);
     CHECK(read(head2 + "param 3 cutoff=0.5\ntrack 3 engine=sampler\n\nend\n") == LoadError::None && !back->fromNewer);
     CHECK(back->tracks[2].params[kCutoff] == 0.5f && back->tracks[2].params[1] == 1.0f && back->tracks[2].level == kDefaultLevel);
     CHECK(back->tracks[0].params[kCutoff] == DefaultParam(EngineId::DaisyVa, 0, kCutoff));

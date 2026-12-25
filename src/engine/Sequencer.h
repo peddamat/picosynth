@@ -8,6 +8,7 @@
 #include "core/Config.h"
 #include "engine/Harmony.h"
 #include "engine/Params.h"
+#include "engine/Throws.h"
 
 namespace monad {
 
@@ -183,6 +184,7 @@ struct PatternState {
     uint8_t source[kNumTracks] = {};  // changes when a track gets another pattern, which ends its note
     NoteRepeatState repeat{};
     BrainPlay brain{};
+    ThrowLane lane;
 };
 
 // Patterns that take over at a step that has not come yet. The input thread hands them over ahead of time, because
