@@ -47,6 +47,7 @@ constexpr const char* kDelayTimes[] = {"1/32", "1/16t", "1/16", "1/8t", "1/16d",
                                        "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2"};
 constexpr const char* kOffOn[] = {"off", "on"};
 constexpr const char* kRates[] = {"1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"};
+constexpr const char* kTricks[] = {"none", "octave", "inkey", "loudness", "skipnext", "tostart", "turnback"};
 constexpr const char* kArpOrders[] = {"up", "down", "updown", "random", "played"};
 constexpr const char* kStrumOrders[] = {"up", "down"};
 constexpr const char* kQuantize[] = {"off", "bar", "1/2", "1/4"};
@@ -59,6 +60,7 @@ static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof 
                   CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
                   CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
                   CountOf(kRates) == int(RepeatRate::Count) && CountOf(kArpOrders) == int(ArpOrder::Count) &&
+                  CountOf(kTricks) == int(StepTrick::Count) &&
                   CountOf(kQuantize) == int(QuantizeMode::Count) &&
                   CountOf(kScales) == int(ScaleId::Count) && CountOf(kChords) == int(ChordType::Count),
               "name the new one here");
@@ -162,7 +164,8 @@ void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, i
     const int locks = LockCount(s);
     // What a step without a note would play is kept, because switching it on brings that back.
     if (!s.active && locks == 0 && s.note == d.note && s.velocity == d.velocity && s.prob == d.prob &&
-        s.gate == d.gate && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet)
+        s.gate == d.gate && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet &&
+        s.trick == d.trick)
         return;
     LineWriter line(out, "step", {track, slot, step});
     if (!s.active) line.Add("active", "off");
@@ -172,6 +175,7 @@ void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, i
     if (s.gate != d.gate) line.Float("gate", float(s.gate) / float(kGateUnits));
     if (s.condA != d.condA || s.condB != d.condB) line.Add("cond", std::to_string(s.condA) + ":" + std::to_string(s.condB));
     if (s.ratchet != d.ratchet) line.Int("ratchet", s.ratchet);
+    if (s.trick != d.trick) line.Add("trick", kTricks[int(s.trick)]);
     for (int l = 0; l < locks; ++l) {
         const StepLock& lock = s.locks[l];
         const std::string name = std::string("lock.") + SlotName(engine, lock.slot);
@@ -410,6 +414,8 @@ void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
         Int(f.value, s.prob, 0, 100, Fixed);
     } else if (f.name == "ratchet") {
         Int(f.value, s.ratchet, 1, 4, Room);
+    } else if (f.name == "trick") {
+        Name(f.value, s.trick, kTricks);
     } else if (f.name == "gate") {  // in steps
         float gate = 0.0f;
         Float(f.value, gate, 0.0f, 100000.0f);

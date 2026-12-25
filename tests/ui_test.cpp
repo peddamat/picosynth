@@ -238,6 +238,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 8:
                     g_audio.seqPlaying = random(2) == 1;
                     g_audio.seqStep = uint32_t(random(64));
+                    g_audio.trackShift[random(kNumTracks)] = int8_t(random(3) ? 0 : random(127) - 63);
                     ++g_audio.sequence;
                     break;
                 case 9:
@@ -257,6 +258,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
                     st.ratchet = uint8_t(1 + random(4));
+                    st.trick = StepTrick(random(int(StepTrick::Count)));
                     ClearLocks(st);
                     for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
                         SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
@@ -264,7 +266,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     // Only one of these, because the others would hide that a key lacks it.
                     const SeqStep all = st;
                     st = before;
-                    switch (random(8)) {
+                    switch (random(9)) {
+                        case 7: st.trick = all.trick; break;
                         case 0: st.active = all.active; break;
                         case 1: st.velocity = all.velocity; break;
                         case 2: st.prob = all.prob; break;
@@ -375,6 +378,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.bank.quantize = QuantizeMode(random(int(QuantizeMode::Count)));
                     s.bank.songChain = !s.bank.songChain;
                     s.bank.dupTarget = uint8_t(random(kPatternSlots));
+                    s.bank.weave = WeaveMode(random(int(WeaveMode::Count)));
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
                     s.bank.undoCount = uint8_t(random(2) * random(17));
                     s.bank.redoCount = uint8_t(random(2) * random(17));

@@ -70,7 +70,9 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
 The step page (`I`, on the controller `EVENTS`) has everything about one step: its note, velocity, length and chance, in
-which passes of the pattern it plays, its repeats, and the knobs that are different on it. The pads choose the note, and Up /
+which passes of the pattern it plays, its repeats, a trick, and the knobs that are different on it. A trick changes the note
+every time (`OCTAVE`, `ANY NOTE` of the scale, `LOUDNESS`) or moves on differently after it (`SKIP NEXT`, `TO START`,
+`TURN BACK`). The pads choose the note, and Up /
 Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX / FX` are locked to this step. `EVENTS`
 again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
 knobs with the other hand. A short hit adds or removes the step.

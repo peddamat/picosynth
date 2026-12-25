@@ -35,6 +35,7 @@ struct AudioSnapshot {
     uint32_t sequence = 0;         // changes with every new scope picture
     uint32_t seqStep = 0;          // monotonic step index from sequencer clock
     bool seqPlaying = false;
+    int8_t trackShift[kNumTracks] = {};  // from there to the step that a track plays, see StepTrick
     uint8_t activeVoices = 0;      // bit per track
     uint8_t scopeTrack = 0;
     float scope[kScopePoints] = {};

@@ -739,6 +739,20 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 - **What comes in is not heard through the groovebox.** Listening would add at least 5 ms, and the MK3 may have its own way.
 - **`KEEP`, `DISCARD` and `DONE` are above the right screen**, and the first two are dark without a take.
 
+## Tricks of steps, and more ways to mix patterns
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **One trick per step, on knob 7 of the Step page.** `OCTAVE`, `ANY NOTE` and `LOUDNESS` change the note each time it plays.
+  `SKIP NEXT`, `TO START` and `TURN BACK` change where the track goes on.
+- **A track that skipped is back in time when its pattern starts again.** Otherwise it would drift away from the others for
+  good, and nothing on the panel could bring it back.
+- **A trick only happens when the step plays**, so chance and `PLAYS` apply to it. `ANY NOTE` uses `ROOT` and `SCALE`.
+- **`REC` and `AUTO` write to the step that the clock is at**, not the one a moved track plays. Recording into a track with
+  moving tricks would otherwise jump about.
+- **Knob 8 of the Pattern page is `MIX BY`** and replaces the display of cutoff locks there. `NOTES` is what `MIX` did before.
+  `STEPS` and `BARS` take turns, `MERGE` fills the gaps, `EITHER` keeps what only one of the two has. It is not saved.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but

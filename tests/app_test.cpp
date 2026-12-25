@@ -1020,7 +1020,7 @@ static bool SameStep(const SeqStep& a, const SeqStep& b) {
         if (!x != !y || (x && x->value != y->value)) return false;
     }
     return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
-           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
 }
 
 // REC keeps how long a pad was held, and DUPLICATE + > makes the pattern twice as long.

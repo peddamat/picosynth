@@ -250,14 +250,14 @@ void App::RequestPatternSlot(int track, int slot) {
     }
 }
 
-// The rhythm of this pattern with the notes of the next one.
+// This pattern and the next one in one, as MIX BY says.
 void App::MixPatterns() {
     const int track = model_.track.load(std::memory_order_relaxed);
     const int active = bank_.activePat[track] & 3, to = bank_.dupTarget & 3;
     const SeqTrackPattern& notes = patternBank_[track][MixSource(active)];
     if (!TrackPatternHasSteps(pattern_.tracks[track]) || !TrackPatternHasSteps(notes)) return;
     SeqTrackPattern mixed;
-    WeavePatterns(pattern_.tracks[track], notes, mixed);
+    WeavePatterns(pattern_.tracks[track], notes, mixed, bank_.weave);
     if (to == active) {
         pattern_.tracks[track] = mixed;
         PublishPattern();
@@ -2319,11 +2319,13 @@ void App::TurnTrackKnob(int slot, int encoder, float change) {
 }
 
 void App::TurnStepKnob(int slot, float change) {
-    if (eraseHeld_ || slot >= 6) return;
+    if (eraseHeld_ || slot >= 7) return;
     const int track = model_.track.load(std::memory_order_relaxed);
     SeqStep& st = SelectedStep(track);
-    static constexpr int kPositions[6] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1};
-    const int now[6] = {st.note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1};
+    static constexpr int kPositions[7] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1,
+                                         int(StepTrick::Count) - 1};
+    const int now[7] = {st.note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1,
+                        int(st.trick)};
     const float steps = float(kPositions[slot]);
     const float knob = TurnStepped(stepKnobs_[slot], float(now[slot]) / steps, kPositions[slot], change);
     const int next = int(knob * steps + 0.5f);
@@ -2334,7 +2336,8 @@ void App::TurnStepKnob(int slot, float change) {
         case 2: st.gate = uint16_t(GateAt(next)); break;
         case 3: st.prob = uint8_t(next); break;
         case 4: SetCondition(st, next); break;
-        default: st.ratchet = uint8_t(next + 1); break;
+        case 5: st.ratchet = uint8_t(next + 1); break;
+        default: st.trick = StepTrick(next); break;
     }
     PublishPattern();
 }
@@ -2790,16 +2793,11 @@ void App::Handle(const InputEvent& e) {
                     bank_.dupTarget = uint8_t((int(bank_.dupTarget) + dir + kPatternSlots) % kPatternSlots);
                     PublishBank();
                 } else if (slot == 7) {
-                    const int sel = model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1);
-                    SeqStep& st = pattern_.tracks[track].steps[sel];
-                    const StepLock* lock = FindLock(st, kCutoff);
-                    const float cur = lock ? lock->Value01() : 0.5f;
-                    const float next = std::min(1.0f, std::max(0.0f, cur + e.value));
-                    if (next <= 0.01f)
-                        ClearLock(st, kCutoff);
-                    else
-                        model_.stepFull.store(!SetLock(st, kCutoff, next), relaxed);
-                    PublishPattern();
+                    const int steps = int(WeaveMode::Count) - 1;
+                    const float v = TurnStepped(weaveKnob_, float(int(bank_.weave)) / float(steps), steps, e.value);
+                    bank_.weave = WeaveMode(int(v * float(steps) + 0.5f));
+                    model_.asked.store(uint8_t(Action::None), relaxed);
+                    PublishBank();
                 }
                 break;
             }
@@ -3118,7 +3116,8 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Variation)) {
                 if (dupHeld_) {
                     const int dst = int(bank_.dupTarget) & 3;
-                    WeavePatterns(pattern_.tracks[track], patternBank_[track][dst], patternBank_[track][dst]);
+                    WeavePatterns(pattern_.tracks[track], patternBank_[track][dst], patternBank_[track][dst],
+                                  bank_.weave);
                     SlotOverwritten(track, dst);
                     if (TrackPatternHasSteps(patternBank_[track][dst]))
                         bank_.filledMask[track] |= uint8_t(1u << dst);
@@ -3502,6 +3501,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.brain = s.brain;
     panel.playing = pat.playing;
     panel.seqStep = s.audio->seqStep;
+    panel.seqShift = s.audio->trackShift[s.track];
     panel.seqLength = pat.tracks[s.track].length;
     panel.seqSelectedStep = uint8_t(s.selectedStep);
     panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;

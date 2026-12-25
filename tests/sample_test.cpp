@@ -793,6 +793,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
                 if (pick(2)) continue;
                 s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint16_t(1 + pick(kMaxGate)), uint8_t(1 + pick(4)),
                      uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), {}, pick(2) != 0};
+                s.trick = StepTrick(pick(int(StepTrick::Count)));
                 for (int l = pick(6); l > 0; --l) SetLock(s, pick(kNumLockSlots), part());
             }
         }
@@ -861,6 +862,7 @@ static std::string DescribeProject(const ProjectData& p) {
                 add("    %d: %s %d %d%% gate %d cond %d:%d x%d", i + 1, s.active ? "note" : "none", int(s.note),
                     int(s.prob), int(s.gate), int(s.condA), int(s.condB), int(s.ratchet));
                 add(" vel %d", int(s.velocity));
+                if (s.trick != StepTrick::None) add(" trick %s", StepTrickName(s.trick));
                 for (int l = 0; l < kNumLockSlots; ++l) {
                     const StepLock* lock = FindLock(s, l);
                     if (!lock) continue;

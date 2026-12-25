@@ -51,7 +51,9 @@ Title TitleOf(const UiState& s, int screen) {
     FormatNoteName(step.note, s.engine, note, sizeof note);
     if (step.condB > 1) std::snprintf(condition, sizeof condition, "   %d:%d", int(step.condA), int(step.condB));
     if (step.ratchet > 1) std::snprintf(repeats, sizeof repeats, "   x%d", int(step.ratchet));
-    std::snprintf(t.detail, sizeof t.detail, "%s%s%s", step.active ? note : "OFF", condition, repeats);
+    std::snprintf(t.detail, sizeof t.detail, "%s%s%s%s%s", step.active ? note : "OFF", condition, repeats,
+                  step.trick != StepTrick::None ? "   " : "",
+                  step.trick != StepTrick::None ? StepTrickName(step.trick) : "");
     if (step.active) t.color = kText;
     return t;
 }

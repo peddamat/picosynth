@@ -179,12 +179,16 @@ Light SlotPad(const PanelState& s, int pad) {
     return {track, ((scenes ? s.filledScenes : s.filledPats) >> pad & 1) != 0 ? Light::Bright : Light::Dim};
 }
 
+int PlayedStep(const PanelState& s, int length) {
+    return (int(s.seqStep % uint32_t(length)) + s.seqShift + 2 * kSeqSteps * length) % length;
+}
+
 // An empty step is off, although a hit sets it. Otherwise the pattern would not stand out.
 Light StepPad(const PanelState& s, int pad) {
     const uint8_t track = uint8_t(s.track);
     const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
     if ((s.padsHeld >> pad & 1) != 0) return {Light::kWhite, Light::Bright};
-    if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
+    if (s.playing && step == PlayedStep(s, length)) return {Light::kWhite, Light::Bright};
     if (step < length && (s.seqActiveMask >> pad & 1) != 0) return {track, Light::Bright};
     return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
 }
@@ -194,7 +198,7 @@ Light AutomationPad(const PanelState& s, int pad) {
     const uint8_t track = uint8_t(s.track);
     const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
     if ((s.padsHeld >> pad & 1) != 0) return {Light::kWhite, Light::Bright};
-    if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
+    if (s.playing && step == PlayedStep(s, length)) return {Light::kWhite, Light::Bright};
     if ((s.autoMask >> pad & 1) != 0) return {track, Light::Bright};
     return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
 }

@@ -514,6 +514,7 @@ private:
     uint32_t takeSerial_ = 0;
     uint8_t takeSlices_ = 1;
     float samplingKnobs_[kNumEncoders]{};
+    float weaveKnob_ = 0.0f;
     int samplerTrack_ = -1;      // what sampler_ was last filled for
     const void* samplerShown_ = nullptr;
     AudioCore core_;
@@ -569,7 +570,7 @@ private:
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
-    float stepKnobs_[6] = {};     // of the Step page, for whatever step they were turned
+    float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
