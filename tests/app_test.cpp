@@ -224,12 +224,12 @@ static void TestBrowser() {
     waitFor("browser", browserIs(true));
     waitFor("second WAV file", [&] {
         if (mk3.knob[1] > 0.99f) return true;
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        mk3.Press(Button::OctaveDown);  // the 4D encoder pushed down
         return false;
     });
     waitFor("preview of the second file", [&] { return last < -0.1f; });
     CHECK(mk3.engine == int(EngineId::DaisyVa), "a preview must leave the track alone");
-    mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+    mk3.Press(Button::OctaveUp);
     waitFor("preview of the first file", [&] { return last > 0.1f; });
 
     mk3.Press(Button::NavPush);
@@ -256,7 +256,7 @@ static void TestBrowser() {
         return last < -0.1f;
     });
 
-    mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.1f);
+    mk3.Press(Button::NextTrack);  // pushed to the right
     waitFor("SF2 list", [&] { return mk3.knob[0] > 0.4f; });
     mk3.Press(Button::NavPush);
     waitFor("SoundFont on the track", [&] { return mk3.engine == int(EngineId::SoundFont); });
@@ -1763,6 +1763,8 @@ struct AppProbe {
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
     static void TestSong(const std::string& folder);
+    static void TestLock(const std::string& folder);
+    static void TestArrows(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1775,7 +1777,8 @@ struct AppProbe {
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
-            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted};
+            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
+            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_};
         for (int t = 0; t < kNumTracks; ++t) {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
             s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
@@ -2499,6 +2502,116 @@ void monad::AppProbe::TestSong(const std::string& folder) {
 }
 
 // Projects with the four keys alone.
+// LOCK, change anything that is a knob, LOCK: all of it is back.
+void monad::AppProbe::TestLock(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto values = [&] {
+        std::vector<float> v;
+        for (int t = 0; t < kNumTracks; ++t) {
+            for (int slot = 0; slot < kNumLockSlots; ++slot) v.push_back(app.Knob(t, slot));
+            v.push_back(m.pump[t]);
+        }
+        for (const auto& fx : m.fx) v.push_back(fx);
+        for (const Macro& macro : app.macros_.macros) {
+            v.push_back(macro.value);
+            for (int i = 0; i < macro.count; ++i) v.push_back(macro.targets[i].rest);
+        }
+        return v;
+    };
+    const auto same = [](const std::vector<float>& a, const std::vector<float>& b) {
+        bool equal = a.size() == b.size();
+        for (size_t i = 0; equal && i < a.size(); ++i) equal = std::fabs(a[i] - b[i]) < 0.0001f;
+        return equal;
+    };
+    app.macros_.macros[0].count = 1;
+    app.macros_.macros[0].targets[0] = {1, kCutoff, 0.3f, app.Knob(1, kCutoff)};
+    app.PublishMacros();
+    const std::vector<float> before = values();
+    const auto turnAll = [&] {
+        const auto turn = [&](int knob) { probe.Turn(knob, m.view == int(View::Mix) && knob >= 4 ? 0.13f : -0.13f); };
+        for (int t = 0; t < 2; ++t) {
+            probe.Press(Button(int(Button::Track1) + t));
+            for (Button view : {Button::ViewSound, Button::ViewMix}) {
+                probe.Press(view);
+                for (int page = 0; page < (view == Button::ViewMix ? kNumFxPages : 1); ++page) {
+                    for (int knob = 0; knob < kNumEncoders; ++knob) turn(knob);
+                    if (view == Button::ViewMix) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+                }
+            }
+        }
+        probe.Press(Button::Macro);
+        probe.Turn(0, 0.5f);
+        probe.Press(Button::Macro);
+    };
+    probe.Press(Button::Lock);
+    CHECK(m.lockActive && same(values(), before));
+    turnAll();
+    const std::vector<float> turned = values();
+    int changed = 0;
+    for (size_t i = 0; i < before.size(); ++i) changed += std::fabs(turned[i] - before[i]) > 0.0001f;
+    CHECK(changed > 30, "%d", changed);
+    probe.Press(Button::Lock);
+    CHECK(!m.lockActive && same(values(), before), "LOCK must bring every knob back");
+
+    // Another engine keeps its own four knobs. The locked ones wait for the first engine.
+    probe.Press(Button::Track1);
+    probe.Press(Button::ViewSound);
+    const float knob = app.Knob(0, 0);
+    const EngineId engine = EngineId(int(m.engine[0]));
+    probe.Press(Button::Lock);
+    probe.Turn(0, knob > 0.5f ? -0.2f : 0.2f);
+    probe.Turn(kCutoff, -0.2f);
+    probe.Press(Button::Engine);
+    const float other = app.Knob(0, 0), cutoff = before[kCutoff];
+    probe.Press(Button::Lock);
+    CHECK(app.Knob(0, 0) == other && app.Knob(0, kCutoff) == cutoff);
+    CHECK(app.engineKnobs_[0][int(engine)][0] == knob);
+}
+
+// < and >: octave, or the pages of steps where they are seen. The 4D encoder pushed to a side: moves in lists.
+void monad::AppProbe::TestArrows(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const int octave = m.octave;
+    probe.Press(Button::PageNext);
+    CHECK(m.octave == octave + 1);
+    probe.Press(Button::PagePrev);
+    CHECK(m.octave == octave);
+    app.pattern_.tracks[0].length = 64;
+    app.PublishPattern();
+    probe.Press(Button::PageNext);
+    CHECK(m.octave == octave + 1 && m.seqPage == 0, "no steps to be seen");
+    probe.Press(Button::ViewSeq);
+    probe.Press(Button::PageNext);
+    CHECK(m.octave == octave + 1 && m.seqPage == 1);
+    probe.Press(Button::Shift);
+    probe.Press(Button::PagePrev);
+    probe.Press(Button::Shift, false);
+    CHECK(m.octave == octave && m.seqPage == 1);
+
+    probe.Press(Button::OctaveUp);
+    probe.Press(Button::NextTrack);
+    CHECK(m.octave == octave + 1 && m.track == 1, "without a list");
+    m.overlay.store(uint8_t(Overlay::Browser));
+    BrowserState& browser = app.sampler_.browser;
+    probe.Press(Button::PrevTrack);
+    CHECK(browser.type == 0 && m.track == 1);
+    probe.Press(Button::NextTrack);
+    CHECK(browser.type == 1 && m.track == 1);
+    probe.Press(Button::PrevTrack);
+    CHECK(browser.type == 0 && m.track == 1);
+    // Up is towards the start of the list, which is the other way round than the octave.
+    probe.Press(Button::OctaveUp);
+    probe.Press(Button::OctaveDown);
+    CHECK(m.octave == octave + 1);
+    m.overlay.store(uint8_t(Overlay::File));
+    for (Button b : {Button::OctaveUp, Button::OctaveDown, Button::PrevTrack, Button::NextTrack}) probe.Press(b);
+    CHECK(m.octave == octave + 1 && m.track == 1);
+}
+
 static void TestActionKeys() {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / ("monad_keys_app_test_" + std::to_string(std::random_device()()));
@@ -2599,6 +2712,8 @@ static void TestLights() {
     AppProbe::TestShiftPads(folder.u8string());
     AppProbe::TestHistory(folder.u8string());
     AppProbe::TestSong(folder.u8string());
+    AppProbe::TestLock(folder.u8string());
+    AppProbe::TestArrows(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

@@ -152,6 +152,7 @@ private:
         Smoother breakGain;               // DRUM BREAK and SOLO
         float duckFrom = 1.0f, duckTo = 1.0f;  // pump and breaks together, over this control block
         float bend = 0.0f;                // from the strip
+        float vibrato = 0.0f;             // from the strip, 0..1
         float meter = 0.0f;
         uint8_t activeBank = 0;
         int8_t pendingBank = -1;     // >= 0 while fading out old engine before switching
@@ -166,6 +167,8 @@ private:
         uint8_t note = 45;
     };
 
+    float vibratoPhase_ = 0.0f, vibratoNow_ = 0.0f;  // the same for all tracks. Now: in semitones
+
     static bool TrackActive(const Track& tr);
     static void SetMixGains(Track& tr);
     static void SnapSends(Track& tr);
@@ -173,6 +176,7 @@ private:
     void SetFx(int slot, float value01);
     void SetThrows(uint16_t held);
     void ApplyBend(Track& tr);
+    void StepVibrato();
     void SetSlot(int track, int slot, float value);
     void SetBase(int track, int slot, float value);
     void ApplyLocks(int track, const StepLock* locks);

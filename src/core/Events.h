@@ -94,7 +94,8 @@ struct AudioEvent {
         Panic,
         MasterVolume,
         PitchBend,
-        ModOffset,
+        ModOffset,   // value: added to the cutoff, -1..1
+        ModVibrato,  // value: 0..1
         PreviewStart,  // index: note. value: seconds until its NoteOff
         PreviewStop,
         PreviewLevel
