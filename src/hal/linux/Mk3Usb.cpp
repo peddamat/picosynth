@@ -380,6 +380,31 @@ bool Mk3Usb::Blit(int screen, const Rect& area, const uint16_t* pixels, int stri
     return true;
 }
 
+void Mk3Usb::SetBacklight(int percent) {
+    const int connection = Connection();
+    if (connection == 0 || (connection == backlightConnection_ && percent == backlightAsked_)) return;
+    std::lock_guard<std::mutex> lock(usbMutex_);
+    if (hidFd_ < 0) return;
+    const bool first = connection != backlightConnection_;
+    backlightConnection_ = connection;
+    backlightAsked_ = percent;
+
+    uint8_t report[64] = {0xF8};
+    const int size = ::ioctl(hidFd_, HIDIOCGFEATURE(sizeof report), report);
+    backlight_ = size > 0 ? Mk3Backlight(report, size_t(size)) : -1;
+    if (backlight_ < 0) {
+        if (first) std::fprintf(stderr, "The backlight of the MK3 cannot be set: report 0xF8 is not as expected.\n");
+        return;
+    }
+    if (firstBacklight_ < 0) firstBacklight_ = backlight_;
+    const int wanted = percent >= 0 ? percent : firstBacklight_;
+    if (wanted == backlight_ || !SetMk3Backlight(report, size_t(size), wanted)) return;
+    if (::ioctl(hidFd_, HIDIOCSFEATURE(size), report) < 0)
+        std::fprintf(stderr, "Setting the backlight failed: %s\n", std::strerror(errno));
+    else
+        backlight_ = wanted;
+}
+
 void Mk3Usb::ShowPanel(const PanelState& state) {
     seqView_.store(state.view == 1, std::memory_order_relaxed);
 

@@ -511,6 +511,10 @@ void AudioCore::Apply(const AudioEvent& e) {
         case AudioEvent::Type::PreviewLevel:
             preview_.gain.Set(e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value));
             break;
+        case AudioEvent::Type::TestTone:
+            toneFrames_ = int(e.value * float(kSampleRate));
+            toneAt_ = 0;
+            break;
     }
 }
 
@@ -610,6 +614,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             const float master = kMixGain * masterGain_.Step();
             for (auto& channel : mix_)
                 for (float& x : channel) x *= master;
+            if (toneFrames_ > 0) AddTestTone();
             limiter_.Process(mix_[0], mix_[1]);
             for (int c = 0; c < 2; ++c) {
                 float peak = 0.0f;
@@ -628,6 +633,22 @@ void AudioCore::Process(float* stereo, size_t frames) {
         stereo[2 * i] = mix_[0][mixRead_];
         stereo[2 * i + 1] = mix_[1][mixRead_];
         ++mixRead_;
+    }
+}
+
+// 440 Hz, after the master volume, so that it is heard whatever the song does. First left, then right.
+void AudioCore::AddTestTone() {
+    constexpr float kLevel = 0.125f, kFade = float(kSampleRate) / 100.0f;
+    const int half = std::max(1, toneFrames_ / 2);
+    for (size_t n = 0; n < kControlFrames; ++n, ++toneAt_) {
+        const int side = toneAt_ / half, in = toneAt_ % half;
+        if (side > 1) {
+            toneFrames_ = 0;
+            return;
+        }
+        const float edge = std::min(1.0f, float(std::min(in, half - 1 - in)) / kFade);
+        const float cycles = std::fmod(float(toneAt_) * (440.0f / float(kSampleRate)), 1.0f);
+        mix_[side][n] += kLevel * edge * std::sin(6.2831853f * cycles);
     }
 }
 

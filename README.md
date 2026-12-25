@@ -63,6 +63,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
+| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS` |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.

@@ -116,6 +116,7 @@ public:
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Without a card nothing is written, so that nothing lands in the folder the card would cover. Before Start.
     void SetNoCard(bool on) { noCard_ = on; }
+    void SetSettingsFile(const std::string& utf8) { settingsFile_ = utf8; }  // before Start
     // Runs first on the new thread, for example to lower its priority. Before Start.
     void SetThreadSetup(void (*setup)()) { setup_ = setup; }
 
@@ -145,6 +146,9 @@ public:
     // Reads a project file and its older versions. The caller owns what PopVersions gives, null if there is nothing.
     bool RequestVersions(const char* name) { return requests_.Push(Make(Kind::Versions, name)); }
     std::unique_ptr<ProjectVersions> PopVersions();
+    // The settings of the device. They are not on the card, so they are kept without one too.
+    bool RequestSaveSettings(std::string text) { return RequestText(Kind::SaveSettings, "", std::move(text)); }
+    bool SaveSettings(const std::string& text);  // at once, only after Stop
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
@@ -161,14 +165,14 @@ public:
 
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
-                               Rename, Delete, Recovered, StoreRecovery };
+                               Rename, Delete, Recovered, StoreRecovery, SaveSettings };
     struct Request {
         Kind kind;
         bool downmix;
         uint8_t track;
         uint32_t serial;
         char name[kMaxFileName];
-        std::string* text;  // SaveProject, Bundle and Rename: owned by the request
+        std::string* text;  // SaveProject, Bundle, Rename and SaveSettings: owned by the request
         FileCheck check;    // Load: what the file should be
         Recovery* recovery;  // StoreRecovery: owned by the request
     };
@@ -207,6 +211,7 @@ private:
     bool Exists(const std::string& name) const;  // a project or bundle of the list
     bool Taken(const std::string& name, const std::string& to) const;
     bool WriteWhole(const std::string& folder, const std::string& name, const std::string& text);
+    bool WriteFile(const std::string& utf8, const std::string& text);  // all of it or nothing
     std::string NextProjectName() const;
     // Waits for room. False when the program ends, and then the caller still owns what is in the result.
     template <typename Ring, typename Result>
@@ -232,6 +237,7 @@ private:
     Snapshot<FileList> files_, banks_, projects_;
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
+    std::string settingsFile_;
     bool noCard_ = false;
     FileCheck recoveryKept_;  // of the copy on the card, not known if there is none or it is an old one
     FileCheck projectKept_;   // of the project text that was last saved

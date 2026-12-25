@@ -31,6 +31,7 @@ constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNext
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
 constexpr Page kHeldErase = {};
 constexpr Page kMessage = {};
+constexpr Page kSettings = {{Action::TestTone, Action::DefaultSettings, Action::None, Action::CloseSettings}, {}};
 
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
@@ -48,6 +49,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Missing) return kMissing;
     if (overlay == Overlay::NoCard) return kMessage;
+    if (overlay == Overlay::Settings) return kSettings;
     if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
 }
@@ -97,6 +99,9 @@ const char* NameOf(Action action) {
         case Action::CopyPatternOnly: return "PATTERN";
         case Action::CopySoundOnly: return "SOUND";
         case Action::CopyBoth: return "BOTH";
+        case Action::TestTone: return "TEST TONE";
+        case Action::DefaultSettings: return "DEFAULTS";
+        case Action::CloseSettings: return "DONE";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -130,7 +135,10 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::CopySound:
         case Action::BackToFiles:
         case Action::Engine:
+        case Action::TestTone:
+        case Action::CloseSettings:
         case Action::CloseAutomation: break;
+        case Action::DefaultSettings: works = s.device.settings != DeviceSettings{}; break;
         case Action::ClearKnob:
         case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
         case Action::UndoChange: works = s.bank.undoCount > 0; break;

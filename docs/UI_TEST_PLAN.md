@@ -112,7 +112,7 @@ state visible, and what does a wrong press cost?
 | `LOCK` | Second press restores the knobs of all 8 tracks | "Hold this sound, try something, go back" |
 | `STOP` twice is panic | Hidden | "A note is stuck" |
 | `SHIFT` + `MACRO`, then a knob, assigns it; only the header says so | Nothing on the `SOUND` page shows which knobs a macro moves | "Make one knob darken two tracks" |
-| `SETTINGS` unused; `<` `>` select tracks, octave with `SHIFT` | Lights off says unused, check testers read it so | Prediction |
+| `<` `>` select tracks, octave with `SHIFT` | Lights off says unused, check testers read it so | Prediction |
 
 Physical checks, stage 3 only: each `SHIFT` chord with one hand or two; whether `ERASE` and `SHIFT`
 are hit by accident; whether pads can be played while holding `PERFORM`; whether the 4D encoder

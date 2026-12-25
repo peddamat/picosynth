@@ -407,19 +407,20 @@ void TestControlReports() {
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Duplicate) && Near(ev[0].value, 0.0f));
     }
 
-    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10. MACRO is bit 0x01 of byte 7.
+    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10. MACRO is bit 0x01 of byte 7, and SETTINGS 0x02.
     {
         dec.Reset();
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
-        r[7] = 0x01;
+        r[7] = 0x01 | 0x02;
         r[8] = 0x04 | 0x10 | 0x20;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 4 && ev[0].index == uint8_t(monad::Button::Browser));
+        CHECK(ev.size() == 5 && ev[0].index == uint8_t(monad::Button::Browser));
         CHECK(ev[1].index == uint8_t(monad::Button::File));
-        CHECK(ev[2].index == uint8_t(monad::Button::Auto));
-        CHECK(ev[3].index == uint8_t(monad::Button::Macro));
+        CHECK(ev[2].index == uint8_t(monad::Button::Settings));
+        CHECK(ev[3].index == uint8_t(monad::Button::Auto));
+        CHECK(ev[4].index == uint8_t(monad::Button::Macro));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -650,7 +651,6 @@ struct Reports {
             else
                 CHECK(buttons[i] == 0 || buttons[i] == 16 || buttons[i] == 127);
         }
-        CHECK(buttons[10] == 0, "SETTINGS does nothing");
     }
     int Pad(int pad) const { return pads[PadByte(pad)]; }
     int Strip(int i) const { return pads[1 + i]; }
@@ -925,9 +925,29 @@ void TestWatch() {
     CHECK(s.resets == Mk3Watch::kResets, "%d resets", s.resets);
 }
 
+void TestBacklight() {
+    using monad::Mk3Backlight;
+    using monad::SetMk3Backlight;
+    uint8_t report[12] = {0xF8, 0xE0, 0x01, 0x10, 0x01, 5, 6, 7, 80, 9, 10, 11};
+    CHECK(Mk3Backlight(report, sizeof report) == 80 && Mk3Backlight(report, 8) == -1);
+    CHECK(!SetMk3Backlight(report, sizeof report, 101) && !SetMk3Backlight(report, sizeof report, -1) && report[0] == 0xF8);
+    CHECK(SetMk3Backlight(report, sizeof report, 30));
+    const uint8_t wanted[12] = {0xF9, 0xE0, 0x01, 0x10, 0x01, 5, 6, 7, 30, 9, 10, 11};
+    CHECK(std::memcmp(report, wanted, sizeof report) == 0, "only the number and byte 8 may change");
+    // Anything else must not be written back.
+    for (int byte = 0; byte < 5; ++byte) {
+        uint8_t other[12] = {0xF8, 0xE0, 0x01, 0x10, 0x01, 0, 0, 0, 80};
+        other[byte] ^= 1;
+        uint8_t before[12];
+        std::memcpy(before, other, sizeof other);
+        CHECK(!SetMk3Backlight(other, sizeof other, 50) && std::memcmp(before, other, sizeof other) == 0);
+    }
+}
+
 }  // namespace
 
 int main() {
+    TestBacklight();
     TestControlReports();
     TestPadReports();
     TestReleaseAll();

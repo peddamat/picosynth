@@ -453,6 +453,7 @@ static void TestNoHeap() {
         }
         if (i % 64 == 20) c->Send({AudioEvent::Type::PreviewLevel, 0, 0, float(i % 5) * 0.25f});
         if (i % 64 == 40) c->StopPreview();
+        if (i % 512 == 100) c->Send({AudioEvent::Type::TestTone, 0, 0, 0.5f});
         if (i % 256 == 128) {
             c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
         }
@@ -2136,8 +2137,27 @@ static void TestMuteAtBar() {
     CHECK(Peak(on) > 0.01f && first(in, on) == in.size(), "differs at %zu", first(in, on));
 }
 
+// Left, then right, at the same level whatever the master volume is, and then nothing.
+static void TestTestTone() {
+    Core c = std::make_unique<AudioCore>();
+    c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.0f});
+    c->Send({AudioEvent::Type::TestTone, 0, 0, 1.0f});
+    float peak[3][2] = {};
+    for (int half = 0; half < 3; ++half)
+        for (int n = 0; n < kSampleRate / 2 / int(kAudioFrames); ++n) {
+            float out[kAudioFrames * 2];
+            c->Process(out, kAudioFrames);
+            if (n < 4) continue;  // the limiter is a little late
+            for (size_t i = 0; i < kAudioFrames * 2; ++i) peak[half][i & 1] = std::max(peak[half][i & 1], std::fabs(out[i]));
+        }
+    CHECK(peak[0][0] > 0.12f && peak[0][0] < 0.13f && peak[0][1] == 0.0f, "%f %f", peak[0][0], peak[0][1]);
+    CHECK(peak[1][1] > 0.12f && peak[1][1] < 0.13f && peak[1][0] == 0.0f, "%f %f", peak[1][0], peak[1][1]);
+    CHECK(peak[2][0] == 0.0f && peak[2][1] == 0.0f);
+}
+
 int main() {
     EnableFlushToZero();
+    TestTestTone();
     TestPitch();
     TestKnobs();
     TestLevels();

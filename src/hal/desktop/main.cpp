@@ -21,6 +21,7 @@ static int Usage() {
         "  --samples FOLDER  where the SAMPLER view looks for WAV and SF2 files (default: samples)\n"
         "  --projects FOLDER where projects are saved (default: projects)\n"
         "  --bundles FOLDER  where bundles are made: a project with its samples (default: bundles)\n"
+        "  --settings FILE   where the settings of the SETTINGS page are kept (default: monad-pico.conf)\n"
         "  --new             start with a new project, not with the last one\n"
         "  --wav FILE        play a WAV or SF2 file on the next track, up to 8 times\n"
         "  --downmix         turn stereo WAV files into mono, for half the RAM\n"
@@ -37,7 +38,7 @@ int main(int argc, char** argv) {
     std::string samples = "samples";
     std::string projects = "projects";
     bool continueLast = true;
-    std::string bundles = "bundles";
+    std::string bundles = "bundles", settings = "monad-pico.conf";
     for (int i = 1; i < argc; ++i) {
         const auto is = [&](const char* name) { return std::strcmp(argv[i], name) == 0; };
         if (is("--list-audio")) {
@@ -51,6 +52,8 @@ int main(int argc, char** argv) {
             projects = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
+        } else if (is("--settings") && i + 1 < argc) {
+            settings = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
@@ -81,6 +84,7 @@ int main(int argc, char** argv) {
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
+    app->SetSettingsFile(settings);
     for (size_t i = 0; i < wavs.size(); ++i) {
         std::string why;
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
@@ -98,6 +102,13 @@ int main(int argc, char** argv) {
         audio->Start(App::AudioCallback, app.get());
     }
     app->Start();
+
+    DeviceStatus about;
+    std::snprintf(about.sound, sizeof about.sound, "%s", silent ? "" : audio->Description());
+    std::snprintf(about.version, sizeof about.version, "%s", MONAD_VERSION);
+    std::snprintf(about.commit, sizeof about.commit, "%s", MONAD_COMMIT);
+    std::snprintf(about.program, sizeof about.program, "Simulator");
+    app->SetDevice(about);
 
     char status[160];
     do {

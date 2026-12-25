@@ -134,6 +134,10 @@ bool AlsaBackend::Present() const {
     return cardOverride_ >= 0 ? !CardName(cardOverride_).empty() : !cardName_.empty() && FindCard(cardName_) >= 0;
 }
 
+std::string AlsaBackend::CardId() const {
+    return pcm_ ? ReadSmallText("/proc/asound/card" + std::to_string(card_) + "/id") : std::string();
+}
+
 bool AlsaBackend::Start(Callback callback, void* user) {
     Stop();
     error_.clear();
@@ -159,12 +163,15 @@ bool AlsaBackend::Start(Callback callback, void* user) {
     const unsigned maxPeriods = pcm_params_get_max(limits, PCM_PARAM_PERIODS);
     pcm_params_free(limits);
 
-    const unsigned firstPeriod = periodsWanted_ ? periodsWanted_ : std::max(2u, minPeriods);
-    const unsigned lastPeriod = periodsWanted_ ? periodsWanted_ : minPeriods > 4u ? minPeriods : std::min(4u, maxPeriods);
+    const unsigned firstPeriod = std::max(2u, minPeriods);
+    const unsigned lastPeriod = minPeriods > 4u ? minPeriods : std::min(4u, maxPeriods);
+    std::vector<unsigned> lengths;
+    if (periodsWanted_) lengths.push_back(periodsWanted_);
+    for (unsigned periods = firstPeriod; periods <= lastPeriod; ++periods) lengths.push_back(periods);
 
     FormatSpec openedFormat{};
     std::string lastError = "no matching stream parameters";
-    for (unsigned periods = firstPeriod; periods <= lastPeriod; ++periods) {
+    for (const unsigned periods : lengths) {
         for (unsigned rate : {48000u, 44100u, 96000u}) {
             if (rate < minRate || rate > maxRate) continue;
             for (unsigned channels : {2u, 4u, minChannels}) {
@@ -201,6 +208,7 @@ bool AlsaBackend::Start(Callback callback, void* user) {
         return false;
     }
 
+    card_ = card;
     const pcm_config* real = pcm_get_config(pcm_);
     channels_ = real ? real->channels : 2u;
     rate_ = real ? real->rate : 48000u;

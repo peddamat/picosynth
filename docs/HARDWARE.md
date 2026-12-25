@@ -111,7 +111,7 @@ Status of the rest: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `d
 full offset tables and palette. **Send no other output or feature reports.** Unknown reports may
 change settings or touch the firmware. The one known-safe exception is the screen backlight: read
 feature report `0xF8`, check bytes 1-4 are `e0 01 10 01`, change byte 8 (0-100), write it back as
-`0xF9` (verified, maschine-fl).
+`0xF9` (verified, maschine-fl). `Mk3Usb::SetBacklight` does that since 25 December 2026, **not yet tried on our MK3**.
 
 ### Screens: interface 5, endpoint `0x04`
 
