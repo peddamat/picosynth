@@ -188,7 +188,7 @@ def song():
                      g in ((1, "d#2", 14), (17, "f2", 14), (33, "g2", 14), (49, "d2", 11))}, length=64)
 
     # ---- Chords from the string machine. A step plays one key, and HARMONICS picks the chord on it.
-    s.track(4, "plaits", dict(level=0.77, sendb=0.0, pump=0.55),
+    s.track(4, "plaits", dict(level=0.77, sendb=0.0, pump=0.55, trim=-8),
             dict(model="strings", harmonics=0.758, timbre=0.28, morph=0.2, cutoff=0.72, reso=0.05, decay=1, fxsend=0.4))
     kinds = ("oct", "5", "sus4", "m", "m7", "m9", "m11", "69", "M9", "M7", "M")
     def chord(n, kind, vel, gate, *locks):

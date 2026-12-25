@@ -575,6 +575,18 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **The factory sounds are one text file, built into the program as bytes** (`cmake/embed_text.cmake`). Nothing has
   to be installed on the card, and MSVC limits the length of a string literal.
 
+## Louder STRINGS and STRING (25 December 2026)
+
+*Decided overnight from the owner's note about quiet pads, not yet heard by him.*
+
+- **Two Plaits models get 8 dB, in `PlaitsVoice`.** Measured with each model's default knobs at notes 36 to 72, `STRINGS`
+  was at -23 to -27 dB and `STRING` at -32 to -36 dB (RMS), most others at -14 to -23 dB. A gain in the engine works for
+  the browser, factory sounds and new tracks alike, and needs no trim.
+- **The other models keep their level**, though they are uneven too: `6-OP A` and `CHIPTUNE` are at -6 dB, `HI-HAT` and
+  `SNARE` between -22 and -32 dB. Songs were balanced with these levels.
+- **Songs made before sound different on these two models.** The five demo songs that use them have 8 dB less trim now, so
+  they sound as before. A song of your own needs `TRIM` or `LEVEL` turned down by 8 dB on such a track.
+
 ## 808 kick and hi-hat (24 December 2026)
 
 - **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the

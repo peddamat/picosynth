@@ -383,7 +383,7 @@ step 4 4 49 note=79 vel=114 gate=0.6
 step 4 4 52 note=77 vel=106 gate=0.6
 step 4 4 55 note=74 vel=106 gate=0.6
 step 4 4 57 note=67 vel=116 gate=3 lock.sendb=0.9 lock.fxsend=0.5
-track 5 engine=plaits level=0.88 pan=0.72 sendb=0.34 trim=3
+track 5 engine=plaits level=0.88 pan=0.72 sendb=0.34 trim=-5
 param 5 model=string harmonics=0.25 timbre=0.5 morph=0.1 cutoff=0.94 reso=0.05 decay=0.4 fxsend=0.05
 pattern 5 1 length=32
 step 5 1 1 note=74 vel=74 gate=0.4

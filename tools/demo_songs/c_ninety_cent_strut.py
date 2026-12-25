@@ -232,7 +232,7 @@ def song():
 
     # 5: a guitar that is mostly scratched. MORPH damps the string, and only the accents ring.
     ring = "lock.morph=0.46", "lock.timbre=0.62"
-    s.track(5, "plaits", dict(level=0.88, pan=0.72, sendb=0.34, trim=3),
+    s.track(5, "plaits", dict(level=0.88, pan=0.72, sendb=0.34, trim=-5),
             dict(model="string", harmonics=0.25, timbre=0.5, morph=0.1, cutoff=0.94, reso=0.05, decay=0.4,
                  fxsend=0.05))
     scratch = lambda a, b, accents: {at: (n(b if at in accents else a),

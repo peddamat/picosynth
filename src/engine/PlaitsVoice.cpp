@@ -15,6 +15,11 @@ namespace {
 constexpr float kSilence = 0.0001f;  // -80 dB
 constexpr int kMinActiveBlocks = 24; // clears Plaits' 5-block trigger delay before silence check
 constexpr int kSilentHoldBlocks = 150;  // ~50 ms of silence before marking voice idle
+
+// The string machine and the plucked string come out of Plaits 8 dB or more below the other models. The rest is
+// uneven too, but there a change would upset the balance of songs that exist.
+constexpr int kStringMachine = 6, kPluckedString = 19;
+float ModelGain(int model) { return model == kStringMachine || model == kPluckedString ? 2.5f : 1.0f; }  // 8 dB
 }  // namespace
 
 void PlaitsVoice::Init(float) {
@@ -117,7 +122,7 @@ void PlaitsVoice::Process(float* out, size_t frames) {
 
     voice_.Render(patch_, mod_, frames_, frames);
 
-    const float scale = (hold ? 1.0f : velocity_) / 32768.0f;
+    const float scale = ModelGain(patch_.engine) * (hold ? 1.0f : velocity_) / 32768.0f;
     float peak = 0.0f;
     for (size_t i = 0; i < frames; ++i) {
         const float s = float(frames_[i].out) * scale;
