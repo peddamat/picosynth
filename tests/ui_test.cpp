@@ -834,6 +834,24 @@ static void WritePictures(const std::string& folder) {
         CHECK(ui.Render(a, panel));
         WritePpm(folder + "/sampling_take_left.ppm", panel.screens[0]);
         WritePpm(folder + "/sampling_right.ppm", panel.screens[1]);
+        // LEAD, a step with a trick, and a pattern mixed in another way.
+        a = s;
+        a.view = View::Sound, a.overlay = Overlay::Pad, a.brain.on = a.brain.leading = true, a.brain.followMask = 0x0C;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/lead_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/lead_right.ppm", panel.screens[1]);
+        const SeqStep step = g_pattern.tracks[0].steps[3];
+        g_pattern.tracks[0].steps[3].active = true;
+        g_pattern.tracks[0].steps[3].trick = StepTrick::TurnBack;
+        a.track = 0, a.selectedStep = 3, a.overlay = Overlay::Step;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/trick_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/trick_right.ppm", panel.screens[1]);
+        g_pattern.tracks[0].steps[3] = step;
+        a.overlay = Overlay::Pattern, a.bank.weave = WeaveMode::Either;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/weave_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/weave_right.ppm", panel.screens[1]);
     }
 
     // As in missing.png, then eight files and no similar name.
