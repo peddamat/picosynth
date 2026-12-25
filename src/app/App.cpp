@@ -2046,12 +2046,9 @@ void App::InputLoop() {
         ServiceLoader();
         ServiceProjects();
         ServiceVersions();
-<<<<<<< HEAD
         ServiceSounds();
         ServiceFiles();
-=======
         ServiceRecovery();
->>>>>>> origin/backlog
     }
 }
 
