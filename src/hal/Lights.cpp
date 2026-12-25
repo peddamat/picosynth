@@ -20,6 +20,8 @@ Held HeldButton(const PanelState& s) {
                            : Held::Nothing;
 }
 
+bool ArrowsTurnPages(const PanelState& s) { return ArrowsTurnPages(View(s.view), s.overlay, s.padMode, s.seqPages); }
+
 bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Song; }
 
 Light KeyLight(const PanelState& s, int key, Light::Level ready) {
@@ -54,8 +56,9 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             light(Button::File);
             light(Button::Macro);
             light(Button::Browser, s.canPreview);
-            light(Button::PagePrev, s.octave > 0);
-            light(Button::PageNext, s.octave < 7);
+            // Without SHIFT they do the same where there are no pages.
+            light(Button::PagePrev, ArrowsTurnPages(s) && s.octave > 0);
+            light(Button::PageNext, ArrowsTurnPages(s) && s.octave < 7);
             for (int k = 0; k < kActionKeys && s.shiftKeys; ++k)
                 l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;
@@ -115,12 +118,13 @@ void LightButtons(const PanelState& s, PanelLights& l) {
 
     for (int k = 0; k < kActionKeys; ++k) l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Dim);
 
-    light(Button::PrevTrack);
-    light(Button::NextTrack);
-    if (s.octave < 7) light(Button::OctaveUp);
-    if (s.octave > 0) light(Button::OctaveDown);
-    if (s.seqPage > 0 && !s.stepHeld) light(Button::PagePrev);
-    if (s.seqPage + 1 < s.seqPages && !s.stepHeld) light(Button::PageNext);
+    if (!s.listSideways || s.listLeft) light(Button::PrevTrack);
+    if (!s.listSideways || s.listRight) light(Button::NextTrack);
+    if (s.listOpen ? s.listUp : s.octave < 7) light(Button::OctaveUp);
+    if (s.listOpen ? s.listDown : s.octave > 0) light(Button::OctaveDown);
+    const bool pages = ArrowsTurnPages(s);
+    if (pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
+    if (pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7) light(Button::PageNext);
 }
 
 // A track that cannot be heard is off, although its button still selects it.

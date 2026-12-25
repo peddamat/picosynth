@@ -39,6 +39,9 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
     fb.Text(kFontBody, x + numberW + 2, baseline, text + split, unitColor);
 }
 
+// These pages are not about a track.
+bool AboutProjects(const UiState& s) { return s.overlay == Overlay::File || s.overlay == Overlay::Versions; }
+
 struct Chip {
     char text[20];
     Color fill, ink;
@@ -54,6 +57,8 @@ int Chips(const UiState& s, Chip chips[6]) {
         ++n;
     };
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
+    if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !AboutProjects(s)) add(kRaised, kText, "OCT %d", s.octave);
+    if (s.lockActive) add(kText, kBlack, "LOCK", 0);
     if (LocksKnobs(s) && s.overlay != Overlay::Step) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
     if (s.macros.assigning) {
         static const char* const texts[4] = {"TURN A KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
@@ -161,9 +166,16 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
     int left = kLeft, right = kRight;
     if (screen == 0) {
         const char number[2] = {char('1' + (s.track & (kNumTracks - 1))), 0};
-        fb.RoundFill({kLeft, kBase - 15, 20, 18}, 3, s.muted ? kLine : Accent(s));
-        fb.TextCentered(kFontTitle, kLeft + 10, kBase, number, s.muted ? kText : kBlack);
-        left += 29;
+        // The engine is part of the badge, unless the title is its name already. The projects are not about a track, and
+        // need the room for their warnings.
+        const bool named = AboutProjects(s) || !std::strcmp(title.text, EngineTitle(s.engine));
+        const char* const engine = named ? "" : EngineLabel(s.engine);
+        const int badge = 20 + (named ? 0 : TextWidth(kFontLabel, engine) + 6);
+        const Color ink = s.muted ? kText : kBlack;
+        fb.RoundFill({kLeft, kBase - 15, badge, 18}, 3, s.muted ? kLine : Accent(s));
+        fb.TextCentered(kFontTitle, kLeft + 10, kBase, number, ink);
+        fb.Text(kFontLabel, kLeft + 20, kBase - 1, engine, ink);
+        left += badge + 9;
         Chip chips[6];
         for (int i = Chips(s, chips) - 1; i >= 0; --i) {
             const int w = TextWidth(kFontLabel, chips[i].text) + 11;
@@ -194,7 +206,7 @@ uint64_t TitleState(const UiState& s, int screen) {
         Chip chips[6];
         const int n = Chips(s, chips);
         for (int i = 0; i < n; ++i) hash = Hash(hash, chips[i].text) + chips[i].fill;
-        return hash * 31 + uint64_t(s.track * 2 + int(s.muted));
+        return (hash * 31 + uint64_t(s.track * 2 + int(s.muted))) * 31 + uint64_t(s.engine);
     }
     const uint64_t beat = Playing(s) ? 1 + s.audio->seqStep / 4 % 4 : 0;
     return uint64_t(PatternOf(s).bpm * 10.0f + 0.5f) * 8 + beat;

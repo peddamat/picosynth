@@ -177,6 +177,7 @@ private:
     float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
     void LoadSelectedFile(const char* name, bool downmix);
+    void SetBrowserType(int type);
     void HandleBrowserEncoder(int slot, float change);
     void SelectBrowserFile(int direction);
     void RequestPreview(std::chrono::milliseconds delay);
@@ -222,6 +223,12 @@ private:
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
+    void WatchKnobTap(const InputEvent& e);
+    void LockKnobs();
+    void RestoreKnobs();
+    bool ArrowsTurnPages() const;
+    bool MoveInList(Button direction);
+    void SetMod(int track, float offset, float vibrato);
     void TurnTrackKnob(int slot, int encoder, float change);
     void EraseAutomation(int track, int slot);
     void StopAutomation();
@@ -331,7 +338,11 @@ private:
     float sceneKnobs_[kNumEncoders] = {};
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;
-    float lockParams_[kNumTracks][kNumParams] = {};
+    struct KnobLock {  // what LOCK goes back to
+        EngineId engine[kNumTracks] = {};
+        float knobs[kNumTracks][kNumLockSlots] = {}, pump[kNumTracks] = {}, fx[kNumFxParams] = {}, macros[kNumMacros] = {};
+    };
+    KnobLock lock_;
     bool lockActive_ = false;
     MacroState macros_;
     Snapshot<MacroState> uiMacros_;
@@ -390,6 +401,14 @@ private:
     bool performHeld_ = false, performLatched_ = false;
     bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
     std::chrono::steady_clock::time_point performDown_{};
+    struct KnobTap {  // a knob that was touched and may be let go without turning it
+        int knob = -1;
+        float turned = 0.0f;
+        int project = 0;
+        Action asked = Action::None;
+        std::chrono::steady_clock::time_point since{};
+    };
+    KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;

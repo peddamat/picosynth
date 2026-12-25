@@ -455,7 +455,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Choosing a page turns `FOLLOW` off** while the sequencer plays. Otherwise it would turn back with the next step.
 - **Only pages that the pattern reaches can be chosen.** A 16-step pattern works as if there were no pages, and
   `STEP` keeps its fine range there.
-- **The arrows are for pages in every view**, not only in `SEQ`, because the pads can show steps in all of them.
+- **The arrows turn pages wherever steps can be seen**: in `SEQ`, on the Step page, and with step pads in any view.
+  Elsewhere they are the octave, see "First notes from UI testing".
 
 ## 64 steps (Milestone 9c)
 
@@ -504,3 +505,22 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **The hi-hat is Plaits' too**, the same one as its `HI-HAT` model's main output. DaisySP's `SetDecay` gives it -1.2
   to 0.5 instead of 0 to 1, and it passes a filter resonance of 3 to 9 where its `Svf` takes 0 to 1. A closed hat fell
   40 dB in 5 ms. Now it takes 40 to 180 ms, and an open hat 0.3 to 1.6 s.
+
+## First notes from UI testing (24 December 2026)
+
+- **A new tempo counts from where the music is.** The sequencer counted samples since the first step and compared them
+  with the step number at the new tempo. Slowing down from 124 to 100 BPM after 30 s was silent for 7 s, and speeding up
+  played all missed steps at once. Now the count is converted when the tempo changes.
+- **`<` and `>` are the octave where there is no page to turn.** With patterns of 16 steps they did nothing, and the
+  octave was only on `SHIFT` and the sides of the 4D encoder. `SHIFT` still makes them the octave everywhere.
+- **The title bar shows the engine and the octave**, the engine next to the track number on every page. The project
+  list and `VERSIONS` have neither: they are not about a track.
+- **In a list, the sides of the 4D encoder move in it.** Up and down go through the browser, the projects, their
+  versions and the files of `SAMPLER`. Left and right change the type of file in the browser, and jump by a screen in the projects. Before, they
+  changed the track or the octave unseen.
+- **`MOD` adds vibrato in its upper half.** It only opened the filter, which is open already in most sounds, so nothing
+  was heard. The lower half now closes it completely. `DAISY DRUM` has no pitch bend, so no vibrato either.
+- **`LOCK` covers every knob**, also those of `MIX / FX` and the macros, and the screen shows that it is on. A track with
+  another engine than before keeps it, and the locked knobs of the old one wait there.
+- **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
+  less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
