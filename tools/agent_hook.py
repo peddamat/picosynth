@@ -32,6 +32,8 @@ def check_bash(command, folder):
     bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", "''", bare)
     if re.search(START + r"(?:cmake\s+--build|ctest)\b", bare):
         return "Use tools/check.sh (quick, one, full), which prints a few lines and takes turns on this PC."
+    if re.search(START + r"git\s+(?:-C\s+\S+\s+)?worktree\s+add\b", bare):
+        return "Use tools/worktree.sh new BRANCH [BASE], and tools/worktree.sh done when the pull request is open."
     loop = re.search(r"\b(?:while|until|for)\b.*\bdo\b.*\bsleep\b", bare, re.S)
     if loop or any(int(n) >= 30 for n in re.findall(START + r"sleep\s+(\d+)", bare)):
         return ("Do not wait with sleep. Run the command with run_in_background and you are told when it ends. "
@@ -67,10 +69,10 @@ def test():
     root = pathlib.Path(__file__).resolve().parent.parent
     refused = ["cmake --build --preset desktop", "cd x && ctest --preset tsan", "setarch -R ctest --preset tsan",
                "flock /tmp/l nice cmake --build build", "until [ -f a ]; do sleep 5; done", "sleep 60; tail log",
-               "cat src/app/App.cpp"]
+               "cat src/app/App.cpp", "git worktree add -b x ../picosynth-x"]
     allowed = ["cmake --build build # raw", "cmake --preset desktop", "rg -n 'ctest' docs", "sleep 2; tools/ui.py open",
                "git commit -m 'run ctest; sleep 60'", "cat src/core/Events.h", "cat src/app/App.cpp | wc -l",
-               "tools/check.sh full", "cat > a.md <<'EOF'\nctest\nEOF"]
+               "tools/check.sh full", "git worktree list", "cat > a.md <<'EOF'\nctest\nEOF"]
     wrong = [c for c in refused if not check_bash(c, root)] + [c for c in allowed if check_bash(c, root)]
     app = str(root / "src/app/App.cpp")
     if not check_read({"file_path": app}) or check_read({"file_path": app, "limit": 50}):

@@ -93,6 +93,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
+| `tools/worktree.sh` | Makes and removes the worktree of a task |
 | `tools/agent_hook.py` | The hook of `.claude/settings.json`. `--test` checks its rules |
 | `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
@@ -139,7 +140,11 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Sam is an experienced electronics and embedded engineer. Be precise and skip basics.
 - He approves plans before big work. For anything larger than one roadmap task, open a draft PR
   with the plan in its description and wait for his answer before writing the code.
-- Work on a branch and open a PR. Never push to `main`.
+- Every task that changes files: its own worktree, a PR, then remove the worktree. Never push to `main`.
+  1. `tools/worktree.sh new BRANCH` prints the folder. Work there, not in the main checkout.
+  2. Test, commit, push, `gh pr create`.
+  3. `tools/worktree.sh done NAME` removes the folder and its build (about 1 GB). For later changes, make it again
+     from the branch: `tools/worktree.sh new BRANCH-2 origin/BRANCH`, and push with `git push origin HEAD:BRANCH`.
 - He runs everything that needs hardware himself. Give him exact commands, say what output to send
   back, and put power or wiring warnings before the steps (see the power section of
   `docs/HARDWARE.md`).
