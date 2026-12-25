@@ -362,8 +362,8 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h40" data-btn="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
           <button class="hw-btn h40" data-btn="2"><span class="btn-t">SAMPLING</span></button>
-          <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Previous 16 steps (left arrow key)"><span class="btn-t">&lt;</span></button>
-          <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Next 16 steps (right arrow key)"><span class="btn-t">&gt;</span></button>
+          <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Octave down, or the previous 16 steps of a longer pattern (left arrow key)"><span class="btn-t">&lt;</span></button>
+          <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Octave up, or the next 16 steps of a longer pattern (right arrow key)"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
           <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
           <button class="hw-btn h36" id="b-auto" data-btn="50"><span class="btn-t">AUTO</span></button>
@@ -414,17 +414,17 @@ body.learning .chassis{cursor:crosshair}
         <div class="nav-row">
           <div class="nav-pad">
             <div></div>
-            <button class="nav-arrow" data-btn="24" title="Octave Up">&#9650;</button>
+            <button class="nav-arrow" data-btn="24" title="Octave up. In a list: up">&#9650;</button>
             <div></div>
-            <button class="nav-arrow" data-btn="21" title="Previous Track">&#9664;</button>
+            <button class="nav-arrow" data-btn="21" title="Previous track. In the browser: file type">&#9664;</button>
             <div class="nav-well">
               <div id="nav-enc" class="nav-knob" title="4D Nav Encoder: Click=Push, Wheel=Turn">
                 <div class="nav-cap"></div>
               </div>
             </div>
-            <button class="nav-arrow" data-btn="22" title="Next Track">&#9654;</button>
+            <button class="nav-arrow" data-btn="22" title="Next track. In the browser: file type">&#9654;</button>
             <div></div>
-            <button class="nav-arrow" data-btn="23" title="Octave Down">&#9660;</button>
+            <button class="nav-arrow" data-btn="23" title="Octave down. In a list: down">&#9660;</button>
             <div></div>
           </div>
           <div class="stack-col">
@@ -434,14 +434,14 @@ body.learning .chassis{cursor:crosshair}
           </div>
           <div class="stack-col">
             <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Arp</span></button>
-            <button class="hw-btn h36" id="b-lock" data-btn="47"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
+            <button class="hw-btn h36" id="b-lock" data-btn="47" title="Keep all knobs as they are now. Press again to go back to them"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
           </div>
         </div>
 
         <div class="smart-wrap" title="Smart Strip: drag or tap">
           <div class="grid4">
             <button class="strip-btn" data-btn="37"><span class="btn-t">PITCH</span></button>
-            <button class="strip-btn" data-btn="38"><span class="btn-t">MOD</span></button>
+            <button class="strip-btn" data-btn="38" title="Strip, from the middle: left closes the filter, right opens it and adds vibrato"><span class="btn-t">MOD</span></button>
             <button class="strip-btn" id="b-perform" data-hold-btn="39" title="Tap: strip moves all filters. Hold (or key Q): pads play effects. SHIFT + PERFORM keeps them on the pads"><span class="btn-t">PERFORM</span><span class="btn-s">FX Select</span></button>
             <button class="strip-btn" data-btn="40"><span class="btn-t">NOTES</span></button>
           </div>
@@ -477,8 +477,8 @@ body.learning .chassis{cursor:crosshair}
         <button class="hw-btn h36" id="c-var" data-btn="44"><span class="btn-t">VARIATION</span><span class="btn-s">Navigate</span></button>
         <button class="hw-btn h36" id="c-dup" data-hold-btn="45"><span class="btn-t">DUPLICATE</span><span class="btn-s">Double</span></button>
         <button class="hw-btn h36" id="c-sel" data-btn="46"><span class="btn-t">SELECT</span></button>
-        <button class="hw-btn h36" id="c-solo" data-btn="15"><span class="btn-t">SOLO</span></button>
-        <button class="hw-btn h36" id="c-mute" data-btn="4"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
+        <button class="hw-btn h36" id="c-solo" data-hold-btn="15" title="Press: solo. Hold (or key L) and click pads: any track"><span class="btn-t">SOLO</span></button>
+        <button class="hw-btn h36" id="c-mute" data-hold-btn="4" title="Press: mute. Hold (or key M) and click pads: any track"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
       </div>
 
       <div class="low-right">
@@ -541,6 +541,8 @@ function releaseAll() {
   for (const idx of heldPads.values()) send('ph:' + idx + ':0');
   heldPads.clear();
   if (stripDrag) { stripDrag = false; send('sr:-1'); }
+  send('b:4:0');
+  send('b:15:0');
   send('b:26:0');
   send('b:30:0');
   send('b:45:0');
@@ -639,7 +641,7 @@ for (let i = 0; i < 8; i++) {
 
   well.addEventListener('pointerenter', () => {
     hoverEnc = i;
-    if (dragEnc < 0) send('ec:' + i + ':1');
+    if (dragEnc < 0) send('ec:' + i + ':2');  // only over it, not a touch
     renderEncoders();
   });
   well.addEventListener('pointerleave', () => {
@@ -668,7 +670,8 @@ for (let i = 0; i < 8; i++) {
     if (dragEnc !== i) return;
     if (well.hasPointerCapture(e.pointerId)) well.releasePointerCapture(e.pointerId);
     dragEnc = -1;
-    if (hoverEnc !== i) send('ec:' + i + ':0');
+    send('ec:' + i + ':0');
+    if (hoverEnc === i) send('ec:' + i + ':2');
     renderEncoders();
   };
   well.addEventListener('pointerup', endDrag);
@@ -970,6 +973,8 @@ window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
   if (k === 'q') { send('b:39:0'); return; }
   if (k === 'c') { send('b:30:0'); return; }
+  if (k === 'm') { send('b:4:0'); return; }
+  if (k === 'l') { send('b:15:0'); return; }
   const note = heldKeyNotes.get(k);
   if (note !== undefined) {
     heldKeyNotes.delete(k);

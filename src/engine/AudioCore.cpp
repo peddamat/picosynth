@@ -39,6 +39,8 @@ void Fall(float& meter, float peak) {
 }
 constexpr float kPreviewVelocity = 0.8f;
 
+constexpr float kVibratoHz = 5.5f, kVibratoSemitones = 0.5f;
+
 float SamplesPerStep(float bpm) {
     return float(kSampleRate) * 15.0f / std::max(kSeqMinBpm, std::min(kSeqMaxBpm, bpm));
 }
@@ -187,7 +189,15 @@ void AudioCore::SetThrows(uint16_t held) {
 
 void AudioCore::ApplyBend(Track& tr) {
     const int octave = int(throwHeld_ >> kOctaveUp & 1) - int(throwHeld_ >> kOctaveDown & 1);
-    tr.slotPtr[tr.activeBank]->SetPitchBend(tr.bend + 12.0f * float(octave));
+    tr.slotPtr[tr.activeBank]->SetPitchBend(tr.bend + tr.vibrato * vibratoNow_ + 12.0f * float(octave));
+}
+
+void AudioCore::StepVibrato() {
+    vibratoPhase_ += kVibratoHz * float(kControlFrames) / float(kSampleRate);
+    if (vibratoPhase_ >= 1.0f) vibratoPhase_ -= 1.0f;
+    vibratoNow_ = kVibratoSemitones * std::sin(6.2831853f * vibratoPhase_);
+    for (Track& tr : tracks_)
+        if (tr.vibrato > 0.0f) ApplyBend(tr);
 }
 
 // Runs after the notes of this control block, so the pump is down before the note that starts it is loud.
@@ -461,7 +471,7 @@ void AudioCore::Apply(const AudioEvent& e) {
                 }
                 tr.heldCount = 0;
                 tr.hasDeferredNote = false;
-                tr.bend = 0.0f;
+                tr.bend = tr.vibrato = 0.0f;
                 ApplyBend(tr);
                 tr.slotPtr[tr.activeBank]->Panic();
                 RestoreSlots(k, 0xFFFF);
@@ -482,6 +492,10 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         case AudioEvent::Type::ModOffset:
             t.strip.SetModOffset(e.value);
+            break;
+        case AudioEvent::Type::ModVibrato:
+            t.vibrato = std::max(0.0f, std::min(1.0f, e.value));
+            ApplyBend(t);
             break;
         case AudioEvent::Type::PreviewStart:
             preview_.playing = true;
@@ -509,7 +523,22 @@ void AudioCore::Process(float* stereo, size_t frames) {
             // The switch first: a pattern that arrives in between has it already, never the other way round.
             const PatternSwitch& next = switch_.Read();
             const PatternState& pat = pattern_.Read();
+            // What a switch mutes, before the notes of its step: a track that is silent until then must not start
+            // them, and one that comes in plays them from their start.
+            const auto applyMutes = [&] {
+                if (seq_.SwitchedId() != switchedId_.load(std::memory_order_relaxed)) {
+                    for (int t = 0; next.setMutes && t < kNumTracks; ++t)
+                        Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.muted >> t & 1 ? 1.0f : 0.0f});
+                    switchedId_.store(seq_.SwitchedId(), std::memory_order_release);
+                }
+                if (seq_.SwitchedMuteId() != switchedMuteId_.load(std::memory_order_relaxed)) {  // after the scene's
+                    for (int t = 0; t < kNumTracks; ++t)
+                        Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.silent >> t & 1 ? 1.0f : 0.0f});
+                    switchedMuteId_.store(seq_.SwitchedMuteId(), std::memory_order_release);
+                }
+            };
             seq_.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                applyMutes();
                 const int ti = tr.track & 7;
                 if (tr.noteOn) {  // a note ends the locks before it
                     uint16_t locked = 0;
@@ -522,11 +551,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 Apply({tr.noteOn ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, tr.track, tr.note,
                        tr.velocity});
             });
-            if (seq_.SwitchedId() != switchedId_.load(std::memory_order_relaxed)) {
-                for (int t = 0; next.setMutes && t < kNumTracks; ++t)
-                    Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.muted >> t & 1 ? 1.0f : 0.0f});
-                switchedId_.store(seq_.SwitchedId(), std::memory_order_release);
-            }
+            applyMutes();
             seqPosition_.store(uint32_t(seq_.Position() * double(kGateUnits)), std::memory_order_relaxed);
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
@@ -540,6 +565,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             }
 
             StepDucking();
+            StepVibrato();
             std::memset(mix_, 0, sizeof mix_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];

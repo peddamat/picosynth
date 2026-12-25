@@ -123,11 +123,12 @@ int SdlMk3::ButtonAt(int x, int y) const {
     return -1;
 }
 
-void SdlMk3::Touch(int encoder) {
-    if (encoder == touched_) return;
+void SdlMk3::Touch(int encoder, bool held) {
+    if (encoder == touched_ && held == touchHeld_) return;
     if (touched_ >= 0) Push(InputEvent::Type::EncoderTouch, touched_, 0.0f);
     touched_ = encoder;
-    if (encoder >= 0) Push(InputEvent::Type::EncoderTouch, encoder, 1.0f);
+    touchHeld_ = held;
+    if (encoder >= 0) Push(InputEvent::Type::EncoderTouch, encoder, held ? 1.0f : kHoverTouch);
 }
 
 // The pads and the strip are on the right screen while PERFORM is held.
@@ -168,6 +169,8 @@ void SdlMk3::ReleaseAllNotes() {
     ReleasePerformPage();
     Push(InputEvent::Type::Button, int(Button::StripPerform), 0.0f);
     Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
+    muteKey_ = false;
+    Push(InputEvent::Type::Button, int(Button::Mute), 0.0f);
     for (int& note : keyNote_) {
         if (note >= 0) Push(InputEvent::Type::NoteOff, note, 0.0f);
         note = -1;
@@ -204,14 +207,21 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::Button, int(Button::Erase), down ? 1.0f : 0.0f);
         return;
     }
+    if (key == SDL_SCANCODE_M) {
+        muteKey_ = down;
+        Push(InputEvent::Type::Button, int(Button::Mute), down ? 1.0f : 0.0f);
+        return;
+    }
+    if (muteKey_ && key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_8) {  // there are no pads here
+        Push(InputEvent::Type::PadHit, key - SDL_SCANCODE_1, down ? 1.0f : 0.0f);
+        return;
+    }
     if (!down) return;
     const auto press = [this](Button b, int offset = 0) { Push(InputEvent::Type::Button, int(b) + offset, 1.0f); };
     if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F4)
         press(Button::ViewSound, key - SDL_SCANCODE_F1);
     else if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_8)
         press(Button::Track1, key - SDL_SCANCODE_1);
-    else if (key == SDL_SCANCODE_M)
-        press(Button::Mute);
     else if (key == SDL_SCANCODE_R)
         press(Button::Auto);
     else if (key == SDL_SCANCODE_I)
@@ -312,7 +322,7 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
             if (e.button.button != SDL_BUTTON_LEFT || PressPerformPage(e.button.x, e.button.y)) break;
             const int knob = EncoderAt(e.button.x, e.button.y);
             if (knob >= 0) {
-                Touch(knob);
+                Touch(knob, true);
                 dragging_ = knob;
                 dragY_ = e.button.y;
                 SDL_CaptureMouse(SDL_TRUE);

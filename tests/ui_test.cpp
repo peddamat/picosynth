@@ -68,6 +68,43 @@ static UiState Default(int track) {
     return s;
 }
 
+// One value at a time, because the others would hide that a key lacks it.
+// One value at a time, as below.
+template <typename Random>
+static void ChangeName(Random& random) {
+    NameState& n = g_sampler.naming;
+    switch (random(11)) {
+        case 0: StartName(n, random(2) ? "Night Bus" : "A very long name from a PC, WWWWWWWWWWWWWWWWWWWW", "x"); break;
+        case 1: TapName(n, random(16), random(2) == 1); break;
+        case 2: TurnLetter(n, random(11) - 5); break;
+        case 3: MovePlace(n, random(9) - 4); break;
+        case 4: SetLower(n, random(2) == 1); break;
+        case 5: AddSpace(n); break;
+        case 6: EraseChosen(n); break;
+        case 7: std::snprintf(n.of, sizeof n.of, "PROJECT_%d", random(100)); break;
+        case 8: std::snprintf(n.message, sizeof n.message, random(2) ? "ERROR %d" : "", random(100)); break;
+        case 9: n.busy = !n.busy; break;
+        default: StartName(n, "", "this project"); break;
+    }
+}
+
+template <typename Random>
+static void ChangeVersions(Random& random) {
+    VersionState& v = g_sampler.versions;
+    VersionState::Row& row = v.rows[random(kVersionRows)];
+    char* const text = random(4) == 0 ? v.song : v.tracks[random(kNumTracks)];
+    switch (random(8)) {
+        case 0: std::snprintf(v.name, sizeof v.name, "PROJECT_%d.monad", random(100)); break;
+        case 1: v.unsaved = !v.unsaved; break;
+        case 2: v.count = random(kVersionRows + 1); break;
+        case 3: v.selected = random(kVersionRows); break;
+        case 4: row.ago = uint8_t(random(kVersionRows)); break;
+        case 5: row.good = !row.good; break;
+        case 6: row.bpm = 60.0f + float(random(141)); break;
+        default: std::snprintf(text, sizeof v.song, random(3) ? "%d other patterns" : "", random(100)); break;
+    }
+}
+
 // stay: always this page. Otherwise each page is there too rarely to find everything.
 static void TestRandom(unsigned seed, Overlay stay) {
     const unsigned first = seed;
@@ -78,7 +115,9 @@ static void TestRandom(unsigned seed, Overlay stay) {
     s.overlay = stay;
     for (int i = 0; i < 1500; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
-            switch (random(48)) {
+            if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
+            if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
+            switch (random(49)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -146,7 +185,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Song) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Solo) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -155,6 +194,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                 case 15:
                     s.fixedVel = !s.fixedVel;
                     s.fixedVelocity = 0.1f + float(random(91)) * 0.01f;
+                    s.padSensitivity = float(random(101)) * 0.01f;
                     break;
                 case 16:
                     s.brain.root = uint8_t(random(12));
@@ -274,10 +314,11 @@ static void TestRandom(unsigned seed, Overlay stay) {
                 }
                 case 30: {
                     ProjectState& p = g_sampler.project;
-                    p.status = ProjectState::Status(random(9));
+                    p.status = ProjectState::Status(random(15));
                     std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
                     std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
                     std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
+                    p.hasVersions = random(2) == 1;
                     p.listRead = random(4) != 0;
                     p.count = random(100), p.selected = random(100);
                     p.rowCount = random(kBrowserRows + 1), p.selectedRow = random(kBrowserRows);
@@ -346,6 +387,18 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
                     break;
+                case 48: {
+                    // One at a time, so that a key that lacks one is found.
+                    MixWait& w = s.waiting;
+                    switch (random(5)) {
+                        case 0: w.muteMask = uint8_t(random(256)); break;
+                        case 1: w.muteValue = uint8_t(random(256)); break;
+                        case 2: w.soloMask = random(2) ? 0 : uint8_t(random(256)); break;
+                        case 3: w.soloValue = uint8_t(random(256)); break;
+                        default: s.mixAtBar = !s.mixAtBar; break;
+                    }
+                    break;
+                }
                 case 38:  // without a new scope picture
                     g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
                     g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
@@ -528,6 +581,43 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sfile_left.ppm", panel.screens[0]);
     WritePpm(folder + "/sfile_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::Pad;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/spad_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/spad_right.ppm", panel.screens[1]);
+    s.asked = Action::None;
+    VersionState& v = g_sampler.versions;
+    std::snprintf(v.name, sizeof v.name, "Night Bus.monad");
+    v.count = kVersionRows, v.selected = 3, v.unsaved = true;
+    for (int i = 0; i < kVersionRows; ++i) v.rows[i] = {uint8_t(i), i != 5, i < 3 ? 124.0f : 122.0f};
+    std::snprintf(v.tracks[0], sizeof v.tracks[0], "other pattern, 3 knobs");
+    std::snprintf(v.tracks[2], sizeof v.tracks[2], "another sound: E.PIANO 1");
+    std::snprintf(v.tracks[4], sizeof v.tracks[4], "3 other patterns, 12 knobs, another sample: Amen_Break_165.wav");
+    std::snprintf(v.tracks[7], sizeof v.tracks[7], "no notes");
+    std::snprintf(v.song, sizeof v.song, "tempo, scenes, effects");
+    s.overlay = Overlay::Versions;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sversions_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sversions_right.ppm", panel.screens[1]);
+    v.selected = 0;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sversions_now.ppm", panel.screens[1]);
+    v = {};
+    s.overlay = Overlay::Name;
+    StartName(g_sampler.naming, "NIGHT BUS", "this project");
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sname_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/sname_right.ppm", panel.screens[1]);
+    StartName(g_sampler.naming, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", "this project");
+    std::snprintf(g_sampler.naming.message, sizeof g_sampler.naming.message, "THAT NAME IS TAKEN");
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sname_long.ppm", panel.screens[0]);
+    g_sampler.naming = {};
+    s.overlay = Overlay::File;
+    s.shiftHeld = true;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/sfile_shift_right.ppm", panel.screens[1]);
+    s.shiftHeld = false;
     s.overlay = Overlay::Macro;
     for (int t = 0; t < 8; ++t) s.engines[t] = EngineId(t % kNumEngines);
     s.macros.macros[0].value = 0.6f;
@@ -574,6 +664,27 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/ssong_right.ppm", panel.screens[1]);
     g_audio.seqPlaying = false;
     s.bank = {};
+
+    // As in mute.png, then all eight waiting, then the SOLO page.
+    g_audio.seqPlaying = true, g_audio.seqStep = 8;
+    s.overlay = Overlay::Mute, s.mixAtBar = true, s.track = 0;
+    for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(t % 4);
+    s.mutedTracks = 0xA4;
+    s.waiting = {0x46, 0x42, 0, 0};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/mute_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/mute_right.ppm", panel.screens[1]);
+    s.waiting = {0xFF, 0x5B, 0x21, 0x01};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/mute_all_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/mute_all_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::Solo, s.mixAtBar = false, s.soloTracks = 0x05, s.waiting = {};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/solo_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/solo_right.ppm", panel.screens[1]);
+    g_audio.seqPlaying = false;
+    s.mutedTracks = s.soloTracks = 0;
+    for (EngineId& e : s.engines) e = EngineId::DaisyVa;
     s.overlay = Overlay::None;
     s.automation = s.stepFull = g_pattern.playing = false;
     s.view = View::Sampler;
@@ -645,10 +756,11 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[6];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 6; ++i)
+    std::thread random[9];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 9; ++i)
         random[i] = std::thread(TestRandom, 7u + 1000u * i,
-                                i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : Overlay::None);
+                                i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : i == 6 ? Overlay::Versions
+                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

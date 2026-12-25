@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "app/App.h"
+#include "hal/AudioFallback.h"
 #include "hal/linux/AlsaBackend.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
@@ -81,6 +82,7 @@ int Usage(FILE* out) {
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
+                 "  --new         start with a new project, not with the last one\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -100,6 +102,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
+    bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
@@ -139,6 +142,8 @@ int main(int argc, char** argv) {
             bundles = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
+        } else if (is("--new")) {
+            continueLast = false;
         } else if (is("--downmix")) {
             downmix = true;
         } else if (is("--no-audio")) {
@@ -189,6 +194,7 @@ int main(int argc, char** argv) {
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
     app->SetBundleFolder(bundles);
+    app->SetContinueLast(continueLast);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     app->SetLoaderFlush([] { sync(); });
@@ -197,28 +203,20 @@ int main(int argc, char** argv) {
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
     }
 
-    std::unique_ptr<AudioBackend> audio;
-    const AlsaBackend* alsaCard = nullptr;
-    if (!noAudio) {
-        auto alsa = std::make_unique<AlsaBackend>(card, unsigned(periods));
-        if (alsa->Start(App::AudioCallback, app.get())) {
-            alsaCard = alsa.get();
-            audio = std::move(alsa);
-        } else {
-            std::fprintf(stderr, "ALSA open failed: %s (falling back to null audio)\n", alsa->Error());
-            std::fflush(stderr);
-        }
+    AlsaBackend alsa(card, unsigned(periods));
+    LinuxNullAudioBackend silent;
+    AudioFallback withCard(alsa, silent);
+    AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : withCard;
+    if (!audio.Start(App::AudioCallback, app.get())) {
+        std::fprintf(stderr, "Null audio failed: %s\n", silent.Error());
+        std::fflush(stderr);
+        if (web) web->Stop();
+        if (mk3Usb) mk3Usb->Close();
+        return 1;
     }
-    if (!audio) {
-        auto nullAudio = std::make_unique<LinuxNullAudioBackend>();
-        if (!nullAudio->Start(App::AudioCallback, app.get())) {
-            std::fprintf(stderr, "Null audio failed: %s\n", nullAudio->Error());
-            std::fflush(stderr);
-            if (web) web->Stop();
-            if (mk3Usb) mk3Usb->Close();
-            return 1;
-        }
-        audio = std::move(nullAudio);
+    if (!noAudio && !withCard.OnCard()) {
+        std::fprintf(stderr, "ALSA open failed: %s (falling back to null audio)\n", alsa.Error());
+        std::fflush(stderr);
     }
 
     app->Start();
@@ -229,13 +227,17 @@ int main(int argc, char** argv) {
     } else {
         std::printf("MONAD-PICO listening on http://0.0.0.0:%d/\n", port);
     }
-    std::printf("Audio: %s\n", audio->Description());
+    std::printf("Audio: %s\n", audio.Description());
     std::fflush(stdout);
 
     int reported = 0;
     for (int round = 1; !g_stop; ++round) {
-        if (web) web->SetStatus(app->AudioLoad(), audio->Description());
-        const int dropouts = alsaCard ? alsaCard->Xruns() : 0;
+        if (!noAudio && withCard.Service()) {
+            std::printf("Audio: %s\n", withCard.OnCard() ? alsa.Description() : "sound card lost, the song goes on silently");
+            std::fflush(stdout);
+        }
+        if (web) web->SetStatus(app->AudioLoad(), audio.Description());
+        const int dropouts = alsa.Xruns();
         if (round % 20 == 0 && dropouts != reported) {  // at most every 5 s
             std::printf("Audio: %d dropouts so far, load %.0f %%\n", dropouts, double(app->AudioLoad()) * 100.0);
             std::fflush(stdout);
@@ -245,7 +247,7 @@ int main(int argc, char** argv) {
     }
 
     app->Stop();
-    audio->Stop();
+    audio.Stop();
     if (web) web->Stop();
     if (mk3Usb) mk3Usb->Close();
     return 0;

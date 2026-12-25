@@ -33,10 +33,21 @@ Title TitleOf(const UiState& s, int screen) {
         case ProjectState::Status::Saved: status = "Saved", t.color = kPlay; break;
         case ProjectState::Status::Bundling: status = "Making a bundle", t.color = kNotice; break;
         case ProjectState::Status::Bundled: status = "Bundle made", t.color = kPlay; break;
+        case ProjectState::Status::New: status = "New project", t.color = kPlay; break;
+        case ProjectState::Status::OpenedCopy: status = "Older version. Saves as a new project.", t.color = kPlay; break;
+        case ProjectState::Status::Renaming: status = "Renaming", t.color = kNotice; break;
+        case ProjectState::Status::Renamed: status = "Renamed", t.color = kPlay; break;
+        case ProjectState::Status::Deleting: status = "Deleting", t.color = kNotice; break;
+        case ProjectState::Status::Deleted: status = "Deleted", t.color = kPlay; break;
         case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
     if (s.asked == Action::OpenProject) status = "Changes are not saved! Press OPEN again.", t.color = kNotice;
+    if (s.asked == Action::NewProject) status = "Changes are not saved! Press NEW again.", t.color = kNotice;
     std::snprintf(t.detail, sizeof t.detail, "%s", status);
+    if (s.asked == Action::DeleteProject && p.selectedRow < p.rowCount) {  // the key first: a long name is cut off
+        std::snprintf(t.detail, sizeof t.detail, "Press DELETE again: %.30s", p.rows[p.selectedRow].name);
+        t.color = kNotice;
+    }
     return t;
 }
 
@@ -84,6 +95,7 @@ void DrawHelp(Framebuffer& fb, const UiState&, int) {
     fb.Fill(kHelp, kBlack);
     fb.Fill({kLeft, kHelp.y + 8, kWidth, 1}, kRaised);
     Caption(fb, kLeft, kHelp.y + 28, "THE KEYS WITH SHIFT");
+    Hint(fb, kLeft + 2 * kColumnW, kHelp.y + 28, "TAP KNOB 1", "opens the project");
     ShiftKeys(fb, kHelp.y + 49, Overlay::File);
 }
 

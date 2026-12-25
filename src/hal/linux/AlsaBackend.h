@@ -23,13 +23,16 @@ public:
     void Stop() override;
     const char* Error() const override { return error_.c_str(); }
     const char* Description() const override { return description_.c_str(); }
-    int Xruns() const { return xruns_.load(std::memory_order_relaxed); }
+    int Xruns() const { return xruns_.load(std::memory_order_relaxed); }  // since the program started
+    bool Lost() const override { return lost_.load(std::memory_order_acquire); }
+    bool Present() const override;
 
 private:
     static void* ThreadEntry(void* arg);
     void Run();
 
     int cardOverride_ = -1;
+    std::string cardName_;  // of the first card that opened. After it was unplugged, no other one will do
     unsigned periodsWanted_ = 0;
     Callback callback_ = nullptr;
     void* user_ = nullptr;
@@ -40,7 +43,7 @@ private:
     int formatBytes_ = 0;
     pthread_t thread_{};
     bool threadStarted_ = false;
-    std::atomic<bool> running_{false};
+    std::atomic<bool> running_{false}, lost_{false};
     std::atomic<int> xruns_{0};
     std::string error_;
     std::string description_;

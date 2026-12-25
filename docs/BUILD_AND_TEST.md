@@ -62,7 +62,7 @@ the program at the first failure.
 | `audio_test` | Engines, sequencer, mixer, effects | Allocation on the audio thread, clicks, wrong pitch, a dependency on the period size |
 | `sample_test` | File readers, loader, projects, bundles | Damaged files, projects that no longer load the same |
 | `ui_test` | All pages | Pixels that stay on the screen because a widget key misses a value |
-| `app_test` | A whole `App` with a scripted controller | Mistakes between threads and modules, such as automation or undo |
+| `app_test` | A whole `App` with a scripted controller | Mistakes between threads and modules, such as automation or undo. `app_test undo` runs only that part |
 | `demo_test` | The songs in `demos` | A demo that does not load, is silent, or leaves an engine or feature unused. Plays only three of them |
 | `mk3_test` (Linux) | `Mk3Protocol` | Wrong reports and screen packets |
 | `web_test` (Linux) | `WebMk3` over a real socket | Protocol errors, broken WebSocket frames |

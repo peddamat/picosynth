@@ -38,15 +38,16 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Control | What it does |
 |---|---|
 | `A W S E D F T G Y H U J K` | Play notes, like a piano |
-| `Z` / `X` | Octave down / up (hold `SHIFT` and press `<` or `>` on the controller and the web page) |
+| `Z` / `X` | Octave down / up. On the controller and the web page: `<` and `>`, with `SHIFT` where they turn pages. The screen shows it as `OCT` |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
+| `M` (hold) | The page of all eight tracks. In the simulator, `1`-`8` are then pads 1 to 8 |
 | `Space` | Start or stop the sequencer |
 | `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
 | `N` | Next engine on the track |
-| `L` | Solo (web page only) |
+| `L` | Solo, held as `M` (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
-| Left / Right | The 16 steps before or after, in longer patterns |
+| Left / Right | Octave down / up. In `SEQ`, or with step pads: the 16 steps before or after, in longer patterns |
 | `Shift`+Right | Make the pattern twice as long, with its steps repeated (simulator. On the controller and the web page: `SHIFT` + `DUPLICATE`) |
 | `Ctrl`+`Z`, `Ctrl`+`Y` | Undo and redo the last 16 changes to the pattern |
 | `Ctrl`+`C`, `Ctrl`+`V` | Copy the pattern, and paste it into any track. On the step page: the step |
@@ -56,7 +57,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
-| `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
+| `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
@@ -84,9 +85,18 @@ selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the 
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
 for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
 `PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
+A short press of `MUTE` or `SOLO` is about the selected track and takes effect when the button is let go. While one of
+them is held, both screens show all eight tracks and pads 1 to 8 change any of them, at once (`NOW`) or all together at
+the next bar (`NEXT BAR`). Changes that wait stay when the button is let go, and a second hit takes one back. `ALL ON`
+ends every mute and solo.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
+
+On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
+
+`LOCK` keeps all knobs of the sounds, the mixer, the effects and the macros as they are. Change what you like, and press
+it again to go back. Steps, tempo and the choice of engine stay as they are now.
 
 With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
 it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
@@ -111,8 +121,15 @@ tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the samp
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the
 project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
 next free number. If something is not saved, `OPEN` wants a second press. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
-`/mnt/sd/PROJECTS`). To give one another name, rename its file.
-The last 5 versions before the current one stay in `.history` in that folder. To go back to one, copy it out of there.
+`/mnt/sd/PROJECTS`). `SHIFT` + `RENAME` and `SHIFT` + `DELETE` are about the chosen project or bundle. `DELETE` wants a second press and
+takes the older saves with it, or all of a bundle with its samples. On the Name page, hit a pad again within a second
+for its next letter. The knobs are `LETTER`, `PLACE` and `CASE`, and the keys `OK`, `SPACE`, `DELETE` (a letter) and
+`CANCEL`.
+The project that was last opened or saved opens by itself at the start, unless `--new` or `--wav` is given. `NEW` in the
+project list starts an empty one.
+The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
+and what is different in each, track by track. `OPEN COPY` opens the chosen one as a new project, so no file is replaced.
+If the open project was never saved, `VERSIONS` is about the one chosen in the list.
 A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from

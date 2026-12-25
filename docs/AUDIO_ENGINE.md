@@ -179,7 +179,11 @@ sequenceDiagram
 ```
 
 If the plan changes before the step, because of an edit, a new choice or a solo, the switch is sent again with a
-new id. An empty one cancels it. The song chain uses the same way: it plans the next scene after `bars` × 16 steps.
+new id. An empty one cancels it.
+
+Mutes that wait for the next bar go the same way, as a second part of the `PatternSwitch` with its own step (`muteAtStep`)
+and number (`muteId`), because patterns can switch at an earlier step. The audio thread mutes before the notes of that
+step and reports `SwitchedMuteId`. The song chain uses the same way: it plans the next scene after `bars` × 16 steps.
 
 ## Effects
 

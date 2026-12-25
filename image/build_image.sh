@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
         --usb-mode) USB_MODE="$2"; shift 2 ;;
         -h|--help)
             cat <<EOF
-Usage: $0 [--sdk-dir DIR] [--out-dir DIR] [--boardtest PATH] [--usb-mode host|peripheral]
+Usage: $0 [--sdk-dir DIR] [--out-dir DIR] [--boardtest PATH] [--usb-mode host|peripheral|otg]
 EOF
             exit 0
             ;;
@@ -34,8 +34,8 @@ EOF
     esac
 done
 
-if [ "${USB_MODE}" != "host" ] && [ "${USB_MODE}" != "peripheral" ]; then
-    echo "ERROR: --usb-mode must be 'host' or 'peripheral' (got '${USB_MODE}')" >&2
+if [ "${USB_MODE}" != "host" ] && [ "${USB_MODE}" != "peripheral" ] && [ "${USB_MODE}" != "otg" ]; then
+    echo "ERROR: --usb-mode must be 'host', 'peripheral' or 'otg' (got '${USB_MODE}')" >&2
     exit 1
 fi
 
@@ -90,10 +90,10 @@ echo "==> Applying UP CONFIG_PREEMPT kernel patch (fail-fast check)"
 patch -d "${SDK_DIR}" -p1 --dry-run < "${SCRIPT_DIR}/kernel-preempt-up.patch"
 patch -d "${SDK_DIR}" -p1 < "${SCRIPT_DIR}/kernel-preempt-up.patch"
 
-if [ "${USB_MODE}" = "host" ]; then
-    echo "==> Applying USB host mode DTS patch (fail-fast check)"
-    patch -d "${SDK_DIR}" -p1 --dry-run < "${SCRIPT_DIR}/dts-usb-host.patch"
-    patch -d "${SDK_DIR}" -p1 < "${SCRIPT_DIR}/dts-usb-host.patch"
+if [ "${USB_MODE}" != "peripheral" ]; then
+    echo "==> Applying USB ${USB_MODE} mode DTS patch (fail-fast check)"
+    patch -d "${SDK_DIR}" -p1 --dry-run < "${SCRIPT_DIR}/dts-usb-${USB_MODE}.patch"
+    patch -d "${SDK_DIR}" -p1 < "${SCRIPT_DIR}/dts-usb-${USB_MODE}.patch"
 else
     echo "==> Keeping USB peripheral mode in DTS (--usb-mode peripheral)"
 fi
@@ -154,6 +154,7 @@ REQUIRED_SYMBOLS=(
     "CONFIG_USB_HID=y"
     "CONFIG_USB_XHCI_HCD=y"
     "CONFIG_USB_DWC3=y"
+    "CONFIG_USB_DWC3_DUAL_ROLE=y"
     "CONFIG_IKCONFIG_PROC=y"
 )
 missing=0

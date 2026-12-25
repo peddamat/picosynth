@@ -53,7 +53,6 @@ Title TitleOf(const UiState& s, int screen) {
     Title t;
     if (screen == 0) {
         std::snprintf(t.text, sizeof t.text, "MIXER");
-        std::snprintf(t.detail, sizeof t.detail, "%s", EngineTitle(s.engine));
         return t;
     }
     static const char* const names[kNumFxPages] = {"CLOUDS", "CLOUDS", "DELAY", "MASTER", "PUMP"};

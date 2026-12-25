@@ -48,7 +48,7 @@ private:
     bool HandleShiftPadKey(int key, bool shift);
     void HandleKey(int scancode, bool down);
     void PressActionKey(int key);  // 0 to 3, above the right screen
-    void Touch(int encoder);
+    void Touch(int encoder, bool held = false);  // held: with the mouse button
     bool PressPerformPage(int x, int y);
     void DragAmount(int x);
     void ReleasePerformPage();
@@ -65,9 +65,11 @@ private:
 
     // Main thread only.
     int touched_ = -1, dragging_ = -1, dragY_ = 0;
+    bool touchHeld_ = false;  // with the mouse button
     int octave_ = 3;
     int throwPad_ = -1;         // the one the mouse holds on the PERFORM page
     bool draggingAmount_ = false;
+    bool muteKey_ = false;  // M is down, so 1 to 8 are pads
     int keyNote_[512];
     bool showDirty_ = false, quit_ = false;
     double lastDraw_ = 0.0;
