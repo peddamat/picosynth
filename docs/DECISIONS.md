@@ -48,6 +48,75 @@ changed, and the owner approved the plan with them on 20 December 2026.
   `mlockall(MCL_CURRENT | MCL_FUTURE)` on a 64 MB board must use bounded pthread stack sizes (e.g.
   256 KB) in both `boardtest` and the device binary.
 
+## Power and wiring for the MK3 (Milestone 2b, 24 December 2026)
+
+- **No USB hub: 5 V goes into header pin 1 of the Luckfox, and the MK3 is connected straight to its USB-C port.** The
+  owner's decision. Pin 1 and the power pin of the USB-C port are one wire (`docs/HARDWARE.md`), so the same supply
+  feeds the MK3, and a hub that may feed power backwards is no longer a concern.
+- **So pin 1 must never have 5 V while the USB-C port is connected to a PC.** That would join two supplies.
+- **Not tried yet.** The supply has to carry both devices. What the MK3 takes has not been measured, so 2 A is a guess
+  with a margin.
+
+## What is on the USB-C port decides the mode (24 December 2026, not built yet)
+
+The owner's decisions. They belong to Milestone 6b.
+
+- **picosynth finds out by itself whether a computer or an MK3 is on its USB-C port.** There is no setting, no command
+  and no change of the boot partition.
+- **MK3: the UI starts on the MK3's screens**, with the MK3 as controller and sound card. The supply on header pin 1
+  feeds both. A computer can be on `UART2` at the same time, for the serial console.
+- **Mac, Windows or Linux computer: picosynth shows up as a network device and as a USB sound card.** The computer is
+  plugged straight into the Luckfox's own USB-C port and powers it, with nothing on pin 1. An enclosure has to leave that
+  port reachable, without the USB-A dongle that the MK3 needs.
+
+**Unplug the supply from pin 1 before connecting a computer.** Both feed the same wire. Software can neither detect nor
+prevent it, and it can do damage.
+
+### With a computer
+
+- **The groovebox is the web page that exists already** (`WebMk3`), at `http://picosynth.local`. For that it moves to
+  port 80 on the board. `172.32.0.93` keeps working if the name does not.
+- **Nothing has to be set up on the computer.** The board hands out the address. It names no gateway and no DNS server,
+  so the computer keeps its own internet connection.
+- **The network device becomes NCM instead of RNDIS**, because macOS has no RNDIS driver. macOS, Linux and Windows 11
+  bring one for NCM. Windows 10 is open.
+- **The sound card is one stereo input with the master mix at 48 kHz.** No sound goes from the computer to picosynth, and
+  tracks are not separate. It is heard through a DAW or the system's own monitoring. The web page plays no sound.
+- **SSH, `scp` and ADB stay. USB MIDI and access to the card's files in the web page are added.** The last two are new
+  work, each a task of its own.
+- **Computers see the name `picosynth`**, for the network device, the sound card and the address.
+
+### Changing the cable
+
+- **A swap between computer and MK3 always cuts the power**, because the 5 V source changes with it. So the song is kept
+  on the card, not in RAM: a recovery copy is written a few seconds after a change, never over a saved project, and
+  opened at the next start. This adds to Milestone 11f, which opens the last saved project.
+- **If the MK3's cable comes loose, the song goes on silently.** Held pads are released. When the MK3 is back, screens,
+  lights and sound return at the place the song has reached.
+
+### How it tells them apart
+
+- **It has to try, because the board cannot sense it.** The RV1103 has no USB ID pin (Rockchip's
+  [USB guide](https://yvcherl.github.io/newpdf/Common/USB/Rockchip_Developer_Guide_USB_CN.pdf), section 1.1), and the
+  power pin of the port always has 5 V, whoever supplies it.
+- **Host first.** It looks for `17cc:1600`, which answered 0.6 s after the kernel started. If there is no MK3 after a few
+  seconds, it becomes a device and waits for a computer. If none answers either, it starts over.
+- **With an MK3 it stays host**, because a change of role would cut off a screen transfer and lock the screens.
+- **Once a computer has answered it stays a device**, also while the computer sleeps or restarts. Unplugging it cuts the
+  power anyway.
+
+### To be checked or built first
+
+- **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
+  device tree instead of `host` or `peripheral`. With the MK3 it works: 10 of 10 changes each way, and the MK3 was found
+  0.7 s after the change (24 December 2026). With a computer it has not been tried, and everything else depends on it.
+- **All USB functions at once.** Network, sound, MIDI and ADB share the controller's endpoints, and all three systems have
+  to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
+- **Replacing controller and sound card while the program runs.** An MK3 that was unplugged comes back without a restart
+  (PR #62, tried on the MK3). Still missing: `--auto` chooses between MK3 and web page once, at the start.
+- **`WebMk3` has to check the `Origin` of a connection.** It accepts any now, so a web site open in the computer's browser
+  could control the groovebox, and with file access also reach the card.
+
 ## Architecture
 
 - **Three threads.** Audio at `SCHED_FIFO` 85. Input (HID, then events to audio) above the UI. UI at
