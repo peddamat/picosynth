@@ -24,7 +24,9 @@ struct PanelState {
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
-    Overlay holding = Overlay::None;  // MUTE or SOLO is down
+    Overlay holding = Overlay::None;  // the page of MUTE, SOLO, DUPLICATE or ERASE while it is held
+    uint8_t copyTargets = 0;          // DUPLICATE: tracks whose group button would change something
+    int8_t copyAsks = -1;             // and the one that waits for a second press
     uint8_t waitingTracks = 0;        // whose MUTE or SOLO changes at the next bar
     bool waitingMute = false, waitingSolo = false;
     PadMode padMode = PadMode::Pad;

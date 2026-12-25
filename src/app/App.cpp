@@ -515,6 +515,7 @@ void App::HandlePadHit(int pad, float velocity) {
     if (dupHeld_) {
         if (pad >= kPatternSlots) return;
         const int targetSlot = pad;
+        const SeqTrackPattern old = PatternIn(track, targetSlot);
         patternBank_[track][targetSlot] = pattern_.tracks[track];
         SlotOverwritten(track, targetSlot);
         if (TrackPatternHasSteps(patternBank_[track][targetSlot]))
@@ -523,6 +524,7 @@ void App::HandlePadHit(int pad, float velocity) {
             bank_.filledMask[track] &= uint8_t(~(1u << targetSlot));
         bank_.dupTarget = uint8_t(targetSlot);
         ApplyPatternSlot(track, targetSlot);
+        KeepOverwritten(track, targetSlot, old);
         return;
     }
 
@@ -2454,6 +2456,12 @@ void App::RunAction(Action action) {
         }
         case Action::CopyScene: CopyScene(); break;
         case Action::PlaySong: ToggleSong(); break;
+        case Action::CopyPatternOnly:
+        case Action::CopySoundOnly:
+        case Action::CopyBoth:
+            model_.copyWhat.store(uint8_t(int(action) - int(Action::CopyPatternOnly)), std::memory_order_relaxed);
+            break;
+        case Action::CopySound: break;
         case Action::RestoreSnapshot:
         case Action::RestoreTrack:
         case Action::NewSnapshot:
@@ -2494,7 +2502,7 @@ void App::Handle(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
-    if (Declines(e)) model_.asked.store(uint8_t(Action::None), relaxed);
+    if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
     if (HandleHold(e)) return;
     switch (e.type) {
@@ -3142,7 +3150,10 @@ void App::ReadUi(UiState& s) {
     s.padMode = PadMode(model_.padMode.load(relaxed));
     s.holding = Overlay(model_.holding.load(relaxed));
     const bool heldPage = s.holding != Overlay::None && model_.holdShown.load(relaxed);
-    s.overlay = heldPage ? s.holding : Overlay(model_.overlay.load(relaxed));
+    s.under = Overlay(model_.overlay.load(relaxed));
+    s.overlay = heldPage ? s.holding : s.under;
+    s.copy = {CopyWhat(model_.copyWhat.load(relaxed)), model_.copyTargets.load(relaxed),
+              model_.copyAsks.load(relaxed)};
     s.waiting = model_.waiting.load(relaxed);
     s.mixAtBar = model_.mixAtBar.load(relaxed);
     s.fixedVel = model_.fixedVel.load(relaxed);
@@ -3281,6 +3292,8 @@ PanelState App::PanelFor(const UiState& s) {
     panel.shiftHeld = s.shiftHeld;
     panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay);
     panel.holding = s.holding;
+    panel.copyTargets = s.copy.changes;
+    panel.copyAsks = s.asked == Action::CopySound ? s.copy.asks : int8_t(-1);
     panel.waitingTracks = uint8_t(s.waiting.muteMask | s.waiting.soloMask);
     panel.waitingMute = s.waiting.muteMask != 0;
     panel.waitingSolo = s.waiting.soloMask != 0;

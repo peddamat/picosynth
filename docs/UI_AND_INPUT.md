@@ -29,7 +29,8 @@ Every backend turns its controls into the same `InputEvent` (`src/core/Events.h`
 Only `Shift`, `Erase`, `Duplicate`, `StripPerform`, `Mute`, `Solo` and all pads use their release. A backend must send it for them.
 
 `App::Handle` is the only place that decides what a control means. While `MUTE` or `SOLO` is held, `App::HandleHold`
-comes first: pads 1 to 8 are the tracks, and knobs do nothing. Otherwise a knob turn goes to the first of these that
+comes first: pads 1 to 8 are the tracks, and knobs do nothing. While `DUPLICATE` is held, the group buttons copy and
+knobs do nothing, and while `ERASE` is held, only the knobs that clear a recording work (`CopyHold.cpp`). Otherwise a knob turn goes to the first of these that
 applies:
 
 1. While the pad effects are shown, knobs 5 to 8 do nothing, because their screen shows the pads.

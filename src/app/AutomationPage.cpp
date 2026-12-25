@@ -86,8 +86,10 @@ void App::AutomationPadErase(int pad) {
 // used for that, also when the pad has been let go before the finger.
 bool App::AutomationStrip(float pos) {
     const auto relaxed = std::memory_order_relaxed;
-    // Not while MUTE or SOLO shows its page over this one, where nothing under it must change unseen.
-    const bool here = Overlay(model_.overlay.load(relaxed)) == Overlay::Automation && stepOwner_ >= 0 && !hold_.Any();
+    // Not while a held button shows its page over this one, where nothing under it must change unseen. ERASE does
+    // not do that here.
+    const bool here =
+        Overlay(model_.overlay.load(relaxed)) == Overlay::Automation && stepOwner_ >= 0 && HeldPage() == Overlay::None;
     if (pos < 0.0f) {
         const bool editing = stripEditing_;
         stripEditing_ = false;

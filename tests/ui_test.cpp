@@ -138,7 +138,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
         if (shiftPage && random(8) == 0) {
             s.shiftPage = random(4) != 0;
             s.shiftHeld = s.shiftPage;
-            if (random(3) == 0) s.overlay = Overlay(random(int(Overlay::Automation) + 1));
+            if (random(3) == 0) s.overlay = Overlay(random(int(Overlay::Erase) + 1));
             s.octave = random(8);
             s.lockActive = random(2) == 0;
             g_sampler.browser.count[0] = g_sampler.browser.count[g_sampler.browser.type] = random(2);
@@ -155,7 +155,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 else
                     SetLock(st, slot, float(random(256)) / 255.0f);
             }
-            switch (random(50)) {
+            switch (random(51)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -223,7 +223,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Automation) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Erase) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -425,6 +425,15 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 47:
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
+                    break;
+                case 50:
+                    switch (random(4)) {
+                        case 0: s.copy.what = CopyWhat(random(3)); break;
+                        case 1: s.copy.changes = uint8_t(random(256)); break;
+                        case 2: s.copy.asks = int8_t(random(9) - 1); break;
+                        default: s.under = Overlay(random(2) ? 0 : random(int(Overlay::Erase) + 1)); break;
+                    }
+                    if (random(3) == 0) s.asked = random(2) ? Action::None : Action::CopySound;
                     break;
                 case 48: {
                     // One at a time, so that a key that lacks one is found.
@@ -754,6 +763,38 @@ static void WritePictures(const std::string& folder) {
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/solo_left.ppm", panel.screens[0]);
     WritePpm(folder + "/solo_right.ppm", panel.screens[1]);
+
+    // As in copy.png, then a sound with a question, then ERASE.
+    const UiState kept = s;
+    s.overlay = Overlay::Copy, s.track = 0, s.engine = EngineId::DaisyVa;
+    s.mutedTracks = s.soloTracks = 0, s.waiting = {};
+    for (int t = 0; t < kNumTracks; ++t) s.bank.activePat[t] = 0, s.bank.stepMask[t][0] = 0;
+    s.bank.stepMask[0][0] = 0x5149, s.bank.stepMask[0][1] = 0x9999, s.bank.stepMask[2][0] = 0x1111;
+    s.copy = {CopyWhat::Pattern, 0xFE, -1};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/copy_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/copy_right.ppm", panel.screens[1]);
+    for (auto& track : g_sampler.project.tracks) std::snprintf(track.file, sizeof track.file, "Amen_Break_165_long.wav");
+    s.engine = s.engines[0] = EngineId::Sampler;
+    s.copy = {CopyWhat::Both, 0xFE, 4}, s.asked = Action::CopySound;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/copy_ask_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/copy_ask_right.ppm", panel.screens[1]);
+    s.copy = {CopyWhat::Sound, 0x7E, -1}, s.asked = Action::None;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/copy_sound_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/copy_sound_right.ppm", panel.screens[1]);
+    for (auto& track : g_sampler.project.tracks) track.file[0] = 0;
+    s.overlay = Overlay::Erase, s.under = Overlay::None, s.view = View::Sound, s.engine = EngineId::DaisyVa;
+    const SeqTrackPattern pattern = g_pattern.tracks[0];
+    for (int i = 0; i < 9; ++i) SetLock(g_pattern.tracks[0].steps[i], kCutoff, 0.5f);
+    SetLock(g_pattern.tracks[0].steps[3], kReso, 0.5f);
+    for (int i = 0; i < 12; ++i) SetLock(g_pattern.tracks[0].steps[i], kDecay, 0.5f);
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/erase_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/erase_right.ppm", panel.screens[1]);
+    g_pattern.tracks[0] = pattern;
+    s = kept;
     g_audio.seqPlaying = false;
     s.mutedTracks = s.soloTracks = 0;
     for (EngineId& e : s.engines) e = EngineId::DaisyVa;
@@ -860,12 +901,13 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[12];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[12] = {Overlay::None, Overlay::None,     Overlay::None,     Overlay::None,
-                                          Overlay::Step, Overlay::Song,     Overlay::Versions, Overlay::Name,
-                                          Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::None};
+    std::thread random[14];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[14] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+                                          Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
+                                          Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
+                                          Overlay::Erase, Overlay::None};
     // The last one has the Shift page.
-    for (unsigned i = 0; i < 12; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 11);
+    for (unsigned i = 0; i < 14; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 13);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");
