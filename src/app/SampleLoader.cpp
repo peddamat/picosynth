@@ -20,6 +20,19 @@ constexpr const char* kProjectName = "PROJECT_";  // and a number
 constexpr const char* kBundleSamples = "samples";
 constexpr const char* kLastProject = ".last";  // holds the name of a project, hidden so that no list shows it
 constexpr size_t kMaxProjectBytes = 1 << 20;
+// Unsaved work. Opening it gives it the next name, and the next copy starts with the first name again. So a project that
+// makes the program fail at the start is tried three times and then left out, but not deleted.
+constexpr const char* kRecovery[] = {".recovery", ".recovery.1", ".recovery.2", ".recovery.bad"};
+constexpr int kRecoveryTries = 3;
+constexpr const char* kRecoveryHead = "monad-recovery 1 ";  // then "newer" or "same", a space, and the name
+
+FileCheck CheckOf(const std::string& text) {
+    FileCheck check;
+    check.known = true;
+    check.bytes = text.size();
+    check.crc = Crc32(0, text.data(), text.size());
+    return check;
+}
 
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
 
@@ -89,6 +102,7 @@ void SampleLoader::Stop() {
     Request request{};
     while (requests_.Pop(request)) {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
+        if (request.kind == Kind::StoreRecovery) delete request.recovery;  // App makes a newer one
         if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
 }
@@ -163,6 +177,10 @@ void SampleLoader::Loop() {
             case Kind::SaveProject: SaveProject(request); break;
             case Kind::Bundle: MakeBundle(request); break;
             case Kind::LastProject: LoadLastProject(); break;
+            case Kind::Recovered:
+                if (!LoadRecovery()) LoadLastProject();
+                break;
+            case Kind::StoreRecovery: StoreRecovery(*std::unique_ptr<Recovery>(request.recovery)); break;
             case Kind::Versions: ReadVersions(request); break;
             case Kind::Rename: Rename(request); break;
             case Kind::Delete: Delete(request); break;
@@ -303,15 +321,83 @@ void SampleLoader::LoadProject(const Request& request, bool atStart) {
         result.error = ReadProject(text, *project);
     if (result.error == LoadError::None) result.project = project.get();
     if (Deliver(projectsDone_, result) && result.project) project.release();
-    if (result.error == LoadError::None) RememberProject(result.name);  // last, because the card may be slow
+    if (result.error != LoadError::None) return;
+    if (!atStart) RemoveRecovery();  // the user gave those changes up
+    RememberProject(result.name);  // last, because the card may be slow
+}
+
+namespace {
+// Of a project or bundle, from a file that anybody may have edited.
+bool IsListName(const std::string& name) {
+    const std::string plain = IsBundleName(name) ? name.substr(0, name.size() - 1) : name;
+    return name.size() < size_t(kMaxFileName) && IsPlainFileName(plain) && (IsBundleName(name) || IsProjectFile(name));
+}
+}  // namespace
+
+bool SampleLoader::LoadRecovery() {
+    const fs::path folder = fs::u8path(projectFolder_);
+    std::error_code error;
+    for (int n = 0; n < kRecoveryTries; ++n) {
+        std::string text;
+        if (!fs::is_regular_file(folder / kRecovery[n], error) || !ReadText(folder / kRecovery[n], text)) continue;
+        const size_t head = std::strlen(kRecoveryHead), end = text.find('\n');
+        auto project = std::make_unique<ProjectData>();
+        const bool good = text.compare(0, head, kRecoveryHead) == 0 && end != std::string::npos && end >= head + 6 &&
+                          ReadProject(text.substr(end + 1), *project) == LoadError::None;
+        fs::rename(folder / kRecovery[n], folder / kRecovery[good ? n + 1 : kRecoveryTries], error);
+        if (flush_) flush_();
+        if (!good) continue;
+        project->fromNewer = project->fromNewer || text.compare(head, 6, "newer ") == 0;
+        const std::string name = text.substr(head + 6, end - head - 6);
+        ProjectResult result{false, LoadError::None, {}, project.get(), false, true};
+        result.recovered = true;
+        if (IsListName(name)) std::memcpy(result.name, name.c_str(), name.size() + 1);
+        if (Deliver(projectsDone_, result)) project.release();
+        return true;
+    }
+    return false;
+}
+
+bool SampleLoader::RequestStoreRecovery(std::unique_ptr<Recovery> recovery) {
+    Request request = Make(Kind::StoreRecovery);
+    request.recovery = recovery.get();
+    if (!requests_.Push(request)) return false;
+    recovery.release();
+    return true;
+}
+
+void SampleLoader::StoreRecovery(const Recovery& recovery) {
+    if (noCard_) return;
+    const std::string text = WriteProject(recovery.project);
+    const FileCheck check = CheckOf(text);
+    if (text == recovery.saved || (projectKept_.known && check == projectKept_)) {
+        RemoveRecovery();
+        return;
+    }
+    if (recoveryKept_.known && check == recoveryKept_) return;  // spares the card
+    const std::string head =
+        std::string(kRecoveryHead) + (recovery.project.fromNewer ? "newer " : "same  ") + recovery.name + "\n";
+    if (!WriteWhole(projectFolder_, kRecovery[0], head + text)) return;
+    recoveryKept_ = check;
+    std::error_code error;
+    for (int n = 1; n < kRecoveryTries; ++n) fs::remove(fs::u8path(projectFolder_) / kRecovery[n], error);
+}
+
+void SampleLoader::RemoveRecovery() {
+    if (noCard_) return;
+    recoveryKept_ = {};
+    bool removed = false;
+    std::error_code error;
+    for (int n = 0; n < kRecoveryTries; ++n)
+        removed = fs::remove(fs::u8path(projectFolder_) / kRecovery[n], error) || removed;
+    if (removed && flush_) flush_();
 }
 
 void SampleLoader::LoadLastProject() {
     std::string name;
     ReadText(fs::u8path(projectFolder_) / kLastProject, name);
     while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();  // edited by hand
-    const std::string plain = IsBundleName(name) ? name.substr(0, name.size() - 1) : name;
-    if (name.size() >= size_t(kMaxFileName) || !IsPlainFileName(plain) || (!IsBundleName(name) && !IsProjectFile(name))) {
+    if (!IsListName(name)) {
         Deliver(projectsDone_, ProjectResult{false, LoadError::None, {}, nullptr, false, true});
         return;
     }
@@ -364,6 +450,7 @@ std::string SampleLoader::NextProjectName() const {
 // Writes a new file next to the old one and then renames it. If the power fails or the card is pulled
 // out in between, the old file is still whole.
 bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name, const std::string& text) {
+    if (noCard_) return false;
     const fs::path path = fs::u8path(folder) / fs::u8path(name), unfinished = fs::u8path(folder) / fs::u8path(name + ".tmp");
     std::error_code error;
     fs::create_directories(fs::u8path(folder), error);
@@ -403,10 +490,15 @@ void SampleLoader::SaveProject(const Request& request) {
     const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
     if (request.name[0]) KeepVersion(name, *text);
     const bool good = WriteWhole(projectFolder_, name, *text);
-    if (good) RememberProject(name);
+    if (good) {
+        RememberProject(name);
+        projectKept_ = CheckOf(*text);
+        RemoveRecovery();  // after the save, so that one of the two is always there
+    }
 
     ListProjects();
-    ProjectResult result{true, good ? LoadError::None : LoadError::WriteFailed, {}, nullptr, false};
+    const LoadError failed = noCard_ ? LoadError::NoCard : LoadError::WriteFailed;
+    ProjectResult result{true, good ? LoadError::None : failed, {}, nullptr, false};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
     Deliver(projectsDone_, result);
 }
@@ -473,6 +565,7 @@ LoadError SampleLoader::CopyFile(const std::string& name, const FileCheck& check
 
 // Everything goes into a hidden folder first, which then gets its name. So a bundle in the list is complete.
 LoadError SampleLoader::WriteBundle(const std::string& name, const std::string& text) {
+    if (noCard_) return LoadError::NoCard;
     const auto project = std::make_unique<ProjectData>();
     const LoadError bad = ReadProject(text, *project);
     if (bad != LoadError::None) return bad;

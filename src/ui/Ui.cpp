@@ -10,6 +10,7 @@
 #include "ui/EraseView.h"
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
+#include "ui/MessageView.h"
 #include "ui/MissingView.h"
 #include "ui/MixView.h"
 #include "ui/MuteView.h"
@@ -586,6 +587,10 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<shift::TitleOf, BelowKnob>(0, {{shift::kList, shift::DrawButtons, ShiftButtonsKey, 0}}),
         MakePage<shift::TitleOf, BelowKnob>(1, {{shift::kList, shift::DrawPads, ShiftPadsKey, 0}}),
     };
+    static const Page messagePages[2] = {
+        {{{kFullScreen, message::Draw, FixedKey, 0}}, 1},
+        {{{kFullScreen, message::Draw, FixedKey, 1}}, 1},
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -593,6 +598,7 @@ const Page& PageFor(const UiState& state, int screen) {
         return page;
     }();
 
+    if (state.overlay == Overlay::NoCard) return messagePages[screen];
     // While a button is held, its page is over everything.
     if (state.overlay == Overlay::Copy) return copyPages[screen];
     if (state.overlay == Overlay::Erase) return erasePages[screen];
@@ -618,6 +624,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Snapshot: return snapshotPages[screen];
         case Overlay::Automation: return automationPages[screen];
         case Overlay::Missing: return missingPages[screen];
+        case Overlay::NoCard: break;  // above
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -645,6 +652,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Snapshot: return snapshot::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
         case Overlay::Missing: return missing::KnobOf;
+        case Overlay::NoCard: return NoKnob;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

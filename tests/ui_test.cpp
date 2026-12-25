@@ -256,7 +256,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Missing) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::NoCard) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -728,6 +728,9 @@ static void WritePictures(const std::string& folder) {
         m = {};
         s.track = track, s.view = View::Sound;
     }
+    s.overlay = Overlay::NoCard;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/no_card_left.ppm", panel.screens[0]);
     s.overlay = Overlay::File;
     s.shiftHeld = true;
     CHECK(ui.Render(s, panel));

@@ -14,6 +14,7 @@
 #include "app/App.h"
 #include "hal/AudioFallback.h"
 #include "hal/linux/AlsaBackend.h"
+#include "hal/linux/Card.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
@@ -82,7 +83,8 @@ int Usage(FILE* out) {
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
-                 "  --new         start with a new project, not with the last one\n"
+                 "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
+                 "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -98,7 +100,7 @@ int main(int argc, char** argv) {
     int port = 8080;
     int card = -1;
     int periods = 0;
-    bool noAudio = false, downmix = false;
+    bool noAudio = false, downmix = false, requireMount = false;
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
@@ -144,6 +146,8 @@ int main(int argc, char** argv) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
             continueLast = false;
+        } else if (is("--require-mount")) {
+            requireMount = true;
         } else if (is("--downmix")) {
             downmix = true;
         } else if (is("--no-audio")) {
@@ -199,6 +203,8 @@ int main(int argc, char** argv) {
     app->SetProjectFolder(projects);
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
+    app->SetKeepUnsaved(continueLast);
+    if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     app->SetLoaderFlush([] { sync(); });

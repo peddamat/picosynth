@@ -53,7 +53,7 @@ rm "$dir/off"
 
 S99 start
 until_true '[ "$(starts)" -eq 1 ]' "it did not start"
-[ "$(cat "$dir/starts")" = "--mk3" ] || fail "wrong options"
+[ "$(cat "$dir/starts")" = "--mk3 --require-mount" ] || fail "wrong options"
 S99 start
 sleep 0.3
 [ "$(starts)" -eq 1 ] || fail "it started a second one"
