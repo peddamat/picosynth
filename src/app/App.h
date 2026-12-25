@@ -229,6 +229,7 @@ private:
     void ShowNamePage();
     void NamePad(int pad);
     void NameKnob(int slot, float change);
+    void NameArrow(int direction);
     void NameAction(Action action);
     void DeleteProject();
     void HandleNameResult(const ProjectResult& result);

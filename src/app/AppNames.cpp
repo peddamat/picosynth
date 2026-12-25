@@ -63,6 +63,16 @@ void App::NameKnob(int slot, float change) {
     PublishSampler();
 }
 
+// The 4D encoder pushed to a side.
+void App::NameArrow(int direction) {
+    NameState& naming = sampler_.naming;
+    if (naming.busy) return;
+    MovePlace(naming, direction);
+    namePad_ = -1;
+    naming.message[0] = 0;
+    PublishSampler();
+}
+
 void App::NameAction(Action action) {
     NameState& naming = sampler_.naming;
     const auto close = [this] { model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); };
