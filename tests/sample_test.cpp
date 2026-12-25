@@ -20,6 +20,7 @@
 #include "engine/Params.h"
 #include "engine/SampleVoice.h"
 #include "engine/WavReader.h"
+#include "ui/NameEdit.h"
 
 using namespace monad;
 
@@ -1227,6 +1228,125 @@ static void TestProjectFiles() {
     fs::remove_all(folder);
 }
 
+// RENAME and DELETE: the project with its older saves, or the folder of a bundle, and nothing else.
+static void TestRenameDelete() {
+    const fs::path folder =
+        fs::temp_directory_path() / ("monad_rename_test_" + std::to_string(std::random_device()()));
+    const fs::path projects = folder / "projects", history = projects / ".history", bundles = folder / "bundles",
+                   samples = folder / "samples";
+    std::minstd_rand random(5);
+    const std::string one = WriteProject(RandomProject(random)), two = WriteProject(RandomProject(random));
+    const auto write = [](const fs::path& path, const std::string& bytes) {
+        fs::create_directories(path.parent_path());
+        WriteFile(path, bytes);
+    };
+    write(projects / "Night Bus.monad", two);
+    write(history / "Night Bus.1.monad", one);
+    write(history / "Night Bus.3.monad", "older");  // with a gap
+    write(projects / "Other.monad", one);
+    write(bundles / "Night Bus" / "Night Bus.monad", one);
+    write(bundles / "Night Bus" / "samples" / "amen.wav", "not really");
+    write(bundles / "Tape" / "Tape.monad", two);
+    write(samples / "amen.wav", "stays");
+    write(projects / ".last", "Night Bus.monad");
+
+    for (const char* good : {"a", "Night Bus 2", "(x) & y_-", "Console", "COM10", "com0", "nul1"})
+        CHECK(NameProblem(good) == nullptr, "%s", good);
+    CHECK(NameProblem(std::string(kNameChars, 'w')) == nullptr);
+
+    SamplePool pool;
+    const auto loaderMemory = std::make_unique<SampleLoader>(pool);  // too large for the stack on Windows
+    SampleLoader& loader = *loaderMemory;
+    loader.SetFolder(samples.u8string());
+    loader.SetProjectFolder(projects.u8string());
+    loader.SetBundleFolder(bundles.u8string());
+    loader.Start();
+    const auto rename = [&](const char* from, const std::string& to) {
+        CHECK(loader.RequestRename(from, to));
+        const ProjectResult r = NextProject(loader);
+        CHECK(r.change == ProjectResult::Change::Renamed && std::string(r.from) == from && r.done == !r.why);
+        return std::string(r.why ? r.why : "");
+    };
+    const auto remove = [&](const char* name) {
+        CHECK(loader.RequestDelete(name));
+        const ProjectResult r = NextProject(loader);
+        CHECK(r.change == ProjectResult::Change::Deleted && r.done == !r.why);
+        return std::string(r.why ? r.why : "");
+    };
+    const auto everything = [&] {
+        std::vector<std::string> all;
+        for (const auto& entry : fs::recursive_directory_iterator(folder))
+            all.push_back(entry.path().generic_u8string() +
+                          (entry.is_regular_file() ? "=" + FileText(entry.path()) : std::string()));
+        std::sort(all.begin(), all.end());
+        return all;
+    };
+    const auto before = everything();
+
+    // Names that exist, also in another case, and names that Windows does not allow. Nothing changes.
+    for (const char* taken : {"Other", "other", "OTHER", "Tape", "tape"})
+        CHECK(rename("Night Bus.monad", taken) == "THAT NAME IS TAKEN", "%s", taken);
+    CHECK(rename("Tape/", "other") == "THAT NAME IS TAKEN" && rename("Tape/", "night bus") == "THAT NAME IS TAKEN");
+    for (const std::string& bad :
+         {std::string(), std::string("."), std::string(".."), std::string(".hidden"), std::string("a."), std::string("a "),
+          std::string("a/b"), std::string("..\\b"), std::string("a:b"), std::string("a*"), std::string("a?"),
+          std::string("a\"b"), std::string("<a>"), std::string("a|b"), std::string("a\tb"), std::string("CON"),
+          std::string("nul"), std::string("Com1"), std::string("LPT9"), std::string("aux.backup"), std::string("con .x"),
+          std::string(kNameChars + 1, 'w')}) {
+        CHECK(NameProblem(bad) != nullptr, "%s", bad.c_str());
+        CHECK(!rename("Night Bus.monad", bad).empty(), "%s", bad.c_str());
+    }
+    // Nothing outside of the two folders.
+    for (const char* outside : {"../samples/amen.wav", "../projects/Other.monad", "./", "../", "/", ".history/x.monad",
+                                "gone.monad", "gone/"}) {
+        CHECK(remove(outside) == "IT IS NOT THERE ANY MORE", "%s", outside);
+        CHECK(rename(outside, "new") == "IT IS NOT THERE ANY MORE", "%s", outside);
+    }
+    // Saves that another project left behind are not written over.
+    write(history / "Left.2.monad", "of another");
+    CHECK(rename("Night Bus.monad", "Left") == "THAT NAME HAS OLDER SAVES");
+    fs::remove(history / "Left.2.monad");
+    CHECK(everything() == before);
+
+    // The older saves and .last move with the name. The bundle of the same name is another entry and stays.
+    CHECK(rename("Night Bus.monad", "Day Bus").empty());
+    CHECK(FileText(projects / "Day Bus.monad") == two && !fs::exists(projects / "Night Bus.monad"));
+    CHECK(FileText(history / "Day Bus.1.monad") == one && FileText(history / "Day Bus.3.monad") == "older");
+    CHECK(!fs::exists(history / "Night Bus.1.monad") && !fs::exists(history / "Night Bus.3.monad"));
+    CHECK(FileText(projects / ".last") == "Day Bus.monad" && fs::exists(bundles / "Night Bus" / "Night Bus.monad"));
+    // Only the case of the letters.
+    CHECK(rename("Day Bus.monad", "DAY BUS").empty());
+    bool found = false;
+    for (const auto& entry : fs::directory_iterator(projects)) found |= entry.path().filename() == "DAY BUS.monad";
+    CHECK(found && FileText(history / "DAY BUS.1.monad") == one && FileText(projects / ".last") == "DAY BUS.monad");
+
+    // A bundle: the folder and the project in it. Its samples go along.
+    CHECK(rename("Night Bus/", "Last Bus").empty());
+    CHECK(!fs::exists(bundles / "Night Bus") && FileText(bundles / "Last Bus" / "Last Bus.monad") == one);
+    CHECK(FileText(bundles / "Last Bus" / "samples" / "amen.wav") == "not really");
+    CHECK(!fs::exists(bundles / "Last Bus" / "Night Bus.monad") && FileText(projects / ".last") == "DAY BUS.monad");
+    CHECK(rename("Last Bus/", "last bus").empty() && FileText(bundles / "last bus" / "last bus.monad") == one);
+    loader.RequestLoadProject("last bus/");
+    const ProjectResult loaded = NextProject(loader);
+    CHECK(loaded.project && loaded.error == LoadError::None);
+    delete loaded.project;
+
+    // DELETE takes the chosen one and nothing else. .last only goes if it named that one.
+    CHECK(remove("Other.monad").empty() && !fs::exists(projects / "Other.monad"));
+    CHECK(FileText(projects / ".last") == "last bus/" && fs::exists(projects / "DAY BUS.monad"));
+    CHECK(remove("DAY BUS.monad").empty() && !fs::exists(projects / "DAY BUS.monad") && fs::is_empty(history));
+    CHECK(fs::exists(bundles / "last bus") && fs::exists(projects / ".last"));
+    write(bundles / ".last bus.old" / "last bus.monad", "from a power cut");
+    std::error_code error;
+    fs::create_directory_symlink(samples, bundles / "last bus" / "out", error);  // Windows may not allow it
+    CHECK(remove("last bus/").empty() && !fs::exists(projects / ".last"));
+    CHECK(FileText(samples / "amen.wav") == "stays" && fs::exists(bundles / "Tape" / "Tape.monad"));
+    CHECK(std::distance(fs::directory_iterator(bundles), fs::directory_iterator()) == 1, "nothing is left over");
+    CHECK(loader.Projects().count == 1 && std::string(loader.Projects().files[0].name) == "Tape/");
+    loader.Stop();
+    fs::remove_all(folder);
+}
+
 static void TestPreviewLoading() {
     const fs::path folder =
         fs::temp_directory_path() / ("monad_preview_test_" + std::to_string(std::random_device()()));
@@ -1607,6 +1727,7 @@ int main(int argc, char** argv) {
     TestSounds();
     TestSavedProjects();
     TestProjectFiles();
+    TestRenameDelete();
     TestPreviewVoice();
     TestPreviewLoading();
     TestChecksum();

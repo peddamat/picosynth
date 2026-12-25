@@ -1,13 +1,14 @@
 #!/bin/sh
 # Expose a 48 kHz 16-bit stereo UAC2 USB audio gadget ("MONAD-PICO Audio") alongside ADB + RNDIS
-# when booted in peripheral mode so Luckfox DSP output can be monitored on a PC's speakers.
+# when booted in peripheral or otg mode so Luckfox DSP output can be monitored on a PC's speakers.
 # Does nothing when booted in USB host mode.
 
 case "$1" in
 start)
     mode_file="/proc/device-tree/usbdrd/usb@ffb00000/dr_mode"
     [ -r "$mode_file" ] || exit 0
-    [ "$(tr -d '\0\n' < "$mode_file")" = "peripheral" ] || exit 0
+    mode="$(tr -d '\0\n' < "$mode_file")"
+    [ "$mode" = "peripheral" ] || [ "$mode" = "otg" ] || exit 0
 
     G="/sys/kernel/config/usb_gadget/rockchip"
     [ -d "$G/functions/uac2.gs0" ] || exit 0

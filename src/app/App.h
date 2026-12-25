@@ -196,6 +196,7 @@ private:
     float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
     void LoadSelectedFile(const char* name, bool downmix);
+    void SetBrowserType(int type);
     void HandleBrowserEncoder(int slot, float change);
     void SelectBrowserFile(int direction);
     void RequestPreview(std::chrono::milliseconds delay);
@@ -223,6 +224,14 @@ private:
     void OpenVersion();
     void ServiceVersions();
     void CompareVersion();
+    // The Name page, RENAME and DELETE: AppNames.cpp.
+    void ShowNamePage();
+    void NamePad(int pad);
+    void NameKnob(int slot, float change);
+    void NameArrow(int direction);
+    void NameAction(Action action);
+    void DeleteProject();
+    void HandleNameResult(const ProjectResult& result);
     void RunAction(Action action);
     bool Confirmed(Action action);
     void MixPatterns();
@@ -241,6 +250,12 @@ private:
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
+    void WatchKnobTap(const InputEvent& e);
+    void LockKnobs();
+    void RestoreKnobs();
+    bool ArrowsTurnPages() const;
+    bool MoveInList(Button direction);
+    void SetMod(int track, float offset, float vibrato);
     void TurnTrackKnob(int slot, int encoder, float change);
     void EraseAutomation(int track, int slot);
     void StopAutomation();
@@ -316,6 +331,11 @@ private:
     char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
     std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
     std::chrono::steady_clock::time_point versionsCompared_{};
+    char renameFrom_[kMaxFileName] = {};   // what the Name page renames, as the list calls it
+    char deleteAsked_[kMaxFileName] = {};  // what the first press of DELETE was about
+    int namePad_ = -1;                     // the last letter pad, for the next letter of it
+    std::chrono::steady_clock::time_point nameTapped_{};
+    float nameTurn_[2] = {};  // LETTER and PLACE: movements that have not made a full step yet
     float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
     int browserTurnSlot_ = -1;
     struct PreviewRequest {
@@ -350,7 +370,11 @@ private:
     float sceneKnobs_[kNumEncoders] = {};
     PatternBankSummary bank_;
     Snapshot<PatternBankSummary> uiBank_;
-    float lockParams_[kNumTracks][kNumParams] = {};
+    struct KnobLock {  // what LOCK goes back to
+        EngineId engine[kNumTracks] = {};
+        float knobs[kNumTracks][kNumLockSlots] = {}, pump[kNumTracks] = {}, fx[kNumFxParams] = {}, macros[kNumMacros] = {};
+    };
+    KnobLock lock_;
     bool lockActive_ = false;
     MacroState macros_;
     Snapshot<MacroState> uiMacros_;
@@ -411,6 +435,14 @@ private:
     bool performHeld_ = false, performLatched_ = false;
     bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
     std::chrono::steady_clock::time_point performDown_{};
+    struct KnobTap {  // a knob that was touched and may be let go without turning it
+        int knob = -1;
+        float turned = 0.0f;
+        int project = 0;
+        Action asked = Action::None;
+        std::chrono::steady_clock::time_point since{};
+    };
+    KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
