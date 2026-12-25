@@ -26,6 +26,7 @@ case "\$(cat "$dir/do")" in
 fail) exit 1 ;;
 crash) kill -SEGV \$\$ ;;
 done) exit 0 ;;
+shut_down) exit 3 ;;
 esac
 while :; do sleep 0.05; done
 STAND_IN
@@ -88,5 +89,13 @@ S99 start
 until_true '[ "$(starts)" -eq 1 ] && [ ! -e "$dir/pid" ]' "it did not end with the program"
 sleep 0.3
 [ "$(starts)" -eq 1 ] || fail "it was started again after it ended by itself"
+
+rm "$dir/starts"
+echo shut_down > "$dir/do"
+export PICOSYNTH_POWEROFF="touch $dir/off_now"
+S99 start
+until_true '[ -e "$dir/off_now" ]' "SHUT DOWN did not switch off"
+sleep 0.3
+[ "$(starts)" -eq 1 ] && [ ! -e "$dir/pid" ] || fail "it was started again after SHUT DOWN"
 
 echo "start_script_test ok ($shell)"

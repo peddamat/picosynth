@@ -124,6 +124,9 @@ prevent it, and it can do damage.
   start keeps them.
 - **The backlight does not go below 10 %**, because the way back is on the screen.
 - **A buffer that does not open falls back to the shortest one that does.** The setting stays as it was chosen.
+- **`SHUT DOWN` does not save the project.** Unsaved changes go into the recovery copy and are there at the next start.
+  So a try-out never replaces a good save because the instrument was switched off.
+- **The card is taken out of the system only on the board** (`--require-mount`). Elsewhere it belongs to someone else.
 
 ### To be checked or built first
 

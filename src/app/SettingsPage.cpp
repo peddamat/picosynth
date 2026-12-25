@@ -107,7 +107,15 @@ void App::TurnSettingsKnob(int slot, float change) {
 }
 
 void App::SettingsAction(Action action) {
-    if (action == Action::CloseSettings) {
+    if (action == Action::ShutDown) {
+        if (!Confirmed(action)) return;
+        pattern_.playing = false;
+        PublishPattern();
+        SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
+        model_.holdShown.store(false, std::memory_order_relaxed);
+        model_.overlay.store(uint8_t(Overlay::Goodbye), std::memory_order_relaxed);
+        model_.shutDown.store(true, std::memory_order_release);  // the main thread does the rest
+    } else if (action == Action::CloseSettings) {
         model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed);
     } else if (action == Action::DefaultSettings) {
         ApplySettings({});
@@ -115,6 +123,16 @@ void App::SettingsAction(Action action) {
         ++tones_;
         SendToAudio({AudioEvent::Type::TestTone, 0, 0, kToneSeconds});
     }
+}
+
+void App::SayGoodbye() {
+    UiState s;
+    ReadUi(s);
+    s.overlay = Overlay::Goodbye;
+    s.goodbye = goodbye_;
+    if (mk3_.Connection() == 0) return;
+    ui_.Render(s, mk3_);
+    mk3_.ShowPanel(PanelFor(s));
 }
 
 }  // namespace monad

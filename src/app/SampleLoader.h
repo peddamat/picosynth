@@ -142,7 +142,8 @@ public:
     bool RequestRecovered() { return requests_.Push(Make(Kind::Recovered)); }
     // Keeps unsaved work in a file of its own, never over a project. SAVE and opening another project remove it.
     bool RequestStoreRecovery(std::unique_ptr<Recovery> recovery);
-    void StoreRecovery(const Recovery& recovery);  // at once, only after Stop
+    enum class Kept : uint8_t { NotNeeded, Yes, Failed };
+    Kept StoreRecovery(const Recovery& recovery);  // at once, only after Stop
     // Reads a project file and its older versions. The caller owns what PopVersions gives, null if there is nothing.
     bool RequestVersions(const char* name) { return requests_.Push(Make(Kind::Versions, name)); }
     std::unique_ptr<ProjectVersions> PopVersions();

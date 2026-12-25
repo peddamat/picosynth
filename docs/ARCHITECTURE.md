@@ -209,6 +209,9 @@ It stops in the opposite order: `App::Stop` joins the input and UI threads and t
 writes a project that was waiting to be saved. Then audio stops, then the controller. `SIGINT` and `SIGTERM` both
 do this. The simulator does the same when its window closes.
 
+`SHUT DOWN` in the settings does the same, and then writes out the card, unmounts it and draws the last page
+(`App::SayGoodbye`). The exit status is 3, which asks the start script to switch the board off.
+
 **Always stop the device program this way when an MK3 is connected.** A process that is killed during a screen
 transfer leaves the MK3's screens locked until a power cycle.
 

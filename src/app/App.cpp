@@ -1016,7 +1016,15 @@ void App::Stop() {
     if (uiThread_.joinable()) uiThread_.join();
     loader_.Stop();
     // Not while the last project was still being read: what is here then is only the greeting.
-    if (ran && keepUnsaved_ && !opening_) loader_.StoreRecovery(*MakeRecovery());
+    if (ran && !opening_) {
+        // Without a card, or with a project that is not to be continued, unsaved work has nowhere to go.
+        const SampleLoader::Kept kept = keepUnsaved_ ? loader_.StoreRecovery(*MakeRecovery())
+                                        : Unsaved()  ? SampleLoader::Kept::Failed
+                                                     : SampleLoader::Kept::NotNeeded;
+        goodbye_ = kept == SampleLoader::Kept::NotNeeded ? Goodbye::Saved
+                   : kept == SampleLoader::Kept::Yes     ? Goodbye::Kept
+                                                         : Goodbye::Lost;
+    }
     if (ran && keepSettings_ && SettingsNow() != settingsKept_) loader_.SaveSettings(WriteDeviceSettings(SettingsNow()));
 }
 
@@ -2540,6 +2548,7 @@ void App::RunAction(Action action) {
         case Action::CloseAutomation: ToggleAutomationPage(); break;
         case Action::TestTone:
         case Action::DefaultSettings:
+        case Action::ShutDown:
         case Action::CloseSettings: SettingsAction(action); break;
         case Action::Count: break;
     }
@@ -2566,6 +2575,7 @@ void App::Handle(const InputEvent& e) {
             model_.overlay.store(uint8_t(Overlay::None), relaxed);
         return;
     }
+    if (Overlay(model_.overlay.load(relaxed)) == Overlay::Goodbye) return;
     const int track = model_.track.load(relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
     if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);

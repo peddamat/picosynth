@@ -1,4 +1,5 @@
 #define SDL_MAIN_HANDLED
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -115,9 +116,14 @@ int main(int argc, char** argv) {
         std::snprintf(status, sizeof status, "AUDIO LOAD %4.1f%%   %s", double(app->AudioLoad() * 100.0f),
                       audio->Description());
         mk3.SetStatus(status);
-    } while (mk3.Pump());
+    } while (mk3.Pump() && !app->ShutDownAsked());
 
     app->Stop();
+    if (app->ShutDownAsked()) {  // the message, for as long as it takes to read it
+        app->SayGoodbye();
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (mk3.Pump() && std::chrono::steady_clock::now() < until) {}
+    }
     audio->Stop();
     return 0;
 }

@@ -31,7 +31,7 @@ constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNext
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
 constexpr Page kHeldErase = {};
 constexpr Page kMessage = {};
-constexpr Page kSettings = {{Action::TestTone, Action::DefaultSettings, Action::None, Action::CloseSettings}, {}};
+constexpr Page kSettings = {{Action::TestTone, Action::DefaultSettings, Action::ShutDown, Action::CloseSettings}, {}};
 
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
@@ -48,7 +48,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Missing) return kMissing;
-    if (overlay == Overlay::NoCard) return kMessage;
+    if (overlay == Overlay::NoCard || overlay == Overlay::Goodbye) return kMessage;
     if (overlay == Overlay::Settings) return kSettings;
     if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
@@ -101,6 +101,7 @@ const char* NameOf(Action action) {
         case Action::CopyBoth: return "BOTH";
         case Action::TestTone: return "TEST TONE";
         case Action::DefaultSettings: return "DEFAULTS";
+        case Action::ShutDown: return "SHUT DOWN";
         case Action::CloseSettings: return "DONE";
         case Action::CopySound:
         case Action::None:
@@ -136,6 +137,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::BackToFiles:
         case Action::Engine:
         case Action::TestTone:
+        case Action::ShutDown:
         case Action::CloseSettings:
         case Action::CloseAutomation: break;
         case Action::DefaultSettings: works = s.device.settings != DeviceSettings{}; break;

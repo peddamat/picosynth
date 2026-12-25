@@ -2032,6 +2032,7 @@ struct AppProbe {
         app.recovery_.quiet = std::chrono::milliseconds(60);
         app.recovery_.look = std::chrono::milliseconds(20);
     }
+    static Goodbye GoodbyeOf(const App& app) { return app.goodbye_; }
     static ProjectState::Status StatusOf(App& app) { return app.sampler_.project.status; }  // after Stop
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
@@ -4613,6 +4614,63 @@ static void TestSettings() {
     RemoveFolder(folder);
 }
 
+// SHUT DOWN: asks once, then the main thread stops the program and the screen says what became of the work.
+static void TestShutDown() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_shut_down_test_" + std::to_string(std::random_device()()));
+    enum Case { Unchanged, Changed, NoCard, Saving };
+    for (const Case what : {Unchanged, Changed, NoCard, Saving}) {
+        RemoveFolder(folder);
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetProjectFolder(folder.u8string());
+        app->SetContinueLast(true);
+        app->SetKeepUnsaved(true);
+        if (what == NoCard) app->SetCardCheck([](const std::string&) { return false; });
+        app->Start();
+        const auto waitFor = [&](const char* step, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "timed out: %s, case %d", step, int(what));
+        };
+        if (what == NoCard) {
+            waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
+            mk3.Press(Button::Play);
+        }
+        mk3.Press(Button::File);  // SAVE is there once the last project has been looked for
+        waitFor("the start", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[1] == ActionKey::Ready; });
+        if (what != Unchanged) mk3.Tap(Button::Mute);
+        if (what != Unchanged) waitFor("muted", [&] { return mk3.muted == 1; });
+        mk3.Press(Button::Play);
+        mk3.Press(Button::Settings);
+        const Button key = Button(int(Button::Action1) + 2);
+        mk3.Press(key);
+        waitFor("the question", [&] { return mk3.key[2] == ActionKey::Asks; });
+        mk3.Press(Button::OctaveDown);  // no
+        waitFor("no", [&] { return mk3.key[2] == ActionKey::Ready; });
+        CHECK(!app->ShutDownAsked());
+        if (what == Saving) {  // it is still waiting when the program stops
+            mk3.Press(Button::File);
+            mk3.Press(Button(int(Button::Action1) + 1));
+            mk3.Press(Button::Settings);
+        }
+        mk3.Press(key);
+        mk3.Press(key);
+        waitFor("shut down", [&] { return app->ShutDownAsked(); });
+        waitFor("the page", [&] { return mk3.overlay == int(Overlay::Goodbye); });
+        mk3.Press(Button::Play);  // nothing works any more
+        app->Stop();
+        CHECK(!mk3.playing);
+        const Goodbye says = AppProbe::GoodbyeOf(*app);
+        CHECK(what == Saving || says == (what == Unchanged ? Goodbye::Saved : what == Changed ? Goodbye::Kept : Goodbye::Lost));
+        CHECK(fs::exists(folder / ".recovery") == (what == Changed), "case %d", int(what));
+        CHECK(fs::exists(folder / "PROJECT_001.monad") == (what == Saving));
+        CHECK(says != Goodbye::Lost || what == NoCard);
+        app->SayGoodbye();
+        CHECK(mk3.overlay == int(Overlay::Goodbye));
+    }
+    RemoveFolder(folder);
+}
+
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
@@ -4790,7 +4848,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
-        {"settings", TestSettings}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
+        {"settings", TestSettings}, {"shut down", TestShutDown}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
     for (const auto& test : tests) {
         if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();

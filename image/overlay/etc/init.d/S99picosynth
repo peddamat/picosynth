@@ -37,6 +37,10 @@ run)
         status=$?
         [ -z "$stopping" ] || break
         [ "$status" -ne 0 ] || break
+        if [ "$status" -eq 3 ]; then  # SHUT DOWN. The program has saved everything and let go of the card
+            rm -f "$PID"
+            exec ${PICOSYNTH_POWEROFF:-poweroff}
+        fi
         # The first failure is often the cause and the later ones its results. So it is kept, and so is the last one.
         failures=$((failures + 1))
         echo "S99picosynth: failure $failures, exit status $status, $(cut -d ' ' -f 1 /proc/uptime) s after the start" >> "$LOG"

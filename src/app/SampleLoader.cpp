@@ -368,21 +368,21 @@ bool SampleLoader::RequestStoreRecovery(std::unique_ptr<Recovery> recovery) {
     return true;
 }
 
-void SampleLoader::StoreRecovery(const Recovery& recovery) {
-    if (noCard_) return;
+SampleLoader::Kept SampleLoader::StoreRecovery(const Recovery& recovery) {
     const std::string text = WriteProject(recovery.project);
     const FileCheck check = CheckOf(text);
     if (text == recovery.saved || (projectKept_.known && check == projectKept_)) {
         RemoveRecovery();
-        return;
+        return Kept::NotNeeded;
     }
-    if (recoveryKept_.known && check == recoveryKept_) return;  // spares the card
+    if (recoveryKept_.known && check == recoveryKept_) return Kept::Yes;  // spares the card
     const std::string head =
         std::string(kRecoveryHead) + (recovery.project.fromNewer ? "newer " : "same  ") + recovery.name + "\n";
-    if (!WriteWhole(projectFolder_, kRecovery[0], head + text)) return;
+    if (!WriteWhole(projectFolder_, kRecovery[0], head + text)) return Kept::Failed;
     recoveryKept_ = check;
     std::error_code error;
     for (int n = 1; n < kRecoveryTries; ++n) fs::remove(fs::u8path(projectFolder_) / kRecovery[n], error);
+    return Kept::Yes;
 }
 
 void SampleLoader::RemoveRecovery() {

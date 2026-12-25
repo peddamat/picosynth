@@ -268,6 +268,7 @@ PanelLights LightsFor(const PanelState& s) {
         l[Button::Play] = {Light::kWhite, Light::Bright};
         return l;
     }
+    if (s.overlay == Overlay::Goodbye) return l;
     const Held held = HeldButton(s);
     if (held == Held::Nothing)
         LightButtons(s, l);
