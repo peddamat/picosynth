@@ -31,7 +31,7 @@ run)
     # SIGTERM only, never SIGKILL: a screen transfer that is cut short locks both screens until a power cycle.
     trap 'stopping=1; [ -n "$child" ] && kill "$child" 2>/dev/null' TERM
     while [ -z "$stopping" ]; do
-        "$BIN" --mk3 > "$LOG" 2>&1 &
+        "$BIN" --mk3 --require-mount > "$LOG" 2>&1 &
         child=$!
         wait "$child"
         status=$?

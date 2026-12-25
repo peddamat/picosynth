@@ -49,6 +49,10 @@ constexpr int kNumPlaitsModels = 24;
 int PlaitsModelIndex(float value01);  // 0 .. 23
 const char* PlaitsModelName(int model);
 
+// The three 6-OP models play one of 32 DX7 patches, chosen by HARMONICS. False for other models.
+constexpr int kSixOpPatches = 32;
+bool SixOpPatchName(int model, float harmonics01, char name[11]);
+
 float DrumTuneSemitones(float value01);  // -12 .. +12 st
 
 int Dx7AlgoIndex(float value01);      // 0 .. 31

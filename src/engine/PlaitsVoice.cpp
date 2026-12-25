@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "engine/Params.h"
+#include "plaits/resources.h"
 #include "stmlib/utils/buffer_allocator.h"
 
 namespace monad {
@@ -15,12 +16,44 @@ namespace {
 constexpr float kSilence = 0.0001f;  // -80 dB
 constexpr int kMinActiveBlocks = 24; // clears Plaits' 5-block trigger delay before silence check
 constexpr int kSilentHoldBlocks = 150;  // ~50 ms of silence before marking voice idle
+constexpr int kChiptuneModel = 7;
+constexpr float kChiptuneRelease = 0.1f;  // seconds to fall by 60 dB after a held note is let go
+
+// CHIPTUNE has its own envelope instead of the low-pass gate, and takes its speed from the amount of TIMBRE
+// modulation: per sample it falls by 2 * shape * 2^(5 * shape) / 48000. This gives the shape that falls by
+// 60 dB in the given time. Left at 0, a note never ends.
+float ChiptuneShape(float seconds) {
+    const float target = 3.4539f / seconds;  // shape * 2^(5 * shape)
+    float low = 0.0f, high = 2.0f;
+    for (int i = 0; i < 20; ++i) {
+        const float mid = 0.5f * (low + high);
+        (mid * std::exp2(5.0f * mid) < target ? low : high) = mid;
+    }
+    return high;
+}
 
 // The string machine and the plucked string come out of Plaits 8 dB or more below the other models. The rest is
 // uneven too, but there a change would upset the balance of songs that exist.
 constexpr int kStringMachine = 6, kPluckedString = 19;
 float ModelGain(int model) { return model == kStringMachine || model == kPluckedString ? 2.5f : 1.0f; }  // 8 dB
 }  // namespace
+
+// The patches are packed as in a DX7 bank dump, with the name in the last ten bytes. The patch that
+// HARMONICS picks is found the way SixOpEngine does it (without its hysteresis).
+bool SixOpPatchName(int model, float harmonics, char name[11]) {
+    constexpr int kFirstModel = 2, kModels = 3, kPatchBytes = 128, kNameAt = 118;
+    if (model < kFirstModel || model >= kFirstModel + kModels) return false;
+    const int patch = std::min(kSixOpPatches - 1, std::max(0, int(harmonics * 1.02f * float(kSixOpPatches))));
+    const uint8_t* bytes = plaits::fm_patches_table[model - kFirstModel] + patch * kPatchBytes + kNameAt;
+    int length = 0;
+    for (int i = 0; i < 10; ++i) {
+        const char c = char(bytes[i] & 0x7f);
+        name[i] = c >= 32 && c < 127 ? c : ' ';
+        if (name[i] != ' ') length = i + 1;
+    }
+    name[length] = 0;
+    return true;
+}
 
 void PlaitsVoice::Init(float) {
     std::memset(memory_, 0, sizeof memory_);
@@ -118,6 +151,16 @@ void PlaitsVoice::Process(float* out, size_t frames) {
         mod_.level_patched = false;
         mod_.level = 0.0f;
         patch_.decay = released_ ? std::fmin(decay_, 0.25f) : decay_;
+    }
+
+    // Only for CHIPTUNE: for the other models this amount would sweep TIMBRE at every note.
+    patch_.timbre_modulation_amount = 0.0f;
+    if (patch_.engine == kChiptuneModel) {
+        if (released_)
+            patch_.timbre_modulation_amount = ChiptuneShape(hold ? kChiptuneRelease
+                                                                 : std::min(kChiptuneRelease, DecaySeconds(decay_)));
+        else if (!hold)
+            patch_.timbre_modulation_amount = ChiptuneShape(DecaySeconds(decay_));
     }
 
     voice_.Render(patch_, mod_, frames_, frames);
