@@ -117,7 +117,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
         for (int changes = random(4); changes > 0; --changes) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
-            switch (random(48)) {
+            switch (random(49)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -185,7 +185,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Name) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Solo) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -387,6 +387,18 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
                     break;
+                case 48: {
+                    // One at a time, so that a key that lacks one is found.
+                    MixWait& w = s.waiting;
+                    switch (random(5)) {
+                        case 0: w.muteMask = uint8_t(random(256)); break;
+                        case 1: w.muteValue = uint8_t(random(256)); break;
+                        case 2: w.soloMask = random(2) ? 0 : uint8_t(random(256)); break;
+                        case 3: w.soloValue = uint8_t(random(256)); break;
+                        default: s.mixAtBar = !s.mixAtBar; break;
+                    }
+                    break;
+                }
                 case 38:  // without a new scope picture
                     g_audio.meter[random(8)] = std::pow(10.0f, float(random(80) - 70) * 0.05f);
                     g_audio.output[random(2)] = random(4) == 0 ? 0.0f : float(random(100)) * 0.01f;
@@ -652,6 +664,27 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/ssong_right.ppm", panel.screens[1]);
     g_audio.seqPlaying = false;
     s.bank = {};
+
+    // As in mute.png, then all eight waiting, then the SOLO page.
+    g_audio.seqPlaying = true, g_audio.seqStep = 8;
+    s.overlay = Overlay::Mute, s.mixAtBar = true, s.track = 0;
+    for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(t % 4);
+    s.mutedTracks = 0xA4;
+    s.waiting = {0x46, 0x42, 0, 0};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/mute_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/mute_right.ppm", panel.screens[1]);
+    s.waiting = {0xFF, 0x5B, 0x21, 0x01};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/mute_all_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/mute_all_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::Solo, s.mixAtBar = false, s.soloTracks = 0x05, s.waiting = {};
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/solo_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/solo_right.ppm", panel.screens[1]);
+    g_audio.seqPlaying = false;
+    s.mutedTracks = s.soloTracks = 0;
+    for (EngineId& e : s.engines) e = EngineId::DaisyVa;
     s.overlay = Overlay::None;
     s.automation = s.stepFull = g_pattern.playing = false;
     s.view = View::Sampler;
@@ -723,11 +756,11 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[8];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 8; ++i)
+    std::thread random[9];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 9; ++i)
         random[i] = std::thread(TestRandom, 7u + 1000u * i,
                                 i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : i == 6 ? Overlay::Versions
-                                : i == 7 ? Overlay::Name : Overlay::None);
+                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

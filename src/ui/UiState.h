@@ -14,7 +14,8 @@ namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
-                               Versions = 9, Name = 10 };
+                               Versions = 9, Name = 10,
+                               Mute = 11, Solo = 12 };  // only while their button is held
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
@@ -27,9 +28,22 @@ enum class Action : uint8_t {
     CopyStep, PasteStep, ClearStep, CloseStep,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
+    AllOn, ChangeNow, ChangeNextBar,
     RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     Count
 };
+
+// Changes to MUTE and SOLO that wait for the next bar: which tracks, and what they will be.
+struct MixWait {
+    uint8_t muteMask = 0, muteValue = 0, soloMask = 0, soloValue = 0;
+
+    bool Any() const { return (muteMask | soloMask) != 0; }
+    uint8_t Muted(uint8_t muted) const { return uint8_t((muted & ~muteMask) | (muteValue & muteMask)); }
+    uint8_t Solo(uint8_t solo) const { return uint8_t((solo & ~soloMask) | (soloValue & soloMask)); }
+};
+
+// Bit per track that cannot be heard. SOLO goes before MUTE.
+constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ? uint8_t(~solo) : muted; }
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {
@@ -42,6 +56,9 @@ struct UiState {
     bool muted = false;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
+    Overlay holding = Overlay::None;  // MUTE or SOLO is down. overlay follows a moment later, or with the first use
+    MixWait waiting{};
+    bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1

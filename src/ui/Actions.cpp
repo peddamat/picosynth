@@ -22,6 +22,7 @@ constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, 
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
+constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::File) return kFile;
@@ -30,6 +31,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Name) return kName;
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
+    if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     return kDefault;
 }
 
@@ -61,6 +63,9 @@ const char* NameOf(Action action) {
         case Action::CopyScene: return "COPY";
         case Action::ClearScene: return "CLEAR";
         case Action::PlaySong: return "SONG";
+        case Action::AllOn: return "ALL ON";
+        case Action::ChangeNow: return "NOW";
+        case Action::ChangeNextBar: return "NEXT BAR";
         case Action::None:
         case Action::Count: break;
     }
@@ -148,6 +153,9 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             on = s.bank.songChain;
             if (on) std::snprintf(k.name, sizeof k.name, "SONG ON");
             break;
+        case Action::AllOn: works = (s.mutedTracks | s.soloTracks) != 0 || s.waiting.Any(); break;
+        case Action::ChangeNow: on = !s.mixAtBar; break;
+        case Action::ChangeNextBar: on = s.mixAtBar; break;
         case Action::MixPatterns: {
             const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
             works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&

@@ -477,8 +477,8 @@ body.learning .chassis{cursor:crosshair}
         <button class="hw-btn h36" id="c-var" data-btn="44"><span class="btn-t">VARIATION</span><span class="btn-s">Navigate</span></button>
         <button class="hw-btn h36" id="c-dup" data-hold-btn="45"><span class="btn-t">DUPLICATE</span><span class="btn-s">Double</span></button>
         <button class="hw-btn h36" id="c-sel" data-btn="46"><span class="btn-t">SELECT</span></button>
-        <button class="hw-btn h36" id="c-solo" data-btn="15"><span class="btn-t">SOLO</span></button>
-        <button class="hw-btn h36" id="c-mute" data-btn="4"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
+        <button class="hw-btn h36" id="c-solo" data-hold-btn="15" title="Press: solo. Hold (or key L) and click pads: any track"><span class="btn-t">SOLO</span></button>
+        <button class="hw-btn h36" id="c-mute" data-hold-btn="4" title="Press: mute. Hold (or key M) and click pads: any track"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
       </div>
 
       <div class="low-right">
@@ -541,6 +541,8 @@ function releaseAll() {
   for (const idx of heldPads.values()) send('ph:' + idx + ':0');
   heldPads.clear();
   if (stripDrag) { stripDrag = false; send('sr:-1'); }
+  send('b:4:0');
+  send('b:15:0');
   send('b:26:0');
   send('b:30:0');
   send('b:45:0');
@@ -971,6 +973,8 @@ window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
   if (k === 'q') { send('b:39:0'); return; }
   if (k === 'c') { send('b:30:0'); return; }
+  if (k === 'm') { send('b:4:0'); return; }
+  if (k === 'l') { send('b:15:0'); return; }
   const note = heldKeyNotes.get(k);
   if (note !== undefined) {
     heldKeyNotes.delete(k);

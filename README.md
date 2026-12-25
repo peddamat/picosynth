@@ -41,10 +41,11 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Z` / `X` | Octave down / up. On the controller and the web page: `<` and `>`, with `SHIFT` where they turn pages. The screen shows it as `OCT` |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
+| `M` (hold) | The page of all eight tracks. In the simulator, `1`-`8` are then pads 1 to 8 |
 | `Space` | Start or stop the sequencer |
 | `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
 | `N` | Next engine on the track |
-| `L` | Solo (web page only) |
+| `L` | Solo, held as `M` (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | Octave down / up. In `SEQ`, or with step pads: the 16 steps before or after, in longer patterns |
 | `Shift`+Right | Make the pattern twice as long, with its steps repeated (simulator. On the controller and the web page: `SHIFT` + `DUPLICATE`) |
@@ -84,6 +85,10 @@ selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the 
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
 for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
 `PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
+A short press of `MUTE` or `SOLO` is about the selected track and takes effect when the button is let go. While one of
+them is held, both screens show all eight tracks and pads 1 to 8 change any of them, at once (`NOW`) or all together at
+the next bar (`NEXT BAR`). Changes that wait stay when the button is let go, and a second hit takes one back. `ALL ON`
+ends every mute and solo.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.

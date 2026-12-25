@@ -1,6 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g are done.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g and
+11i are done, 11h is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -69,7 +70,7 @@ table.
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Done |
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | Done |
 | 11h | Missing files | 11b | M | |
-| 11i | Mute and solo, held | 11a | M | |
+| 11i | Mute and solo, held | 11a | M | Done |
 | 11j | Copy and erase, held | 11a | M | |
 | 11k | Automation page | 11b | M | |
 | 11l | Snapshot page | 11b | S | |
@@ -154,11 +155,11 @@ files are already found without it. The groups of these tracks blink until this 
 
 **Done when:** `app_test` loads a project with a renamed sample, chooses the new file and saves.
 
-### 11i. Mute and solo, held (`mute.png`)
+### 11i. Mute and solo, held (`mute.png`) (done)
 
 While `MUTE` or `SOLO` is held, pads 1 to 8 change any track, at once or at the next bar. A short press still changes the
 selected track, but on release. The change at the bar uses the switch in the audio thread from
-Milestone 9.
+Milestone 9. The reasons are under "Mute and solo, held" in `docs/DECISIONS.md`.
 
 **Done when:** `audio_test` finds three mutes on the first sample of the bar, and `app_test` tells a short press from a
 long one.
