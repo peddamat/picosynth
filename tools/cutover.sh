@@ -7,7 +7,7 @@ set -euo pipefail
 
 if [ "${1:-}" = "--install" ]; then  # needs root
     apt-get update
-    apt-get install -y cmake ninja-build ccache g++ git pkg-config g++-arm-linux-gnueabihf qemu-user \
+    apt-get install -y cmake ninja-build ccache g++ git ripgrep universal-ctags pkg-config g++-arm-linux-gnueabihf qemu-user \
         libasound2-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev
     exit 0
 fi
