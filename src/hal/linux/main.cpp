@@ -15,6 +15,7 @@
 #include "hal/AudioFallback.h"
 #include "hal/linux/AlsaBackend.h"
 #include "hal/linux/Card.h"
+#include "hal/linux/DeviceInfo.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
@@ -83,6 +84,7 @@ int Usage(FILE* out) {
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
+                 "  --settings FILE  the settings of the SETTINGS page (default /userdata/picosynth.conf)\n"
                  "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
                  "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
@@ -105,7 +107,7 @@ int main(int argc, char** argv) {
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
     bool continueLast = true;
-    std::string bundles = "/mnt/sd/BUNDLES";
+    std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -142,6 +144,8 @@ int main(int argc, char** argv) {
             projects = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
+        } else if (is("--settings") && i + 1 < argc) {
+            settings = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
@@ -204,6 +208,7 @@ int main(int argc, char** argv) {
     app->SetBundleFolder(bundles);
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
+    app->SetSettingsFile(settings);
     if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
@@ -213,7 +218,8 @@ int main(int argc, char** argv) {
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
     }
 
-    AlsaBackend alsa(card, unsigned(periods));
+    int wantedPeriods = app->WantedPeriods();
+    AlsaBackend alsa(card, unsigned(periods ? periods : wantedPeriods));
     LinuxNullAudioBackend silent;
     AudioFallback withCard(alsa, silent);
     AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : withCard;
@@ -240,12 +246,41 @@ int main(int argc, char** argv) {
     std::printf("Audio: %s\n", audio.Description());
     std::fflush(stdout);
 
+    DeviceStatus device;
+    std::snprintf(device.version, sizeof device.version, "%s", MONAD_VERSION);
+    std::snprintf(device.commit, sizeof device.commit, "%s", MONAD_COMMIT);
+    ProgramPath(device.program, sizeof device.program);
+    bool shown = false;
+
     int reported = 0;
     for (int round = 1; !g_stop; ++round) {
         if (!noAudio && withCard.Service()) {
             std::printf("Audio: %s\n", withCard.OnCard() ? alsa.Description() : "sound card lost, the song goes on silently");
             std::fflush(stdout);
         }
+        if (!noAudio && app->WantedPeriods() != wantedPeriods) {
+            wantedPeriods = app->WantedPeriods();
+            alsa.SetPeriods(unsigned(wantedPeriods));
+            withCard.Reopen();
+            std::printf("Audio: %s\n", withCard.Description());
+            std::fflush(stdout);
+        }
+        // Nothing is asked of the MK3 before somebody wants to see or change it.
+        const int backlight = app->WantedBacklight();
+        const bool showNow = app->DeviceShown();
+        if (mk3Usb && (showNow || backlight >= 0 || mk3Usb->Backlight() >= 0)) mk3Usb->SetBacklight(backlight);
+        if (showNow && (!shown || round % 4 == 0)) {
+            const bool onCard = !noAudio && withCard.OnCard();
+            std::snprintf(device.sound, sizeof device.sound, "%s", onCard ? alsa.CardId().c_str() : "");
+            device.periods = onCard ? int(alsa.Periods()) : -1;
+            device.setsBuffer = onCard;
+            device.dropouts = noAudio ? -1 : alsa.Xruns();
+            device.backlight = mk3Usb ? mk3Usb->Backlight() : -1;
+            device.freeMb = FreeMemoryMb();
+            CardSpace(projects, device.cardFree, device.cardSize);
+            app->SetDevice(device);
+        }
+        shown = showNow;
         if (web) web->SetStatus(app->AudioLoad(), audio.Description());
         const int dropouts = alsa.Xruns();
         if (round % 20 == 0 && dropouts != reported) {  // at most every 5 s

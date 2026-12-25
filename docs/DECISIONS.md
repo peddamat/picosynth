@@ -118,6 +118,13 @@ prevent it, and it can do damage.
 - **U-Boot has no prompt.** Without it no serial noise can stop the boot. What is given up is repair from the prompt, which
   `BOOT` with `RKDevTool` does as well.
 
+### Settings and shutdown (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **Pad sensitivity and `FIXED VEL` belong to the device**, not to a project or to one run of the program. So a new
+  start keeps them.
+- **The backlight does not go below 10 %**, because the way back is on the screen.
+- **A buffer that does not open falls back to the shortest one that does.** The setting stays as it was chosen.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the

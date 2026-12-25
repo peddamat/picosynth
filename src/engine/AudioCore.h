@@ -134,6 +134,7 @@ private:
     void Apply(const AudioEvent& event);
     void CompleteSwap(int trackIndex);
     void RenderPreview();
+    void AddTestTone();
     void CaptureScope(const float* block, size_t frames);
     void Publish();
     void PublishScope();
@@ -235,6 +236,7 @@ private:
     bool freezeKnob_ = false;
     Limiter limiter_;
     float outputMeter_[2] = {};
+    int toneFrames_ = 0, toneAt_ = 0;  // length of the test tone, 0 without one, and how far it is
     int meterClock_ = 0;
     bool metersShown_ = false;  // the snapshot holds a meter that is not zero
     std::atomic<uint32_t> seqStep_{0};

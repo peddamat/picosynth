@@ -87,6 +87,8 @@ Threads talk only through the types below. There is no mutex between any of thes
 | Input → UI | Atomics in `App::Model` | Knobs, view, track, modes |
 | Input → UI | `Snapshot`s `uiPattern_`, `uiBrain_`, `uiBank_`, `uiMacros_`, `uiSampler_` | Larger state |
 | Input → loader | Ring of requests, 16 | List, load, save, bundle |
+| Input → main | Atomics: `WantedPeriods`, `WantedBacklight`, `DeviceShown` | What the `SETTINGS` page wants from the sound card and the MK3 |
+| Main → UI | `Snapshot<DeviceStatus>` | How the device is doing, for the `SETTINGS` page |
 | Loader → input | Rings of results, `Snapshot<FileList>` | Loaded files, errors, file lists |
 
 ### SpscRing: every item arrives

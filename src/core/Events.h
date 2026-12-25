@@ -74,7 +74,8 @@ enum class Button : uint8_t {
     PageNext = 53,
     Action1 = 54, /* ..Action4 = Action1 + 3, the keys above the right screen. See ui/Actions.h */
     Action4 = 57,
-    Last = Action4  // WebMk3 accepts numbers up to here
+    Settings = 58,
+    Last = Settings  // WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.
@@ -101,7 +102,8 @@ struct AudioEvent {
         ModVibrato,  // value: 0..1
         PreviewStart,  // index: note. value: seconds until its NoteOff
         PreviewStop,
-        PreviewLevel
+        PreviewLevel,
+        TestTone  // value: seconds, the first half on the left and the second on the right
     };
     Type type;
     uint8_t track;

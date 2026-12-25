@@ -49,6 +49,16 @@ public:
     // saved.
     void SetCardCheck(bool (*onCard)(const std::string& folder)) { onCard_ = onCard; }
 
+    // Before Start only: reads the settings of the device from a file, and keeps them there. False if there is none that
+    // can be read, and then they are the defaults.
+    bool SetSettingsFile(const std::string& utf8);
+
+    // Main thread: what the settings ask of the sound card and the controller, and how these are.
+    int WantedPeriods() const { return model_.periods.load(std::memory_order_relaxed); }
+    int WantedBacklight() const { return model_.backlight.load(std::memory_order_relaxed); }
+    bool DeviceShown() const;  // SETTINGS is open, so SetDevice is worth the work
+    void SetDevice(const DeviceStatus& status);
+
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
     bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
 
@@ -110,6 +120,11 @@ private:
         std::atomic<float> trim[kNumTracks];  // dB
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
+        std::atomic<int> settingsPage{0};
+        std::atomic<int> periods{0}, backlight{-1};  // DeviceSettings
+        // From the main thread.
+        std::atomic<int> deviceBacklight{-1};
+        std::atomic<bool> setsBuffer{false};
         std::atomic<bool> perform{false}, performHeld{false};
         std::atomic<uint16_t> padsHeld{0};
         std::atomic<uint32_t> taps{0};
@@ -247,6 +262,13 @@ private:
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
     void NewProject();
     void ServiceRecovery();
+    // SETTINGS, see SettingsPage.cpp.
+    DeviceSettings SettingsNow() const;
+    void ApplySettings(const DeviceSettings& settings);
+    void ServiceSettings();
+    void SelectSettingsPage(int direction);
+    void TurnSettingsKnob(int slot, float change);
+    void SettingsAction(Action action);
     std::unique_ptr<Recovery> MakeRecovery() const;
     void StartUnnamed(const ProjectData& project, ProjectState::Status status);
     const char* VersionsName() const;
@@ -413,6 +435,13 @@ private:
         std::unique_ptr<unsigned char[]> seen, now;  // a ProjectData each, to compare byte by byte
     };
     RecoveryState recovery_;
+    bool keepSettings_ = false;
+    DeviceSettings settingsKept_, settingsSeen_;  // in the file, and at the last look
+    std::chrono::steady_clock::time_point settingsChanged_{};
+    float settingsTurn_ = 0.0f;  // movement of a knob that has not made a full step yet
+    int settingsTurnSlot_ = -1;
+    int tones_ = 0;  // how often TEST TONE was used, for the tests
+    Snapshot<DeviceStatus> uiDevice_;
     char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
     std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
     std::chrono::steady_clock::time_point versionsCompared_{};

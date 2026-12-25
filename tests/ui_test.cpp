@@ -188,7 +188,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 else
                     SetLock(st, slot, float(random(256)) / 255.0f);
             }
-            switch (random(51)) {
+            switch (random(52)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -256,7 +256,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::NoCard) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(kNumOverlays));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -438,6 +438,40 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
                 case 40:
                 case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
+                case 51: {
+                    DeviceState& d = s.device;
+                    const DeviceState before = d;
+                    d.page = DevicePage(random(int(DevicePage::Count)));
+                    d.settings.periods = random(2) ? 0 : 2 + random(3);
+                    d.settings.backlight = random(3) == 0 ? -1 : random(101);
+                    d.settings.sensitivity = random(101);
+                    d.settings.fixedVelocity = 13 + random(115);
+                    d.load = random(101);
+                    std::snprintf(d.status.sound, sizeof d.status.sound, random(4) ? "CARD%d" : "", random(100));
+                    d.status.periods = random(5) - 1;
+                    d.status.setsBuffer = random(2) == 1;
+                    d.status.dropouts = random(20) - 1;
+                    d.status.backlight = random(102) - 1;
+                    d.status.freeMb = random(60) - 1;
+                    d.status.cardSize = random(4) == 0 ? -1 : int64_t(1 + random(200)) * 1000000000;
+                    d.status.cardFree = d.status.cardSize * random(101) / 100;
+                    std::snprintf(d.status.version, sizeof d.status.version, "1.%d", random(10));
+                    std::snprintf(d.status.commit, sizeof d.status.commit, "%d", random(30000));
+                    std::snprintf(d.status.program, sizeof d.status.program, "/usr/bin/a-long-path/monad-pico%d", random(30000));
+                    if (random(3) == 0) break;
+                    // Only one of these, because the others would hide that a key lacks it.
+                    const DeviceState all = d;
+                    d = before;
+                    switch (random(6)) {
+                        case 0: d.page = all.page; break;
+                        case 1: d.settings = all.settings; break;
+                        case 2: d.load = all.load; break;
+                        case 3: d.status.dropouts = all.status.dropouts; break;
+                        case 4: d.status.freeMb = all.status.freeMb; break;
+                        default: d.status = all.status; break;
+                    }
+                    break;
+                }
                 case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
                 case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
@@ -727,6 +761,20 @@ static void WritePictures(const std::string& folder) {
         g_sampler.project.missing = 0;
         m = {};
         s.track = track, s.view = View::Sound;
+    }
+    s.overlay = Overlay::Settings;
+    std::snprintf(s.device.status.sound, sizeof s.device.status.sound, "Maschine MK3");
+    std::snprintf(s.device.status.version, sizeof s.device.status.version, "0.9.0");
+    std::snprintf(s.device.status.commit, sizeof s.device.status.commit, "c8da1e9");
+    std::snprintf(s.device.status.program, sizeof s.device.status.program, "/usr/bin/monad-pico");
+    s.device.status.periods = 2, s.device.status.setsBuffer = true, s.device.status.dropouts = 0;
+    s.device.status.backlight = 80, s.device.status.freeMb = 11, s.device.load = 34;
+    s.device.status.cardSize = 127900000000, s.device.status.cardFree = 3100000000;
+    for (int page = 0; page < int(DevicePage::Count); ++page) {
+        s.device.page = DevicePage(page);
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/settings" + std::to_string(page) + "_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/settings" + std::to_string(page) + "_right.ppm", panel.screens[1]);
     }
     s.overlay = Overlay::NoCard;
     CHECK(ui.Render(s, panel));

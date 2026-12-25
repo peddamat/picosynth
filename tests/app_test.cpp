@@ -16,6 +16,7 @@
 
 #include "MakeSoundFont.h"
 #include "app/App.h"
+#include "app/DeviceSettings.h"
 #include "check.h"
 #include "hal/AudioFallback.h"
 #include "hal/Lights.h"
@@ -26,6 +27,17 @@
 #include "ui/SnapshotView.h"
 
 using namespace monad;
+
+// On Windows a virus scanner or the indexer may still have a file open that was just written.
+static void RemoveFolder(const std::filesystem::path& folder) {
+    std::error_code error;
+    for (int i = 0; i < 100; ++i) {
+        std::filesystem::remove_all(folder, error);
+        if (!error) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK(false, "cannot remove %s: %s", folder.u8string().c_str(), error.message().c_str());
+}
 
 struct ScriptedMk3 final : Mk3Backend {
     std::atomic<int> step{0}, blits{0}, view{-1}, track{-1}, muted{-1};
@@ -75,6 +87,7 @@ struct QueueMk3 final : Mk3Backend {
         events.push_back({type, uint8_t(index), value});
     }
     void Press(Button b) { Push(InputEvent::Type::Button, int(b), 1.0f); }
+    void Turn(int knob, float change) { Push(InputEvent::Type::EncoderTurn, knob, change); }
     // For MUTE and SOLO, which change the selected track when they are let go.
     void Tap(Button b) {
         Press(b);
@@ -140,7 +153,7 @@ static void TestSampler() {
     // Several builds may run their tests at the same time, so each run needs its own folder.
     const std::filesystem::path folder =
         std::filesystem::temp_directory_path() / ("monad_app_test_" + std::to_string(std::random_device()()));
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
     std::filesystem::create_directories(folder);
     constexpr uint32_t kFrames = 480000;
     WriteLevelWav(folder / "1_up.wav", 12000, kFrames);
@@ -200,7 +213,7 @@ static void TestSampler() {
     running = false;
     audio.join();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Hears files in the browser before they are on a track, with too little RAM for two files.
@@ -279,7 +292,7 @@ static void TestBrowser() {
     running = false;
     audio.join();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Sets up two tracks, saves them, changes them, and gets them back. Then again in a new App.
@@ -417,7 +430,7 @@ static void TestProjects() {
         running = false;
         audio.join();
     }
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Saving a project that a later version wrote must not touch its file.
@@ -477,7 +490,7 @@ static void TestNewerProject() {
     app->Stop();
     running = false;
     audio.join();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // The trim comes with a project, is saved with it, and goes when ENGINE takes the sound away.
@@ -538,7 +551,7 @@ static void TestTrim() {
     app->Stop();
     running = false;
     audio.join();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // A project whose samples were moved or replaced: what it plays, what it saves, and that this alone is no
@@ -633,7 +646,7 @@ static void TestProjectSamples() {
             return true;
         });
     });
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // The last song opens at the start with a renamed, a replaced and a lost file. The page offers what looks alike,
@@ -719,6 +732,9 @@ static void TestMissingFiles() {
         waitFor("the file page", pageIs(Overlay::File));
         shifted(Button::NavPush);  // saves as new
         waitFor(name, [&] { return fs::exists(projects / name); });
+        // The keys of the page do nothing until the app has heard of it.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         return textOf(projects / name);
     };
 
@@ -796,7 +812,7 @@ static void TestMissingFiles() {
     app->Stop();
     running = false;
     audio.join();
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // NOTE on the SEQ view sets the length of the selected step's note, and leaves the tempo alone.
@@ -863,7 +879,7 @@ static void TestNoteLength() {
     const SeqStep* steps = p->tracks[0].patterns[0].steps;
     CHECK(steps[0].gate == 24 && steps[1].gate == kMaxGate && p->bpm == 97.0f, "%d %d", int(steps[0].gate), int(steps[1].gate));
     in.close();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Two scenes of one bar each, the first with a note in the middle, the second with one on its first step. If the switch
@@ -965,7 +981,7 @@ static void TestPages() {
     running = false;
     audio.join();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 static bool SameStep(const SeqStep& a, const SeqStep& b) {
@@ -1077,7 +1093,7 @@ static void TestRecordAndDouble() {
     running = false;
     audio.join();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // What SHIFT + pad 1 takes back belongs to one pattern slot, and must not end up in another.
@@ -1162,7 +1178,7 @@ static void TestUndo() {
     waitFor("nothing on track 2", [&] { return mk3.track == 1 && mk3.knob[3] < 0.5f; });
     app->Stop();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 static void TestSceneChain() {
@@ -1219,7 +1235,7 @@ static void TestSceneChain() {
         const int steps = expected[i] - expected[0], frames = onsets[size_t(i)] - onsets[0];
         CHECK(std::abs(frames - steps * kStep) < 300, "note %d came after %.2f steps, not %d", i + 1, double(frames) / kStep, steps);
     }
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Stores three scenes, plays them as a song, and gets the same after saving and loading.
@@ -1383,7 +1399,7 @@ static void TestStoreScenes() {
     CHECK(p->activeScene == 0 && p->tracks[0].activePattern == 1);
     for (int i = 0; i < kPatternSlots; ++i)
         CHECK(TrackPatternHasSteps(p->tracks[0].patterns[i]) == (i < 3), "pattern %d", i + 1);
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Makes a bundle with DUPLICATE in the FILE screen, and opens it where neither the project nor its sample exists.
@@ -1465,7 +1481,7 @@ static void TestBundle() {
         running = false;
         audio.join();
     }
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Records knobs into the steps, erases them, and looks at the result in saved projects.
@@ -1601,7 +1617,7 @@ static void TestAutomation() {
     running = false;
     audio.join();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // ENGINE brings its own knob positions. A lock that ends must go back to those, not to the ones from before.
@@ -1770,7 +1786,7 @@ static void TestMacros() {
     running = false;
     audio.join();
     app.reset();
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Tap, hold and SHIFT on PERFORM, and pads that outlive it.
@@ -1969,6 +1985,10 @@ struct AppProbe {
                 m.snapshotRowTrack.store(track, relaxed);
             }
         }
+        if (s.overlay == Overlay::Settings && s.variant == 1) {  // in the middle of the list, with something to undo
+            m.settingsPage.store(int(DevicePage::Pads), relaxed);
+            m.padSensitivity.store(0.3f, relaxed);
+        }
         if (s.overlay == Overlay::Versions && s.variant == 1) {
             app->versions_ = std::make_unique<ProjectVersions>();
             app->versions_->saves[0] = {LoadError::None, std::make_unique<ProjectData>()};
@@ -2052,7 +2072,7 @@ struct AppProbe {
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
-            a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
+            m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
         // What LOCK has kept.
         float kept = 0.0f;
         for (int t = 0; t < kNumTracks; ++t)
@@ -3896,7 +3916,7 @@ static void TestActionKeys() {
     waitFor("the opened project", [&] { return mk3.engine == int(EngineId::DaisyVa); });
     app->Stop();
     app.reset();
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // What the VERSIONS page says about one change at a time.
@@ -4115,7 +4135,7 @@ static void TestContinue() {
         settle();
         CHECK(mk3.engine == int(EngineId::Sampler) && mk3.overlay == int(Overlay::None), "--wav");
     }, true, true);
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Letters from the pads as on an old phone, and from the knobs. No pad plays a note or changes a step.
@@ -4308,7 +4328,7 @@ static void TestNames() {
     waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
     app->Stop();
     app.reset();
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // Unsaved work comes back after the program ended without SAVE, in whatever way it ended.
@@ -4354,7 +4374,7 @@ static void TestRecovery() {
         running = false;
         audio.join();
         if (powerCut) {
-            fs::remove_all(folder);
+            RemoveFolder(folder);
             fs::rename(asItWas, folder);
         }
     };
@@ -4463,7 +4483,7 @@ static void TestRecovery() {
     for (const char* name : {".recovery", ".recovery.1", ".recovery.2"}) fs::remove(folder / name);
     session([&](QueueMk3& mk3, auto& waitFor) { waitFor("the last project", [&] { return mk3.muted == 5; }); });
     CHECK(textOf(folder / ".recovery.bad") == other && textOf(folder / "PROJECT_001.monad") == second);
-    fs::remove_all(folder);
+    RemoveFolder(folder);
 }
 
 // The folder for projects is not on a card: a page says so, and nothing is written.
@@ -4504,14 +4524,100 @@ static void TestNoCard() {
         CHECK(AppProbe::StatusOf(*app) == (card ? ProjectState::Status::Saved : ProjectState::Status::Error));
         CHECK(fs::exists(folder) == card, "nothing may be written without a card");
     }
-    fs::remove_all(folder);
+    RemoveFolder(folder);
+}
+
+// SETTINGS: the knobs, what the main thread sees of them, and the file.
+static void TestSettings() {
+    namespace fs = std::filesystem;
+    DeviceSettings s, read;
+    s.periods = 3, s.backlight = 40, s.sensitivity = 20, s.fixedVelocity = 64;
+    const std::string text = WriteDeviceSettings(s);
+    CHECK(ReadDeviceSettings(text, read) && read == s);
+    CHECK(ReadDeviceSettings("monad-settings 1\nbuffer 2\nfrom_later 7\nend\n", read) && read.periods == 2 && read.backlight == -1);
+    for (const std::string& bad : {std::string(), text.substr(0, text.size() / 2), text.substr(0, text.size() - 4),
+                                   std::string("monad-settings 1\nbuffer 9\nend\n"), std::string("monad-settings 1\nbuffer\nend\n"),
+                                   std::string("monad-settings 1\nbuffer 2 3\nend\n"), std::string("something else\nend\n")}) {
+        read = s;
+        CHECK(!ReadDeviceSettings(bad, read) && read == DeviceSettings{}, "%s", bad.c_str());
+    }
+
+    const fs::path folder = fs::temp_directory_path() / ("monad_settings_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    const std::string file = (folder / "picosynth.conf").u8string();
+    const int action = int(Button::Action1);
+    {
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        CHECK(!app->SetSettingsFile(file), "there is none yet");
+        app->SetProjectFolder((folder / "projects").u8string());
+        app->SetCardCheck([](const std::string&) { return false; });  // the settings are not on the card
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "timed out: %s", what);
+        };
+        waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
+        mk3.Press(Button::Play);
+        CHECK(!app->DeviceShown());
+        mk3.Press(Button::Settings);
+        waitFor("the page", [&] { return app->DeviceShown() && mk3.overlay == int(Overlay::Settings); });
+        waitFor("DEFAULTS has nothing to do", [&] { return mk3.key[1] == ActionKey::Off; });
+
+        // Without a sound card or backlight that can be set, their knobs do nothing.
+        mk3.Turn(4, 0.5f);
+        mk3.Tap(Button::OctaveDown);
+        mk3.Turn(4, 0.5f);
+        mk3.Turn(0, -0.05f);
+        mk3.Press(Button(int(Button::Track1) + 1));
+        waitFor("all of that", [&] { return mk3.track == 1; });
+        DeviceStatus device;
+        device.setsBuffer = true;
+        device.backlight = 70;
+        app->SetDevice(device);
+        CHECK(app->WantedPeriods() == 0 && app->WantedBacklight() == -1);
+        mk3.Turn(4, 0.1f);
+        waitFor("the buffer", [&] { return app->WantedPeriods() == 2; });
+        mk3.Turn(4, 0.9f);
+        waitFor("the longest", [&] { return app->WantedPeriods() == kMaxPeriods; });
+        mk3.Turn(0, 0.05f);
+        mk3.Turn(4, -0.105f);
+        waitFor("the backlight goes on from where it is", [&] { return app->WantedBacklight() == 60; });
+        mk3.Turn(4, -1.0f);
+        waitFor("never dark", [&] { return app->WantedBacklight() == kMinBacklight; });
+        waitFor("DEFAULTS", [&] { return mk3.key[1] == ActionKey::Ready; });
+        app->Stop();
+    }
+    CHECK(LoadDeviceSettings(file, read) && read.periods == kMaxPeriods && read.backlight == kMinBacklight);
+    CHECK(!fs::exists(folder / "projects"));
+    {
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        CHECK(app->SetSettingsFile(file) && app->WantedPeriods() == kMaxPeriods && app->WantedBacklight() == kMinBacklight);
+        app->SetProjectFolder((folder / "projects").u8string());
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "timed out: %s", what);
+        };
+        mk3.Press(Button::Settings);
+        waitFor("DEFAULTS", [&] { return mk3.overlay == int(Overlay::Settings) && mk3.key[1] == ActionKey::Ready; });
+        mk3.Press(Button(action + 1));
+        waitFor("the defaults", [&] { return app->WantedPeriods() == 0 && app->WantedBacklight() == -1; });
+        // Written while it runs, not only at the end.
+        waitFor("the file", [&] { return LoadDeviceSettings(file, read) && read == DeviceSettings{}; });
+        mk3.Press(Button(action + 3));
+        waitFor("DONE", [&] { return mk3.overlay == int(Overlay::None); });
+        app->Stop();
+    }
+    RemoveFolder(folder);
 }
 
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::NoCard); ++o)
+        for (int o = 1; o < kNumOverlays; ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -4551,7 +4657,7 @@ static void TestLights() {
     AppProbe::TestKnobTap(folder.u8string());
     AppProbe::TestAutomationPage(folder.u8string());
     AppProbe::TestShiftPage(folder.u8string());
-    std::filesystem::remove_all(folder);
+    RemoveFolder(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {
         bool lit = false, works = false;
@@ -4649,6 +4755,17 @@ static void TestAudioFallback() {
         CHECK(!audio.Service() && !audio.OnCard() && silent.on);
         card.opens = true;
         CHECK(audio.Service() && audio.OnCard() && card.on && !silent.on);
+        // With other settings. If those do not open, the song goes on silently.
+        const int starts = card.starts;
+        audio.Reopen();
+        CHECK(audio.OnCard() && card.on && card.starts == starts + 1);
+        card.opens = false;
+        audio.Reopen();
+        CHECK(!audio.OnCard() && silent.on && !card.on);
+        audio.Reopen();
+        CHECK(card.starts == starts + 2 && silent.on);
+        card.opens = true;
+        CHECK(audio.Service() && audio.OnCard());
         audio.Stop();
         CHECK(running == 0);
     }
@@ -4673,7 +4790,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
-        {"recovery", TestRecovery}, {"no card", TestNoCard}};
+        {"settings", TestSettings}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
     for (const auto& test : tests) {
         if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();
