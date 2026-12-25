@@ -188,6 +188,30 @@ The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB 
   0.13 s, MK3 found after 0.7 s, device after 0.14 s, no kernel errors. `monad-pico --mk3` ran normally afterwards.
   Not measured with a PC yet.
 
+### Serial console over the network
+
+On the owner's bench an ESP-01 is wired to `UART2` and serves the console as raw TCP:
+
+```
+nc 192.168.1.112 6638
+```
+
+Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-stream-server`). Signals: Luckfox pin 4
+(`UART2_TX`) to ESP `GPIO3` (RX), pin 5 (`UART2_RX`) to ESP `GPIO1` (TX), and pin 2 to ESP GND.
+
+- **Log in as `root` / `luckfox`, and type `exit` when done.** The board cannot tell that a TCP client has gone, so a
+  session left open stays logged in, and the next one to connect gets a root shell. The bridge asks for no password.
+  `image/overlay/etc/profile.d/console-timeout.sh` logs an idle console out after 10 minutes. An image built before
+  25 December 2026 does not have it.
+- It is a console only. No `scp`, ADB or web controller goes through it, and `RKDevTool` still needs the USB cable.
+- Small files can go through it, such as a new `monad-pico`. A 200 KB test file arrived intact (SHA-256) at about
+  11 KB/s (25 December 2026), sent as gzip and base64:
+  `stty -echo; head -n LINES | base64 -d | gzip -d > FILE; stty echo; sha256sum FILE`, then the base64 text, where
+  `LINES` is its number of lines. A 2.9 MB `monad-pico` would take about 3 minutes.
+- To try a new build: send it to `/root/monad-pico.new` and compare the checksum, run
+  `/etc/init.d/S99picosynth stop`, keep the old `/root/monad-pico` as a backup, move the new one into its place,
+  `chmod +x` it and run `/etc/init.d/S99picosynth start`.
+
 ### SDK defaults that must change for the product (Milestone 6a)
 
 From `LuckfoxTECH/luckfox-pico` (pinned commit `824b817f`), board config
