@@ -680,3 +680,15 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **The DX7 list shows one bank at a time** below the factory voices, because only the bank of the highlighted voice is
   in RAM. Scrolling past its last voice loads the next one.
 - **A sound that is only tried out is not saved.** The project gets the sound that was kept.
+
+## Saved sounds (Milestone 10i): decided overnight, not yet reviewed by the owner
+
+25 December 2026.
+
+- **All saved sounds are in one file, `SOUNDS/mine.sounds`,** in the format of the factory sounds. One write keeps it
+  whole, and it can be copied to another card or edited on a PC.
+- **A saved sound may not have the name of a factory sound of its engine.** A name that is already saved is replaced
+  after a second `OK`.
+- **`FAVOURITE` is only for factory sounds.** Saved sounds are on `MINE` anyway, and a voice of a `.syx` bank has to be
+  saved to be kept.
+- **A `mine.sounds` with something this version does not know is not written over.**

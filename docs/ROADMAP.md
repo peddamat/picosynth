@@ -22,7 +22,7 @@ Each task should keep all tests passing and add tests of its own.
 | 7. Tracker synth engines | Number kept free for them | A plan | Not started, needs a plan |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
-| 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a to 10g done |
+| 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a to 10g and 10i done |
 | 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done**, 11a to 11m of `UI_PLAN.md`, all merged. To be tried on the MK3 (section 5 there) |
 
 ## What is next
