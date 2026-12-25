@@ -598,6 +598,28 @@ static void TestSixOpNames() {
     }
 }
 
+// CHIPTUNE notes end: by themselves after DECAY, and with HOLD when they are let go.
+static void TestChiptuneEnds() {
+    const float chiptune = 7.0f / 23.0f;
+    for (float decay : {0.0f, 0.3f, 1.0f}) {
+        for (float timbre : {0.1f, 0.5f, 0.9f}) {
+            Core c = std::make_unique<AudioCore>();
+            const float params[kNumParams] = {chiptune, 0.4f, timbre, 0.4f, 1.0f, 0.0f, decay, 0.0f};
+            CHECK(c->SwapEngine(0, EngineId::Plaits, params));
+            for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+            Render(*c, 4800);
+            Note(*c, 0, 48, true);
+            const double played = Rms(Render(*c, 4800));
+            CHECK(played > 0.01, "decay %.1f is silent", double(decay));
+            const double later = Rms(Render(*c, 4800));
+            if (decay == 1.0f) CHECK(later > 0.3 * played, "HOLD must sustain");
+            Note(*c, 0, 48, false);
+            Render(*c, 96000);
+            CHECK(Rms(Render(*c, 4800)) < 0.001, "decay %.1f timbre %.1f still sounds", double(decay), double(timbre));
+        }
+    }
+}
+
 static void TestDaisyDrum() {
     auto makeDrum = []() {
         Core c = std::make_unique<AudioCore>();
@@ -2126,6 +2148,7 @@ int main() {
     TestEngineSwapThreaded();
     TestPlaits();
     TestSixOpNames();
+    TestChiptuneEnds();
     TestDaisyDrum();
     TestDx7();
     TestSequencer();

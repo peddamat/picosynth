@@ -16,6 +16,21 @@ namespace {
 constexpr float kSilence = 0.0001f;  // -80 dB
 constexpr int kMinActiveBlocks = 24; // clears Plaits' 5-block trigger delay before silence check
 constexpr int kSilentHoldBlocks = 150;  // ~50 ms of silence before marking voice idle
+constexpr int kChiptuneModel = 7;
+constexpr float kChiptuneRelease = 0.1f;  // seconds to fall by 60 dB after a held note is let go
+
+// CHIPTUNE has its own envelope instead of the low-pass gate, and takes its speed from the amount of TIMBRE
+// modulation: per sample it falls by 2 * shape * 2^(5 * shape) / 48000. This gives the shape that falls by
+// 60 dB in the given time. Left at 0, a note never ends.
+float ChiptuneShape(float seconds) {
+    const float target = 3.4539f / seconds;  // shape * 2^(5 * shape)
+    float low = 0.0f, high = 2.0f;
+    for (int i = 0; i < 20; ++i) {
+        const float mid = 0.5f * (low + high);
+        (mid * std::exp2(5.0f * mid) < target ? low : high) = mid;
+    }
+    return high;
+}
 }  // namespace
 
 // The patches are packed as in a DX7 bank dump, with the name in the last ten bytes. The patch that
@@ -131,6 +146,16 @@ void PlaitsVoice::Process(float* out, size_t frames) {
         mod_.level_patched = false;
         mod_.level = 0.0f;
         patch_.decay = released_ ? std::fmin(decay_, 0.25f) : decay_;
+    }
+
+    // Only for CHIPTUNE: for the other models this amount would sweep TIMBRE at every note.
+    patch_.timbre_modulation_amount = 0.0f;
+    if (patch_.engine == kChiptuneModel) {
+        if (released_)
+            patch_.timbre_modulation_amount = ChiptuneShape(hold ? kChiptuneRelease
+                                                                 : std::min(kChiptuneRelease, DecaySeconds(decay_)));
+        else if (!hold)
+            patch_.timbre_modulation_amount = ChiptuneShape(DecaySeconds(decay_));
     }
 
     voice_.Render(patch_, mod_, frames_, frames);

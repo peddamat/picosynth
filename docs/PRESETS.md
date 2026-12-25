@@ -137,8 +137,9 @@ does not know everything in it, and saves a new file.
    and open hi-hat had the same kind of fault and are now Plaits' too. The snare is unchanged: its filter values look
    doubtful in the same way, but this has not been looked into.
 5. **10e. Done** (25 December 2026). Names of the `6-OP` patches, on the `HARMONICS` knob.
-6. **10f.** End Plaits `CHIPTUNE` notes. In a trial rendering all 24 settings tried still sounded 3 s after release.
-   From reading the code, the wrapper leaves the envelope amount at 0. Reproduce it first.
+6. **10f. Done** (25 December 2026). Plaits `CHIPTUNE` notes ended neither by themselves nor when let go: the wrapper
+   left the speed of the model's own envelope at 0. It now follows `DECAY`, with a short release. Existing songs that
+   use `CHIPTUNE` sound different. **Not yet heard.**
 7. **10g.** Upgrade `DAISY VA` (below).
 8. **10h.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
    them to WAV files, and the texts for the 24 Plaits models. Claude writes and measures the sounds, but cannot hear
