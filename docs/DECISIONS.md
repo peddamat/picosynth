@@ -112,8 +112,8 @@ prevent it, and it can do damage.
   0.7 s after the change (24 December 2026). With a computer it has not been tried, and everything else depends on it.
 - **All USB functions at once.** Network, sound, MIDI and ADB share the controller's endpoints, and all three systems have
   to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
-- **Replacing controller and sound card while the program runs.** `--auto` chooses once at the start, and `App` keeps one
-  `Mk3Backend` for its whole life. Today a lost MK3 needs a restart.
+- **Replacing controller and sound card while the program runs.** An MK3 that was unplugged comes back without a restart
+  (PR #62, tried on the MK3). Still missing: `--auto` chooses between MK3 and web page once, at the start.
 - **`WebMk3` has to check the `Origin` of a connection.** It accepts any now, so a web site open in the computer's browser
   could control the groovebox, and with file access also reach the card.
 
