@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "engine/Params.h"
+#include "plaits/resources.h"
 #include "stmlib/utils/buffer_allocator.h"
 
 namespace monad {
@@ -16,6 +17,23 @@ constexpr float kSilence = 0.0001f;  // -80 dB
 constexpr int kMinActiveBlocks = 24; // clears Plaits' 5-block trigger delay before silence check
 constexpr int kSilentHoldBlocks = 150;  // ~50 ms of silence before marking voice idle
 }  // namespace
+
+// The patches are packed as in a DX7 bank dump, with the name in the last ten bytes. The patch that
+// HARMONICS picks is found the way SixOpEngine does it (without its hysteresis).
+bool SixOpPatchName(int model, float harmonics, char name[11]) {
+    constexpr int kFirstModel = 2, kModels = 3, kPatchBytes = 128, kNameAt = 118;
+    if (model < kFirstModel || model >= kFirstModel + kModels) return false;
+    const int patch = std::min(kSixOpPatches - 1, std::max(0, int(harmonics * 1.02f * float(kSixOpPatches))));
+    const uint8_t* bytes = plaits::fm_patches_table[model - kFirstModel] + patch * kPatchBytes + kNameAt;
+    int length = 0;
+    for (int i = 0; i < 10; ++i) {
+        const char c = char(bytes[i] & 0x7f);
+        name[i] = c >= 32 && c < 127 ? c : ' ';
+        if (name[i] != ' ') length = i + 1;
+    }
+    name[length] = 0;
+    return true;
+}
 
 void PlaitsVoice::Init(float) {
     std::memset(memory_, 0, sizeof memory_);

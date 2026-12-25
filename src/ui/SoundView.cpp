@@ -92,6 +92,10 @@ Knob KnobOf(const UiState& s, int slot) {
         FormatFontParam(s.sampler->font, slot, s.params, k.text, sizeof k.text);
     else
         FormatParam(s.engine, slot, s.params[slot], k.text, sizeof k.text);
+    char patch[11];
+    if (s.engine == EngineId::Plaits && slot == 1 &&
+        SixOpPatchName(PlaitsModelIndex(s.params[0]), s.params[1], patch))
+        std::snprintf(k.text, sizeof k.text, "%s", patch);
     // The name of the knob already says what is counted.
     if (s.engine == EngineId::MsfaDx7 && slot == 0) std::snprintf(k.text, sizeof k.text, "%d", Dx7AlgoIndex(s.params[0]) + 1);
     if (s.engine == EngineId::MsfaDx7 && slot == 3) std::snprintf(k.text, sizeof k.text, "%d", Dx7FeedbackIndex(s.params[3]));
