@@ -110,6 +110,8 @@ int PumpSource(float value01);  // a track, 0..7
 float PumpReleaseSeconds(float value01);  // 50 ms .. 1 s
 float PumpCurve(float phase01);  // 1 right after the note, 0 when the release is over
 bool IsDrumSound(EngineId engine, const float params[kNumParams]);
+// Its notes are pitches. Those of drums and of a sliced sample choose a sound, so they must stay as they are.
+bool FollowsKey(EngineId engine, const float params[kNumParams]);
 
 float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 

@@ -522,12 +522,15 @@ static void TestNoHeap() {
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
+            st.trick = StepTrick(i / 16 % int(StepTrick::Count));
             ClearLocks(st);
             for (int l = (i / 16) & 7; l > 0; --l) SetLock(st, (i / 16 + l * 3) % kNumLockSlots, float((i * 13) & 255) / 255.0f);
             pat.repeat.enabled = ((i / 16) & 1) != 0;
             pat.repeat.track = 0;
             pat.repeat.noteCount = 1;
             pat.repeat.notes[0] = 48;
+            pat.repeat.arp.on = ((i / 16) & 2) != 0;
+            pat.repeat.arp.order = ArpOrder(i / 16 % int(ArpOrder::Count));
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
@@ -1006,7 +1009,7 @@ static bool SameStep(const SeqStep& a, const SeqStep& b) {
         if (!x != !y || (x && x->value != y->value)) return false;
     }
     return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
-           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
 }
 
 static void TestDoublePattern() {
@@ -1181,6 +1184,225 @@ static void TestSequencer() {
     CHECK(a == b && b == d, "sequencer audio must not depend on sound-card period size");
 }
 
+// Tracks that follow change to the next key exactly on its step. A note that started before ends as it began.
+static void TestFollow() {
+    Sequencer seq;
+    PatternState pat;
+    pat.playing = true;
+    for (int t : {0, 1})
+        for (int s : {3, 4}) {
+            pat.tracks[t].steps[s].active = true;
+            pat.tracks[t].steps[s].note = 48;
+            pat.tracks[t].steps[s].gate = 16;
+        }
+    pat.brain = {0x02, {0, ScaleId::Minor, 0}, {0, ScaleId::Minor, 3}, 4};
+    std::vector<int> played[2];
+    for (int i = 0; i < 3000; ++i)
+        seq.AdvanceBlock(pat, kControlFrames,
+                         [&](const Sequencer::Trigger& tr) { played[tr.track].push_back(tr.noteOn ? tr.note : -tr.note); });
+    CHECK((played[0] == std::vector<int>{48, -48, 48, -48}));
+    CHECK((played[1] == std::vector<int>{48, -48, 53, -53}));
+}
+
+static void TestTricks() {
+    SeqTrackPattern trk{};
+    trk.length = 8;
+    for (int s = 0; s < 8; ++s) trk.steps[s].active = true, trk.steps[s].note = uint8_t(40 + s), trk.steps[s].gate = 4;
+    struct Hit {
+        int note;
+        float velocity;
+        bool operator==(const Hit& o) const { return note == o.note; }
+    };
+    const auto play = [&](const SeqTrackPattern& pattern, int count, BrainKey key = {}) {
+        Sequencer seq;
+        PatternState pat;
+        pat.playing = true;
+        pat.bpm = 120.0f;
+        pat.tracks[2] = pattern;
+        pat.brain.key = key;
+        std::vector<Hit> hits;
+        int shown = 0;
+        while (int(hits.size()) < count) {
+            const size_t before = hits.size();
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 2) hits.push_back({tr.note, tr.velocity});
+            });
+            if (hits.size() > before && pattern.steps[0].trick == StepTrick::None && key.root == 0) {
+                shown = int(seq.StepCount() % 8) + seq.Shift(2);
+                CHECK(hits.back().note == 40 + shown, "the screen shows step %d, note %d plays", shown, hits.back().note);
+            }
+        }
+        return hits;
+    };
+    const auto notes = [&](StepTrick trick, int at, int count) {
+        SeqTrackPattern pattern = trk;
+        pattern.steps[at].trick = trick;
+        std::vector<int> out;
+        for (const Hit& hit : play(pattern, count)) out.push_back(hit.note - 40);
+        return out;
+    };
+    CHECK((notes(StepTrick::None, 2, 10) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1}));
+    // Eight steps later everything starts again, in time with the other tracks.
+    CHECK((notes(StepTrick::SkipNext, 2, 10) == std::vector<int>{0, 1, 2, 4, 5, 6, 7, 0, 0, 1}));
+    CHECK((notes(StepTrick::ToStart, 2, 10) == std::vector<int>{0, 1, 2, 0, 1, 2, 0, 1, 0, 1}));
+    CHECK((notes(StepTrick::TurnBack, 2, 10) == std::vector<int>{0, 1, 2, 1, 0, 7, 6, 5, 0, 1}));
+
+    // The random ones, all on step 1 of a one-step pattern.
+    SeqTrackPattern one{};
+    one.length = 1;
+    one.steps[0].active = true;
+    one.steps[0].note = 60;
+    one.steps[0].velocity = 100;
+    one.steps[0].gate = 4;
+    one.steps[0].trick = StepTrick::Octave;
+    int counts[3] = {};
+    for (const Hit& hit : play(one, 300)) {
+        CHECK(hit.note == 48 || hit.note == 60 || hit.note == 72);
+        ++counts[hit.note / 12 - 4];
+    }
+    for (int count : counts) CHECK(count > 60, "%d", count);
+    one.steps[0].trick = StepTrick::InKey;
+    std::vector<int> seen;
+    for (const Hit& hit : play(one, 200, {2, ScaleId::Minor, 0})) {
+        CHECK(QuantizeToScale(uint8_t(hit.note), 2, ScaleId::Minor) == hit.note && std::abs(hit.note - 60) < 12, "%d", hit.note);
+        if (std::find(seen.begin(), seen.end(), hit.note) == seen.end()) seen.push_back(hit.note);
+    }
+    CHECK(seen.size() == 7, "%d different notes", int(seen.size()));
+    one.steps[0].trick = StepTrick::Loudness;
+    float softest = 1.0f, loudest = 0.0f;
+    for (const Hit& hit : play(one, 200, {1, ScaleId::Minor, 0})) {
+        CHECK(hit.note == 60);
+        softest = std::min(softest, hit.velocity), loudest = std::max(loudest, hit.velocity);
+    }
+    CHECK(softest < 0.55f && softest > 0.4f && loudest == 1.0f, "%f %f", double(softest), double(loudest));
+}
+
+static void TestRecorder() {
+    // The output, exactly as it leaves.
+    {
+        Core c = std::make_unique<AudioCore>();
+        std::vector<int16_t> tape(2 * 4800);
+        RecordSettings s;
+        s.source = RecordSource::Output;
+        Render(*c, kAudioFrames);
+        CHECK(c->Tape().Arm(s, tape.data(), 4800) && !c->Tape().Arm(s, tape.data(), 4800), "one at a time");
+        Note(*c, 0, 48, true, 1.0f);
+        std::vector<float> out(2 * 6400);
+        c->Process(out.data(), 6400);
+        CHECK(c->Tape().Now() == Recorder::State::Done && c->Tape().Frames() == 4800);
+        for (size_t i = 0; i < tape.size(); ++i)
+            CHECK(std::abs(int(tape[i]) - int(out[i] * 32767.0f)) <= 1, "%d is %d, not %f", int(i), tape[i], double(out[i]));
+    }
+    // One track, from the start of a bar.
+    {
+        Core c = std::make_unique<AudioCore>();
+        PatternState pat;
+        pat.bpm = 120.0f;
+        for (int t : {0, 1}) pat.tracks[t].steps[t * 4].active = true;
+        pat.playing = true;
+        c->SetPattern(pat);
+        Render(*c, 6000);
+        std::vector<int16_t> tape(2 * 96000);
+        RecordSettings s;
+        s.source = RecordSource::Track;
+        s.track = 1;
+        s.start = RecordStart::AtBar;
+        CHECK(c->Tape().Arm(s, tape.data(), 96000));
+        Render(*c, 48000);
+        CHECK(c->Tape().Now() == Recorder::State::Waiting);
+        Render(*c, 96000);
+        c->Tape().Finish();
+        Render(*c, kAudioFrames);
+        CHECK(c->Tape().Now() == Recorder::State::Done);
+        const int frames = int(c->Tape().Frames());
+        CHECK(std::abs(frames - (6000 + 48000 + 96000 - 96000)) <= 2 * int(kAudioFrames), "%d", frames);
+        int before = 0, after = 0;  // track 2 plays on the fifth step, 24000 frames later. Track 1 is not in it
+        for (int i = 0; i < 2 * 30000; ++i) (i < 2 * 23900 ? before : after) = std::max(i < 2 * 23900 ? before : after, std::abs(int(tape[size_t(i)])));
+        CHECK(after > 1000 && before < after / 50, "%d %d", before, after);
+    }
+    // At a level, with what was just before it.
+    {
+        Recorder rec;
+        std::vector<int16_t> tape(2 * 1000);
+        RecordSettings s;
+        s.start = RecordStart::AtLevel;
+        s.threshold = 0.5f;
+        CHECK(rec.Arm(s, tape.data(), 1000));
+        float in[2 * 512] = {};
+        for (int i = 0; i < 512; ++i) in[2 * i] = in[2 * i + 1] = i < 300 ? 0.1f : 0.6f;
+        rec.Write(RecordSource::Output, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Waiting && rec.Peak(0) == 0.0f, "another source");
+        rec.Write(RecordSource::LineIn, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Recording && rec.Frames() == 240 + 212, "%d", int(rec.Frames()));
+        CHECK(std::abs(tape[0] - 3276) < 3 && std::abs(tape[2 * 240] - 19660) < 3 && rec.Peak(1) > 0.59f);
+        for (int i = 0; i < 2; ++i) rec.Write(RecordSource::LineIn, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Done && rec.Frames() == 1000, "it stops when it is full");
+    }
+}
+
+static void TestArp() {
+    const uint8_t held[3] = {60, 67, 64};
+    const auto notes = [&](ArpOrder order, int octaves, int count) {
+        ArpSettings arp;
+        arp.order = order, arp.octaves = uint8_t(octaves);
+        std::vector<int> out;
+        for (int i = 0; i < count; ++i) out.push_back(ArpNote(held, 3, arp, uint32_t(i)));
+        return out;
+    };
+    CHECK((notes(ArpOrder::Up, 1, 4) == std::vector<int>{60, 64, 67, 60}));
+    CHECK((notes(ArpOrder::Up, 2, 7) == std::vector<int>{60, 64, 67, 72, 76, 79, 60}));
+    CHECK((notes(ArpOrder::Down, 1, 4) == std::vector<int>{67, 64, 60, 67}));
+    CHECK((notes(ArpOrder::UpDown, 1, 6) == std::vector<int>{60, 64, 67, 64, 60, 64}));
+    CHECK((notes(ArpOrder::Played, 1, 4) == std::vector<int>{60, 67, 64, 60}));
+    const std::vector<int> random = notes(ArpOrder::Random, 1, 300);
+    for (int note : held) {
+        const auto count = std::count(random.begin(), random.end(), note);
+        CHECK(count > 60 && count < 140, "%d comes %d times", note, int(count));
+    }
+    ArpSettings high;
+    high.octaves = kMaxArpOctaves;
+    const uint8_t top[1] = {120};
+    for (uint32_t i = 0; i < 8; ++i) CHECK(ArpNote(top, 1, high, i) <= 127 && ArpNote(top, 0, high, i) == 0);
+    for (int order = 0; order < int(ArpOrder::Count); ++order) {  // one note is all orders the same
+        high.order = ArpOrder(order), high.octaves = 1;
+        for (uint32_t i = 0; i < 8; ++i) CHECK(ArpNote(top, 1, high, i) == 120);
+    }
+
+    // One note at a time. A pad that is hit late falls in with the steps, and nothing hangs.
+    for (const bool playing : {false, true}) {
+        Sequencer seq;
+        PatternState pat;
+        pat.playing = playing;
+        pat.bpm = 120.0f;  // 6000 samples in a step
+        size_t now = 0;
+        std::vector<size_t> at;
+        std::vector<int> played;
+        int sounding = 0;
+        const auto run = [&](size_t until) {
+            for (; now < until; now += kControlFrames)
+                seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                    sounding += tr.noteOn ? 1 : -1;
+                    CHECK(sounding == 0 || sounding == 1);
+                    if (tr.noteOn) at.push_back(now), played.push_back(tr.note);
+                });
+        };
+        run(4000);
+        pat.repeat.enabled = pat.repeat.arp.on = true;
+        pat.repeat.noteCount = 3;
+        std::copy(held, held + 3, pat.repeat.notes);
+        run(40000);
+        CHECK((played.size() >= 5 && std::vector<int>(played.begin(), played.begin() + 4) == std::vector<int>{60, 64, 67, 60}));
+        CHECK(at[0] == 4000);
+        for (size_t i = 1; i < at.size(); ++i) {
+            const size_t due = playing ? 6000 * (i + 1) : 4000 + 6000 * i;
+            CHECK(at[i] >= due && at[i] < due + 2 * kControlFrames, "note %d at %d, not %d", int(i), int(at[i]), int(due));
+        }
+        pat.repeat.noteCount = 0;
+        run(41000);
+        CHECK(sounding == 0);
+    }
+}
+
 static void TestDx7() {
     auto makeDx7 = [](int algo = 4, float index = 0.5f, float decay = 0.55f) {
         Core c = std::make_unique<AudioCore>();
@@ -1299,6 +1521,22 @@ static void TestHarmony() {
     // QuantizeToScale snaps C# (37) to C (36) in C Minor (tie prefers lower).
     CHECK(QuantizeToScale(37, 0, ScaleId::Minor) == 36);
     CHECK(QuantizeToScale(39, 0, ScaleId::Minor) == 39);
+
+    // Following: always a note of the scale, in key it stays where it is, and it never moves far.
+    for (int s = 0; s < int(ScaleId::Count); ++s)
+        for (int root = 0; root < 12; ++root)
+            for (int degree = 0; degree < ScaleSize(ScaleId(s)); ++degree)
+                for (int note = 0; note < 128; ++note) {
+                    const BrainKey key{uint8_t(root), ScaleId(s), uint8_t(degree)};
+                    const int out = FollowNote(uint8_t(note), key), in = QuantizeToScale(uint8_t(note), key.root, key.scale);
+                    CHECK(out <= 127 && QuantizeToScale(uint8_t(out), key.root, key.scale) == out, "%d", out);
+                    if (degree == 0) CHECK(out == in);
+                    if (note >= 12 && note < 116) CHECK(std::abs(out - in) <= 8, "%d to %d, degree %d", in, out, degree);
+                }
+    CHECK(FollowNote(48, {0, ScaleId::Minor, 3}) == 53);  // up a fourth
+    CHECK(FollowNote(48, {0, ScaleId::Minor, 5}) == 44);  // and down to A flat
+    CHECK(FollowNote(51, {0, ScaleId::Minor, 5}) == 48 && FollowNote(55, {0, ScaleId::Minor, 5}) == 51);
+    CHECK(FollowNote(49, {0, ScaleId::Major, 0}) == 48);
 
     // FormatPadLabel works across all 4 modes.
     BrainState brain{};
@@ -1509,6 +1747,31 @@ static void TestPatternsAndPlocks() {
         CHECK(dst.length == 8);
         CHECK(dst.steps[0].active && dst.steps[0].velocity == 115 && dst.steps[0].note == 60);
         CHECK(!dst.steps[1].active && dst.steps[1].note == 67);
+    }
+
+    // The other ways to mix. The shorter pattern goes round.
+    {
+        SeqTrackPattern a{}, b{}, dst{};
+        a.length = 16, b.length = 4;
+        for (int s = 0; s < kSeqSteps; ++s) a.steps[s].note = 36, b.steps[s].note = 60;
+        for (int s : {0, 1, 8}) a.steps[s].active = true;
+        for (int s : {0, 3}) b.steps[s].active = true;
+        const auto active = [&] {
+            std::vector<int> found;
+            for (int s = 0; s < dst.length; ++s)
+                if (dst.steps[s].active) found.push_back(dst.steps[s].note == 60 ? -s : s);
+            return found;
+        };
+        WeavePatterns(a, b, dst, WeaveMode::Steps);
+        CHECK(dst.length == 16 && (active() == std::vector<int>{0, -3, -7, 8, -11, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Merge);
+        CHECK((active() == std::vector<int>{0, 1, -3, -4, -7, 8, -11, -12, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Either);
+        CHECK((active() == std::vector<int>{1, -3, -4, -7, -11, -12, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Bars);
+        CHECK(dst.length == 32 && (active() == std::vector<int>{0, 1, 8, -16, -19, -20, -23, -24, -27, -28, -31}));
+        WeavePatterns(a, b, b, WeaveMode::Merge);
+        CHECK(b.length == 16 && b.steps[1].active && b.steps[15].active, "into one of the two");
     }
 
     // 2. MutatePattern changes the pattern deterministically and stays bounded.
@@ -1907,6 +2170,7 @@ static void TestMasterThrows() {
         std::vector<float> in, out;
         unsigned seed = 1;
         float hz = 0.0f;  // 0 = noise
+        bool alike = true;
         void Run(int frames, bool playing = true) {
             for (int f = 0; f < frames; f += int(kControlFrames)) {
                 const double at = playing ? double(in.size()) : -1.0;
@@ -1921,7 +2185,8 @@ static void TestMasterThrows() {
                 }
                 throws.Process(mix, kStep, at);
                 for (size_t n = 0; n < kControlFrames; ++n) {
-                    CHECK(std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike");
+                    CHECK(!alike || std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike: %g and %g",
+                          double(mix[0][n]), double(mix[1][n]));
                     out.push_back(mix[0][n]);
                 }
             }
@@ -1983,12 +2248,66 @@ static void TestMasterThrows() {
     CHECK(through(kHighPassThrow, 60.0f) < 0.02 && through(kHighPassThrow, 8000.0f) > 0.9);
     CHECK(std::fabs(through(kBitcrush, 200.0f) - 1.0) < 0.1);
     {
+        // REVERSE: each eighth plays the one before it backwards.
+        Rig r;
+        r.Run(24000);
+        r.throws.SetHeld(kReverseBit);
+        r.Run(24000);
+        for (size_t i = 36000 + 30; i < 48000 - 70; ++i)
+            CHECK(close(r.out[i], r.in[36000 - 1 - (i - 36000)]), "backwards, at %zu", i);
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = 48000 + 96; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i]);
+        // It also works while nothing plays.
+        r.throws.SetHeld(kReverseBit);
+        const size_t press = r.out.size();
+        r.Run(12000, false);
+        for (size_t i = 200; i < 11900; ++i) CHECK(close(r.out[press + i], r.in[press - 1 - i]), "stopped, at %zu", i);
+    }
+    {
+        // TAPE STOP: slower and slower, then silence. The pitch halfway is half.
+        Rig r;
+        r.hz = 1000.0f;
+        r.throws.SetAmount(1.0f);  // 1.5 s
+        r.Run(4800);
+        r.throws.SetHeld(kTapeBit);
+        r.Run(96000);
+        const auto crossings = [&r](size_t from, size_t to) {
+            int count = 0;
+            for (size_t i = from + 1; i < to; ++i) count += r.out[i - 1] < 0.0f && r.out[i] >= 0.0f;
+            return count;
+        };
+        const int half = crossings(4800 + 36000 - 2400, 4800 + 36000 + 2400);
+        CHECK(half >= 48 && half <= 52, "%d waves in 0.1 s", half);
+        CHECK(Peak({r.out.end() - 20000, r.out.end()}) == 0.0f);
+        float jump = 0.0f;
+        for (size_t i = 4800; i < r.out.size(); ++i) jump = std::max(jump, std::fabs(r.out[i] - r.out[i - 1]));
+        CHECK(jump < 0.08f, "no click: %f", double(jump));
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = r.out.size() - 4000; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i], "gone when let go");
+    }
+    {
+        // GATE: the first half of each sixteenth. CUT: nothing.
+        Rig r;
+        r.throws.SetHeld(kGateBit);
+        r.Run(48000);
+        const auto part = [&r](size_t from) { return Rms({r.out.begin() + long(from), r.out.begin() + long(from) + 2000}); };
+        CHECK(part(24000 + 800) > 0.2 && part(24000 + 3800) < 0.002);
+        r.throws.SetHeld(kCutBit);
+        r.Run(4800);
+        CHECK(Peak({r.out.end() - 4000, r.out.end()}) == 0.0f);
+    }
+    CHECK(GroupHeld(1u << (kDrumThrows + kReverse), 0) == kReverseBit && GroupHeld(1u << (kDrumThrows + kReverse), 1) == 0);
+    CHECK(GroupHeld(0xFFFFu, 0) == 0 && GroupHeld(1u << (kRestThrows + kGroupCrush), 1) == 1u << kBitcrush);
+    {
         // Every effect at once, at both ends of the strip, stays within bounds.
         for (float amount : {0.0f, 1.0f}) {
             Rig r;
+            r.alike = false;  // the crusher makes a step of the smallest difference
             r.throws.SetAmount(amount);
             for (int i = 0; i < 400; ++i) {
-                r.throws.SetHeld(uint16_t(i * 2654435761u >> 16));
+                r.throws.SetHeld(uint32_t(i) * 2654435761u >> 12);
                 r.Run(240);
             }
             CHECK(Peak(r.out) < 3.0f, "peak %f", double(Peak(r.out)));
@@ -2046,6 +2365,29 @@ static void TestThrows() {
         CHECK(Rms(Render(*c, 4800)) > 1.2 * Rms(Render(*alone, 4800)));
     }
 
+    // The second page: CUT for the drums leaves only the rest, and the other way round.
+    for (const int id : {kDrumThrows + kCut, kRestThrows + kCut}) {
+        Core c = std::make_unique<AudioCore>(), alone = std::make_unique<AudioCore>();
+        const int stays = id < kRestThrows ? 1 : 0;
+        for (AudioCore* core : {c.get(), alone.get()}) {
+            for (int t = 0; t < 2; ++t) Param(*core, t, kDecay, 1.0f);
+            for (int t = 0; t < 2; ++t)
+                if (core == c.get() || t == stays) Note(*core, t, 45 + 15 * t, true, 0.3f);
+        }
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        Throw(*c, id, true, 1);  // track 1 is the drums
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        const auto x = Render(*c, 4800), y = Render(*alone, 4800);
+        float difference = 0;
+        for (size_t i = 0; i < x.size(); ++i) difference = std::max(difference, std::fabs(x[i] - y[i]));
+        CHECK(difference < 1e-4f, "%f", double(difference));
+        Throw(*c, id, false);
+        Render(*c, 4800);
+        CHECK(Rms(Render(*c, 4800)) > 1.1 * Rms(Render(*alone, 4800)));
+    }
+
     // DELAY and CLOUDS open the send of the tracks they name, and the tail goes on without the note.
     for (const int id : {int(kDelayThrow), int(kCloudsThrow)}) {
         for (const int tracks : {1, 2}) {
@@ -2073,8 +2415,9 @@ static void TestThrows() {
         pattern.playing = true;
         c->SetPattern(pattern);
         for (int t = 1; t < kNumTracks; ++t) c->Send({AudioEvent::Type::TrackPump, uint8_t(t), 0, 0.8f});
-        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush)})
-            Throw(*c, id, true);
+        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush),
+                       kDrumThrows + kGateChop, kRestThrows + kReverse, kRestThrows + kGroupRepeat})
+            Throw(*c, id, true, id >= kDrumThrows ? 1 : 255);
     }
     const auto loud = RenderStereo(*a, 96000);
     CHECK(loud == RenderStereo(*b, 96000, 37));
@@ -2296,6 +2639,10 @@ int main(int argc, char** argv) {
     TestLongNotes();
     TestDoublePattern();
     TestHarmony();
+    TestFollow();
+    TestArp();
+    TestRecorder();
+    TestTricks();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();

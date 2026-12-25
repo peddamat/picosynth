@@ -9,6 +9,7 @@
 
 #include "app/App.h"
 #include "hal/desktop/PortAudioBackend.h"
+#include "hal/desktop/PortAudioInput.h"
 #include "hal/desktop/SdlMk3.h"
 
 using namespace monad;
@@ -117,6 +118,8 @@ int main(int argc, char** argv) {
         audio = std::make_unique<NullAudioBackend>();
         audio->Start(App::AudioCallback, app.get());
     }
+    PortAudioInput lineIn;
+    if (!silent) app->SetAudioInput(&lineIn);
     app->Start();
 
     DeviceStatus about;

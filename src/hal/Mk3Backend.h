@@ -37,6 +37,8 @@ struct PanelState {
     BrainState brain{};
     bool playing = false;
     bool rec = false;
+    SamplingState::Take take = SamplingState::Take::None;  // of the Sampling page
+    bool canRecord = false;                                // there, REC does something
     bool follow = true;
     bool shiftHeld = false;
     uint16_t shiftButtons = 0;  // while SHIFT is held: bit per row of ui/ShiftButtons.h that does something now
@@ -49,7 +51,8 @@ struct PanelState {
     float stripPos = -1.0f;
     bool perform = false;      // the pads play effects, see engine/Throws.h
     bool performHeld = false;  // the button is down, SHIFT + PERFORM works without
-    uint16_t throwHeld = 0;
+    uint32_t throwHeld = 0;    // bit per ThrowId
+    uint8_t throwPage = 0;
     float throwAmount = 0.0f;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
@@ -85,6 +88,7 @@ struct PanelState {
     bool padsChoose = false;  // a pad gives the selected step its note
     bool stepHeld = false;    // a step pad is held. The selected step stays
     uint32_t seqStep = 0;
+    int seqShift = 0;  // from there to the step that the track plays, see StepTrick
     float encoders[kNumEncoders] = {};
     ActionKey keys[kActionKeys] = {};       // above the right screen
     bool shiftKeys = false;                 // SHIFT is held and the page has other actions for it

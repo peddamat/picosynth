@@ -10,6 +10,7 @@
 #include "engine/Throws.h"
 #include "ui/DeviceState.h"
 #include "ui/SamplerState.h"
+#include "ui/SamplingState.h"
 #include "ui/SnapshotState.h"
 
 namespace monad {
@@ -24,8 +25,9 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                NoCard = 18,  // a message, see ui/MessageView.h
                                Export = 19,    // a part of FILE
                                Settings = 20,
-                               Goodbye = 21 };  // a message too, the last one
-constexpr int kNumOverlays = 22;
+                               Goodbye = 21,  // a message too
+                               Arpeggio, Sampling };
+constexpr int kNumOverlays = int(Overlay::Sampling) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -51,6 +53,8 @@ enum class Action : uint8_t {
     UseFile, SkipFile, SkipAllFiles,
     UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
     TestTone, DefaultSettings, ShutDown, CloseSettings,
+    KeepTake, DiscardTake, CloseSampling,
+    Lead,  // the pads choose the chord that the tracks follow
     Count
 };
 
@@ -128,10 +132,12 @@ struct UiState {
     RepeatRate repeatRate = RepeatRate::Sixteenth;
     float repeatGate = 0.65f;
     float repeatVel = 0.88f;
+    ArpSettings arp{};
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
     bool perform = false;    // the right screen shows the pad effects
-    uint16_t throwHeld = 0;  // bit per ThrowId
+    uint32_t throwHeld = 0;  // bit per ThrowId
+    uint8_t throwPage = 0;
     float throwAmount = kThrowAmount;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
@@ -155,6 +161,7 @@ struct UiState {
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const SamplerState* sampler = nullptr;
+    const SamplingState* sampling = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
 

@@ -26,6 +26,7 @@
 #include "hal/Lights.h"
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
+#include "ui/SamplingView.h"
 #include "ui/ShiftPads.h"
 #include "ui/ShiftView.h"
 #include "ui/SnapshotView.h"
@@ -1037,7 +1038,7 @@ static bool SameStep(const SeqStep& a, const SeqStep& b) {
         if (!x != !y || (x && x->value != y->value)) return false;
     }
     return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
-           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
 }
 
 // REC keeps how long a pad was held, and DUPLICATE + > makes the pattern twice as long.
@@ -1880,6 +1881,20 @@ static void TestPerform() {
     CHECK(mk3.held == 1 << kOctaveUp && mk3.stripMode == int(StripMode::Pitch), "the pad is still down");
     pad(kOctaveUp, false);
     waitFor("the effect ends with its pad", [&] { return mk3.held == 0; });
+
+    // > shows the second page. A pad ends what it started, also after the page has changed.
+    button(Button::StripPerform, true);
+    button(Button::PageNext, true);
+    pad(kTapeStop, true);
+    waitFor("the second page", [&] { return mk3.held == int(1u << (kDrumThrows + kTapeStop)); });
+    button(Button::PagePrev, true);
+    pad(kStutter8, true);
+    waitFor("both pages", [&] { return mk3.held == int(1u << (kDrumThrows + kTapeStop) | 1u << kStutter8); });
+    pad(kTapeStop, false);
+    waitFor("the first pad", [&] { return mk3.held == 1 << kStutter8; });
+    pad(kStutter8, false);
+    waitFor("the second pad", [&] { return mk3.held == 0; });
+    button(Button::StripPerform, false);
     pad(3, true);
     waitFor("pads play again", [&] { return last > 0.01f; });
     pad(3, false);
@@ -2002,6 +2017,11 @@ struct AppProbe {
             app->bank_.songChain = true;
             app->bank_.activeScene = app->bank_.editScene = 1;
             app->scenes_[6].patternIdx[3] = 2;
+            if (s.overlay == Overlay::Pad) {
+                app->brain_.on = app->brain_.leading = true;
+                app->brain_.degree = 1;
+                app->PublishBrain();
+            }
         } else if (s.variant == 3) {  // a held step
             app->pattern_.tracks[0].length = 64;
             app->SelectStep(0, 20);
@@ -2009,6 +2029,15 @@ struct AppProbe {
         app->PublishPattern();
         app->KeepHistory(nullptr);
         app->PublishMacros();
+        if (s.overlay == Overlay::Sampling) {  // without a line input, ready, and with a take
+            app->sampling_.source = s.variant == 0 ? RecordSource::LineIn : RecordSource::Output;
+            app->ServiceSampling();
+            if (s.variant == 2) {
+                app->sampling_.frames = 4800;
+                app->TakeEnded();
+            }
+            app->ServiceSampling();
+        }
         if (s.overlay == Overlay::Missing) {  // two files that are not there, and in one variant two that look like them
             std::strcpy(app->sources_[0].file, "amen.wav");  // the track that the variant has its steps on
             std::strcpy(app->sources_[5].file, "rhodes.sf2");
@@ -2102,6 +2131,9 @@ struct AppProbe {
     static void TestShiftPage(const std::string& folder);
     static void TestSoundPage();
     static void TestFiles();
+    static void TestBrain(const std::string& folder);
+    static void TestArp(const std::string& folder);
+    static void TestSampling(const std::string& folder);
     // As if SHIFT had been down for so long.
     void WaitShift(int ms) {
         for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
@@ -2117,9 +2149,12 @@ struct AppProbe {
         std::vector<int> s = {
             m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
             m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
-            m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
+            m.perform, int(m.throwHeld), m.throwPage, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
+            a.pattern_.repeat.arp.on, int(a.pattern_.repeat.arp.order), a.pattern_.repeat.arp.octaves, a.pattern_.repeat.arp.hold,
+            int(a.sampling_.take), int(a.sampling_.source), int(a.sampling_.start), a.takeSaving_,
+            a.brain_.on, a.brain_.leading, a.brain_.degree, a.brain_.cue,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.tab,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
@@ -2786,6 +2821,289 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
     probe.Press(Button::Shift);
     probe.Press(Button::NavPush);
     CHECK(probe.app->model_.solo.load() == 0x01 && probe.app->model_.muted.load() == 0);
+}
+
+// Records what the groovebox plays, keeps it as a file and gets it onto a track.
+void monad::AppProbe::TestSampling(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const std::string samples = folder + "/sampling";
+    app.SetSampleFolder(samples);
+    app.loader_.Start();
+    float out[kAudioFrames * 2];
+    float loudest = 0.0f;
+    const auto play = [&](int blocks) {
+        for (int i = 0; i < blocks; ++i) {
+            App::AudioCallback(&app, out, kAudioFrames);
+            for (const float x : out) loudest = std::max(loudest, std::fabs(x));
+        }
+        app.ServiceEngineSwaps();
+        app.ServiceLoader();
+        app.ServiceSampling();
+    };
+    const SamplingState& r = app.sampling_;
+    const size_t usedBefore = app.samplePool_.Used();
+    probe.Press(Button::Sampling);
+    play(1);
+    CHECK(app.model_.overlay == int(Overlay::Sampling) && r.room == uint32_t(kMaxTakeSeconds * kSampleRate));
+    CHECK(r.inputFailed && !probe.Panel().canRecord, "there is no line input here");
+    probe.Press(Button::Rec);
+    CHECK(r.take == SamplingState::Take::None && !app.model_.rec);
+
+    // The output, from the first sound to the end of a bar.
+    probe.Turn(sampling::kFrom, 0.5f);
+    play(1);
+    CHECK(r.source == RecordSource::Output && probe.Panel().canRecord);
+    probe.Turn(sampling::kLength, 0.25f);
+    CHECK(TakeBars(r.length) == 1);
+    probe.Turn(sampling::kToTrack, 5.0f / 7.0f);
+    probe.Turn(sampling::kSlices, 3.0f / 15.0f);
+    CHECK(r.track == 5 && r.slices == 4);
+    probe.Press(Button::Rec);
+    play(20);
+    CHECK(r.take == SamplingState::Take::Waiting && r.frames == 0, "silence does not start it");
+    app.Handle({InputEvent::Type::NoteOn, 60, 1.0f});
+    play(20);
+    CHECK(r.take == SamplingState::Take::Recording && r.frames > 0);
+    probe.Press(Button::ViewSeq);  // it goes on under another page
+    const uint32_t bar = uint32_t(r.barFrames + 0.5f);
+    for (uint32_t i = 0; i < bar / kAudioFrames / 20 + 2; ++i) play(20);
+    CHECK(r.take == SamplingState::Take::Taken && r.frames == bar, "%u, not %u", unsigned(r.frames), unsigned(bar));
+    CHECK(probe.Panel().take == SamplingState::Take::Taken);
+    int top = 0;
+    for (int c = 0; c < kOverviewColumns; ++c) top = std::max({top, int(r.taken.high[c]), -int(r.taken.low[c])});
+    CHECK(std::abs(top - int(loudest * 127.0f)) <= 6, "%d and %f", top, double(loudest));
+
+    probe.Press(Button::Sampling);
+    probe.Turn(sampling::kSaveAs, -0.1f);
+    CHECK(r.mono);
+    probe.Press(Button::Action1);
+    CHECK(r.take == SamplingState::Take::Saving);
+    const auto until = [&](const char* what, auto done) {
+        for (int i = 0; i < 2000 && !done(); ++i) {
+            play(1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        CHECK(done(), "%s", what);
+    };
+    until("the file on the track", [&] { return app.trackFile_[5].sample && app.takeTrack_ < 0; });
+    const Sample& sample = *app.trackFile_[5].sample;
+    CHECK(sample.frames == bar && sample.channels == 1 && sample.sampleRate == uint32_t(kSampleRate));
+    CHECK(std::string(app.sources_[5].file) == "TAKES/take_001.wav", "%s", app.sources_[5].file);
+    CHECK(app.model_.engine[5] == uint8_t(EngineId::Sampler) && std::fabs(app.model_.params[5][2] - 3.0f / 15.0f) < 1e-4f);
+    CHECK(r.take == SamplingState::Take::None && r.number == 2);
+
+    // Dropped while it records. Then the page closes and gives its memory back.
+    until("memory for the next take", [&] { return r.room > 0 && app.takeRam_; });
+    probe.Turn(sampling::kStart, -1.0f);
+    CHECK(r.start == RecordStart::Now);
+    probe.Press(Button::Rec);
+    play(4);
+    CHECK(r.take == SamplingState::Take::Recording);
+    probe.Press(Button(int(Button::Action1) + 1));
+    play(2);
+    CHECK(r.take == SamplingState::Take::None && r.frames == 0);
+    probe.Press(Button::Action4);
+    play(2);
+    CHECK(app.model_.overlay == int(Overlay::None) && !app.takeRam_);
+    CHECK(app.samplePool_.Used() == usedBefore + sample.bytes, "%d", int(app.samplePool_.Used()));
+
+    // The line input, with a card that is pulled out.
+    struct FakeInput : AudioInput {
+        Callback callback = nullptr;
+        void* user = nullptr;
+        State state = State::Closed;
+        void Start(Callback c, void* u) override { callback = c, user = u, state = State::Running; }
+        void Stop() override { state = State::Closed; }
+        State Now() const override { return state; }
+    } input;
+    app.SetAudioInput(&input);
+    probe.Press(Button::Sampling);
+    probe.Turn(sampling::kFrom, -1.0f);
+    play(1);
+    CHECK(r.source == RecordSource::LineIn && input.state == AudioInput::State::Running && !r.inputFailed);
+    probe.Turn(sampling::kGain, 6.0f / float(kMaxRecordGain));
+    CHECK(r.gain == 6);
+    play(1);
+    probe.Press(Button::Rec);
+    float in[kAudioFrames * 2];
+    for (float& x : in) x = 0.25f;
+    for (int i = 0; i < 10; ++i) input.callback(input.user, in, kAudioFrames);
+    input.state = AudioInput::State::Failed;
+    play(1);
+    CHECK(r.take == SamplingState::Take::Taken && r.frames == 10 * kAudioFrames && r.inputFailed);
+    CHECK(std::abs(app.takeRam_->Data()[100] - 16345) < 40, "6 dB more: %d", app.takeRam_->Data()[100]);
+    probe.Press(Button(int(Button::Action1) + 1));
+    CHECK(r.take == SamplingState::Take::None);
+    app.SetAudioInput(nullptr);
+    app.inputOpen_ = false;
+    app.loader_.Stop();
+}
+
+// The notes of held pads together, and a chord that is strummed.
+void monad::AppProbe::TestArp(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const NoteRepeatState& r = app.pattern_.repeat;
+    const auto pad = [&](int p, float v) { app.Handle({InputEvent::Type::PadHit, uint8_t(p), v}); };
+    const auto shifted = [&](Button b) {
+        app.Handle({InputEvent::Type::Button, uint8_t(Button::Shift), 1.0f});
+        probe.Press(b);
+        app.Handle({InputEvent::Type::Button, uint8_t(Button::Shift), 0.0f});
+    };
+    shifted(Button::NoteRepeat);
+    CHECK(r.enabled && r.arp.on && app.model_.overlay == int(Overlay::Arpeggio) && app.model_.noteRepeat);
+    pad(4, 0.8f);
+    const int first = r.notes[0];
+    pad(0, 0.8f);
+    pad(7, 0.8f);
+    CHECK(r.noteCount == 3 && r.notes[0] == first && r.notes[1] == first - 4 && r.notes[2] == first + 3);
+    pad(4, 0.0f);
+    CHECK(r.noteCount == 2 && r.notes[0] == first - 4 && r.notes[1] == first + 3);
+
+    // HOLD keeps what was held, until the next pad after all were let go.
+    probe.Turn(2, 0.1f);
+    CHECK(r.arp.hold);
+    pad(0, 0.0f);
+    pad(7, 0.0f);
+    CHECK(r.noteCount == 2);
+    pad(5, 0.8f);
+    CHECK(r.noteCount == 1 && r.notes[0] == first + 1);
+    pad(5, 0.0f);
+    CHECK(r.noteCount == 1);
+    probe.Press(Button::Stop);
+    CHECK(r.noteCount == 0 && r.enabled, "STOP ends what HOLD keeps");
+    pad(5, 0.8f);
+    pad(5, 0.0f);
+    CHECK(r.noteCount == 1);
+    probe.Turn(2, -0.1f);
+    CHECK(r.noteCount == 0, "HOLD off");
+
+    // Again closes and ends it. NOTE REPEAT alone plays all the notes at once, and ends an arpeggio.
+    shifted(Button::NoteRepeat);
+    CHECK(!r.enabled && !r.arp.on && app.model_.overlay == int(Overlay::None));
+    shifted(Button::NoteRepeat);
+    probe.Press(Button::ViewSeq);
+    shifted(Button::NoteRepeat);
+    CHECK(r.arp.on && app.model_.overlay == int(Overlay::Arpeggio), "from another page it only comes back");
+    probe.Press(Button::NoteRepeat);
+    CHECK(!r.enabled && !r.arp.on);
+
+    // A strummed chord: the first note at once, the others wait, and not longer than the pad is held.
+    float out[kAudioFrames * 2];
+    const auto render = [&] {
+        for (int i = 0; i < 4; ++i) App::AudioCallback(&app, out, kAudioFrames);
+    };
+    probe.Press(Button::Chords);
+    app.brain_.chord = ChordType::Triad;
+    app.pattern_.repeat.arp.strumMs = kMaxStrumMs;
+    pad(0, 0.8f);
+    CHECK(app.padHeldCount_[0] == 3 && app.strumCount_ == 2);
+    render();
+    const auto wait = [&](int ms) {
+        for (int i = 0; i < app.strumCount_; ++i) app.strum_[i].at -= std::chrono::milliseconds(ms);
+        app.ServiceStrum();
+        render();
+    };
+    wait(kMaxStrumMs);
+    CHECK(app.strumCount_ == 1 && app.strum_[0].on.index == app.padHeldNotes_[0][2]);
+    pad(0, 0.0f);
+    CHECK(app.strumCount_ == 0);
+    app.pattern_.repeat.arp.strumDown = true;
+    pad(0, 0.8f);
+    CHECK(app.strumCount_ == 2 && app.strum_[1].on.index == app.padHeldNotes_[0][0], "from the top");
+    wait(2 * kMaxStrumMs);
+    CHECK(app.strumCount_ == 0);
+    pad(0, 0.0f);
+
+    // A project keeps the settings, but does not start with it.
+    app.pattern_.repeat.arp.on = true;
+    ProjectData p = app.CollectProject();
+    CHECK(!p.arp.on && p.arp.strumDown && p.arp.strumMs == kMaxStrumMs);
+    app.ApplyProject(p);
+    CHECK(!r.enabled && !r.arp.on && r.arp.strumDown && app.model_.arp.load() == r.arp);
+}
+
+// Tracks that follow play other notes, but their patterns keep the old ones. A new chord waits for the bar.
+void monad::AppProbe::TestBrain(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Chords, 0}, folder);
+    App& app = *probe.app;
+    float out[kAudioFrames * 2];
+    const auto playTo = [&](uint32_t step) {
+        for (int i = 0; i < 4000 && app.core_.SeqStep() < step; ++i) App::AudioCallback(&app, out, kAudioFrames);
+        app.ServiceBrain();
+        CHECK(app.core_.SeqStep() == step);
+    };
+    const auto& brain = app.pattern_.brain;
+    const SeqTrackPattern before = app.pattern_.tracks[0];
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0, "off at the start, whatever FOLLOW says");
+
+    probe.Press(Button::Chords);
+    CHECK(app.model_.overlay == int(Overlay::Pad));
+    app.model_.engine[2] = uint8_t(EngineId::DaisyDrum);
+    app.model_.engine[4] = uint8_t(EngineId::Sampler);
+    app.model_.params[4][2] = 1.0f;  // slices
+    probe.Turn(5, 0.1f);
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0xEB, "all but drums and slices: %02x", brain.tracks);
+    probe.Turn(6, -0.1f);
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0xEA, "without the selected track");
+
+    // Stopped, a chord comes at once.
+    const int keys = int(Button::Action1);
+    probe.Press(Button(keys + 3));
+    CHECK(app.brain_.leading && probe.Panel().keys[3].state == ActionKey::On);
+    probe.Hit(3);
+    app.ServiceBrain();
+    CHECK(brain.key.degree == 3 && app.brain_.degree == 3 && app.brain_.cue == -1);
+    CHECK(app.padHeldCount_[3] == 0, "it plays no note");
+    probe.Hit(12);
+    CHECK(app.brain_.cue == -1, "a minor scale has seven chords");
+
+    // Playing, at the bar. Until then it can be taken back.
+    probe.Press(Button::Play);
+    playTo(5);
+    probe.Hit(4);
+    app.ServiceBrain();
+    CHECK(brain.key.degree == 3 && brain.next.degree == 4 && brain.nextAt == 16 && app.brain_.degree == 3);
+    PanelState panel = probe.Panel();
+    panel.beat = false;
+    CHECK(LightsFor(panel).pads[4].level == Light::Off && LightsFor(panel).pads[3].color == Light::kWhite);
+    probe.Hit(3);
+    app.ServiceBrain();
+    CHECK(brain.nextAt == UINT32_MAX && app.brain_.cue == -1, "taken back");
+    probe.Hit(5);
+    probe.Turn(0, 0.1f);  // ROOT waits too
+    app.ServiceBrain();
+    playTo(15);
+    CHECK(brain.key.degree == 3 && brain.key.root == 0);
+    playTo(16);
+    CHECK(brain.key.degree == 5 && brain.key.root == 1 && app.brain_.degree == 5 && app.brain_.cue == -1);
+    probe.Hit(0);
+    app.ServiceBrain();
+    CHECK(brain.nextAt == 32);
+    probe.Press(Button::Restart);
+    App::AudioCallback(&app, out, kAudioFrames);
+    app.ServiceBrain();
+    CHECK(brain.nextAt == 16, "RESTART counts from 0: %u", brain.nextAt);
+    probe.Press(Button::Stop);
+    app.ServiceBrain();
+    CHECK(brain.key.degree == 0 && brain.nextAt == UINT32_MAX);
+
+    // The pads play notes again, and everything is in the project except the chord.
+    probe.Press(Button(keys + 3));
+    probe.Hit(3);
+    CHECK(app.padHeldCount_[3] == 4 && app.brain_.degree == 0);
+    probe.Release(3);
+    CHECK(SamePattern(app.pattern_.tracks[0], before));
+    ProjectData loaded;
+    CHECK(ReadProject(WriteProject(app.CollectProject()), loaded) == LoadError::None && !loaded.fromNewer);
+    CHECK(loaded.brain.on && loaded.brain.followMask == 0xFE && loaded.brain.root == 1 && !loaded.brain.leading);
+    probe.Turn(5, -0.1f);
+    app.ServiceBrain();
+    CHECK(brain.tracks == 0 && WriteProject(app.CollectProject()).find("brain=") == std::string::npos);
 }
 
 // SHIFT + AUTO: one step is changed and one knob cleared, and every other lock stays as it is.
@@ -4952,6 +5270,9 @@ static void TestLights() {
     AppProbe::TestKnobTap(folder.u8string());
     AppProbe::TestAutomationPage(folder.u8string());
     AppProbe::TestShiftPage(folder.u8string());
+    AppProbe::TestBrain(folder.u8string());
+    AppProbe::TestArp(folder.u8string());
+    AppProbe::TestSampling(folder.u8string());
     RemoveAll(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

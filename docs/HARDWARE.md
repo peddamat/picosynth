@@ -249,7 +249,7 @@ verified against the owner's stock board. Our own image (`image/`) makes all of 
 | `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | `1M` |
 | Kernel `luckfox_rv1106_linux_defconfig` | No `PREEMPT`, `ondemand` governor; SDK has `HID` off, stock image lacked `SND_USB_AUDIO` and `/dev/hidraw*` | `CONFIG_PREEMPT=y`, `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, `CONFIG_SND_USB_AUDIO=y`, `CONFIG_HID=y`, `CONFIG_HIDRAW=y`, `CONFIG_USB_HID=y` |
 | Buildroot `luckfox_pico_defconfig` & overlays | Samba (`12 MB` RAM), Python3, camera `rkipc`, webbee, Wi-Fi firmware | Minimal rootfs without Samba/Python/camera/Wi-Fi |
-| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
+| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `otg` since 6b-8, `host` before (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
 | Already on | `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
 
 ## Sources
@@ -259,3 +259,13 @@ verified against the owner's stock board. Our own image (`image/`) makes all of 
 - Luckfox Pico Mini schematic: https://files.luckfox.com/wiki/Luckfox-Pico/PDF/Luckfox-Pico-SCH/Luckfox%20Pico%20Mini.pdf
 - Luckfox USB host mode: https://wiki.luckfox.com/Luckfox-Pico/Luckfox-Pico-USB
 - Luckfox SDK: https://github.com/LuckfoxTECH/luckfox-pico
+
+## Line input of the MK3 (not tried yet)
+
+`AlsaInput` opens the capture side of the card with USB ID `17cc:1600`, else of the first card that has one, at 48 kHz. Nothing
+about this input was measured. To find out, in this order:
+
+1. `cat /proc/asound/card*/stream*` with the MK3 plugged in: number of channels, formats and rates below `Capture`.
+2. Does the `SAMPLING` page of `monad-pico --mk3` show the level of a signal at the line input?
+3. While a take from the line input runs and the screens move: does the playback stay free of dropouts, and does the take?
+   Screens, playback and capture share one USB 2.0 port.

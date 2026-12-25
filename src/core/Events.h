@@ -75,7 +75,8 @@ enum class Button : uint8_t {
     Action1 = 54, /* ..Action4 = Action1 + 3, the keys above the right screen. See ui/Actions.h */
     Action4 = 57,
     Settings = 58,
-    Last = Settings  // WebMk3 accepts numbers up to here
+    Sampling = 59,  // the page. The SAMPLER view has a key above the left screen
+    Last = Sampling  // WebMk3 accepts numbers up to here
 };
 
 // Input thread -> audio thread.

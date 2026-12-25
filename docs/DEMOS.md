@@ -71,7 +71,7 @@ delay, `Pump`, macros, a DX7 voice, mono loading, trim and a scene outside the c
 Not in any song:
 
 - **Clouds `FREEZE` on.** It is one of the pad effects.
-- **`follow=`** is stored, but has no effect on the sound yet.
+- **`BRAIN`.** `follow=` is stored in most of them, but only counts once `BRAIN` is on. Good for trying `LEAD`.
 - **Factory sounds.** They cannot be chosen in the program yet (task 10b).
 
 ## Found while writing them

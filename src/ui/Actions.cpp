@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "ui/SamplerView.h"
+#include "ui/SamplingView.h"
 #include "ui/SnapshotView.h"
 #include "ui/Theme.h"
 
@@ -16,6 +17,7 @@ struct Page {
 };
 
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
+constexpr Page kPad = {{Action::Play, Action::Engine, Action::Mute, Action::Lead}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
                         {Action::ShowExport, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
 constexpr Page kExport = {{Action::MakeBundle, Action::ExportMidi, Action::ExportStems, Action::CloseExport}, {}};
@@ -27,6 +29,7 @@ constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep,
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::SavePattern, Action::LoadPattern, Action::None}, {}};
 constexpr Page kMissing = {{Action::UseFile, Action::SkipFile, Action::SkipAllFiles, Action::None}, {}};
+constexpr Page kSampling = {{Action::KeepTake, Action::DiscardTake, Action::None, Action::CloseSampling}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
@@ -43,6 +46,7 @@ constexpr Page kAutomation = {
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Copy) return kHeldCopy;
     if (overlay == Overlay::Erase) return kHeldErase;
+    if (overlay == Overlay::Pad) return kPad;
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Export) return kExport;
     if (overlay == Overlay::Versions) return kVersions;
@@ -57,6 +61,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Settings) return kSettings;
     if (overlay == Overlay::Automation) return kAutomation;
     if (overlay == Overlay::Browser) return kSounds;
+    if (overlay == Overlay::Sampling) return kSampling;
     return kDefault;
 }
 
@@ -121,6 +126,10 @@ const char* NameOf(Action action) {
         case Action::DefaultSettings: return "DEFAULTS";
         case Action::ShutDown: return "SHUT DOWN";
         case Action::CloseSettings: return "DONE";
+        case Action::Lead: return "LEAD";
+        case Action::KeepTake: return "KEEP";
+        case Action::DiscardTake: return "DISCARD";
+        case Action::CloseSampling: return "DONE";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -157,8 +166,15 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::TestTone:
         case Action::ShutDown:
         case Action::CloseSettings:
+        case Action::CloseSampling:
         case Action::CloseAutomation: break;
         case Action::DefaultSettings: works = s.device.settings != DeviceSettings{}; break;
+        case Action::KeepTake: works = on = sampling::StateOf(s).take == SamplingState::Take::Taken; break;
+        case Action::DiscardTake: {
+            const SamplingState::Take take = sampling::StateOf(s).take;
+            works = take != SamplingState::Take::None && take != SamplingState::Take::Saving;
+            break;
+        }
         case Action::ClearKnob:
         case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
         case Action::UndoChange: works = s.bank.undoCount > 0; break;
@@ -185,6 +201,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             break;
         }
         case Action::Play: on = theme::Playing(s); break;
+        case Action::Lead: on = s.brain.leading; break;
         // One press is enough: the page shows what it does, and it is used while playing.
         case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;
         case Action::RestoreTrack: works = snapshot::MovedOnTrack(s, s.track) > 0; break;

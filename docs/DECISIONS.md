@@ -690,6 +690,84 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
   less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
 
+## Tracks that follow the key (BRAIN, Milestone 3b)
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **`BRAIN` is one switch, and it is off** in new projects and in those that exist. `FOLLOW` was on for all tracks in many of
+  them without doing anything, so it could not start to change notes by itself. It chooses the tracks once `BRAIN` is on.
+- **The patterns keep their notes.** What is heard is worked out when a step plays: the nearest note of the scale, then
+  moved to the chord that leads. Turned off, everything is as it was written.
+- **Notes move by steps of the scale, and at most half an octave.** The lower chords go up and the upper ones down, so a
+  bass line does not jump away from its register.
+- **Drums and sliced samples never follow**, because their notes choose a sound. The `FOLLOW` knob says `DRUMS` there.
+- **Chords, `ROOT` and `SCALE` change where `CHANGE AT` says**, like patterns and scenes, and exactly on the step. A note
+  that already sounds keeps its pitch.
+- **`LEAD` is a key on the pad mode page**, and only there the pads choose chords instead of playing. The page names them
+  and shows which one waits, which no other page does.
+- **The chord is not saved.** It is played, like a mute that is not stored in a scene. A project opens on the first one.
+- **What is played by hand, and `NOTE REPEAT`, does not follow.** `KEYBOARD` and `CHORDS` are in the key already.
+
+## Arpeggio and strum (Milestone 3b)
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **The arpeggio is part of `NOTE REPEAT`**, with its rate and note length. One clock and one place to look, and the
+  pads work in any mode: single notes, `KEYBOARD` and `CHORDS`.
+- **`NOTE REPEAT` repeats every held pad**, up to 8 notes. Before, a second pad silenced the first one.
+- **While the sequencer plays, the arpeggio stands on its grid**, so the first note can be a moment later than the pad.
+  Stopped, it starts with the pad.
+- **`SHIFT` + `NOTE REPEAT` switches it**, and its page opens with it.
+- **`HOLD` and the octaves are saved, being switched on is not**, like `NOTE REPEAT` itself. A project never opens playing.
+- **Strum only for chords by hand**, 0 to 80 ms between two notes. The first note is not delayed. Steps hold one note.
+- **`REC` records the pads that start an arpeggio, not its notes.** Writing those into steps is an idea for later.
+
+## Recording samples (Milestone 4)
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **Three sources: line input, output, one track.** The last two need no hardware and turn eight tracks into one. The output is
+  recorded after the limiter, as it is heard, the track after its filter and before the mixer.
+- **30 seconds of stereo at most, held in the sample pool** (11.5 MB). It is taken when the page opens and given back when it
+  closes, so there may be less room. The page shows how much there is.
+- **Recording goes on under other pages**, so pads and patterns can be played meanwhile. The light of `SAMPLING` is red then.
+- **`REC` on the page is the take**, not the recording of notes. Only there.
+- **A take with a length starts on a bar if asked to, and always ends on the exact sample**, so it loops.
+- **Files are `TAKES/take_001.wav` and up, 16 bit, never overwriting one.** The loader thread writes them, and the track then
+  reads the file like any other. So a project with a take is saved and bundled like all others.
+- **The input is open only while the page is, or during a take.** It costs USB bandwidth, next to the screens.
+- **What comes in is not heard through the groovebox.** Listening would add at least 5 ms, and the MK3 may have its own way.
+- **`KEEP`, `DISCARD` and `DONE` are above the right screen**, and the first two are dark without a take.
+
+## Tricks of steps, and more ways to mix patterns
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **One trick per step, on knob 7 of the Step page.** `OCTAVE`, `ANY NOTE` and `LOUDNESS` change the note each time it plays.
+  `SKIP NEXT`, `TO START` and `TURN BACK` change where the track goes on.
+- **A track that skipped is back in time when its pattern starts again.** Otherwise it would drift away from the others for
+  good, and nothing on the panel could bring it back.
+- **A trick only happens when the step plays**, so chance and `PLAYS` apply to it. `ANY NOTE` uses `ROOT` and `SCALE`.
+- **`REC` and `AUTO` write to the step that the clock is at**, not the one a moved track plays. Recording into a track with
+  moving tricks would otherwise jump about.
+- **Knob 8 of the Pattern page is `MIX BY`** and replaces the display of cutoff locks there. `NOTES` is what `MIX` did before.
+  `STEPS` and `BARS` take turns, `MERGE` fills the gaps, `EITHER` keeps what only one of the two has. It is not saved.
+
+## The second page of pad effects
+
+Decided overnight on 25 December 2026, not yet reviewed by the owner.
+
+- **`<` and `>` change the page while `PERFORM` is active.** The first page is as it was, because hands know it by now. A pad
+  ends what it started, also after a change of page.
+- **Lower two rows for the drums, upper two for the rest, with the same eight effects in the same places.** What counts as
+  drums is found out as for `DRUM BREAK`, when the pad is hit.
+- **Tape stop and reverse are only on this page.** Both rows together do it to everything.
+- **They work on the dry sound**, before Clouds and the delay. Their tails ring on through a cut, which is wanted.
+- **The strip:** tape stop takes 0.15 to 1.5 s. Reverse, gate and repeat get shorter or shallower with less.
+- **Cost:** the tracks are mixed in two groups now, each with its own memory of one second (384 KB). At rest that is two copies
+  per block. The effects themselves cost about what those of the first page do. To be measured on the board: the 69 %
+  of 5c with seven pads held, now with pads of both pages.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but

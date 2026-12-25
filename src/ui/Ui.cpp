@@ -4,6 +4,7 @@
 #include <initializer_list>
 
 #include "hal/Mk3Backend.h"
+#include "ui/ArpView.h"
 #include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/CopyView.h"
@@ -19,6 +20,7 @@
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
+#include "ui/SamplingView.h"
 #include "ui/SeqView.h"
 #include "ui/SettingsView.h"
 #include "ui/ShiftButtons.h"
@@ -189,6 +191,7 @@ uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
+    k.Add(s.brain.leading).Add(s.brain.degree).Add(s.brain.cue);
     if (s.padMode == PadMode::Step) k.Add(s.seqPage).Add(theme::PatternOf(s).tracks[s.track].length);
     if (s.padMode == PadMode::Step)
         for (const SeqStep& step : theme::PatternOf(s).tracks[s.track].steps) k.Add(step.active);
@@ -201,6 +204,34 @@ uint64_t TempoKey(const UiState& s, int) {
 uint64_t MasterKey(const UiState& s, int) { return Key().Add(s.track).Add(s.masterVolume); }
 uint64_t FollowKey(const UiState& s, int) { return Key().Add(s.rec).Add(s.follow); }
 uint64_t RatesKey(const UiState& s, int) { return Key().Add(s.track).Add(s.repeatRate); }
+uint64_t LiveKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    Key k;
+    k.Add(r.take).Add(r.start).Add(r.level).Add(r.columns).Add(r.number).Add(r.total);
+    for (int c = 0; c < r.columns; ++c) k.Add(r.live.low[c]).Add(r.live.high[c]);
+    return k;
+}
+uint64_t TakeMetersKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    return Key().Add(r.peak[0]).Add(r.peak[1]);
+}
+uint64_t TakeKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    Key k;
+    k.Add(s.track).Add(r.take).Add(r.slices).Add(r.number).Add(r.frames);
+    if (r.take == SamplingState::Take::Taken || r.take == SamplingState::Take::Saving)
+        for (int c = 0; c < kOverviewColumns; ++c) k.Add(r.taken.low[c]).Add(r.taken.high[c]);
+    return k;
+}
+uint64_t MemoryKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    return Key().Add(r.poolUsed).Add(r.poolLimit).Add(r.room);
+}
+uint64_t ArpOrdersKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.order); }
+uint64_t ArpShapeKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.arp.on && s.noteRepeat).Add(s.arp.order).Add(s.arp.octaves).Add(s.repeatGate);
+}
+uint64_t StrumKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.strumMs).Add(s.arp.strumDown); }
 uint64_t PulsesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.noteRepeat).Add(s.repeatRate).Add(s.repeatGate).Add(s.repeatVel);
 }
@@ -429,7 +460,8 @@ uint64_t CopyKey(const UiState& s, int) {
 uint64_t EraseKey(const UiState& s, int) {
     const SeqTrackPattern& pattern = theme::PatternOf(s).tracks[s.track];
     Key k;
-    k.Add(s.view).Add(s.under).Add(s.engine).Add(LockedSlots(pattern));
+    k.Add(s.view).Add(s.under).Add(s.engine);
+    for (int i = 0; i < 8; ++i) k.Add(erase::KnobOf(s, i).name[0] != 0);  // also locks beyond the end of the pattern
     k.Add(s.track).Add(s.bank.activePat[s.track]).Add(s.seqPage).Add(pattern.length).Add(copy::NotesIn(pattern))
         .Add(copy::LocksIn(pattern));
     for (int i = 0; i < kPageSteps; ++i) {
@@ -457,7 +489,9 @@ uint64_t SettingsCardKey(const UiState& s, int card) {
     return Key().Add(s.track).Add(s.device.page).Add(c.heading).Add(c.text).Add(c.detail).Add(c.bar).Add(c.small);
 }
 
-uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
+uint64_t PerformPadKey(const UiState& s, int pad) {
+    return Key().Add(s.throwPage).Add(s.throwHeld >> (s.throwPage * kThrowPads + pad) & 1);
+}
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
 uint64_t ShiftButtonsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftButtons(s)); }
@@ -516,6 +550,18 @@ const Page& PageFor(const UiState& state, int screen) {
                                                             {transport::kPulses, transport::DrawPulses, PulsesKey, 0},
                                                             {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
                                                             {transport::kStrip, transport::DrawStrip, StripKey, 0}}),
+    };
+    static const Page arpPages[2] = {
+        MakePage<arp::TitleOf, arp::KnobOf>(0, {{arp::kOrders, arp::DrawOrders, ArpOrdersKey, 0},
+                                                {arp::kShape, arp::DrawShape, ArpShapeKey, 0}}),
+        MakePage<arp::TitleOf, arp::KnobOf>(1, {{transport::kRates, transport::DrawRates, RatesKey, 0},
+                                                {arp::kStrum, arp::DrawStrum, StrumKey, 0}}),
+    };
+    static const Page samplingPages[2] = {
+        MakePage<sampling::TitleOf, sampling::KnobOf>(0, {{sampling::kLive, sampling::DrawLive, LiveKey, 0},
+                                                          {sampling::kMeters, sampling::DrawMeters, TakeMetersKey, 0}}),
+        MakePage<sampling::TitleOf, sampling::KnobOf>(1, {{sampling::kTake, sampling::DrawTake, TakeKey, 0},
+                                                          {sampling::kMemory, sampling::DrawMemory, MemoryKey, 0}}),
     };
     static const Page patternPages[2] = {
         MakePage<pat::TitleOf, pat::KnobOf>(0, {{pat::kPatterns, pat::DrawPatterns, PatternsKey, 0}}),
@@ -627,7 +673,7 @@ const Page& PageFor(const UiState& state, int screen) {
     };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
-        for (int i = 0; i < kNumThrows; ++i)
+        for (int i = 0; i < kThrowPads; ++i)
             page.widgets[page.count++] = {perform::PadRect(i), perform::DrawPad, PerformPadKey, i};
         return page;
     }();
@@ -663,6 +709,8 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Settings: return settingsPages[screen];
         case Overlay::NoCard:
         case Overlay::Goodbye: break;  // above
+        case Overlay::Arpeggio: return arpPages[screen];
+        case Overlay::Sampling: return samplingPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -694,6 +742,8 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Settings: return settings::KnobOf;
         case Overlay::NoCard:
         case Overlay::Goodbye: return NoKnob;
+        case Overlay::Arpeggio: return arp::KnobOf;
+        case Overlay::Sampling: return sampling::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

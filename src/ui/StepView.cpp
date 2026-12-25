@@ -95,6 +95,10 @@ Knob KnobOf(const UiState& s, int slot) {
             k = MakeKnob("REPEATS", float(step.ratchet - 1) / float(kMaxRatchet - 1), kMaxRatchet);
             std::snprintf(k.text, sizeof k.text, "%d", int(step.ratchet));
             break;
+        case 6:
+            k = MakeKnob("TRICK", float(step.trick) / float(int(StepTrick::Count) - 1), int(StepTrick::Count));
+            std::snprintf(k.text, sizeof k.text, "%s", StepTrickName(step.trick));
+            break;
         default: break;
     }
     return k;

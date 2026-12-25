@@ -23,6 +23,7 @@
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
+#include "hal/AudioInput.h"
 #include "hal/Mk3Backend.h"
 #include "ui/Ui.h"
 
@@ -50,6 +51,7 @@ public:
     void SetPatternFolder(const std::string& utf8) { loader_.SetPatternFolder(utf8); }
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
     void SetDemoFolder(const std::string& utf8) { loader_.SetDemoFolder(utf8); }  // copied to the bundles, each once
+    void SetAudioInput(AudioInput* input) { audioInput_ = input; }  // for SAMPLING. Before Start, and it outlives this
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
@@ -120,6 +122,7 @@ private:
         std::atomic<uint8_t> repeatRate{uint8_t(RepeatRate::Sixteenth)};
         std::atomic<float> repeatGate{0.65f};
         std::atomic<float> repeatVel{0.88f};
+        std::atomic<ArpSettings> arp{ArpSettings{}};
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
@@ -151,7 +154,8 @@ private:
         std::atomic<bool> perform{false}, performHeld{false};
         std::atomic<uint16_t> padsHeld{0};
         std::atomic<uint32_t> taps{0};
-        std::atomic<uint16_t> throwHeld{0};
+        std::atomic<uint32_t> throwHeld{0};
+        std::atomic<uint8_t> throwPage{0};
         std::atomic<float> throwAmount{kThrowAmount};
     };
 
@@ -179,6 +183,27 @@ private:
     bool PlainSound(int track) const;
     const SeqTrackPattern& PatternIn(int track, int slot) const;
     void KeepOverwritten(int track, int slot, const SeqTrackPattern& old);
+    // Sampling.cpp.
+    RecordSettings RecordNow() const;
+    void ToggleSamplingPage();
+    void RecordTake();
+    void KeepTake();
+    void DiscardTake();
+    void TakeEnded();
+    void SliceTake(int track, uint32_t serial);
+    void TurnSamplingKnob(int slot, float change);
+    void ServiceSampling();
+    static void LineInCallback(void* user, const float* stereo, size_t frames);
+    // Arpeggio.cpp.
+    void RepeatPadDown(int pad, float velocity);
+    void RepeatPadUp(int pad);
+    void CollectRepeatNotes();
+    void PublishArp();
+    void ToggleRepeat(bool arp);
+    void TurnArpKnob(int slot, float change);
+    void StartChord(int pad, float velocity);
+    void EndChord(int pad);
+    void ServiceStrum();
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();
@@ -237,6 +262,10 @@ private:
     void PlanMutes(PlannedSwitch& plan) const;
     void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
+    // The key that tracks follow, see Brain.cpp.
+    void ServiceBrain();
+    void SetLeading(bool on);
+    void LeadTo(int pad);
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
@@ -321,6 +350,7 @@ private:
     void DeleteSound();
     void FavouriteSound();
     void WriteSoundFiles(bool favourites);
+    void LoadFileOnto(int track, const char* name, bool downmix);
     void SelectBrowserFile(int direction);
     void RequestPreview(std::chrono::milliseconds delay);
     void DropPreview();
@@ -556,6 +586,17 @@ private:
     PreviewRequest preview_;
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
+    AudioInput* audioInput_ = nullptr;
+    bool inputOpen_ = false;
+    SamplingState sampling_;
+    Snapshot<SamplingState> uiSampling_;
+    std::shared_ptr<Sample> takeRam_;  // while the page is open or there is a take
+    bool takeSaving_ = false, takeDropped_ = false;
+    int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
+    uint32_t takeSerial_ = 0;
+    uint8_t takeSlices_ = 1;
+    float samplingKnobs_[kNumEncoders]{};
+    float weaveKnob_ = 0.0f;
     int samplerTrack_ = -1;      // what sampler_ was last filled for
     const void* samplerShown_ = nullptr;
     AudioCore core_;
@@ -564,7 +605,7 @@ private:
     Model model_;
     PatternState pattern_;
     Snapshot<PatternState> uiPattern_;
-    BrainState brain_;
+    BrainState brain_, shownBrain_;
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
@@ -611,7 +652,7 @@ private:
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
-    float stepKnobs_[6] = {};     // of the Step page, for whatever step they were turned
+    float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
@@ -656,6 +697,18 @@ private:
     };
     KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    uint8_t throwId_[16]{};     // which one: the page may have changed since
+    uint8_t padOrder_[16]{};  // pads of NOTE REPEAT, in the order they were hit
+    int padOrderCount_ = 0;
+    uint16_t padRepeats_ = 0;  // held pads whose notes come from NOTE REPEAT
+    struct StrumNote {
+        AudioEvent on;
+        std::chrono::steady_clock::time_point at;
+    };
+    static constexpr int kStrumNotes = 16;
+    StrumNote strum_[kStrumNotes];  // notes of chords that wait for their turn
+    int strumCount_ = 0;
+    float arpKnobs_[kNumEncoders]{};
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer

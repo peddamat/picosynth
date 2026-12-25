@@ -183,6 +183,10 @@ bool IsDrumSound(EngineId engine, const float params[kNumParams]) {
            (engine == EngineId::Plaits && PlaitsModelIndex(params[0]) >= kNumPlaitsModels - 3);
 }
 
+bool FollowsKey(EngineId engine, const float params[kNumParams]) {
+    return !IsDrumSound(engine, params) && !(engine == EngineId::Sampler && SampleSlices(params[2]) > 1);
+}
+
 void FormatFxParam(int slot, float v, char* text, size_t size) {
     switch (slot) {
         case kFxMode: std::snprintf(text, size, "%s", FxModeName(FxModeIndex(v))); break;

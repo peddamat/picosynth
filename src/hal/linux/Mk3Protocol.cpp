@@ -28,7 +28,7 @@ constexpr Button kNoButton = Button(255);
 constexpr Button kButtonLights[63] = {
     kNoButton,
     // CHANNEL, PLUG-IN, ARRANGER, MIXER, BROWSER, SAMPLING, < >, FILE, SETTINGS, AUTO, MACRO
-    Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::ViewSampler,
+    Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::Sampling,
     Button::PagePrev, Button::PageNext, Button::File, Button::Settings, Button::Auto, Button::Macro,
     // above the screens
     Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix, Button::Action1,
@@ -213,7 +213,7 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((f5 & 0x10u) != 0) PushButton(Button::Solo, out, 0.0f);
     if ((r8 & 0x01u) != 0) PushButton(Button::ViewSound, out);    // CHANNEL
     if ((r7 & 0x10u) != 0) PushButton(Button::ViewMix, out);      // MIXER
-    if ((r7 & 0x08u) != 0) PushButton(Button::ViewSampler, out);  // SAMPLING
+    if ((r7 & 0x08u) != 0) PushButton(Button::Sampling, out);
     if ((r8 & 0x02u) != 0) PushButton(Button::ViewSeq, out);      // ARRANGER
     if ((r8 & 0x04u) != 0) PushButton(Button::Browser, out);
     if ((r8 & 0x10u) != 0) PushButton(Button::File, out);

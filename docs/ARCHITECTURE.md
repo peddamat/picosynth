@@ -90,6 +90,7 @@ Threads talk only through the types below. There is no mutex between any of thes
 | Audio → UI | `Snapshot<AudioSnapshot>` | Scope, meters, playhead |
 | Input → UI | Atomics in `App::Model` | Knobs, view, track, modes |
 | Input → UI | `Snapshot`s `uiPattern_`, `uiBrain_`, `uiBank_`, `uiMacros_`, `uiSampler_` | Larger state |
+| Input ↔ whoever records | Atomics in `Recorder` | Start, stop, and how far the take is. The memory of the take belongs to one side at a time |
 | Input → loader | Ring of requests, 16 | List, load, save, bundle |
 | Input → main | Atomics: `WantedPeriods`, `WantedBacklight`, `DeviceShown` | What the `SETTINGS` page wants from the sound card and the MK3 |
 | Main → UI | `Snapshot<DeviceStatus>` | How the device is doing, for the `SETTINGS` page |
@@ -159,12 +160,15 @@ Three more flows are described where they belong:
 
 | Function | Work |
 |---|---|
+| `ServiceStrum` | Plays the notes of a strummed chord that are still to come. While there are some, the loop waits 1 ms, not 20 |
 | `ServicePerform` | Turns a long press of `PERFORM` into the pad effects page |
 | `ServicePatternQueue` | Plans pattern and scene changes, and follows the song chain |
+| `ServiceBrain` | Plans the key that tracks follow, and which tracks do |
 | `ServiceAutomation` | Writes moving knobs into the step that is playing |
 | `ServicePage` | Lets the shown 16 steps follow the playhead |
 | `ServiceEngineSwaps` | Destroys retired engines, starts swaps that were waiting |
 | `ServiceLoader` | Sends load requests, takes results, previews, file lists |
+| `ServiceSampling` | Follows the take, opens and closes the line input, takes saved files |
 | `ServiceProjects` | Takes loaded and saved projects |
 
 Automation comes after the pattern queue, because the step belongs to the pattern that starts with it.

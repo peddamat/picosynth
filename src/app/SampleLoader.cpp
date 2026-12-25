@@ -104,6 +104,7 @@ void SampleLoader::Stop() {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
         if (request.kind == Kind::StoreRecovery) delete request.recovery;  // App makes a newer one
         if (request.kind == Kind::SaveSettings) SaveSettings(*std::unique_ptr<std::string>(request.text));
+        if (request.kind == Kind::SaveTake) SaveTake(request);  // and this one
         if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
 }
@@ -144,6 +145,15 @@ bool SampleLoader::RequestText(Kind kind, const char* name, std::string text) {
     request.text = owned.get();
     if (!requests_.Push(request)) return false;
     owned.release();
+    return true;
+}
+
+bool SampleLoader::RequestSaveTake(std::shared_ptr<const Sample> sample, uint32_t frames, bool mono) {
+    auto take = std::make_unique<Take>(Take{std::move(sample), frames, mono});
+    Request request = Make(Kind::SaveTake);
+    request.take = take.get();
+    if (!requests_.Push(request)) return false;
+    take.release();
     return true;
 }
 
@@ -204,6 +214,7 @@ void SampleLoader::Loop() {
                 break;
             }
             case Kind::SaveSettings: SaveSettings(*std::unique_ptr<std::string>(request.text)); break;
+            case Kind::SaveTake: SaveTake(request); break;
         }
     }
 }
@@ -586,6 +597,37 @@ void SampleLoader::SaveProject(const Request& request) {
     ProjectResult result{true, good ? LoadError::None : failed, {}, nullptr, false};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
     Deliver(projectsDone_, result);
+}
+
+void SampleLoader::SaveTake(const Request& request) {
+    std::unique_ptr<Take> take(request.take);
+    const fs::path folder = fs::u8path(folder_) / "TAKES";
+    std::error_code error;
+    fs::create_directories(folder, error);
+    char file[32];
+    int number = 0;
+    do {
+        std::snprintf(file, sizeof file, "take_%03d.wav", ++number);
+    } while (fs::exists(folder / file, error) && number < 100000);
+    // As in WriteWhole: a file with a good name is a whole file.
+    const fs::path path = folder / file, unfinished = folder / (std::string(file) + ".tmp");
+    std::ofstream out(unfinished, std::ios::binary | std::ios::trunc);
+    bool good = WriteWav(out, *take->sample, take->frames, take->mono);
+    out.close();
+    good = good && !out.fail();
+    if (good) {
+        if (flush_) flush_();
+        error.clear();
+        fs::rename(unfinished, path, error);
+        good = !error;
+        if (flush_) flush_();
+    }
+    if (!good) fs::remove(unfinished, error);
+    take.reset();  // the memory first, because the answer makes the file load
+    TakeResult result{good ? LoadError::None : LoadError::WriteFailed, {}};
+    std::snprintf(result.name, sizeof result.name, "TAKES/%s", file);
+    if (good) ListFolder();
+    Deliver(takesDone_, result);
 }
 
 namespace {

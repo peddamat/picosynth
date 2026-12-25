@@ -12,10 +12,10 @@ Each task should keep all tests passing and add tests of its own.
 | 2a. Board test | CPU cost per engine, free RAM, audio timing, USB host mode | Luckfox, UART, hub | **Done (verified on 6a image)** |
 | 2b. MK3 test | Real audio format, screen speed, pads, encoders, LEDs | The owner's bench | **Passed** on 24 December 2026. Short USB drops unexplained |
 | 3a. Engines and sequencer | Engine slots, Plaits, drums, DX7, `SEQ` view | 6a verified | **Done** |
-| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Mostly done.** Open: `Brain` follow, arpeggiator |
-| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Mostly done.** Open: `FOLLOW` has no effect yet |
-| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Mostly done.** Open: `DUPLICATE` for sounds |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Mostly done.** Open: `SAMPLING` (recording) |
+| 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Done** |
+| 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
+| 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Done.** `SAMPLING` not yet tried on the MK3 |
 | 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
 | 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **Written**, state in `IMAGE_PLAN.md`. To be flashed and tried by the owner |
@@ -33,7 +33,7 @@ Each task should keep all tests passing and add tests of its own.
    All tasks of that milestone are merged.
 4. **6b**: the owner reviews the decisions in section 9 of `docs/IMAGE_PLAN.md`, flashes an image and tries what section 8
    lists as written.
-5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
+5. `SAMPLING` on the MK3: the owner records from the line input. What to look for is in `docs/HARDWARE.md`.
 
 ## Milestone 1: Desktop scaffold (done)
 
@@ -118,7 +118,7 @@ Later milestones (3b to 3d, 4 to 6b) build on the shared `Button` / `InputEvent`
 `src/core/Events.h` so every wired control works identically across `Mk3Usb`, `WebMk3`, and `SdlMk3`.
 Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 
-### 3b. Core MK3 ergonomics & full Web UI (mostly done)
+### 3b. Core MK3 ergonomics & full Web UI (done)
 
 - **Pad Mode row (`PAD MODE`, `KEYBOARD`, `CHORDS`, `STEP`):**
   - `PAD MODE`: chromatic / drum hits.
@@ -129,7 +129,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   knob 4 is the sensitivity of the pads. Both are kept over a restart since 6b-3.
 - **`SOLO`:** per-track solo bitmask alongside `MUTE` in `App` / `AudioCore`.
 - **Left mode column shortcuts:** `CHANNEL`/`PLUGIN` -> `SOUND`, `MIXER` -> `MIX / FX`,
-  `SAMPLING` -> `SAMPLER`, `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
+  `ARRANGER`/`PATTERN` -> `SEQ`, `<`/`>` -> prev/next track
   (`SHIFT + </>` -> octave).
 - **4D Push Encoder:** turn = `MODEL` / `ALGO` / selected step / file; tilt L/R = track;
   tilt U/D = octave; push = cycle engine or toggle selected step.
@@ -139,10 +139,11 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   into `src/hal/linux/WebUiHtml.h` (zero CDN dependencies).
 - **`Brain` / Conductor base state (OP-XY / LOOM-8):** global `root`, `scale`, and opt-in
   `followBrain` flag per track (drums opt out) plus chord strum / basic arpeggiator pairing with
-  `KEYBOARD` and `CHORDS` modes. **Partly done:** `root` and `scale` work. The follow flag is saved but changes no
-  notes, and there is no arpeggiator.
+  `KEYBOARD` and `CHORDS` modes. With `BRAIN` on, tracks that follow play their
+  patterns in the key, and `LEAD` moves them through its chords from the pads (`DECISIONS.md`). To be tried on the
+  board. The arpeggiator belongs to `NOTE REPEAT` and the strum to `CHORDS`, on the page of `SHIFT` + `NOTE REPEAT`.
 
-### 3c. Live transport & Smart Strip (mostly done)
+### 3c. Live transport & Smart Strip (done)
 
 - **`RESTART`:** reset `globalStep_` to `0` on next block.
 - **`STOP`:** dedicated stop; double-tap = panic all notes off.
@@ -160,14 +161,14 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   conditions like `1:2` / `2:4` / `4:4`, and `×2`/`×3`/`×4` sub-step ratchets sharing the
   `NOTE REPEAT` clock math).
 
-### 3d. Pattern management & edit workflow (mostly done)
+### 3d. Pattern management & edit workflow (done)
 
 - **Multi-pattern storage:** 4 pattern slots per track plus 8 full-kit `SCENE` snapshots. On the `SCENE`
   screen, `DUPLICATE` + pad stores what plays, `ERASE` + pad empties a scene, and the knobs change it.
 - **`PATTERN` / `SCENE`:** subscreen grid to switch/queue slots per track or globally. Queued switches and song chains
   start exactly on their step (fixed before Milestone 9).
-- **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). **Partly done:** it
-  copies patterns, not sounds.
+- **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). Sounds
+  since 11j.
 - **`VARIATION`:** mutate active pattern (velocity, probability and ratchets, and it switches a few steps); `SHIFT` + pad 1
   undoes it, like every change to a pattern.
 - **`LOCK`:** snapshot every knob. Pressed again it shows what has moved, `SHIFT` + `LOCK` snaps back (11l).
@@ -178,7 +179,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 - **Song chain of mute scenes (LOOM-8):** 8 lightweight scenes (`uint8_t mutedMask +
   uint8_t patternIdx[8]` and a length in bars) chainable into full song structures.
 
-## Milestone 4: Sampler (mostly done)
+## Milestone 4: Sampler (done)
 
 1. **4a. WAV sampler engine:** **Done.** `SampleVoice` (4 voices, 1-16 slices), stereo track path,
    WAV reader (16-bit, stereo or mixed down to mono), and the 28 MB sample pool. `--wav FILE`
@@ -203,7 +204,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
    are the browser's third list. Files cannot be deleted or renamed on the device for now.
 
 - **MK3 buttons (Sampler):** `BROWSER`, `SAMPLING`, `FILE` (load/save `.wav`, `.sf2`, `.syx`, projects).
-  **Not done:** `SAMPLING` only opens the `SAMPLER` view, it does not record.
+  `SAMPLING` records from the line input, the output or one track, and puts the take on a track (`DECISIONS.md`).
 
 ## Milestone 5: Mix and FX (done, plan and details in PR #22)
 
@@ -314,14 +315,13 @@ Rules, decisions, tasks 11a to 11m and drawings are in `docs/UI_PLAN.md`.
 
 Saved here for later evaluation once Milestones 3b to 5 are running on the MK3:
 
-- **Extra step components / Tricks:** random octave jump (±12 st), random in-scale note, velocity
-  humanize spark, and step-level skip / jump / reverse playhead modifiers.
-- **Additional `Weave` modes:** step-by-step / bar-by-bar interleave, merge, and XOR trigger
-  cancellation.
-- **Live `Brain` progression cues:** next-bar quantized chord/key-change triggering from the
-  `CHORDS` / `KEYBOARD` subscreen across all opted-in melodic tracks.
-- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze (**done** in 5c), tape stop pitch ramp, reverse
-  gate chop, synth/drum split across top/bottom pad rows, and a dedicated recordable FX lane.
+- **Extra step components / Tricks:** **Done.** Random octave, random note of the scale, loudness, and skip, jump and turn of
+  the playhead, on the Step page.
+- **Additional `Weave` modes:** **Done.** Step by step, bar by bar, merge and either, with `MIX BY` on the Pattern page.
+- **Live `Brain` progression cues:** **Done**, as `LEAD` on the pad mode page (3b).
+- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze (**done** in 5c). Tape stop, reverse and gate, separate for
+  drums and the rest on the lower and upper pad rows (**done**, second page of `PERFORM`, CPU cost to be measured on the
+  board). **Open:** a recordable FX lane.
 
 ## Open questions (resolved)
 

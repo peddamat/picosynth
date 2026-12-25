@@ -27,6 +27,12 @@ Title TitleOf(const UiState& s, int screen) {
         std::snprintf(t.text, sizeof t.text, "PAD MODE");
         return t;
     }
+    if (s.brain.leading) {
+        std::snprintf(t.text, sizeof t.text, "LEAD THE TRACKS");
+        std::snprintf(t.detail, sizeof t.detail, s.brain.cue >= 0 ? "waits for the bar" : "choose a chord");
+        if (s.brain.cue >= 0) t.color = kNotice;
+        return t;
+    }
     static const char* const what[4] = {"NOTES", "NOTES IN KEY", "CHORDS", "STEPS"};
     std::snprintf(t.text, sizeof t.text, "%s",
                   s.padMode == PadMode::Pad && s.engine == EngineId::DaisyDrum ? "DRUMS" : what[int(s.padMode) & 3]);
@@ -43,7 +49,9 @@ Knob KnobOf(const UiState& s, int slot) {
     FormatPadOverlayParam(slot, s.brain, s.track, s.octave, s.fixedVel, s.fixedVelocity, s.padSensitivity, s.engine,
                           k.text, sizeof k.text);
     if (slot == 4) std::snprintf(k.text, sizeof k.text, "%d", s.octave);
-    if (slot == 6) std::snprintf(k.text, sizeof k.text, "%s", (s.brain.followMask >> s.track & 1) != 0 ? "ON" : "OFF");
+    if (slot == 6) std::snprintf(k.text, sizeof k.text, "%s", !FollowsKey(s.engine, s.params)               ? "DRUMS"
+                                              : (s.brain.followMask >> s.track & 1) != 0 ? "ON"
+                                                                                         : "OFF");
     if (slot == 7) std::snprintf(k.text, sizeof k.text, "%s", EngineLabel(s.engine));
     return k;
 }
@@ -119,6 +127,19 @@ void DrawPads(Framebuffer& fb, const UiState& s, int) {
     for (int pad = 0; pad < 16; ++pad) {
         const Rect r{pad % 4 * kColumnW + 4, kPads.y + (3 - pad / 4) * 33, kColumnW - 8, 30};
         char label[16];
+        if (s.brain.leading) {  // the chords that the following tracks can go to
+            const bool now = pad == s.brain.degree, next = pad == s.brain.cue;
+            fb.RoundFill(r, 4, now ? accent : next ? kLine : kPanel);
+            if (pad >= ScaleSize(s.brain.scale)) continue;
+            BrainState key = s.brain;
+            if (key.chord == ChordType::Power) key.chord = ChordType::Triad;  // its name says neither major nor minor
+            FormatPadLabel(PadMode::Chords, pad, 3, s.engine, key, label, sizeof label);
+            fb.Text(kFontTitle, r.x + 8, r.y + 21, label, now ? kBlack : next ? kNotice : kText);
+            char number[4];
+            std::snprintf(number, sizeof number, "%d", pad + 1);
+            fb.TextRight(kFontSmall, r.x + r.w - 7, r.y + 12, number, now ? Shade(accent, 40) : kFaint);
+            continue;
+        }
         FormatPadLabel(s.padMode, pad, s.octave, s.engine, s.brain, label, sizeof label);
         bool lit = pad == 0;
         if (s.padMode == PadMode::Keyboard)
