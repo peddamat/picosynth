@@ -48,6 +48,15 @@ changed, and the owner approved the plan with them on 20 December 2026.
   `mlockall(MCL_CURRENT | MCL_FUTURE)` on a 64 MB board must use bounded pthread stack sizes (e.g.
   256 KB) in both `boardtest` and the device binary.
 
+## Power and wiring for the MK3 (Milestone 2b, 24 December 2026)
+
+- **No USB hub: 5 V goes into header pin 1 of the Luckfox, and the MK3 is connected straight to its USB-C port.** The
+  owner's decision. Pin 1 and the power pin of the USB-C port are one wire (`docs/HARDWARE.md`), so the same supply
+  feeds the MK3, and a hub that may feed power backwards is no longer a concern.
+- **So pin 1 must never have 5 V while the USB-C port is connected to a PC.** That would join two supplies.
+- **Not tried yet.** The supply has to carry both devices. What the MK3 takes has not been measured, so 2 A is a guess
+  with a margin.
+
 ## Architecture
 
 - **Three threads.** Audio at `SCHED_FIFO` 85. Input (HID, then events to audio) above the UI. UI at
