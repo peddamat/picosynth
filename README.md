@@ -108,7 +108,8 @@ both (`BOTH`). Level, pan, sends and pump stay with each track. Replacing a soun
 and `SHIFT` + pad 1 brings a replaced pattern back once it plays. While `ERASE` is held, the screens show which steps
 of the page a pad would empty and which knobs have a recording to clear.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
-octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
+octaves, a drum break and more. `<` and `>` (Left / Right) change to a second page: tape stop, reverse, gate, repeat, filters,
+bitcrush and cut, on the lower two rows for the drum tracks and on the upper two for all others. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
 
 With `BRAIN` on, on the page of the pad modes, the patterns of all tracks with `FOLLOW` are heard in the key of `ROOT` and

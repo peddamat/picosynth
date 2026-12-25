@@ -633,9 +633,10 @@ void App::SetThrowAmount(float amount) {
 
 void App::StartThrow(int pad) {
     const auto relaxed = std::memory_order_relaxed;
+    const int id = model_.throwPage.load(relaxed) % kThrowPages * kThrowPads + pad;
     uint8_t tracks = uint8_t(1u << model_.track.load(relaxed));
-    if (pad == kDrumBreak) {
-        tracks = uint8_t(1u << PumpSource(model_.fx[kPumpSource].load(relaxed)));
+    if (id == kDrumBreak || id >= kDrumThrows) {
+        tracks = uint8_t(id == kDrumBreak ? 1u << PumpSource(model_.fx[kPumpSource].load(relaxed)) : 0u);
         for (int t = 0; t < kNumTracks; ++t) {
             float params[kNumParams];
             for (int p = 0; p < kNumParams; ++p) params[p] = model_.params[t][p].load(relaxed);
@@ -643,15 +644,18 @@ void App::StartThrow(int pad) {
         }
     }
     performUsed_ = true;
+    if (throwPads_ >> pad & 1) EndThrow(pad);
     throwPads_ |= uint16_t(1u << pad);
-    model_.throwHeld.store(throwPads_, relaxed);
-    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(pad), float(tracks)});
+    throwId_[pad] = uint8_t(id);
+    model_.throwHeld.store(model_.throwHeld.load(relaxed) | 1u << id, relaxed);
+    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), float(tracks)});
 }
 
 void App::EndThrow(int pad) {
     throwPads_ &= uint16_t(~(1u << pad));
-    model_.throwHeld.store(throwPads_, std::memory_order_relaxed);
-    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(pad), -1.0f});
+    const int id = throwId_[pad];
+    model_.throwHeld.store(model_.throwHeld.load(std::memory_order_relaxed) & ~(1u << id), std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), -1.0f});
 }
 
 void App::ReleaseStripState() {
@@ -3187,7 +3191,10 @@ void App::Handle(const InputEvent& e) {
                 SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
             } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
                 // ERASE + pad empties steps whatever the pads play, so there the arrows choose which.
-                if (!eraseHeld_ && (!ArrowsTurnPages() || (shiftHeld_ && !dupHeld_))) {
+                if (PerformActive() && !eraseHeld_ && !dupHeld_ && (performHeld_ || !shiftHeld_)) {
+                    performUsed_ = true;
+                    model_.throwPage.store(e.index == uint8_t(Button::PageNext) ? 1 : 0, relaxed);
+                } else if (!eraseHeld_ && (!ArrowsTurnPages() || (shiftHeld_ && !dupHeld_))) {
                     const bool up = e.index == uint8_t(Button::PageNext);
                     model_.octave.store(std::min(7, std::max(0, model_.octave.load(relaxed) + (up ? 1 : -1))), relaxed);
                 } else {
@@ -3297,6 +3304,7 @@ void App::ReadUi(UiState& s) {
     s.fxPage = model_.fxPage.load(relaxed);
     s.perform = model_.perform.load(relaxed);
     s.throwHeld = model_.throwHeld.load(relaxed);
+    s.throwPage = model_.throwPage.load(relaxed);
     s.throwAmount = model_.throwAmount.load(relaxed);
     s.padMode = PadMode(model_.padMode.load(relaxed));
     s.holding = Overlay(model_.holding.load(relaxed));
@@ -3456,6 +3464,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.stripPos = s.stripPos;
     panel.perform = s.perform;
     panel.throwHeld = s.throwHeld;
+    panel.throwPage = s.throwPage;
     panel.throwAmount = s.throwAmount;
     panel.masterVolume = s.masterVolume;
     panel.transportFocus = s.transportFocus;

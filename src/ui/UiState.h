@@ -126,7 +126,8 @@ struct UiState {
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
     bool perform = false;    // the right screen shows the pad effects
-    uint16_t throwHeld = 0;  // bit per ThrowId
+    uint32_t throwHeld = 0;  // bit per ThrowId
+    uint8_t throwPage = 0;
     float throwAmount = kThrowAmount;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;

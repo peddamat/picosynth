@@ -761,6 +761,12 @@ void TestStripLights() {
     for (int pad = 0; pad < 16; ++pad) CHECK(r.Pad(pad) == (pad == kStutter4 ? Bright(kWhite) : Dim(kTracks[0])));
     CHECK(lit(3) == 0x1FFFu, "without a finger on the strip");
     CHECK(r.buttons[28] == 127);
+
+    s.throwPage = 1;
+    s.throwHeld = 1u << kStutter4 | 1u << (kRestThrows + kCut);
+    const Reports second(s);
+    for (int pad = 0; pad < 16; ++pad)
+        CHECK(second.Pad(pad) == (pad == 8 + kCut ? Bright(kWhite) : Dim(kTracks[0])), "the second page, pad %d", pad);
 }
 
 void TestButtonLights() {

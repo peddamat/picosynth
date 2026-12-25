@@ -316,8 +316,9 @@ Saved here for later evaluation once Milestones 3b to 5 are running on the MK3:
   the playhead, on the Step page.
 - **Additional `Weave` modes:** **Done.** Step by step, bar by bar, merge and either, with `MIX BY` on the Pattern page.
 - **Live `Brain` progression cues:** **Done**, as `LEAD` on the pad mode page (3b).
-- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze (**done** in 5c), tape stop pitch ramp, reverse
-  gate chop, synth/drum split across top/bottom pad rows, and a dedicated recordable FX lane.
+- **Advanced Punch-in `Throws` & FX lane:** Clouds grain freeze (**done** in 5c). Tape stop, reverse and gate, separate for
+  drums and the rest on the lower and upper pad rows (**done**, second page of `PERFORM`, CPU cost to be measured on the
+  board). **Open:** a recordable FX lane.
 
 ## Open questions (resolved)
 

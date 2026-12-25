@@ -178,10 +178,11 @@ void AudioCore::SetFx(int slot, float v) {
     }
 }
 
-void AudioCore::SetThrows(uint16_t held) {
-    const uint16_t changed = held ^ throwHeld_;
+void AudioCore::SetThrows(uint32_t held) {
+    const uint32_t changed = held ^ throwHeld_;
     throwHeld_ = held;
-    throws_.SetHeld(held);
+    throws_.SetHeld(held & 0xFFFFu);
+    for (int g = 0; g < 2; ++g) groupThrows_[g].SetHeld(GroupHeld(held, g));
     if (changed >> kFreezeThrow & 1) clouds_.SetFreeze(freezeKnob_ || (held >> kFreezeThrow & 1));
     if (changed & (1u << kOctaveDown | 1u << kOctaveUp))
         for (Track& tr : tracks_) ApplyBend(tr);
@@ -246,13 +247,14 @@ void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
         sending[b] = sendFrom[b] > 0.0f || tr.sendCur[b] > 0.0f;
     }
     float peak = 0.0f;
+    float (&group)[2][kControlFrames] = group_[drumTracks_ >> bit & 1 ? 0 : 1];
     for (int c = 0; c < 2; ++c) {
         const float next = tr.mixGain[c].Step();
         const float from = tr.mixGainCur[c] * tr.duckFrom, to = next * tr.duckTo;
         const float step = (to - from) / float(kControlFrames);
         for (size_t n = 0; n < kControlFrames; ++n) {
             const float x = in[c][n] * (from + step * float(n + 1));
-            mix_[c][n] += x;
+            group[c][n] += x;
             for (int b = 0; b < 2; ++b)
                 if (sending[b]) bus_[b][c][n] += x * (sendFrom[b] + sendStep[b] * float(n + 1));
             peak = std::max(peak, std::fabs(x));
@@ -432,13 +434,14 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         case AudioEvent::Type::Throw: {
             const int id = e.index & (kNumThrows - 1);
-            const uint16_t bit = uint16_t(1u << id);
-            if (e.value >= 0.0f) throwTracks_[id] = uint8_t(e.value);
-            SetThrows(uint16_t(e.value < 0.0f ? throwHeld_ & ~bit : throwHeld_ | bit));
+            const uint32_t bit = 1u << id;
+            if (e.value >= 0.0f) (id >= kDrumThrows ? drumTracks_ : throwTracks_[id]) = uint8_t(e.value);
+            SetThrows(e.value < 0.0f ? throwHeld_ & ~bit : throwHeld_ | bit);
             break;
         }
         case AudioEvent::Type::ThrowAmount:
             throws_.SetAmount(e.value);
+            for (MasterThrows& group : groupThrows_) group.SetAmount(e.value);
             throwStrength_ = ThrowStrength(e.value);
             break;
         case AudioEvent::Type::Fx:
@@ -463,6 +466,7 @@ void AudioCore::Apply(const AudioEvent& e) {
         case AudioEvent::Type::Panic:
             SetThrows(0);
             throws_.Clear();
+            for (MasterThrows& group : groupThrows_) group.Clear();
             pumpPhase_ = 1.0f;
             for (int k = 0; k < kNumTracks; ++k) {
                 Track& tr = tracks_[k];
@@ -573,6 +577,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             StepDucking();
             StepVibrato();
             std::memset(mix_, 0, sizeof mix_);
+            std::memset(group_, 0, sizeof group_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];
                 if (tr.retirePending >= 0 && retired_.Push({uint8_t(t), uint8_t(tr.retirePending)}))
@@ -612,6 +617,11 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
             const float samplesPerStep = SamplesPerStep(pat.bpm);
+            for (int g = 0; g < 2; ++g) {
+                groupThrows_[g].Process(group_[g], double(samplesPerStep), seq_.BlockStart());
+                for (int c = 0; c < 2; ++c)
+                    for (size_t n = 0; n < kControlFrames; ++n) mix_[c][n] += group_[g][c][n];
+            }
             RenderEffects(samplesPerStep);
             throws_.Process(mix_, double(samplesPerStep), seq_.BlockStart());
             RenderPreview();

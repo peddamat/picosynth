@@ -143,7 +143,8 @@ private:
         std::atomic<bool> perform{false}, performHeld{false};
         std::atomic<uint16_t> padsHeld{0};
         std::atomic<uint32_t> taps{0};
-        std::atomic<uint16_t> throwHeld{0};
+        std::atomic<uint32_t> throwHeld{0};
+        std::atomic<uint8_t> throwPage{0};
         std::atomic<float> throwAmount{kThrowAmount};
     };
 
@@ -615,6 +616,7 @@ private:
     };
     KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    uint8_t throwId_[16]{};     // which one: the page may have changed since
     uint8_t padOrder_[16]{};  // pads of NOTE REPEAT, in the order they were hit
     int padOrderCount_ = 0;
     uint16_t padRepeats_ = 0;  // held pads whose notes come from NOTE REPEAT
