@@ -122,7 +122,7 @@ from those. The names of the first four knobs depend on the engine, as on the sc
 - **A replaced sample is loaded, and reported.** The `FILE` screen says `NOT THE SAME FILE`. The project keeps the
   checksum of the original until a file is loaded on that track by hand.
 - **Saves keep history.** Before a project is replaced, it is copied to `.history` as number 1, and the older ones
-  move up to 5. Saving without a change adds none. To go back, copy one into `PROJECTS` on a computer.
+  move up to 5. Saving without a change adds none. `VERSIONS` in the `FILE` screen opens one as a new project.
 
 ### Sounds
 
@@ -145,10 +145,13 @@ unknown engine is left out, unknown fields are reported, and damage refuses the 
 ```
 PROJECTS/Night Bus.monad
 PROJECTS/.history/Night Bus.1.monad
+PROJECTS/.last
 SAMPLES/breaks/amen.wav
 BUNDLES/Night Bus/Night Bus.monad
 BUNDLES/Night Bus/samples/breaks/amen.wav
 ```
+
+`.last` holds the name of the project to open at the next start, or that of a bundle with a `/` after it.
 
 A bundle is a plain folder holding the project and every file it uses. In the `FILE` screen, `SHIFT` + `BUNDLE` makes one
 from the current project, which has to be saved first.

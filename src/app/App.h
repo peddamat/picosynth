@@ -40,6 +40,9 @@ public:
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
+    // Before Start only: open the project that was last loaded or saved. Not if LoadFile has put something on a track.
+    void SetContinueLast(bool on) { continueLast_ = on; }
+
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
     bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
 
@@ -192,6 +195,15 @@ private:
     void SaveProject(bool asNew);
     void MakeBundle();
     void LoadSelectedProject();
+    bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
+    void NewProject();
+    void StartUnnamed(const ProjectData& project, ProjectState::Status status);
+    const char* VersionsName() const;
+    void ShowVersions();
+    void SelectVersion(int direction);
+    void OpenVersion();
+    void ServiceVersions();
+    void CompareVersion();
     void RunAction(Action action);
     bool Confirmed(Action action);
     void MixPatterns();
@@ -281,6 +293,10 @@ private:
     std::string savedProject_;             // as it was last saved or loaded, to notice changes
     std::string savingProject_;
     bool projectBusy_ = false;
+    bool continueLast_ = false;
+    char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
+    std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
+    std::chrono::steady_clock::time_point versionsCompared_{};
     float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
     int browserTurnSlot_ = -1;
     struct PreviewRequest {

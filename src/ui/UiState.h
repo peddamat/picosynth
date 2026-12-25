@@ -13,12 +13,14 @@
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
-enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8 };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
+                               Versions = 9 };
 // Of the keys above the right screen, see ui/Actions.h.
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
     StoreScene, CopyScene, ClearScene, PlaySong,
+    NewProject, ShowVersions, OpenVersion, BackToFiles,
     Count
 };
 

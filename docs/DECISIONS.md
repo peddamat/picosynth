@@ -349,6 +349,25 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   what one changes by hand.
 - **`SELECT` opens the Song page**, and on it and the `PATTERN` page it is the same switch as `SONG`.
 
+## Last song and older versions (Milestone 11f, 24 December 2026)
+
+- **`.last` in the project folder holds the name of the project** that was last opened or saved. It is with the projects,
+  so another card continues with its own song. It is only written when the name changes.
+- **If the last project cannot be opened, the `FILE` page opens and says why.** An empty groovebox without a word would
+  look like a lost song. The project is then the chosen one in the list, so `VERSIONS` leads to its older saves.
+- **`--new` and `--wav` do not continue.** Tests of the UI need a known start, and a given file must not be replaced.
+- **`NEW` is silent**: no notes and no scenes, and every track has the first engine. The pattern after a start without a last
+  project stays, because it shows at once that the sound works.
+- **`NEW` does not forget the last project.** The next start opens it again, unless the new one was saved.
+- **`OPEN COPY` gives a project without a file.** `SAVE` then makes a new one, so neither the project nor its history
+  changes. It asks for a second press if something is not saved, because that is in no file.
+- **All saves are read when the page opens**, about 40 KB each, and freed when it closes. Turning the knob then compares at
+  once, and what opens is what was shown, even if a save has moved the files since.
+- **Now is compared as text that was read again**, because a project file rounds its numbers. Otherwise, a knob could be
+  different from itself. The comparison repeats twice a second, because one can go on playing on this page.
+- **A line for the song below the tracks**, which is not in the drawing. Without it, a save with other scenes or another
+  tempo would say `same` eight times.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is
