@@ -143,8 +143,7 @@ changed, and the owner approved the plan with them on 20 December 2026.
   power leaves the old project or the new one, never half of one.
 - **A bundle plays without being unpacked.** Its files are found like moved ones, by path and checksum. Copying them to
   `SAMPLES` would take twice the space, and could collide with other files of the same name.
-- **Only a saved project becomes a bundle**, so the two never differ under one name. `DUPLICATE` makes it, because that
-  button already means copying and had no use in the `FILE` screen.
+- **Only a saved project becomes a bundle**, so the two never differ under one name.
 - **The audio thread switches patterns and scenes, not the input thread.** The input thread sees a step only after it
   has started, so it hands over the next patterns early, with the step they start at (`PatternSwitch`). Before that, a
   note on the first step of a new pattern came a whole bar late.
@@ -269,6 +268,20 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **A pad that lights up does what the page shows.** With `PATTERN` open and step pads, pads 5 to 16 changed steps that
   were not on the screen. With `DUPLICATE` held, they copied to the pattern of the pad below. Now they do nothing.
 - **`SHIFT` + `<` or `>` is made an octave in `App`**, not in the MK3 decoder, so the web page does the same.
+
+## Action keys (Milestone 11b, 24 December 2026)
+
+- **One table says what the four keys above the right screen do** (`src/ui/Actions.cpp`). The screens, the lights, the
+  simulator, the web page and `App` all ask it, so a key never does something else than its name.
+- **A page with actions of its own loses `PLAY`, `ENGINE` and `MUTE`** on these keys. All three have a button of their
+  own, and a mixed row would change its meaning from page to page.
+- **The names change while `SHIFT` is held.** Only pages with a second row do that. On the others `SHIFT` changes nothing.
+- **Only what cannot be undone asks.** `OPEN` asks if something is not saved, `MIX` if it would replace a pattern with
+  steps. The key blinks, and the same key again means yes. Any other button, pad or knob means no. Notes from a MIDI
+  keyboard and `SHIFT` do not count, and there is no time limit, because a blinking key cannot be overlooked.
+- **`MIX` left `SHIFT` + `DUPLICATE`**, which becomes `DOUBLE` in 11d. That one replaced a pattern without asking, and
+  did nothing if the target was the current pattern. Now that works, and `SHIFT` + `VARIATION` undoes it.
+- **`DUPLICATE` no longer makes a bundle.** On the `FILE` page it now does the same as everywhere else.
 
 ## Long notes (Milestone 9a)
 

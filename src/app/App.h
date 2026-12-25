@@ -79,6 +79,7 @@ private:
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> patternFocus{0};
+        std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -174,6 +175,9 @@ private:
     void SaveProject(bool asNew);
     void MakeBundle();
     void LoadSelectedProject();
+    void RunAction(Action action);
+    bool Confirmed(Action action);
+    void MixPatterns();
     void ServiceProjects();
     void PublishProject();
     void ServiceLoader();

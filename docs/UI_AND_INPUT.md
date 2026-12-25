@@ -99,7 +99,7 @@ Two traps with keys:
 
 | Part | From |
 |---|---|
-| Names of the four buttons above the screen | `theme::DrawKeys` |
+| Names of the four buttons above the screen | `theme::DrawKeys`. On the right screen from `ActionKeyOf` |
 | Title bar, with the track, modes, tempo and beat | `TitleOf` of the view, drawn by `theme::DrawTitle` |
 | Picture | The view's own widgets, inside `theme::kPicture` |
 | Four knobs | `KnobOf` of the view, drawn by `theme::DrawKnob` |
@@ -191,6 +191,13 @@ sends the full screens again.
 5. Set all new state at random in `TestRandom` in `ui_test`. It compares partial updates with a full redraw, pixel by
    pixel, and so finds a value that is missing in a key. It can only find it if the test changes that value.
 6. Look at the result: `ui_test FOLDER` writes pictures, and `tools/ui.py` takes screenshots from a running program.
+
+### Add an action to a key above the right screen
+
+1. Add it to `Action` in `UiState.h`, and to the page's row in `Actions.cpp`, with its name.
+2. Say in `ActionKeyOf` when it can do nothing and when it is on. The name on the screen and the light follow from that.
+3. Do it in `App::RunAction`. If it destroys something that cannot be undone, go on only if `Confirmed` returns true.
+4. Test it in `app_test`. `TestLights` presses the keys of every page.
 
 ### Add a button
 

@@ -14,6 +14,8 @@ namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6 };
+// Of the keys above the right screen, see ui/Actions.h.
+enum class Action : uint8_t { None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns };
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {
@@ -39,6 +41,7 @@ struct UiState {
     int seqPage = 0;  // the 16 steps that the step grid, the matrix and the pads show
     bool rec = false;
     bool follow = true;
+    bool shiftHeld = false;
     bool eraseHeld = false;
     bool noteRepeat = false;
     RepeatRate repeatRate = RepeatRate::Sixteenth;
@@ -59,6 +62,7 @@ struct UiState {
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     uint8_t patternFocus = 0;
+    Action asked = Action::None;  // destroys something, and waits for a second press
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const SamplerState* sampler = nullptr;

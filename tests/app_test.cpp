@@ -59,6 +59,7 @@ struct QueueMk3 final : Mk3Backend {
     std::atomic<bool> automation{false}, playing{false}, macroAssign{false};
     std::atomic<float> knob[8]{};
     std::atomic<int> scene{-1}, pattern{-1}, muted{-1}, scenesSeen{0};
+    std::atomic<int> key[kActionKeys]{};
 
     void Push(InputEvent::Type type, int index, float value) {
         std::lock_guard<std::mutex> lock(mutex);
@@ -100,6 +101,7 @@ struct QueueMk3 final : Mk3Backend {
         scene = p.activeScene;
         pattern = p.activePat;
         muted = p.mutedTracks;
+        for (int i = 0; i < kActionKeys; ++i) key[i] = p.keys[i].state;
         scenesSeen |= 1 << p.activeScene;
     }
 };
@@ -1220,9 +1222,14 @@ static void TestBundle() {
             }
         });
         app->Start();
+        const auto makeBundle = [&] {
+            mk3.Press(Button::Shift);
+            mk3.Press(Button::Action1);
+            mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+        };
         mk3.Press(Button::File);
         if (round == 0) {
-            mk3.Press(Button::Duplicate);  // nothing was saved yet
+            makeBundle();  // nothing was saved yet
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             CHECK(!fs::exists(folder / "bundles"));
         }
@@ -1237,7 +1244,7 @@ static void TestBundle() {
             return last < -0.1f;
         });
         if (round == 0) {
-            mk3.Press(Button::Duplicate);
+            makeBundle();
             waitFor("the bundle", [&] { return fs::exists(bundle / "Night Bus.monad"); });
             CHECK(textOf(bundle / "samples" / "low" / "down.wav") == wav);
         } else {
@@ -1679,6 +1686,9 @@ struct AppProbe {
             m.stripMode.store(uint8_t(StripMode::Notes), relaxed);
             app->SelectStep(0, 17);
             app->KeepForUndo(0, app->pattern_.tracks[0]);
+            app->patternBank_[0][1].steps[4].active = true;
+            app->bank_.filledMask[0] |= 2;
+            std::strcpy(app->selectedProjectName_, "Night Bus.monad");
         } else if (s.variant == 2) {
             m.track.store(2, relaxed);
             m.octave.store(0, relaxed);
@@ -1695,9 +1705,12 @@ struct AppProbe {
         // As if the loader had looked, and in one variant found a file.
         app->sampler_.listRead = true;
         app->browserLists_[0].count = app->sampler_.browser.count[0] = s.variant == 1;
+        app->sampler_.project.count = s.variant == 1;
         app->uiSampler_.Back() = app->sampler_;
         app->uiSampler_.Publish();
     }
+
+    static void TestMix(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1705,7 +1718,7 @@ struct AppProbe {
         const App& a = *app;
         const App::Model& m = a.model_;
         std::vector<int> s = {
-            m.dupHeld, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
+            m.dupHeld, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
             m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.automation, m.patternFocus,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
@@ -1785,7 +1798,6 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
         if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
     }
     for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
-        if (held == Button::Duplicate && setup.overlay == Overlay::File) continue;  // makes a bundle there
         const auto together = pressAll(held, held == Button::Erase);
         for (int input = 0; input < kButtons + 16; ++input) {
             if (input == int(Button::NavPush) || input == int(Button::Shift) || input == int(held)) continue;
@@ -1793,6 +1805,8 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
             const bool on = light.level != Light::Off, selected = isGroup(input) && light.level == Light::Bright;
             const bool changes = together->after[input] != together->before;
             if (on && !selected) CHECK(changes, "%s, held %d", where("lit, but does nothing", input), int(held));
+            // SAVE and SAVE AS NEW only differ in the name of the file. TestActionKeys looks at that.
+            if (held == Button::Shift && setup.overlay == Overlay::File && input == int(Button::Action1) + 1) continue;
             // Another page or track is useful while ERASE or DUPLICATE is held, but it is not special.
             if (held == Button::Erase || isGroup(input)) continue;
             std::vector<int> without = alone->after[input];
@@ -1827,6 +1841,121 @@ static void TestSceneLights(const std::string& folder) {
     check("SSSSWeee........");
 }
 
+// Mixing two patterns replaces a third, so it asks first. Anything else means no.
+void monad::AppProbe::TestMix(const std::string& folder) {
+    const Button key = Button::Action1;
+    const auto stateOf = [](AppProbe& probe) { return int(probe.Panel().keys[0].state); };
+    AppProbe probe({View::Seq, Overlay::Pattern, 0, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    SeqTrackPattern (&bank)[kPatternSlots] = app.patternBank_[0];
+    CHECK(TrackPatternHasSteps(app.pattern_.tracks[0]) && !TrackPatternHasSteps(bank[1]));
+    CHECK(stateOf(probe) == ActionKey::Off, "there is nothing to mix with");
+    const std::vector<int> before = probe.State();
+    probe.Press(key);
+    CHECK(probe.State() == before);
+
+    bank[1].steps[0].active = true;
+    for (SeqStep& step : bank[1].steps) step.note = 72;
+    bank[2].steps[7].active = true;
+    app.bank_.filledMask[0] = 7;
+    app.bank_.dupTarget = 2;
+    app.PublishPattern();
+    CHECK(stateOf(probe) == ActionKey::Ready && !std::strcmp(probe.Panel().keys[0].name, "MIX 1+2 TO 3"));
+    const auto mixed = [&] { return bank[2].steps[0].note == 72 || app.pattern_.tracks[0].steps[0].note == 72; };
+    const InputEvent no[] = {{InputEvent::Type::PadHit, 12, 0.9f},
+                             {InputEvent::Type::NavTurn, 0, 1.0f},
+                             {InputEvent::Type::EncoderTurn, 7, 0.01f},
+                             {InputEvent::Type::Button, uint8_t(Button::Follow), 1.0f}};
+    for (const InputEvent& e : no) {
+        probe.Press(key);
+        CHECK(stateOf(probe) == ActionKey::Asks && !mixed());
+        probe.Send(e.type, e.index, e.value);
+        CHECK(stateOf(probe) == ActionKey::Ready && !mixed());
+    }
+    probe.Press(key);
+    probe.Send(InputEvent::Type::NoteOn, 60, 0.8f);  // from a MIDI keyboard
+    probe.Press(key);
+    CHECK(mixed() && app.bank_.activePat[0] == 2 && stateOf(probe) != ActionKey::Asks);
+    CHECK(app.pattern_.tracks[0].steps[0].active && !app.pattern_.tracks[0].steps[7].active, "the rhythm of pattern 1");
+
+    // Into the pattern that plays: it can be undone, so there is no question.
+    app.ApplyPatternSlot(0, 0);
+    app.bank_.dupTarget = 0;
+    const uint8_t note = app.pattern_.tracks[0].steps[0].note;
+    probe.Press(key);
+    CHECK(app.bank_.activePat[0] == 0 && app.pattern_.tracks[0].steps[0].note == 72);
+    app.Undo(0);
+    CHECK(app.pattern_.tracks[0].steps[0].note == note && note != 72);
+}
+
+// Projects with the four keys alone.
+static void TestActionKeys() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_keys_app_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "projects");
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder((folder / "samples").u8string());
+    app->SetProjectFolder((folder / "projects").u8string());
+    app->SetBundleFolder((folder / "bundles").u8string());
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
+    const auto shifted = [&](int i) {
+        mk3.Press(Button::Shift);
+        key(i);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    };
+    const auto keyIs = [&](int i, int state) { return [&mk3, i, state] { return mk3.key[i] == state; }; };
+    const auto count = [&](const char* name) {
+        std::error_code error;
+        int n = 0;
+        for (const auto& entry : fs::directory_iterator(folder / name, error)) n += entry.path().filename().string()[0] != '.';
+        return n;
+    };
+
+    mk3.Press(Button::File);
+    waitFor("the page", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[2] == ActionKey::Off; });
+    CHECK(mk3.key[1] == ActionKey::Ready && mk3.key[0] == ActionKey::Off && mk3.key[2] == ActionKey::Off, "there is nothing to open");
+    shifted(0);
+    key(1);
+    waitFor("the first project", [&] { return count("projects") == 1 && mk3.key[0] == ActionKey::Ready; });
+    CHECK(count("bundles") == 0, "it was not saved before");
+    const auto written = [&] { return fs::last_write_time(fs::directory_iterator(folder / "projects")->path()); };
+    // Another project, because the same one is not written again. The keys do nothing while it is saved.
+    mk3.Press(Button::Mute);
+    const auto first = written();
+    key(1);
+    waitFor("saved again", [&] { return written() != first; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    shifted(1);
+    waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
+    shifted(0);
+    waitFor("the bundle", [&] { return count("bundles") == 1 && mk3.key[1] == ActionKey::Ready; });
+
+    // The changed engine is not saved. One press only asks, and turning a knob means no.
+    mk3.Press(Button::Engine);
+    waitFor("another engine", [&] { return mk3.engine != int(EngineId::DaisyVa); });
+    for (int round = 0; round < 2; ++round) {
+        key(0);
+        waitFor("the question", keyIs(0, ActionKey::Asks));
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        CHECK(mk3.key[0] == ActionKey::Asks && mk3.engine != int(EngineId::DaisyVa));
+        if (round == 0) {
+            mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.01f);
+            waitFor("no question", keyIs(0, ActionKey::Ready));
+        }
+    }
+    key(0);
+    waitFor("the opened project", [&] { return mk3.engine == int(EngineId::DaisyVa); });
+    app->Stop();
+    app.reset();
+    fs::remove_all(folder);
+}
+
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
@@ -1854,6 +1983,7 @@ static void TestLights() {
         });
     for (std::thread& thread : threads) thread.join();
     TestSceneLights(folder.u8string());
+    AppProbe::TestMix(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {
@@ -1871,7 +2001,7 @@ int main() {
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
-        {"undo", TestUndo}, {"store scenes", TestStoreScenes}};
+        {"undo", TestUndo}, {"action keys", TestActionKeys}, {"store scenes", TestStoreScenes}};
     for (const auto& test : tests) {
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);

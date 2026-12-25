@@ -189,6 +189,7 @@ int main() {
     panel.seqPages = 4;
     panel.encoders[0] = 0.75f;
     std::strcpy(panel.knobNames[5], "SWING");
+    std::strcpy(panel.keys[0].name, "SAVE \"A\"");
     mk3.ShowPanel(panel);
 
     bool gotRect = false;
@@ -216,6 +217,7 @@ int main() {
                 // View 1 is open, so of the first four buttons the second is bright white.
                 json.find("\"lights\":{\"buttons\":\"81828181") != std::string::npos &&
                 json.find("\",\"pads\":\"20202020") != std::string::npos &&
+                json.find("\"keys\":[\"SAVE \\\"A\\\"\",\"\",\"\",\"\"]") != std::string::npos &&
                 json.find("\"paramNames\":[\"\",\"\",\"\",\"\",\"\",\"SWING\",\"\",\"\"]") != std::string::npos) {
                 gotPanel = true;
             }
@@ -238,7 +240,7 @@ int main() {
     SendMaskedTextFrame(wsFd, "b:45:1");
     SendMaskedTextFrame(wsFd, "b:45:0");
     SendMaskedTextFrame(wsFd, "b:47:1");
-    SendMaskedTextFrame(wsFd, "b:54:1");  // no such button
+    SendMaskedTextFrame(wsFd, "b:58:1");  // no such button
     SendMaskedTextFrame(wsFd, "b:48:1");
     SendMaskedTextFrame(wsFd, "b:49:1");
     SendMaskedTextFrame(wsFd, "b:50:1");
