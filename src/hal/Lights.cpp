@@ -13,7 +13,7 @@ namespace {
 enum class Held { Nothing, Shift, Erase, Duplicate, Perform, Mix };
 
 Held HeldButton(const PanelState& s) {
-    return s.holding != Overlay::None ? Held::Mix  // MUTE or SOLO
+    return s.holding == Overlay::Mute || s.holding == Overlay::Solo ? Held::Mix
            : s.eraseHeld   ? Held::Erase
            : s.dupHeld     ? Held::Duplicate
            : s.performHeld ? Held::Perform
@@ -53,6 +53,8 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
         case Held::Duplicate:
             light(Button::Duplicate);
             light(Button::Variation);  // mixes two patterns
+            for (int k = 0; k < kActionKeys && s.holding == Overlay::Copy; ++k)
+                l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;
         case Held::Perform: light(Button::StripPerform); break;
         case Held::Shift:
@@ -146,6 +148,15 @@ void LightGroups(const PanelState& s, PanelLights& l) {
         l[Button(int(Button::Track1) + t)] = {uint8_t(t), t == s.track            ? Light::Bright
                                                           : (heard >> t & 1) != 0 ? Light::Dim
                                                                                   : Light::Off};
+}
+
+// While DUPLICATE is held: a group that would get something is lit, also if its track cannot be heard. The one that
+// waits for its second press blinks, and the one that is copied from stays.
+void LightCopyTargets(const PanelState& s, PanelLights& l) {
+    for (int t = 0; t < kNumTracks; ++t) {
+        const bool on = t == s.track || (t == s.copyAsks ? s.beat : (s.copyTargets >> t & 1) != 0);
+        l[Button(int(Button::Track1) + t)] = {uint8_t(t), on ? Light::Bright : Light::Off};
+    }
 }
 
 // A pattern of the track, or a scene on its screen: white plays, coloured is stored, dim is empty.
@@ -242,6 +253,7 @@ PanelLights LightsFor(const PanelState& s) {
     else
         LightHeld(s, held, l);
     if (held != Held::Shift) LightGroups(s, l);
+    if (s.holding == Overlay::Copy) LightCopyTargets(s, l);
     for (int pad = 0; pad < 16; ++pad) l.pads[pad] = Pad(s, held, pad);
     LightStrip(s, held, l);
     return l;

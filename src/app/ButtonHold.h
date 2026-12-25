@@ -1,5 +1,5 @@
-// Buttons that open a page while they are held: MUTE and SOLO. A short press is something else, so the page only
-// shows after a while or once it is used. Input thread only.
+// Buttons that open a page while they are held: MUTE, SOLO, DUPLICATE and ERASE. A short press is something else, so
+// the page only shows after a while or once it is used. Input thread only.
 #pragma once
 #include <chrono>
 
@@ -21,13 +21,21 @@ struct ButtonHold {
     bool Any() const { return count > 0; }
     Button Top() const { return held[count - 1].button; }  // only if Any
 
-    // While another one is down, a press is not a short press of its own, and nor is that other one.
+    static bool IsMix(Button b) { return b == Button::Mute || b == Button::Solo; }
+    bool Has(Button button) const {
+        for (int i = 0; i < count; ++i)
+            if (held[i].button == button) return true;
+        return false;
+    }
+
+    // While MUTE or SOLO is down, a press of the other is not a short press of its own, and nor is that other one.
     void Down(Button button, Clock::time_point now) {
         for (int i = 0; i < count; ++i)
             if (held[i].button == button) return;
         if (count == kMax) return;
+        const bool combined = Has(Button::Mute) || Has(Button::Solo);
         Use();
-        held[count] = {button, count > 0, now};
+        held[count] = {button, combined, now};
         ++count;
     }
     // True if it was a short press.
