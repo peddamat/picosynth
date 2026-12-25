@@ -1,0 +1,659 @@
+monad-project 2
+meta title="Concrete Halo" author="picosynth"
+tempo bpm=134 swing=0
+key root=f scale=chromatic chord=sus4
+repeat rate=1/16t gate=0.4 velocity=0.8
+fx clouds.mode=granular clouds.position=0.3 clouds.size=0.66 clouds.density=0.8 clouds.texture=0.82 clouds.pitch=0 clouds.feedback=0.3 clouds.reverb=0.72 clouds.level=0.74 clouds.freeze=off
+fx delay.time=1/16d delay.feedback=0.62 delay.tone=0.82 delay.width=1 delay.level=0.66 delay.toclouds=0.15
+fx pump.source=3 pump.release=0.6
+macro 1 value=0.3 cutoff=1:0.3 timbre=1:0.35 cutoff=6:0.35 reso=6:0.3
+macro 2 value=0 level=3:-0.9 level=6:-0.8 sendb=1:0.45 fxsend=4:0.5
+macro 3 value=0.25 fxsend=1:0.5 sendb=4:0.5 sendb=7:0.45 fxsend=2:0.4
+macro 4 value=0.5 pan=5:-0.36 pan=7:0.4 harmonics=2:0.22 decay=7:-0.3
+song scene=1 quantize=bar chain=on muted=1,4,7
+scene 1 muted=1,4,7 bars=8 chain=on patterns=1,1,1,1,1,1,1,1
+scene 2 muted=2 bars=8 chain=on patterns=1,1,1,1,2,1,1,1
+scene 3 muted=6 bars=4 chain=on patterns=1,4,3,3,1,1,1,2
+scene 4 muted=none bars=16 chain=on patterns=2,2,2,2,2,2,2,1
+scene 5 muted=5 bars=8 chain=on patterns=4,3,4,4,1,4,4,4
+scene 6 muted=6 bars=4 chain=on patterns=1,4,3,3,4,4,4,2
+scene 7 muted=none bars=16 chain=on patterns=3,2,2,2,3,3,3,3
+scene 8 muted=1 bars=8 chain=on patterns=1,1,1,2,1,1,1,1
+track 1 engine=plaits level=0.93 sendb=0.26 pump=0.3
+param 1 model=waveshaper harmonics=0.62 timbre=0.42 morph=0.28 cutoff=0.8 reso=0.12 decay=0.3 fxsend=0.14
+pattern 1 1 length=64
+step 1 1 1 note=65 vel=110 gate=1 lock.cutoff=0.440 lock.timbre=0.150
+step 1 1 2 note=65 vel=100 active=off lock.cutoff=0.407
+step 1 1 3 note=65 vel=100 active=off lock.cutoff=0.413
+step 1 1 4 note=65 vel=96 gate=1 lock.cutoff=0.460 lock.timbre=0.171
+step 1 1 5 note=65 vel=100 active=off lock.cutoff=0.427
+step 1 1 6 note=65 vel=100 active=off lock.cutoff=0.433
+step 1 1 7 note=65 vel=96 gate=1 lock.cutoff=0.480 lock.timbre=0.193
+step 1 1 8 note=65 vel=100 active=off lock.cutoff=0.447
+step 1 1 9 note=65 vel=100 active=off lock.cutoff=0.453
+step 1 1 10 note=65 vel=96 gate=1 lock.cutoff=0.500 lock.timbre=0.214
+step 1 1 11 note=65 vel=100 active=off lock.cutoff=0.467
+step 1 1 12 note=65 vel=100 active=off lock.cutoff=0.473
+step 1 1 13 note=65 vel=96 gate=1 lock.cutoff=0.520 lock.timbre=0.236
+step 1 1 14 note=65 vel=100 active=off lock.cutoff=0.487
+step 1 1 15 note=65 vel=96 gate=1 lock.cutoff=0.493 lock.timbre=0.250
+step 1 1 16 note=65 vel=100 active=off lock.cutoff=0.540
+step 1 1 17 note=65 vel=110 gate=1 lock.cutoff=0.507 lock.timbre=0.264
+step 1 1 18 note=65 vel=100 active=off lock.cutoff=0.513
+step 1 1 19 note=65 vel=100 active=off lock.cutoff=0.560
+step 1 1 20 note=65 vel=96 gate=1 lock.cutoff=0.527 lock.timbre=0.286
+step 1 1 21 note=65 vel=100 active=off lock.cutoff=0.533
+step 1 1 22 note=65 vel=100 active=off lock.cutoff=0.580
+step 1 1 23 note=65 vel=96 gate=1 lock.cutoff=0.547 lock.timbre=0.307
+step 1 1 24 note=65 vel=100 active=off lock.cutoff=0.553
+step 1 1 25 note=65 vel=100 active=off lock.cutoff=0.600
+step 1 1 26 note=65 vel=96 gate=1 lock.cutoff=0.567 lock.timbre=0.329
+step 1 1 27 note=65 vel=100 active=off lock.cutoff=0.573
+step 1 1 28 note=65 vel=100 active=off lock.cutoff=0.620
+step 1 1 29 note=65 vel=96 gate=1 lock.cutoff=0.587 lock.timbre=0.350
+step 1 1 30 note=65 vel=100 active=off lock.cutoff=0.593
+step 1 1 31 note=65 vel=96 gate=1 lock.cutoff=0.640 lock.timbre=0.364
+step 1 1 32 note=65 vel=100 active=off lock.cutoff=0.607
+step 1 1 33 note=65 vel=110 gate=1 lock.cutoff=0.613 lock.timbre=0.379
+step 1 1 34 note=65 vel=100 active=off lock.cutoff=0.660
+step 1 1 35 note=65 vel=100 active=off lock.cutoff=0.627
+step 1 1 36 note=65 vel=96 gate=1 lock.cutoff=0.633 lock.timbre=0.400
+step 1 1 37 note=65 vel=100 active=off lock.cutoff=0.680
+step 1 1 38 note=65 vel=100 active=off lock.cutoff=0.647
+step 1 1 39 note=65 vel=96 gate=1 lock.cutoff=0.653 lock.timbre=0.421
+step 1 1 40 note=65 vel=100 active=off lock.cutoff=0.700
+step 1 1 41 note=65 vel=100 active=off lock.cutoff=0.667
+step 1 1 42 note=65 vel=96 gate=1 lock.cutoff=0.673 lock.timbre=0.443
+step 1 1 43 note=65 vel=100 active=off lock.cutoff=0.720
+step 1 1 44 note=65 vel=100 active=off lock.cutoff=0.687
+step 1 1 45 note=65 vel=96 gate=1 lock.cutoff=0.693 lock.timbre=0.464
+step 1 1 46 note=65 vel=100 active=off lock.cutoff=0.740
+step 1 1 47 note=65 vel=96 gate=1 lock.cutoff=0.707 lock.timbre=0.479
+step 1 1 48 note=65 vel=100 active=off lock.cutoff=0.713
+step 1 1 49 note=65 vel=110 gate=1 lock.cutoff=0.760 lock.timbre=0.493
+step 1 1 50 note=65 vel=100 active=off lock.cutoff=0.727
+step 1 1 51 note=65 vel=100 active=off lock.cutoff=0.733
+step 1 1 52 note=65 vel=96 gate=1 lock.cutoff=0.780 lock.timbre=0.514
+step 1 1 53 note=65 vel=100 active=off lock.cutoff=0.747
+step 1 1 54 note=65 vel=100 active=off lock.cutoff=0.753
+step 1 1 55 note=65 vel=96 gate=1 lock.cutoff=0.800 lock.timbre=0.536
+step 1 1 56 note=65 vel=100 active=off lock.cutoff=0.767
+step 1 1 57 note=65 vel=100 active=off lock.cutoff=0.773
+step 1 1 58 note=65 vel=96 gate=1 lock.cutoff=0.820 lock.timbre=0.557
+step 1 1 59 note=65 vel=100 active=off lock.cutoff=0.787
+step 1 1 60 note=65 vel=100 active=off lock.cutoff=0.793
+step 1 1 61 note=65 vel=96 gate=1 lock.cutoff=0.840 lock.timbre=0.579
+step 1 1 62 note=65 vel=100 active=off lock.cutoff=0.807
+step 1 1 63 note=65 vel=96 gate=1 lock.cutoff=0.813 lock.timbre=0.593
+step 1 1 64 note=65 vel=100 active=off lock.cutoff=0.860
+pattern 1 2 length=64
+step 1 2 1 note=65 vel=116 gate=1
+step 1 2 4 note=72 vel=98 gate=1 lock.timbre=0.68
+step 1 2 7 note=68 vel=106 gate=1
+step 1 2 10 note=67 vel=96 gate=1
+step 1 2 13 note=65 vel=110 gate=1
+step 1 2 15 note=64 vel=100 gate=1
+step 1 2 17 note=65 vel=116 gate=1
+step 1 2 20 note=72 vel=98 gate=1 lock.timbre=0.68
+step 1 2 23 note=68 vel=106 gate=1
+step 1 2 26 note=70 vel=96 gate=1
+step 1 2 29 note=72 vel=110 gate=1
+step 1 2 31 note=68 vel=100 gate=1
+step 1 2 33 note=65 vel=116 gate=1
+step 1 2 36 note=73 vel=98 gate=1 lock.timbre=0.74
+step 1 2 39 note=72 vel=106 gate=1
+step 1 2 42 note=70 vel=96 gate=1
+step 1 2 45 note=68 vel=110 gate=1 lock.timbre=0.6
+step 1 2 47 note=65 vel=100 gate=1
+step 1 2 49 note=67 vel=116 gate=1
+step 1 2 52 note=70 vel=98 gate=1 lock.timbre=0.7
+step 1 2 55 note=68 vel=106 gate=1
+step 1 2 58 note=67 vel=96 gate=1
+step 1 2 61 note=64 vel=110 gate=1 lock.timbre=0.62
+step 1 2 63 note=67 vel=100 gate=1
+pattern 1 3 length=64
+step 1 3 1 note=65 vel=116 gate=1
+step 1 3 4 note=72 vel=98 gate=1 lock.timbre=0.68
+step 1 3 7 note=68 vel=106 gate=1
+step 1 3 10 note=67 vel=96 gate=1
+step 1 3 13 note=65 vel=110 gate=1
+step 1 3 15 note=64 vel=100 gate=1
+step 1 3 16 note=64 vel=84 cond=2:2
+step 1 3 17 note=65 vel=116 gate=1
+step 1 3 20 note=72 vel=112 gate=1 lock.timbre=0.8 lock.morph=0.12 lock.harmonics=0.8 lock.pan=0.35
+step 1 3 23 note=68 vel=106 gate=1
+step 1 3 26 note=70 vel=96 gate=1
+step 1 3 29 note=72 vel=110 gate=1
+step 1 3 31 note=80 vel=104 gate=1 lock.pan=0.65
+step 1 3 33 note=65 vel=116 gate=1
+step 1 3 36 note=73 vel=116 gate=1 lock.timbre=0.85 lock.morph=0.12 lock.harmonics=0.8 lock.pan=0.65
+step 1 3 39 note=72 vel=106 gate=1
+step 1 3 42 note=70 vel=96 gate=1
+step 1 3 45 note=68 vel=110 gate=1 lock.timbre=0.6
+step 1 3 47 note=77 vel=104 gate=1 lock.pan=0.35
+step 1 3 48 note=80 vel=92 prob=70 lock.pan=0.35
+step 1 3 49 note=67 vel=116 gate=1
+step 1 3 52 note=70 vel=98 gate=1 lock.timbre=0.7
+step 1 3 55 note=72 vel=112 gate=1 lock.timbre=0.75
+step 1 3 58 note=67 vel=96 gate=1
+step 1 3 61 note=76 vel=112 ratchet=2 lock.timbre=0.7
+step 1 3 63 note=79 vel=116 ratchet=3 lock.timbre=0.8
+pattern 1 4 length=64
+step 1 4 1 note=65 vel=88 gate=6 lock.decay=0.62
+step 1 4 7 note=72 vel=84 gate=6 lock.decay=0.62
+step 1 4 13 note=68 vel=80 gate=4 lock.decay=0.62
+step 1 4 17 note=67 vel=88 gate=8 lock.decay=0.62
+step 1 4 29 note=68 vel=76 gate=4 lock.decay=0.62
+step 1 4 33 note=65 vel=88 gate=6 lock.decay=0.62
+step 1 4 39 note=73 vel=86 gate=6 lock.decay=0.62
+step 1 4 45 note=72 vel=80 gate=4 lock.decay=0.62
+step 1 4 49 note=70 vel=88 gate=6 lock.decay=0.62
+step 1 4 55 note=68 vel=82 gate=4 lock.decay=0.62
+step 1 4 59 note=67 vel=80 gate=6 lock.decay=0.62
+track 2 engine=plaits level=0.76 sendb=0.12 pump=0.75
+param 2 model=swarm harmonics=0.12 timbre=0.35 morph=0.95 cutoff=0.62 reso=0.15 decay=0.33 fxsend=0.35
+pattern 2 1 length=64
+step 2 1 1 note=53 vel=80 gate=60 lock.decay=1 lock.cutoff=0.2 lock.level=0.46
+step 2 1 5 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.225
+step 2 1 9 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.250
+step 2 1 13 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.275
+step 2 1 17 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.300
+step 2 1 21 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.325
+step 2 1 25 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.350
+step 2 1 29 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.375
+step 2 1 33 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.400
+step 2 1 37 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.425
+step 2 1 41 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.450
+step 2 1 45 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.475
+step 2 1 49 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.500
+step 2 1 53 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.525
+step 2 1 57 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.550
+step 2 1 61 note=53 vel=100 active=off lock.decay=1 lock.cutoff=0.575
+pattern 2 2 length=64
+step 2 2 3 note=53 vel=104
+step 2 2 6 note=53 vel=84
+step 2 2 11 note=53 vel=104
+step 2 2 14 note=53 vel=88
+step 2 2 19 note=53 vel=104
+step 2 2 22 note=53 vel=84
+step 2 2 27 note=53 vel=104
+step 2 2 30 note=53 vel=88
+step 2 2 32 note=56 vel=84
+step 2 2 35 note=49 vel=104
+step 2 2 38 note=49 vel=84
+step 2 2 43 note=49 vel=104
+step 2 2 46 note=49 vel=88
+step 2 2 51 note=48 vel=104
+step 2 2 54 note=48 vel=84
+step 2 2 59 note=48 vel=104
+step 2 2 62 note=52 vel=92
+step 2 2 64 note=55 vel=88
+pattern 2 3 length=64
+step 2 3 1 note=68 vel=100 gate=15.5 lock.decay=1 lock.cutoff=0.5 lock.level=0.49
+step 2 3 17 note=67 vel=100 gate=15.5 lock.decay=1 lock.cutoff=0.56 lock.level=0.49
+step 2 3 33 note=65 vel=100 gate=15.5 lock.decay=1 lock.cutoff=0.62 lock.level=0.49
+step 2 3 49 note=64 vel=100 gate=11.5 lock.decay=1 lock.cutoff=0.68 lock.level=0.49
+step 2 3 61 note=67 vel=100 gate=3.5 lock.decay=1 lock.cutoff=0.74 lock.level=0.49
+pattern 2 4 length=64
+step 2 4 1 note=53 vel=84 lock.cutoff=0.340 lock.level=0.440
+step 2 4 5 note=53 vel=85 lock.cutoff=0.367 lock.level=0.450
+step 2 4 9 note=53 vel=86 lock.cutoff=0.393 lock.level=0.459
+step 2 4 13 note=53 vel=88 lock.cutoff=0.420 lock.level=0.469
+step 2 4 17 note=53 vel=89 lock.cutoff=0.447 lock.level=0.478
+step 2 4 21 note=53 vel=90 lock.cutoff=0.473 lock.level=0.488
+step 2 4 25 note=53 vel=92 lock.cutoff=0.500 lock.level=0.497
+step 2 4 29 note=53 vel=93 lock.cutoff=0.527 lock.level=0.507
+step 2 4 33 note=49 vel=94 lock.cutoff=0.553 lock.level=0.516
+step 2 4 35 note=49 vel=95 lock.cutoff=0.567 lock.level=0.521
+step 2 4 37 note=49 vel=96 lock.cutoff=0.580 lock.level=0.526
+step 2 4 39 note=49 vel=96 lock.cutoff=0.593 lock.level=0.530
+step 2 4 41 note=49 vel=97 lock.cutoff=0.607 lock.level=0.535
+step 2 4 43 note=49 vel=98 lock.cutoff=0.620 lock.level=0.540
+step 2 4 45 note=49 vel=98 lock.cutoff=0.633 lock.level=0.545
+step 2 4 47 note=49 vel=99 lock.cutoff=0.647 lock.level=0.550
+step 2 4 49 note=48 vel=100 lock.cutoff=0.660 lock.level=0.554
+step 2 4 50 note=48 vel=100 lock.cutoff=0.667 lock.level=0.557
+step 2 4 51 note=48 vel=100 lock.cutoff=0.673 lock.level=0.559
+step 2 4 52 note=48 vel=101 lock.cutoff=0.680 lock.level=0.561
+step 2 4 53 note=48 vel=101 lock.cutoff=0.687 lock.level=0.564
+step 2 4 54 note=48 vel=101 lock.cutoff=0.693 lock.level=0.566
+step 2 4 55 note=48 vel=102 lock.cutoff=0.700 lock.level=0.569
+step 2 4 56 note=48 vel=102 lock.cutoff=0.707 lock.level=0.571
+step 2 4 57 note=48 vel=102 lock.cutoff=0.713 lock.level=0.573
+step 2 4 58 note=48 vel=103 lock.cutoff=0.720 lock.level=0.576
+step 2 4 59 note=48 vel=103 lock.cutoff=0.727 lock.level=0.578
+step 2 4 60 note=48 vel=103 lock.cutoff=0.733 lock.level=0.580
+step 2 4 61 note=48 vel=104 lock.cutoff=0.740 lock.level=0.583
+step 2 4 62 note=48 vel=104 lock.cutoff=0.747 lock.level=0.585
+track 3 engine=plaits level=0.72
+param 3 model=bassdrum harmonics=1 timbre=1 morph=0.24 cutoff=1 reso=0.05 decay=0.5 fxsend=0
+step 3 1 1 note=29 vel=124
+step 3 1 5 note=29 vel=124
+step 3 1 9 note=29 vel=124
+step 3 1 13 note=29 vel=124
+pattern 3 2 length=64
+step 3 2 1 note=29 vel=124
+step 3 2 5 note=29 vel=124
+step 3 2 9 note=29 vel=124
+step 3 2 13 note=29 vel=124
+step 3 2 17 note=29 vel=124
+step 3 2 21 note=29 vel=124
+step 3 2 25 note=29 vel=124
+step 3 2 29 note=29 vel=124
+step 3 2 33 note=29 vel=124
+step 3 2 37 note=29 vel=124
+step 3 2 41 note=29 vel=124
+step 3 2 45 note=29 vel=124
+step 3 2 49 note=29 vel=124
+step 3 2 53 note=29 vel=124
+step 3 2 57 note=29 vel=124
+step 3 2 60 note=29 vel=84 cond=1:2
+step 3 2 61 note=29 vel=124
+step 3 2 64 note=29 vel=100
+pattern 3 3 length=64
+step 3 3 1 note=29 vel=124 lock.level=0.636
+step 3 3 5 note=29 vel=124 lock.level=0.622
+step 3 3 9 note=29 vel=124 lock.level=0.608
+step 3 3 13 note=29 vel=124 lock.level=0.593
+step 3 3 17 note=29 vel=124 lock.level=0.579
+step 3 3 21 note=29 vel=124 lock.level=0.564
+step 3 3 25 note=29 vel=124 lock.level=0.550
+step 3 3 29 note=29 vel=124 lock.level=0.536
+step 3 3 33 note=29 vel=105 lock.level=0.521
+step 3 3 35 note=29 vel=107 lock.level=0.514
+step 3 3 37 note=29 vel=109 lock.level=0.507
+step 3 3 39 note=29 vel=111 lock.level=0.500
+step 3 3 41 note=29 vel=113 lock.level=0.492
+step 3 3 43 note=29 vel=115 lock.level=0.485
+step 3 3 45 note=29 vel=117 lock.level=0.478
+step 3 3 47 note=29 vel=119 lock.level=0.471
+step 3 3 49 note=29 vel=86 lock.morph=0.12 lock.level=0.464
+step 3 3 50 note=29 vel=88 lock.morph=0.12 lock.level=0.460
+step 3 3 51 note=29 vel=90 lock.morph=0.12 lock.level=0.456
+step 3 3 52 note=29 vel=92 lock.morph=0.12 lock.level=0.453
+step 3 3 53 note=29 vel=94 lock.morph=0.12 lock.level=0.449
+step 3 3 54 note=29 vel=96 lock.morph=0.12 lock.level=0.446
+step 3 3 55 note=29 vel=98 lock.morph=0.12 lock.level=0.442
+step 3 3 56 note=29 vel=100 lock.morph=0.12 lock.level=0.438
+step 3 3 57 note=29 vel=102 lock.morph=0.12 lock.level=0.435
+step 3 3 58 note=29 vel=104 lock.morph=0.12 lock.level=0.431
+step 3 3 59 note=29 vel=106 lock.morph=0.12 lock.level=0.428
+step 3 3 60 note=29 vel=108 lock.morph=0.12 lock.level=0.424
+pattern 3 4 length=64
+step 3 4 1 note=29 vel=124 lock.morph=0.4
+track 4 engine=plaits level=0.72 pan=0.5 sendb=0.125
+param 4 model=snare harmonics=0.92 timbre=0.55 morph=0.4 cutoff=0.95 reso=0.05 decay=0.5 fxsend=0.12
+step 4 1 5 note=57 vel=112
+step 4 1 13 note=57 vel=116
+step 4 2 5 note=57 vel=112
+step 4 2 8 note=57 vel=52 prob=60 lock.level=0.55
+step 4 2 13 note=57 vel=116
+step 4 2 15 note=57 vel=60 cond=2:4 lock.level=0.6
+step 4 2 16 note=57 vel=84 ratchet=3 cond=4:4 lock.level=0.62
+pattern 4 3 length=64
+step 4 3 1 note=57 vel=60 ratchet=1 lock.level=0.240 lock.morph=0.280
+step 4 3 5 note=57 vel=64 ratchet=1 lock.level=0.251 lock.morph=0.293
+step 4 3 9 note=57 vel=68 ratchet=1 lock.level=0.262 lock.morph=0.305
+step 4 3 13 note=58 vel=72 ratchet=1 lock.level=0.272 lock.morph=0.318
+step 4 3 17 note=58 vel=76 ratchet=1 lock.level=0.283 lock.morph=0.331
+step 4 3 19 note=58 vel=78 ratchet=1 lock.level=0.289 lock.morph=0.337
+step 4 3 21 note=58 vel=80 ratchet=1 lock.level=0.294 lock.morph=0.343
+step 4 3 23 note=58 vel=82 ratchet=1 lock.level=0.299 lock.morph=0.350
+step 4 3 25 note=59 vel=84 ratchet=1 lock.level=0.305 lock.morph=0.356
+step 4 3 27 note=59 vel=86 ratchet=1 lock.level=0.310 lock.morph=0.363
+step 4 3 29 note=59 vel=88 ratchet=1 lock.level=0.316 lock.morph=0.369
+step 4 3 31 note=59 vel=90 ratchet=1 lock.level=0.321 lock.morph=0.375
+step 4 3 33 note=59 vel=92 ratchet=1 lock.level=0.326 lock.morph=0.382
+step 4 3 34 note=59 vel=93 ratchet=1 lock.level=0.329 lock.morph=0.385
+step 4 3 35 note=59 vel=94 ratchet=1 lock.level=0.332 lock.morph=0.388
+step 4 3 36 note=59 vel=95 ratchet=1 lock.level=0.334 lock.morph=0.391
+step 4 3 37 note=60 vel=96 ratchet=1 lock.level=0.337 lock.morph=0.394
+step 4 3 38 note=60 vel=97 ratchet=1 lock.level=0.340 lock.morph=0.397
+step 4 3 39 note=60 vel=98 ratchet=1 lock.level=0.343 lock.morph=0.401
+step 4 3 40 note=60 vel=99 ratchet=1 lock.level=0.345 lock.morph=0.404
+step 4 3 41 note=60 vel=100 ratchet=1 lock.level=0.348 lock.morph=0.407
+step 4 3 42 note=60 vel=101 ratchet=1 lock.level=0.351 lock.morph=0.410
+step 4 3 43 note=60 vel=102 ratchet=1 lock.level=0.353 lock.morph=0.413
+step 4 3 44 note=60 vel=103 ratchet=1 lock.level=0.356 lock.morph=0.417
+step 4 3 45 note=60 vel=104 ratchet=1 lock.level=0.359 lock.morph=0.420
+step 4 3 46 note=60 vel=105 ratchet=1 lock.level=0.361 lock.morph=0.423
+step 4 3 47 note=60 vel=106 ratchet=1 lock.level=0.364 lock.morph=0.426
+step 4 3 48 note=60 vel=107 ratchet=1 lock.level=0.367 lock.morph=0.429
+step 4 3 49 note=61 vel=108 ratchet=2 lock.level=0.370 lock.morph=0.432
+step 4 3 50 note=61 vel=109 ratchet=2 lock.level=0.372 lock.morph=0.436
+step 4 3 51 note=61 vel=110 ratchet=2 lock.level=0.375 lock.morph=0.439
+step 4 3 52 note=61 vel=111 ratchet=2 lock.level=0.378 lock.morph=0.442
+step 4 3 53 note=61 vel=112 ratchet=2 lock.level=0.380 lock.morph=0.445
+step 4 3 54 note=61 vel=113 ratchet=2 lock.level=0.383 lock.morph=0.448
+step 4 3 55 note=61 vel=114 ratchet=2 lock.level=0.386 lock.morph=0.451
+step 4 3 56 note=61 vel=115 ratchet=2 lock.level=0.388 lock.morph=0.455
+step 4 3 57 note=61 vel=116 ratchet=2 lock.level=0.391 lock.morph=0.458
+step 4 3 58 note=61 vel=117 ratchet=2 lock.level=0.394 lock.morph=0.461
+step 4 3 59 note=61 vel=118 ratchet=2 lock.level=0.397 lock.morph=0.464
+step 4 3 60 note=61 vel=119 ratchet=2 lock.level=0.399 lock.morph=0.467
+pattern 4 4 length=32
+step 4 4 13 note=57 vel=96 lock.sendb=0.8 lock.level=0.6
+track 5 engine=plaits level=0.8 pan=0.32 pump=0.15
+param 5 model=hihat harmonics=0.45 timbre=0.72 morph=0.2 cutoff=1 reso=0 decay=0.3 fxsend=0.02
+step 5 1 3 note=62 vel=112 lock.morph=0.56
+step 5 1 7 note=62 vel=112 lock.morph=0.56
+step 5 1 11 note=62 vel=112 lock.morph=0.56
+step 5 1 15 note=62 vel=112 lock.morph=0.56
+step 5 2 1 note=62 vel=84
+step 5 2 2 note=62 vel=62
+step 5 2 3 note=62 vel=112 lock.morph=0.56
+step 5 2 4 note=62 vel=62
+step 5 2 5 note=62 vel=84
+step 5 2 6 note=62 vel=62
+step 5 2 7 note=62 vel=112 lock.morph=0.56
+step 5 2 8 note=62 vel=62
+step 5 2 9 note=62 vel=84
+step 5 2 10 note=62 vel=62
+step 5 2 11 note=62 vel=112 lock.morph=0.56
+step 5 2 12 note=62 vel=62
+step 5 2 13 note=62 vel=84
+step 5 2 14 note=62 vel=62
+step 5 2 15 note=62 vel=112 lock.morph=0.56
+step 5 2 16 note=62 vel=62
+pattern 5 3 length=32
+step 5 3 1 note=62 vel=88 lock.pan=0.72
+step 5 3 2 note=62 vel=64 lock.pan=0.28
+step 5 3 3 note=62 vel=112 lock.morph=0.56
+step 5 3 4 note=62 vel=64 lock.pan=0.72
+step 5 3 5 note=62 vel=88 lock.pan=0.72
+step 5 3 6 note=62 vel=64 lock.pan=0.28
+step 5 3 7 note=62 vel=112 lock.morph=0.56
+step 5 3 8 note=62 vel=84 ratchet=2 lock.pan=0.7
+step 5 3 9 note=62 vel=88 lock.pan=0.72
+step 5 3 10 note=62 vel=64 lock.pan=0.28
+step 5 3 11 note=62 vel=112 lock.morph=0.56
+step 5 3 12 note=62 vel=64 lock.pan=0.72
+step 5 3 13 note=62 vel=88 lock.pan=0.72
+step 5 3 14 note=62 vel=64 lock.pan=0.28
+step 5 3 15 note=62 vel=112 lock.morph=0.56
+step 5 3 16 note=62 vel=64 lock.pan=0.72
+step 5 3 17 note=62 vel=88 lock.pan=0.72
+step 5 3 18 note=62 vel=64 lock.pan=0.28
+step 5 3 19 note=62 vel=112 lock.morph=0.56
+step 5 3 20 note=62 vel=64 lock.pan=0.72
+step 5 3 21 note=62 vel=88 lock.pan=0.72
+step 5 3 22 note=62 vel=64 lock.pan=0.28
+step 5 3 23 note=62 vel=112 lock.morph=0.56
+step 5 3 24 note=62 vel=84 ratchet=3 lock.pan=0.25
+step 5 3 25 note=62 vel=88 lock.pan=0.72
+step 5 3 26 note=62 vel=64 lock.pan=0.28
+step 5 3 27 note=62 vel=112 lock.morph=0.56
+step 5 3 28 note=62 vel=64 lock.pan=0.72
+step 5 3 29 note=62 vel=88 lock.pan=0.72
+step 5 3 30 note=62 vel=64 lock.pan=0.28
+step 5 3 31 note=62 vel=112 lock.morph=0.56
+step 5 3 32 note=62 vel=90 ratchet=4 prob=75 lock.pan=0.7
+step 5 4 1 note=67 vel=90 lock.morph=0.68
+step 5 4 3 note=67 vel=70 lock.morph=0.68
+step 5 4 5 note=67 vel=90 lock.morph=0.68
+step 5 4 7 note=67 vel=70 lock.morph=0.68
+step 5 4 9 note=67 vel=90 lock.morph=0.68
+step 5 4 11 note=67 vel=70 lock.morph=0.68
+step 5 4 13 note=67 vel=90 lock.morph=0.68
+step 5 4 15 note=67 vel=70 lock.morph=0.68
+track 6 engine=daisy level=0.86 pump=0.85
+param 6 shape=0.36 detune=0.2 fold=0.22 sub=0.62 cutoff=0.47 reso=0.33 decay=0.1 fxsend=0
+step 6 1 2 note=41 vel=74
+step 6 1 3 note=41 vel=112
+step 6 1 4 note=41 vel=88
+step 6 1 6 note=41 vel=74
+step 6 1 7 note=41 vel=112
+step 6 1 8 note=41 vel=88
+step 6 1 10 note=41 vel=74
+step 6 1 11 note=41 vel=112
+step 6 1 12 note=41 vel=88
+step 6 1 14 note=41 vel=74
+step 6 1 15 note=41 vel=112
+step 6 1 16 note=41 vel=88
+pattern 6 2 length=64
+step 6 2 2 note=41 vel=74
+step 6 2 3 note=41 vel=112 lock.cutoff=0.54
+step 6 2 4 note=41 vel=88
+step 6 2 6 note=41 vel=74
+step 6 2 7 note=41 vel=112 lock.cutoff=0.54
+step 6 2 8 note=41 vel=88
+step 6 2 10 note=41 vel=74
+step 6 2 11 note=41 vel=112 lock.cutoff=0.54
+step 6 2 12 note=41 vel=88
+step 6 2 14 note=41 vel=74
+step 6 2 15 note=41 vel=112 lock.cutoff=0.58
+step 6 2 16 note=41 vel=88
+step 6 2 18 note=41 vel=74
+step 6 2 19 note=41 vel=112 lock.cutoff=0.54
+step 6 2 20 note=41 vel=88
+step 6 2 22 note=41 vel=74
+step 6 2 23 note=41 vel=112 lock.cutoff=0.54
+step 6 2 24 note=41 vel=88
+step 6 2 26 note=41 vel=74
+step 6 2 27 note=41 vel=112 lock.cutoff=0.54
+step 6 2 28 note=41 vel=88
+step 6 2 30 note=41 vel=74
+step 6 2 31 note=44 vel=112 lock.cutoff=0.58
+step 6 2 32 note=41 vel=88
+step 6 2 34 note=37 vel=74
+step 6 2 35 note=37 vel=112 lock.cutoff=0.54
+step 6 2 36 note=37 vel=88
+step 6 2 38 note=37 vel=74
+step 6 2 39 note=37 vel=112 lock.cutoff=0.54
+step 6 2 40 note=37 vel=88
+step 6 2 42 note=37 vel=74
+step 6 2 43 note=37 vel=112 lock.cutoff=0.54
+step 6 2 44 note=37 vel=88
+step 6 2 46 note=37 vel=74
+step 6 2 47 note=37 vel=112 lock.cutoff=0.58
+step 6 2 48 note=37 vel=88
+step 6 2 50 note=36 vel=74
+step 6 2 51 note=36 vel=112 lock.cutoff=0.54
+step 6 2 52 note=36 vel=88
+step 6 2 54 note=36 vel=74
+step 6 2 55 note=36 vel=112 lock.cutoff=0.54
+step 6 2 56 note=36 vel=88
+step 6 2 58 note=36 vel=74
+step 6 2 59 note=36 vel=112 lock.cutoff=0.54
+step 6 2 60 note=36 vel=88
+step 6 2 62 note=36 vel=74
+step 6 2 63 note=40 vel=112 lock.cutoff=0.58
+step 6 2 64 note=36 vel=88
+pattern 6 3 length=64
+step 6 3 2 note=41 vel=74
+step 6 3 3 note=41 vel=112 lock.cutoff=0.54
+step 6 3 4 note=41 vel=88
+step 6 3 6 note=41 vel=74
+step 6 3 7 note=41 vel=112 lock.cutoff=0.54
+step 6 3 8 note=48 vel=92
+step 6 3 10 note=41 vel=74
+step 6 3 11 note=41 vel=112 lock.cutoff=0.54
+step 6 3 12 note=41 vel=88
+step 6 3 14 note=41 vel=74
+step 6 3 15 note=53 vel=112 lock.cutoff=0.58
+step 6 3 16 note=41 vel=88
+step 6 3 18 note=41 vel=74
+step 6 3 19 note=41 vel=112 lock.cutoff=0.54
+step 6 3 20 note=41 vel=88
+step 6 3 22 note=41 vel=74
+step 6 3 23 note=41 vel=112 lock.cutoff=0.54
+step 6 3 24 note=53 vel=92
+step 6 3 26 note=41 vel=74
+step 6 3 27 note=41 vel=112 lock.cutoff=0.54
+step 6 3 28 note=41 vel=88
+step 6 3 30 note=41 vel=74
+step 6 3 31 note=44 vel=112 lock.cutoff=0.58
+step 6 3 32 note=52 vel=90
+step 6 3 34 note=37 vel=74
+step 6 3 35 note=37 vel=112 lock.cutoff=0.54
+step 6 3 36 note=37 vel=88
+step 6 3 38 note=37 vel=74
+step 6 3 39 note=37 vel=112 lock.cutoff=0.54
+step 6 3 40 note=44 vel=92
+step 6 3 42 note=37 vel=74
+step 6 3 43 note=37 vel=112 lock.cutoff=0.54
+step 6 3 44 note=37 vel=88
+step 6 3 46 note=37 vel=74
+step 6 3 47 note=49 vel=112 lock.cutoff=0.58
+step 6 3 48 note=37 vel=88
+step 6 3 50 note=36 vel=74
+step 6 3 51 note=36 vel=112 lock.cutoff=0.54
+step 6 3 52 note=36 vel=88
+step 6 3 54 note=36 vel=74
+step 6 3 55 note=36 vel=112 lock.cutoff=0.54
+step 6 3 56 note=48 vel=92
+step 6 3 58 note=36 vel=74
+step 6 3 59 note=36 vel=112 lock.cutoff=0.54
+step 6 3 60 note=36 vel=88
+step 6 3 62 note=36 vel=74
+step 6 3 63 note=40 vel=112 lock.cutoff=0.58
+step 6 3 64 note=43 vel=96 ratchet=2
+pattern 6 4 length=64
+step 6 4 1 note=41 vel=104 gate=30 lock.decay=1 lock.cutoff=0.22 lock.level=0.52
+step 6 4 5 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.233
+step 6 4 9 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.244
+step 6 4 13 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.255
+step 6 4 17 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.265
+step 6 4 21 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.276
+step 6 4 25 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.287
+step 6 4 29 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.297
+step 6 4 33 note=37 vel=104 gate=15 lock.decay=1 lock.cutoff=0.3 lock.level=0.52
+step 6 4 37 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.319
+step 6 4 41 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.329
+step 6 4 45 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.340
+step 6 4 49 note=36 vel=104 gate=12 lock.decay=1 lock.cutoff=0.34 lock.level=0.52
+step 6 4 53 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.361
+step 6 4 57 note=41 vel=100 active=off lock.decay=1 lock.cutoff=0.372
+track 7 engine=dx7 level=0.92 pan=0.7 sendb=0.3 pump=0.25
+param 7 algo=5 ratio=0.5 index=0.52 feedback=5 cutoff=0.88 reso=0.05 decay=0.4 fxsend=0.22
+patch 7 dx7=63483237632800002700000038183e0e0063422e37633c000027000000200c5404006337283263370000270000002814420229633a26326346000027000000500c5c0200633e2832633c00002700000038144a061163342232634e000027000000380c6302006363636332323232040d23000000001848414c4f2042454c4c20
+pattern 7 1 length=12
+step 7 1 1 note=72 vel=92
+step 7 1 4 note=79 vel=78
+step 7 1 6 note=84 vel=84
+step 7 1 9 note=79 vel=74 prob=80
+step 7 1 11 note=77 vel=80
+pattern 7 2 length=14
+step 7 2 1 note=72 vel=96
+step 7 2 3 note=84 vel=76
+step 7 2 6 note=79 vel=88
+step 7 2 8 note=72 vel=70 prob=75
+step 7 2 9 note=77 vel=84
+step 7 2 12 note=84 vel=90 ratchet=2
+pattern 7 3 length=14
+step 7 3 1 note=84 vel=98
+step 7 3 3 note=79 vel=80
+step 7 3 4 note=72 vel=72
+step 7 3 6 note=77 vel=90 lock.index=0.72
+step 7 3 8 note=84 vel=76 prob=70
+step 7 3 9 note=79 vel=94
+step 7 3 11 note=72 vel=78
+step 7 3 12 note=77 vel=88 ratchet=3 lock.index=0.66
+step 7 3 14 note=84 vel=90 lock.index=0.75
+pattern 7 4 length=64
+step 7 4 5 note=84 vel=70
+step 7 4 11 note=80 vel=64
+step 7 4 21 note=84 vel=70
+step 7 4 27 note=79 vel=64
+step 7 4 37 note=85 vel=72
+step 7 4 43 note=77 vel=64
+step 7 4 53 note=82 vel=72
+step 7 4 57 note=79 vel=66
+step 7 4 61 note=76 vel=68
+track 8 engine=plaits level=0.64 sendb=0.15 pump=0.45
+param 8 model=noise harmonics=0.6 timbre=1 morph=0.04 cutoff=0.92 reso=0.1 decay=0.66 fxsend=0.25
+pattern 8 1 length=64
+step 8 1 1 note=102 vel=126 gate=16 lock.level=1 lock.decay=0.85
+pattern 8 2 length=64
+step 8 2 1 note=64 vel=104 gate=60 lock.decay=1 lock.cutoff=0.3 lock.level=0.16 lock.harmonics=0.3
+step 8 2 2 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.311 lock.level=0.161 lock.harmonics=0.308
+step 8 2 3 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.321 lock.level=0.162 lock.harmonics=0.317
+step 8 2 4 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.332 lock.level=0.163 lock.harmonics=0.325
+step 8 2 5 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.342 lock.level=0.165 lock.harmonics=0.334
+step 8 2 6 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.353 lock.level=0.167 lock.harmonics=0.342
+step 8 2 7 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.363 lock.level=0.169 lock.harmonics=0.351
+step 8 2 8 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.374 lock.level=0.172 lock.harmonics=0.359
+step 8 2 9 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.384 lock.level=0.175 lock.harmonics=0.368
+step 8 2 10 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.395 lock.level=0.178 lock.harmonics=0.376
+step 8 2 11 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.405 lock.level=0.181 lock.harmonics=0.385
+step 8 2 12 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.416 lock.level=0.185 lock.harmonics=0.393
+step 8 2 13 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.426 lock.level=0.188 lock.harmonics=0.402
+step 8 2 14 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.437 lock.level=0.192 lock.harmonics=0.410
+step 8 2 15 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.447 lock.level=0.196 lock.harmonics=0.419
+step 8 2 16 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.458 lock.level=0.200 lock.harmonics=0.427
+step 8 2 17 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.468 lock.level=0.205 lock.harmonics=0.436
+step 8 2 18 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.479 lock.level=0.209 lock.harmonics=0.444
+step 8 2 19 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.489 lock.level=0.214 lock.harmonics=0.453
+step 8 2 20 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.500 lock.level=0.219 lock.harmonics=0.461
+step 8 2 21 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.510 lock.level=0.224 lock.harmonics=0.469
+step 8 2 22 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.521 lock.level=0.229 lock.harmonics=0.478
+step 8 2 23 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.531 lock.level=0.234 lock.harmonics=0.486
+step 8 2 24 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.542 lock.level=0.240 lock.harmonics=0.495
+step 8 2 25 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.552 lock.level=0.245 lock.harmonics=0.503
+step 8 2 26 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.563 lock.level=0.251 lock.harmonics=0.512
+step 8 2 27 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.573 lock.level=0.257 lock.harmonics=0.520
+step 8 2 28 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.584 lock.level=0.263 lock.harmonics=0.529
+step 8 2 29 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.594 lock.level=0.269 lock.harmonics=0.537
+step 8 2 30 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.605 lock.level=0.276 lock.harmonics=0.546
+step 8 2 31 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.615 lock.level=0.282 lock.harmonics=0.554
+step 8 2 32 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.626 lock.level=0.289 lock.harmonics=0.563
+step 8 2 33 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.636 lock.level=0.295 lock.harmonics=0.571
+step 8 2 34 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.647 lock.level=0.302 lock.harmonics=0.580
+step 8 2 35 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.657 lock.level=0.309 lock.harmonics=0.588
+step 8 2 36 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.668 lock.level=0.316 lock.harmonics=0.597
+step 8 2 37 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.678 lock.level=0.323 lock.harmonics=0.605
+step 8 2 38 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.689 lock.level=0.331 lock.harmonics=0.614
+step 8 2 39 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.699 lock.level=0.338 lock.harmonics=0.622
+step 8 2 40 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.710 lock.level=0.346 lock.harmonics=0.631
+step 8 2 41 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.720 lock.level=0.353 lock.harmonics=0.639
+step 8 2 42 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.731 lock.level=0.361 lock.harmonics=0.647
+step 8 2 43 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.741 lock.level=0.369 lock.harmonics=0.656
+step 8 2 44 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.752 lock.level=0.377 lock.harmonics=0.664
+step 8 2 45 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.762 lock.level=0.385 lock.harmonics=0.673
+step 8 2 46 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.773 lock.level=0.393 lock.harmonics=0.681
+step 8 2 47 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.783 lock.level=0.402 lock.harmonics=0.690
+step 8 2 48 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.794 lock.level=0.410 lock.harmonics=0.698
+step 8 2 49 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.804 lock.level=0.419 lock.harmonics=0.707
+step 8 2 50 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.815 lock.level=0.427 lock.harmonics=0.715
+step 8 2 51 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.825 lock.level=0.436 lock.harmonics=0.724
+step 8 2 52 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.836 lock.level=0.445 lock.harmonics=0.732
+step 8 2 53 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.846 lock.level=0.454 lock.harmonics=0.741
+step 8 2 54 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.857 lock.level=0.463 lock.harmonics=0.749
+step 8 2 55 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.867 lock.level=0.472 lock.harmonics=0.758
+step 8 2 56 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.878 lock.level=0.482 lock.harmonics=0.766
+step 8 2 57 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.888 lock.level=0.491 lock.harmonics=0.775
+step 8 2 58 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.899 lock.level=0.501 lock.harmonics=0.783
+step 8 2 59 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.909 lock.level=0.510 lock.harmonics=0.792
+step 8 2 60 note=64 vel=100 active=off lock.decay=1 lock.cutoff=0.920 lock.level=0.520 lock.harmonics=0.800
+pattern 8 3 length=64
+step 8 3 1 note=102 vel=126 gate=16 lock.level=1 lock.decay=0.85
+step 8 3 19 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 23 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 27 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 31 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 35 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 39 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 43 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 47 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 51 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 55 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 59 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+step 8 3 63 note=108 vel=84 lock.decay=0.1 lock.level=0.5
+pattern 8 4 length=64
+step 8 4 1 note=80 vel=96 gate=63 lock.decay=1 lock.cutoff=0.42 lock.level=0.42 lock.morph=0.3
+step 8 4 5 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.438 lock.level=0.42 lock.morph=0.325
+step 8 4 9 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.455 lock.level=0.42 lock.morph=0.350
+step 8 4 13 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.472 lock.level=0.42 lock.morph=0.375
+step 8 4 17 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.490 lock.level=0.42 lock.morph=0.400
+step 8 4 21 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.507 lock.level=0.42 lock.morph=0.425
+step 8 4 25 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.525 lock.level=0.42 lock.morph=0.450
+step 8 4 29 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.542 lock.level=0.42 lock.morph=0.475
+step 8 4 33 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.560 lock.level=0.42 lock.morph=0.500
+step 8 4 37 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.542 lock.level=0.42 lock.morph=0.475
+step 8 4 41 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.525 lock.level=0.42 lock.morph=0.450
+step 8 4 45 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.507 lock.level=0.42 lock.morph=0.425
+step 8 4 49 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.490 lock.level=0.42 lock.morph=0.400
+step 8 4 53 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.472 lock.level=0.42 lock.morph=0.375
+step 8 4 57 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.455 lock.level=0.42 lock.morph=0.350
+step 8 4 61 note=80 vel=100 active=off lock.decay=1 lock.cutoff=0.438 lock.level=0.42 lock.morph=0.325
+end

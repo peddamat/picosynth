@@ -1,6 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g, 11i and 11k are done.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g,
+11i and 11k are done, 11h is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in

@@ -172,7 +172,7 @@ uint64_t PadKeyKey(const UiState& s, int) {
 uint64_t PadChordKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.padMode).Add(s.octave).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
 }
-uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s.fixedVel).Add(s.fixedVelocity); }
+uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s.fixedVel).Add(s.fixedVelocity).Add(s.padSensitivity); }
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
@@ -504,9 +504,9 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
         case Overlay::Versions: return versionPages[screen];
+        case Overlay::Name: return namePages[screen];
         case Overlay::Mute:
         case Overlay::Solo: break;  // above
-        case Overlay::Name: return namePages[screen];
         case Overlay::Automation: return automationPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
@@ -527,9 +527,9 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
         case Overlay::Versions: return versions::KnobOf;
+        case Overlay::Name: return naming::KnobOf;
         case Overlay::Mute:
         case Overlay::Solo: return NoKnob;
-        case Overlay::Name: return naming::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;

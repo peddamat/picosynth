@@ -30,8 +30,8 @@ enum class Action : uint8_t {
     CopyStep, PasteStep, ClearStep, CloseStep,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
-    RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     AllOn, ChangeNow, ChangeNextBar,
+    RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
     Count
 };
@@ -69,6 +69,7 @@ struct UiState {
     Overlay overlay = Overlay::None;
     bool fixedVel = false;
     float fixedVelocity = 110.0f / 127.0f;
+    float padSensitivity = kDefaultPadSensitivity;
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;

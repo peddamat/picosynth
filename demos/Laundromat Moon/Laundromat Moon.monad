@@ -1,0 +1,464 @@
+monad-project 2
+meta title="Laundromat Moon" author="picosynth"
+tempo bpm=84 swing=0.66
+key root=f scale=minor-pentatonic chord=7th follow=3,4,6
+repeat rate=1/16t gate=0.5 velocity=0.8
+fx clouds.mode=granular clouds.position=0.22 clouds.size=0.72 clouds.density=0.7 clouds.texture=0.78 clouds.pitch=0 clouds.feedback=0.25 clouds.reverb=0.52 clouds.level=0.72
+fx delay.time=1/8t delay.feedback=0.46 delay.tone=0.3 delay.width=0.75 delay.level=0.66 delay.toclouds=0.12
+fx pump.source=2 pump.release=0.42
+macro 1 value=0 cutoff=1:-0.42 sendb=8:0.4 fxsend=5:0.4
+macro 2 value=0 sendb=4:0.45 fxsend=4:0.5 timbre=4:-0.3
+song scene=1 quantize=bar chain=on muted=2,3,4,7,8
+scene 1 muted=2,3,4,7,8 bars=4 chain=on patterns=1,3,1,1,3,1,1,1
+scene 2 muted=4,5 bars=4 chain=on patterns=2,1,1,1,1,1,1,1
+scene 3 muted=6 bars=4 chain=on patterns=2,2,2,1,1,1,1,1
+scene 4 muted=4 bars=4 chain=on patterns=3,1,3,3,2,2,2,2
+scene 5 muted=3,6,7 bars=4 chain=on patterns=1,3,1,2,3,1,2,1
+scene 6 muted=none bars=4 chain=on patterns=3,2,3,3,2,2,1,2
+scene 7 muted=none bars=4 chain=on patterns=2,2,2,2,1,1,1,1
+scene 8 muted=3,6,7,8 bars=4 chain=on patterns=4,4,4,4,4,1,2,1
+track 1 engine=sampler level=0.67 pump=0.42
+param 1 start=0 end=1 slices=16 pitch=0 cutoff=0.86 reso=0.04 decay=1 fxsend=0.1
+file 1 path="records/soul never pressed.wav" mono=off bytes=548604 crc32=40fb8fe9
+pattern 1 1 length=32
+step 1 1 1 note=36 vel=100 lock.cutoff=0.420
+step 1 1 3 note=37 vel=100 lock.cutoff=0.454
+step 1 1 5 note=38 vel=100 lock.cutoff=0.488
+step 1 1 7 note=39 vel=100 lock.cutoff=0.522
+step 1 1 9 note=40 vel=100 lock.cutoff=0.556
+step 1 1 11 note=41 vel=100 lock.cutoff=0.590
+step 1 1 13 note=42 vel=100 lock.cutoff=0.624
+step 1 1 15 note=43 vel=100 lock.cutoff=0.658
+step 1 1 17 note=44 vel=100 lock.cutoff=0.692
+step 1 1 19 note=45 vel=100 lock.cutoff=0.726
+step 1 1 21 note=46 vel=100 lock.cutoff=0.760
+step 1 1 23 note=47 vel=100 lock.cutoff=0.794
+step 1 1 25 note=48 vel=100 lock.cutoff=0.828
+step 1 1 27 note=49 vel=100 lock.cutoff=0.862
+step 1 1 29 note=50 vel=100 lock.cutoff=0.896
+step 1 1 31 note=51 vel=100 lock.cutoff=0.900
+pattern 1 2 length=64
+step 1 2 1 note=36 vel=112
+step 1 2 4 note=37 vel=88
+step 1 2 7 note=36 vel=98
+step 1 2 9 note=40 vel=110
+step 1 2 12 note=41 vel=90
+step 1 2 15 note=43 vel=100
+step 1 2 17 note=44 vel=112
+step 1 2 19 note=45 vel=90
+step 1 2 20 note=44 vel=86
+step 1 2 23 note=46 vel=98
+step 1 2 25 note=48 vel=110
+step 1 2 28 note=48 vel=84
+step 1 2 29 note=49 vel=96
+step 1 2 31 note=51 vel=92
+step 1 2 33 note=36 vel=112
+step 1 2 36 note=37 vel=88
+step 1 2 39 note=36 vel=98
+step 1 2 41 note=40 vel=110
+step 1 2 44 note=41 vel=90
+step 1 2 47 note=43 vel=100
+step 1 2 49 note=44 vel=112
+step 1 2 51 note=45 vel=90
+step 1 2 52 note=44 vel=86
+step 1 2 55 note=46 vel=98
+step 1 2 57 note=48 vel=110
+step 1 2 60 note=48 vel=92 ratchet=2
+step 1 2 61 note=49 vel=100
+step 1 2 63 note=51 vel=104 ratchet=4 lock.cutoff=0.55
+pattern 1 3 length=64
+step 1 3 1 note=40 vel=110
+step 1 3 4 note=41 vel=84
+step 1 3 7 note=40 vel=92
+step 1 3 9 note=42 vel=104
+step 1 3 13 note=43 vel=96
+step 1 3 17 note=40 vel=110 lock.pitch=-5
+step 1 3 20 note=41 vel=84 lock.pitch=-5
+step 1 3 23 note=40 vel=92 lock.pitch=-5
+step 1 3 25 note=42 vel=104 lock.pitch=-5
+step 1 3 29 note=43 vel=90 lock.pitch=-5
+step 1 3 33 note=44 vel=110
+step 1 3 36 note=45 vel=84
+step 1 3 39 note=44 vel=92
+step 1 3 41 note=44 vel=100 lock.pitch=7
+step 1 3 42 note=45 vel=88 lock.pitch=7
+step 1 3 43 note=46 vel=96 lock.pitch=7
+step 1 3 45 note=47 vel=96
+step 1 3 49 note=48 vel=110
+step 1 3 52 note=49 vel=86
+step 1 3 55 note=48 vel=92
+step 1 3 57 note=50 vel=104
+step 1 3 60 note=51 vel=90 ratchet=2
+step 1 3 61 note=48 vel=100
+step 1 3 63 note=51 vel=96 ratchet=3
+pattern 1 4 length=64
+step 1 4 1 note=36 vel=104
+step 1 4 3 note=37 vel=90
+step 1 4 5 note=38 vel=90
+step 1 4 9 note=40 vel=100
+step 1 4 13 note=42 vel=90
+step 1 4 17 note=44 vel=100 lock.cutoff=0.66
+step 1 4 21 note=46 vel=90 lock.cutoff=0.62
+step 1 4 25 note=48 vel=100 lock.cutoff=0.58
+step 1 4 29 note=49 vel=88 lock.cutoff=0.54
+step 1 4 33 note=36 vel=96 lock.cutoff=0.7
+step 1 4 35 note=37 vel=84 lock.cutoff=0.66
+step 1 4 37 note=36 vel=96 lock.pitch=-12 lock.cutoff=0.6
+step 1 4 41 note=37 vel=90 lock.pitch=-12 lock.cutoff=0.52
+step 1 4 45 note=36 vel=92 lock.pitch=-12 lock.cutoff=0.42
+track 2 engine=soundfont level=0.8 pattern=3
+param 2 bank=1 preset=0 detune=0.5 stereo=0.4 cutoff=0.92 reso=0 decay=1 fxsend=0.02
+file 2 path="moon.sf2" mono=off bytes=448442 crc32=522a3a4c
+pattern 2 1 length=32
+step 2 1 1 note=48 vel=118 gate=2
+step 2 1 5 note=50 vel=112 gate=2
+step 2 1 8 note=48 vel=92 gate=1
+step 2 1 11 note=48 vel=112 gate=2
+step 2 1 13 note=50 vel=118 gate=2
+step 2 1 17 note=48 vel=118 gate=2
+step 2 1 20 note=48 vel=90 gate=1
+step 2 1 21 note=50 vel=112 gate=2
+step 2 1 24 note=50 vel=46 gate=1 prob=70
+step 2 1 26 note=49 vel=80 gate=1
+step 2 1 27 note=48 vel=110 gate=2
+step 2 1 29 note=50 vel=118 gate=2
+step 2 1 32 note=49 vel=84 gate=1 cond=2:2
+pattern 2 2 length=64
+step 2 2 1 note=48 vel=118 gate=2
+step 2 2 5 note=50 vel=112 gate=2
+step 2 2 8 note=48 vel=92 gate=1
+step 2 2 11 note=48 vel=112 gate=2
+step 2 2 13 note=50 vel=118 gate=2
+step 2 2 17 note=48 vel=118 gate=2
+step 2 2 20 note=48 vel=90 gate=1
+step 2 2 21 note=50 vel=112 gate=2
+step 2 2 24 note=50 vel=46 gate=1 prob=70
+step 2 2 26 note=49 vel=80 gate=1
+step 2 2 27 note=48 vel=110 gate=2
+step 2 2 29 note=50 vel=118 gate=2
+step 2 2 32 note=49 vel=84 gate=1 cond=2:2
+step 2 2 33 note=48 vel=118 gate=2
+step 2 2 37 note=50 vel=112 gate=2
+step 2 2 40 note=48 vel=92 gate=1
+step 2 2 43 note=48 vel=112 gate=2
+step 2 2 45 note=50 vel=118 gate=2
+step 2 2 49 note=48 vel=118 gate=2
+step 2 2 52 note=48 vel=90 gate=1
+step 2 2 53 note=50 vel=112 gate=2
+step 2 2 56 note=50 vel=46 gate=1 prob=70
+step 2 2 58 note=48 vel=96
+step 2 2 59 note=48 vel=110 gate=2
+step 2 2 61 note=50 vel=118 lock.sendb=0.7
+step 2 2 63 note=50 vel=84 ratchet=2
+step 2 2 64 note=50 vel=104 ratchet=3
+pattern 2 3 length=32
+step 2 3 1 note=48 vel=104 gate=2
+step 2 3 5 note=51 vel=90 gate=1
+step 2 3 11 note=49 vel=100 gate=2
+step 2 3 13 note=51 vel=96 gate=1
+step 2 3 16 note=51 vel=60 gate=1 prob=60
+step 2 3 17 note=48 vel=104 gate=2
+step 2 3 21 note=51 vel=90 gate=1
+step 2 3 27 note=49 vel=100 gate=2
+step 2 3 29 note=51 vel=100 gate=1 lock.sendb=0.6
+pattern 2 4 length=64
+step 2 4 1 note=48 vel=116 gate=2
+step 2 4 13 note=50 vel=112 gate=2 lock.sendb=0.75 lock.preset=1
+track 3 engine=plaits level=0.86 pan=0.5 pump=0.18
+param 3 model=2op-fm harmonics=0.236 timbre=0.3 morph=0.52 cutoff=0.62 reso=0.05 decay=0.66 fxsend=0
+pattern 3 1 length=32
+step 3 1 1 note=29 vel=112 gate=2.5
+step 3 1 4 note=29 vel=84 gate=1
+step 3 1 7 note=32 vel=92 gate=1.5
+step 3 1 8 note=36 vel=86 gate=1
+step 3 1 9 note=37 vel=110 gate=2.5
+step 3 1 12 note=37 vel=84 gate=1
+step 3 1 15 note=32 vel=92 gate=1
+step 3 1 16 note=33 vel=78 gate=0.8
+step 3 1 17 note=34 vel=112 gate=2.5
+step 3 1 20 note=34 vel=84 gate=1
+step 3 1 23 note=32 vel=88 gate=1.5
+step 3 1 24 note=34 vel=84 gate=1
+step 3 1 25 note=36 vel=110 gate=2.5
+step 3 1 28 note=36 vel=84 gate=1
+step 3 1 30 note=31 vel=86 gate=1
+step 3 1 31 note=28 vel=96 gate=1.6
+pattern 3 2 length=64
+step 3 2 1 note=29 vel=112 gate=2.5
+step 3 2 4 note=29 vel=84 gate=1
+step 3 2 7 note=32 vel=92 gate=1.5
+step 3 2 8 note=36 vel=86 gate=1
+step 3 2 9 note=37 vel=110 gate=2.5
+step 3 2 12 note=37 vel=84 gate=1
+step 3 2 15 note=32 vel=92 gate=1
+step 3 2 16 note=33 vel=78 gate=0.8
+step 3 2 17 note=34 vel=112 gate=2.5
+step 3 2 20 note=34 vel=84 gate=1
+step 3 2 23 note=32 vel=88 gate=1.5
+step 3 2 24 note=34 vel=84 gate=1
+step 3 2 25 note=36 vel=110 gate=2.5
+step 3 2 28 note=36 vel=84 gate=1
+step 3 2 30 note=31 vel=86 gate=1
+step 3 2 31 note=28 vel=96 gate=1.6
+step 3 2 33 note=29 vel=112 gate=2.5
+step 3 2 36 note=29 vel=84 gate=1
+step 3 2 39 note=32 vel=92 gate=1.5
+step 3 2 40 note=36 vel=86 gate=1
+step 3 2 41 note=37 vel=110 gate=2.5
+step 3 2 44 note=37 vel=84 gate=1
+step 3 2 47 note=32 vel=92 gate=1
+step 3 2 48 note=33 vel=78 gate=0.8
+step 3 2 49 note=34 vel=112 gate=2.5
+step 3 2 52 note=34 vel=84 gate=1
+step 3 2 55 note=32 vel=88 gate=1.5
+step 3 2 56 note=41 vel=90 gate=1 lock.timbre=0.42
+step 3 2 57 note=36 vel=110 gate=2.5
+step 3 2 59 note=34 vel=88 gate=1
+step 3 2 60 note=36 vel=84 gate=1
+step 3 2 61 note=40 vel=92 gate=1
+step 3 2 62 note=31 vel=86 gate=1
+step 3 2 63 note=31 vel=90 gate=1
+step 3 2 64 note=28 vel=98 gate=1
+pattern 3 3 length=64
+step 3 3 1 note=37 vel=112 gate=5
+step 3 3 7 note=37 vel=86 gate=1
+step 3 3 9 note=32 vel=96 gate=2
+step 3 3 12 note=37 vel=84 gate=1
+step 3 3 15 note=36 vel=90 gate=1.5
+step 3 3 17 note=32 vel=112 gate=5
+step 3 3 23 note=32 vel=86 gate=1
+step 3 3 25 note=39 vel=96 gate=2
+step 3 3 28 note=39 vel=84 gate=1
+step 3 3 31 note=33 vel=90 gate=1.5
+step 3 3 33 note=34 vel=112 gate=5
+step 3 3 39 note=34 vel=86 gate=1
+step 3 3 41 note=29 vel=96 gate=2
+step 3 3 44 note=34 vel=84 gate=1
+step 3 3 47 note=35 vel=88 gate=1.5
+step 3 3 49 note=36 vel=112 gate=5
+step 3 3 55 note=36 vel=86 gate=1
+step 3 3 57 note=31 vel=96 gate=2
+step 3 3 60 note=36 vel=84 gate=1
+step 3 3 61 note=31 vel=88 gate=1
+step 3 3 63 note=28 vel=100 gate=1.6
+track 4 engine=plaits level=0.58 pan=0.55 sendb=0.3
+param 4 model=6op-b harmonics=0.046 timbre=0.5 morph=0.5 cutoff=0.86 reso=0 decay=0.7 fxsend=0.22
+pattern 4 1 length=64
+step 4 1 1 note=72 vel=108 gate=2.4
+step 4 1 4 note=75 vel=92 gate=1.6
+step 4 1 6 note=77 vel=104 gate=3.4
+step 4 1 11 note=75 vel=94 gate=1
+step 4 1 12 note=72 vel=100 gate=2.4
+step 4 1 15 note=70 vel=88 gate=1.8
+step 4 1 17 note=68 vel=104 gate=2.4
+step 4 1 20 note=70 vel=90 gate=1
+step 4 1 22 note=72 vel=104 gate=4.4
+step 4 1 28 note=70 vel=90 gate=1
+step 4 1 29 note=68 vel=96 gate=1.6
+step 4 1 31 note=67 vel=100 gate=1.8
+step 4 1 33 note=72 vel=108 gate=2.4
+step 4 1 36 note=75 vel=92 gate=1.6
+step 4 1 38 note=77 vel=104 gate=3.4
+step 4 1 43 note=75 vel=94 gate=1
+step 4 1 44 note=72 vel=100 gate=2.4
+step 4 1 47 note=70 vel=88 gate=1.8
+step 4 1 49 note=68 vel=104 gate=2.4
+step 4 1 52 note=70 vel=90 gate=1
+step 4 1 54 note=72 vel=100 gate=1
+step 4 1 56 note=75 vel=104 gate=3
+step 4 1 60 note=72 vel=92 gate=1
+step 4 1 61 note=76 vel=104 gate=1.6
+step 4 1 63 note=72 vel=98 gate=1.8 lock.sendb=0.75
+pattern 4 2 length=64
+step 4 2 1 note=72 vel=108 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 4 note=75 vel=92 gate=1.6 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 6 note=77 vel=104 gate=3.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 11 note=75 vel=94 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 12 note=72 vel=100 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 15 note=70 vel=88 gate=1.8 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 17 note=68 vel=104 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 20 note=70 vel=90 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 22 note=72 vel=104 gate=4.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 28 note=70 vel=90 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 29 note=68 vel=96 gate=1.6 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 31 note=67 vel=100 gate=1.8 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 33 note=72 vel=108 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 36 note=75 vel=92 gate=1.6 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 38 note=77 vel=104 gate=3.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 43 note=75 vel=94 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 44 note=72 vel=100 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 47 note=70 vel=88 gate=1.8 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 49 note=68 vel=104 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 52 note=70 vel=90 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 54 note=72 vel=100 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 56 note=75 vel=104 gate=3 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 60 note=72 vel=92 gate=1 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 61 note=76 vel=104 gate=1.6 lock.harmonics=0.5668 lock.level=0.76
+step 4 2 63 note=72 vel=98 gate=1.8 lock.sendb=0.75 lock.harmonics=0.5668 lock.level=0.76
+pattern 4 3 length=64
+step 4 3 1 note=80 vel=88 gate=3 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 6 note=77 vel=84 gate=3 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 12 note=75 vel=80 gate=2 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 15 note=77 vel=82 gate=2 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 17 note=75 vel=88 gate=6 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 28 note=72 vel=78 gate=1 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 29 note=75 vel=82 gate=3 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 33 note=77 vel=90 gate=3 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 38 note=73 vel=84 gate=3 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 44 note=72 vel=80 gate=2 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 47 note=73 vel=82 gate=2 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 49 note=76 vel=94 gate=6 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 57 note=79 vel=84 gate=2 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 60 note=82 vel=88 gate=1 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 61 note=80 vel=86 gate=2 lock.harmonics=0.5974 lock.level=0.81
+step 4 3 63 note=79 vel=90 gate=2 lock.sendb=0.7 lock.harmonics=0.5974 lock.level=0.81
+pattern 4 4 length=64
+step 4 4 1 note=72 vel=108 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 4 note=75 vel=92 gate=1.6
+step 4 4 6 note=77 vel=104 gate=3.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 11 note=75 vel=94 gate=1
+step 4 4 12 note=72 vel=100 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 15 note=70 vel=88 gate=1.8
+step 4 4 17 note=68 vel=104 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 20 note=70 vel=90 gate=1
+step 4 4 22 note=72 vel=104 gate=4.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 28 note=70 vel=90 gate=1
+step 4 4 29 note=68 vel=96 gate=1.6 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 31 note=67 vel=100 gate=1.8
+step 4 4 33 note=72 vel=96 gate=2.4 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 36 note=75 vel=84 gate=1.6 lock.harmonics=0.5668 lock.level=0.76
+step 4 4 38 note=77 vel=100 gate=9 lock.sendb=0.8 lock.harmonics=0.5668 lock.level=0.76
+track 5 engine=soundfont level=0.8 pan=0.46 sendb=0.1 pump=0.5 pattern=3
+param 5 bank=0 preset=0 detune=0.48 stereo=1 cutoff=0.78 reso=0 decay=1 fxsend=0.26
+file 5 path="moon.sf2" mono=off bytes=448442 crc32=522a3a4c
+pattern 5 1 length=32
+step 5 1 1 note=48 vel=96 gate=3
+step 5 1 4 note=48 vel=74 gate=1
+step 5 1 9 note=49 vel=94 gate=3
+step 5 1 12 note=49 vel=72 gate=1
+step 5 1 15 note=49 vel=80 gate=1
+step 5 1 17 note=50 vel=96 gate=3
+step 5 1 20 note=50 vel=74 gate=1
+step 5 1 25 note=51 vel=94 gate=3
+step 5 1 28 note=51 vel=74 gate=1
+step 5 1 31 note=51 vel=84 gate=1.4
+pattern 5 2 length=64
+step 5 2 1 note=49 vel=90 gate=6
+step 5 2 8 note=49 vel=72 gate=1
+step 5 2 11 note=52 vel=84 gate=3
+step 5 2 17 note=53 vel=90 gate=6
+step 5 2 24 note=53 vel=72 gate=1
+step 5 2 27 note=53 vel=82 gate=3
+step 5 2 33 note=50 vel=90 gate=6
+step 5 2 40 note=50 vel=72 gate=1
+step 5 2 43 note=55 vel=84 gate=3
+step 5 2 49 note=55 vel=90 gate=6
+step 5 2 56 note=51 vel=74 gate=1
+step 5 2 59 note=51 vel=90 gate=5
+pattern 5 3 length=32
+step 5 3 1 note=48 vel=88 gate=7.8 lock.bank=0.5
+step 5 3 9 note=49 vel=86 gate=7.8 lock.bank=0.5
+step 5 3 17 note=50 vel=88 gate=7.8 lock.bank=0.5
+step 5 3 25 note=51 vel=88 gate=7.6 lock.bank=0.5
+pattern 5 4 length=64
+step 5 4 1 note=48 vel=88 gate=15 lock.bank=0.5
+step 5 4 17 note=50 vel=88 gate=7.8 lock.bank=0.5
+step 5 4 25 note=51 vel=84 gate=7.6 lock.bank=0.5
+step 5 4 33 note=57 vel=92 gate=24 lock.bank=0.5
+track 6 engine=plaits level=0.9 pan=0.3 sendb=0.26 trim=8
+param 6 model=string harmonics=0.25 timbre=0.42 morph=0.42 cutoff=0.8 reso=0 decay=0.6 fxsend=0.2
+pattern 6 1 length=24
+step 6 1 3 note=60 vel=84 gate=2
+step 6 1 6 note=65 vel=90 gate=2
+step 6 1 8 note=63 vel=80 gate=2
+step 6 1 11 note=60 vel=86 gate=2
+step 6 1 14 note=58 vel=78 gate=2 prob=80
+step 6 1 16 note=60 vel=84 gate=3
+step 6 1 20 note=56 vel=76 gate=2 cond=1:2
+step 6 1 22 note=58 vel=80 gate=2
+pattern 6 2 length=64
+step 6 2 1 note=68 vel=100 gate=2
+step 6 2 4 note=72 vel=92 gate=2
+step 6 2 6 note=75 vel=102 gate=4
+step 6 2 12 note=73 vel=88 gate=1
+step 6 2 13 note=72 vel=94 gate=2
+step 6 2 15 note=68 vel=88 gate=2
+step 6 2 17 note=67 vel=100 gate=2
+step 6 2 20 note=70 vel=92 gate=2
+step 6 2 22 note=72 vel=102 gate=5
+step 6 2 28 note=70 vel=86 gate=1
+step 6 2 29 note=68 vel=90 gate=2
+step 6 2 31 note=63 vel=86 gate=2
+step 6 2 33 note=65 vel=100 gate=2
+step 6 2 36 note=68 vel=92 gate=2
+step 6 2 38 note=73 vel=104 gate=4
+step 6 2 44 note=72 vel=88 gate=1
+step 6 2 45 note=70 vel=94 gate=2
+step 6 2 47 note=68 vel=88 gate=2
+step 6 2 49 note=67 vel=100 gate=2
+step 6 2 52 note=70 vel=92 gate=1
+step 6 2 54 note=64 vel=96 gate=3
+step 6 2 58 note=67 vel=84 gate=1 ratchet=2
+step 6 2 59 note=70 vel=96 gate=2
+step 6 2 61 note=73 vel=100 gate=2
+step 6 2 63 note=76 vel=106 gate=2 lock.sendb=0.8
+track 7 engine=soundfont level=0.75 pan=0.6 trim=10
+param 7 bank=1 preset=0 detune=0.5 stereo=1 cutoff=0.9 reso=0 decay=1 fxsend=0.04
+file 7 path="moon.sf2" mono=off bytes=448442 crc32=522a3a4c
+pattern 7 1 length=32
+step 7 1 1 note=52 vel=92 gate=0.5
+step 7 1 3 note=52 vel=74 gate=0.5
+step 7 1 4 note=52 vel=44 prob=50
+step 7 1 5 note=52 vel=88 gate=0.5
+step 7 1 7 note=52 vel=78 gate=0.5
+step 7 1 8 note=52 vel=52 gate=0.5
+step 7 1 9 note=52 vel=92 gate=0.5
+step 7 1 11 note=52 vel=72 gate=0.5
+step 7 1 13 note=52 vel=88 gate=0.5
+step 7 1 15 note=52 vel=78 gate=0.5
+step 7 1 16 note=52 vel=56 gate=0.5
+step 7 1 17 note=52 vel=92 gate=0.5
+step 7 1 19 note=52 vel=74 gate=0.5
+step 7 1 21 note=52 vel=88 gate=0.5
+step 7 1 23 note=54 vel=80 gate=1.5
+step 7 1 24 note=52 vel=52 gate=0.5
+step 7 1 25 note=52 vel=92 gate=0.5
+step 7 1 26 note=52 vel=48 prob=60
+step 7 1 27 note=52 vel=72 gate=0.5
+step 7 1 29 note=52 vel=88 gate=0.5
+step 7 1 31 note=52 vel=78 gate=0.5
+step 7 1 32 note=52 vel=60 ratchet=2 cond=2:2
+step 7 2 1 note=55 vel=92 gate=2
+step 7 2 2 note=53 vel=62 gate=0.8
+step 7 2 3 note=53 vel=88 gate=0.8
+step 7 2 4 note=53 vel=62 gate=0.8
+step 7 2 5 note=53 vel=62 gate=0.8
+step 7 2 6 note=53 vel=62 gate=0.8
+step 7 2 7 note=53 vel=88 gate=0.8
+step 7 2 8 note=53 vel=62 gate=0.8
+step 7 2 9 note=55 vel=80 gate=2
+step 7 2 10 note=53 vel=62 gate=0.8
+step 7 2 11 note=53 vel=88 gate=0.8
+step 7 2 12 note=53 vel=62 gate=0.8
+step 7 2 13 note=53 vel=62 gate=0.8
+step 7 2 14 note=53 vel=62 gate=0.8
+step 7 2 15 note=53 vel=88 gate=0.8
+step 7 2 16 note=54 vel=72 gate=1 cond=2:4
+track 8 engine=sampler level=0.65 pan=0.62 sendb=0.3
+param 8 start=0 end=0.242 slices=1 pitch=0 cutoff=0.86 reso=0.05 decay=1 fxsend=0.16
+file 8 path="voice/two takes.wav" mono=on bytes=204844 crc32=b5e45026
+pattern 8 1 length=64
+step 8 1 13 note=48 vel=96 gate=2 lock.start=0.000 lock.end=0.242
+step 8 1 47 note=48 vel=84 gate=2 lock.start=0.250 lock.end=0.492 lock.pitch=-3
+step 8 1 59 note=48 vel=104 gate=2 lock.start=0.500 lock.end=0.742
+step 8 1 61 note=48 vel=100 gate=2 lock.start=0.500 lock.end=0.742 lock.pitch=5
+step 8 1 63 note=48 vel=104 gate=2 lock.start=0.500 lock.end=0.742 ratchet=2
+pattern 8 2 length=64
+step 8 2 1 note=48 vel=92 gate=4 lock.start=0.750 lock.end=0.992 lock.pitch=7
+step 8 2 15 note=48 vel=88 gate=2 lock.start=0.250 lock.end=0.492
+step 8 2 17 note=48 vel=92 gate=4 lock.start=0.750 lock.end=0.992 lock.pitch=3
+step 8 2 31 note=48 vel=84 gate=2 lock.start=0.250 lock.end=0.492 lock.pitch=4
+step 8 2 33 note=48 vel=92 gate=4 lock.start=0.750 lock.end=0.992 lock.pitch=0
+step 8 2 49 note=48 vel=92 gate=4 lock.start=0.750 lock.end=0.992 lock.pitch=-1
+step 8 2 61 note=48 vel=104 gate=2 lock.start=0.000 lock.end=0.242 lock.sendb=0.8
+end

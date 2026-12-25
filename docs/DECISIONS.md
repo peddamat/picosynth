@@ -544,6 +544,27 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   to 0.5 instead of 0 to 1, and it passes a filter resonance of 3 to 9 where its `Svf` takes 0 to 1. A closed hat fell
   40 dB in 5 ms. Now it takes 40 to 180 ms, and an open hat 0.3 to 1.6 s.
 
+## Names, rename and delete (Milestone 11g, 24 December 2026)
+
+- **`RENAME` and `DELETE` are about the chosen entry of the list, like `OPEN`**, not about what is open. They are
+  `SHIFT` + keys 3 and 4, as in `file.png`.
+- **The pads type as on an old phone.** A second hit on the same pad within one second gives its next letter. A pad with
+  one character adds it again. While the page is open, the pads do nothing else, also with a button held.
+- **The sides of the 4D encoder move the cursor**, as they move in lists. Before, they changed the track or the octave unseen.
+- **The cursor stands behind the chosen letter**, so `DELETE` removes what is highlighted, and `PLACE` 0 is before the
+  first letter. `CASE` changes the chosen letter and those to come.
+- **A name is at most 32 characters and has to work on Windows**, so that the card can go to a PC. A name that a project
+  or a bundle has is refused, without regard to case.
+- **A project and the bundle of the same name are two entries.** Renaming or deleting one leaves the other.
+- **A rename has one step that decides it**: renaming the project file, or the folder of a bundle. What goes with it (the
+  older saves, the project in a bundle) is copied before and removed after. A failure or a power cut leaves a whole
+  project under one of the names. A change of case alone takes two steps, through a name with `.renaming`.
+- **Older saves that another project left under the new name are not written over.** The name is refused.
+- **`DELETE` of a bundle takes its samples**, and hides the folder first, so that the list never shows half of one. A
+  project that was saved from the bundle and plays samples from it loses them.
+- **Deleting the open project leaves it in memory.** It counts as not saved, so `OPEN` and `NEW` ask, and `SAVE` makes a
+  new file.
+
 ## First notes from UI testing (24 December 2026)
 
 - **A new tempo counts from where the music is.** The sequencer counted samples since the first step and compared them
@@ -562,23 +583,3 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   another engine than before keeps it, and the locked knobs of the old one wait there.
 - **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
   less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
-
-## Names, rename and delete (Milestone 11g, 24 December 2026)
-
-- **`RENAME` and `DELETE` are about the chosen entry of the list, like `OPEN`**, not about what is open. They are
-  `SHIFT` + keys 3 and 4, as in `file.png`.
-- **The pads type as on an old phone.** A second hit on the same pad within one second gives its next letter. A pad with
-  one character adds it again. While the page is open, the pads do nothing else, also with a button held.
-- **The cursor stands behind the chosen letter**, so `DELETE` removes what is highlighted, and `PLACE` 0 is before the
-  first letter. `CASE` changes the chosen letter and those to come.
-- **A name is at most 32 characters and has to work on Windows**, so that the card can go to a PC. A name that a project
-  or a bundle has is refused, without regard to case.
-- **A project and the bundle of the same name are two entries.** Renaming or deleting one leaves the other.
-- **A rename has one step that decides it**: renaming the project file, or the folder of a bundle. What goes with it (the
-  older saves, the project in a bundle) is copied before and removed after. A failure or a power cut leaves a whole
-  project under one of the names. A change of case alone takes two steps, through a name with `.renaming`.
-- **Older saves that another project left under the new name are not written over.** The name is refused.
-- **`DELETE` of a bundle takes its samples**, and hides the folder first, so that the list never shows half of one. A
-  project that was saved from the bundle and plays samples from it loses them.
-- **Deleting the open project leaves it in memory.** It counts as not saved, so `OPEN` and `NEW` ask, and `SAVE` makes a
-  new file.
