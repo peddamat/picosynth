@@ -13,6 +13,7 @@
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
 #include "ui/SeqView.h"
+#include "ui/SongView.h"
 #include "ui/SoundView.h"
 #include "ui/StepView.h"
 #include "ui/TransportView.h"
@@ -196,7 +197,17 @@ uint64_t PatternsKey(const UiState& s, int) {
 uint64_t ScenesKey(const UiState& s, int) {
     const PatternBankSummary& b = s.bank;
     return Key().Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneMuted).Add(b.scenePattern)
-        .Add(b.sceneInSong).Add(b.sceneBars).Add(b.editScene).Add(s.patternFocus).Add(s.track);
+        .Add(b.sceneInSong).Add(b.sceneBars);
+}
+uint64_t SongKey(const UiState& s, int) {
+    const PatternBankSummary& b = s.bank;
+    return Key().Add(b.activeScene).Add(b.queuedScene).Add(b.sceneFilledMask).Add(b.sceneMuted).Add(b.scenePattern)
+        .Add(b.sceneInSong).Add(b.sceneBars).Add(b.editScene).Add(b.filledMask).Add(theme::Playing(s)).Add(song::PlayheadX(s));
+}
+uint64_t SceneTracksKey(const UiState& s, int) {
+    const PatternBankSummary& b = s.bank;
+    const int scene = b.editScene & (kNumScenes - 1);
+    return Key().Add(s.track).Add(b.sceneMuted[scene]).Add(b.scenePattern[scene]).Add(b.filledMask).Add(s.engines);
 }
 uint64_t LocksKey(const UiState& s, int) {
     const int step = s.selectedStep & (kSeqSteps - 1);
@@ -385,6 +396,10 @@ const Page& PageFor(const UiState& state, int screen) {
                                                   {step::LockRect(2), step::DrawLock, StepLockKey, 2},
                                                   {step::LockRect(3), step::DrawLock, StepLockKey, 3}}),
     };
+    static const Page songPages[2] = {
+        MakePage<song::TitleOf, song::KnobOf>(0, {{song::kScenes, song::DrawScenes, SongKey, 0}}),
+        MakePage<song::TitleOf, song::KnobOf>(1, {{song::kTracks, song::DrawTracks, SceneTracksKey, 0}}),
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -402,6 +417,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::File: return filePages[screen];
         case Overlay::Macro: return macroPages[screen];
         case Overlay::Step: return stepPages[screen];
+        case Overlay::Song: return songPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -419,6 +435,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::File: return file::KnobOf;
         case Overlay::Macro: return macro::KnobOf;
         case Overlay::Step: return step::KnobOf;
+        case Overlay::Song: return song::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

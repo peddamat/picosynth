@@ -54,6 +54,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Ctrl`+`Delete` | Clear the notes of the pattern, with `Shift` the knobs locked to its steps |
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
+| `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
@@ -98,10 +99,13 @@ far each target moves, up or down, and `ERASE` + a knob removes a target, or all
 On the `PATTERN` screen, the key `MIX 1+2 TO 3` puts the rhythm of pattern 1 and the notes of pattern 2 into pattern 3.
 The first is the current pattern, and `COPY TO` sets the last. If that one has steps already, the key wants a second press.
 
-A scene is a pattern for each track, the muted tracks and a length in bars. `SCENE` shows all 8, and pads 1-8 play them.
-There, `DUPLICATE` + a pad stores what plays now in that scene, and `ERASE` + a pad empties it. The knobs change the
-scene with the coloured frame: its bars, whether it is in the song, and the pattern and mute of each track. The `SCENE`
-knob picks another one without playing it. `SELECT` plays all scenes that are in the song, one after another.
+A scene is a pattern for each track, the muted tracks and a length in bars. `SCENE` opens the Song page with all 8 in the
+order they play, and pads 1-8 play them. The page is about the scene with the white frame. Up / Down or the `SCENE` knob
+picks another one without playing it, and `Enter` plays it. The other knobs change its bars, whether it is in the song,
+the pattern and mute of each track, and with `MOVE TO` its place in the song. `STORE NOW` puts what plays now into the
+scene, `COPY` adds a copy after it and `CLEAR` empties it. If something would be lost, the key wants a second press.
+`DUPLICATE` + a pad stores in any scene at once, and `ERASE` + a pad empties one. `SONG`, or the button `SELECT`, plays all
+scenes that are in the song, one after another.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the

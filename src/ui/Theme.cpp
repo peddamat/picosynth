@@ -218,12 +218,12 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         return;
     }
     // What the page itself offers stands out from what the keys do everywhere.
-    const bool own = HasOwnActions(s.overlay, s.patternFocus);
+    const bool own = HasOwnActions(s.overlay);
     for (int i = 0; i < kActionKeys; ++i) {
         const ActionKey k = ActionKeyOf(s, i);
         if (k.action == Action::None) continue;
         switch (k.state) {
-            case ActionKey::On: key(i, k.name, k.action == Action::Play ? kPlay : kText, kBlack); break;
+            case ActionKey::On: key(i, k.name, k.action == Action::Play || k.action == Action::PlaySong ? kPlay : kText, kBlack); break;
             case ActionKey::Asks: key(i, k.name, kNotice, kBlack); break;
             case ActionKey::Ready: key(i, k.name, own ? kRaised : kBlack, own ? kText : kDim); break;
             default: key(i, k.name, kBlack, kFaint); break;
@@ -233,7 +233,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
 
 uint64_t KeysState(const UiState& s, int screen) {
     if (screen == 1) {
-        uint64_t hash = HasOwnActions(s.overlay, s.patternFocus);
+        uint64_t hash = HasOwnActions(s.overlay);
         for (int i = 0; i < kActionKeys; ++i) {
             const ActionKey k = ActionKeyOf(s, i);
             hash = (hash * 31 + uint64_t(k.action)) * 31 + k.state;

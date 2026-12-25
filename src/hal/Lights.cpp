@@ -20,7 +20,7 @@ Held HeldButton(const PanelState& s) {
                            : Held::Nothing;
 }
 
-bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Pattern && s.patternFocus == 1; }
+bool OnSceneScreen(const PanelState& s) { return s.overlay == Overlay::Song; }
 
 Light KeyLight(const PanelState& s, int key, Light::Level ready) {
     switch (s.keys[key].state) {
@@ -78,7 +78,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::File, s.overlay == Overlay::File);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
-    light(Button::Pattern, s.overlay == Overlay::Pattern && s.patternFocus == 0);
+    light(Button::Pattern, s.overlay == Overlay::Pattern);
     light(Button::Scene, OnSceneScreen(s));
     light(Button::Tempo, s.overlay == Overlay::Transport && s.transportFocus == 0);
     light(Button::Swing, s.overlay == Overlay::Transport && s.transportFocus == 1);
@@ -163,11 +163,11 @@ Light Pad(const PanelState& s, Held held, int pad) {
     }
     if (held == Held::Duplicate) return SlotPad(s, pad);
 
-    const bool pattern = s.overlay == Overlay::Pattern, step = s.padMode == PadMode::Step;
-    const bool chooses = pattern && pad < (s.patternFocus == 0 ? kPatternSlots : kNumScenes);
+    const bool slots = s.overlay == Overlay::Pattern || OnSceneScreen(s), step = s.padMode == PadMode::Step;
+    const bool chooses = slots && pad < (OnSceneScreen(s) ? kNumScenes : kPatternSlots);
     if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
     if (chooses) return SlotPad(s, pad);
-    if (step) return pattern ? Light{} : StepPad(s, pad);
+    if (step) return slots ? Light{} : StepPad(s, pad);
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
     if (s.padsChoose) {
         uint8_t notes[4] = {};

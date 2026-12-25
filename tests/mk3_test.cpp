@@ -653,7 +653,7 @@ void TestPadLights() {
         s.padMode = PadMode::Step;
         r = Reports(s);
         CHECK(r.Pad(3) == 0 && r.Pad(0) == Bright(kWhite) && r.Pad(4) == 0, "it waits for the next bar");
-        s.patternFocus = 1;
+        s.overlay = Overlay::Song;
         s.activeScene = 2;
         s.queuedScene = 7;
         s.filledScenes = 0x7;
@@ -761,7 +761,7 @@ void TestButtonLights() {
     // One light for the page that is open.
     s.overlay = Overlay::Pattern;
     check(s, {52}, {51, 3, 14}, {});
-    s.patternFocus = 1;
+    s.overlay = Overlay::Song;
     check(s, {51}, {52, 3, 14}, {});
     s.overlay = Overlay::Browser;
     check(s, {5}, {51, 52, 9, 12}, {});

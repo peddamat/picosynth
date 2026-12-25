@@ -216,6 +216,8 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::Auto);
     else if (key == SDL_SCANCODE_I)
         press(Button::Events);
+    else if (key == SDL_SCANCODE_O)
+        press((SDL_GetModState() & KMOD_SHIFT) != 0 ? Button::Pattern : Button::Scene);
     else if (key == SDL_SCANCODE_N)
         press(Button::Engine);
     else if (key == SDL_SCANCODE_SPACE)

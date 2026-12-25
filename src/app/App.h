@@ -81,7 +81,6 @@ private:
         std::atomic<bool> automation{false};
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
-        std::atomic<uint8_t> patternFocus{0};
         std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
@@ -119,10 +118,13 @@ private:
     void TakePatternSlot(int track, int slot);
     void ApplyPatternSlot(int track, int slot);
     void RequestScene(int sceneIdx);
-    void ApplyScene(int sceneIdx);
+    void ApplyScene(int sceneIdx, uint32_t startStep);
     void SelectScene(int sceneIdx);
     void StoreScene(int sceneIdx);
     void ClearScene(int sceneIdx);
+    void MoveScene(int from, int to);
+    void CopyScene();
+    void ToggleSong();
     void ScenesChanged();
     void TurnSceneKnob(int slot, float change);
     // Patterns or a scene that start at a later step.
