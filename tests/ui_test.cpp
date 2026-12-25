@@ -138,7 +138,15 @@ static void TestRandom(unsigned seed, Overlay stay) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
-            switch (random(49)) {
+            if (stay == Overlay::Automation && random(3) == 0) {  // one lock, on a page that may be shown
+                SeqStep& st = g_pattern.tracks[s.track].steps[s.seqPage * kPageSteps + random(kPageSteps)];
+                const int slot = random(kNumLockSlots);
+                if (random(3) == 0)
+                    ClearLock(st, slot);
+                else
+                    SetLock(st, slot, float(random(256)) / 255.0f);
+            }
+            switch (random(50)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -206,7 +214,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Snapshot) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Automation) + 1));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -404,6 +412,7 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     AddTarget(macro, {uint8_t(random(8)), uint8_t(random(kNumLockSlots)), depth, rest});
                     break;
                 }
+                case 49: s.autoSlot = random(kNumLockSlots); break;
                 case 47:
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
@@ -672,6 +681,39 @@ static void WritePictures(const std::string& folder) {
     s.overlay = Overlay::Pattern;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/sauto_events.ppm", panel.screens[1]);
+    // The Automation page with three recorded knobs, one of them large, and without any.
+    s.overlay = Overlay::Automation;
+    s.view = View::Sound, s.stepFull = false, s.automation = false;
+    s.track = 1, s.engine = EngineId::Plaits, s.selectedStep = 8;
+    for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::Plaits, 1, p);
+    s.params[kCutoff] = 0.55f, s.bank.undoCount = 1;
+    {
+        SeqTrackPattern& track = g_pattern.tracks[1];
+        for (SeqStep& step : track.steps) ClearLocks(step);
+        const float rise[10] = {0.3f, 0.36f, 0.45f, 0.52f, 0.6f, 0.68f, 0.75f, 0.9f, 0.82f, 0.64f};
+        for (int i = 0; i < 10; ++i) SetLock(track.steps[2 + i], kCutoff, rise[i]);
+        SetLock(track.steps[14], kCutoff, 0.35f);
+        for (int i : {2, 6, 10, 14}) SetLock(track.steps[i], 0, 0.3f + float(i) * 0.04f);
+        SetLock(track.steps[4], kLockPan, 0.95f), SetLock(track.steps[12], kLockPan, 0.2f);
+        s.autoSlot = kCutoff;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/automation_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/automation_right.ppm", panel.screens[1]);
+        for (int i = 0; i < 16; ++i) SetLock(track.steps[i], kCutoff, i % 2 ? 0.95f : 1.0f);
+        s.params[kCutoff] = 0.2f, s.selectedStep = 0;
+        for (int slot = 1; slot < 7; ++slot) SetLock(track.steps[slot], slot == 4 ? kLockLevel : slot, 0.5f);
+        s.autoSlot = kLockPan;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/automation_many_right.ppm", panel.screens[1]);
+        s.autoSlot = kCutoff;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/automation_full_left.ppm", panel.screens[0]);
+        for (SeqStep& step : track.steps) ClearLocks(step);
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/automation_empty_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/automation_empty_right.ppm", panel.screens[1]);
+    }
+    s.track = 0, s.automation = true, s.bank.undoCount = 0;
     s.overlay = Overlay::Song;
     s.bank.songChain = true;
     s.bank.sceneInSong = 0x2F, s.bank.sceneFilledMask = 0x3F;
@@ -799,12 +841,11 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[10];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 10; ++i)
-        random[i] = std::thread(TestRandom, 7u + 1000u * i,
-                                i == 4 ? Overlay::Step : i == 5 ? Overlay::Song : i == 6 ? Overlay::Versions
-                                : i == 7 ? Overlay::Name : i == 8 ? Overlay::Mute
-                                : i == 9 ? Overlay::Snapshot : Overlay::None);
+    std::thread random[11];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[11] = {Overlay::None, Overlay::None,     Overlay::None,     Overlay::None,
+                                          Overlay::Step, Overlay::Song,     Overlay::Versions, Overlay::Name,
+                                          Overlay::Mute, Overlay::Snapshot, Overlay::Automation};
+    for (unsigned i = 0; i < 11; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i]);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

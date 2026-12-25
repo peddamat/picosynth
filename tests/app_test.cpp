@@ -1823,6 +1823,7 @@ struct AppProbe {
     static void TestLock(const std::string& folder);
     static void TestArrows(const std::string& folder);
     static void TestKnobTap(const std::string& folder);
+    static void TestAutomationPage(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1831,7 +1832,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
+            m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.holding, m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask,
@@ -2036,11 +2037,12 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
         const bool changes = alone->after[input] != alone->before;
         const bool stepPad = input >= kButtons && setup.padMode == PadMode::Step && setup.overlay != Overlay::Pattern &&
                              setup.overlay != Overlay::Song;
+        const bool autoPad = input >= kButtons && setup.overlay == Overlay::Automation;  // the pads are steps there
         const int level = lightOf(*alone, input).level;
         if (level == Light::Dim) CHECK(changes, "%s", where("dim, but does nothing", input));
         // While MUTE or SOLO is held, the other buttons still work, as with ERASE.
         const bool mixHeld = setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo;
-        if (level == Light::Off && !isGroup(input) && !stepPad && !(mixHeld && input < kButtons))
+        if (level == Light::Off && !isGroup(input) && !stepPad && !autoPad && !(mixHeld && input < kButtons))
             CHECK(!changes, "%s", where("off, but does something", input));
         if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
     }
@@ -2063,6 +2065,247 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
                   where(on ? "lit, but nothing special" : "special, but off", input), int(held));
         }
     }
+}
+
+// SHIFT + AUTO: one step is changed and one knob cleared, and every other lock stays as it is.
+void monad::AppProbe::TestAutomationPage(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    for (SeqStep& step : track.steps) step = {};
+    track.length = 32;
+    for (int i = 0; i < 20; ++i) SetLock(track.steps[i], kCutoff, 0.5f);
+    for (int i = 0; i < 16; i += 2) SetLock(track.steps[i], kReso, 0.25f);
+    SetLock(track.steps[3], kLockPan, 0.75f);
+    track.steps[5].active = true;
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    app.history_[0].Clear();
+    app.PublishBank();
+
+    const auto locks = [&] {  // every lock and note of the pattern
+        std::vector<int> all;
+        for (const SeqStep& step : app.pattern_.tracks[0].steps) {
+            all.push_back(step.active ? step.note : -1);
+            for (int slot = 0; slot < kNumLockSlots; ++slot) {
+                const StepLock* lock = FindLock(step, slot);
+                all.push_back(lock ? int(lock->value) : -1);
+            }
+        }
+        return all;
+    };
+    const auto at = [](int step, int slot) { return step * (kNumLockSlots + 1) + 1 + slot; };
+    const auto overlay = [&] { return Overlay(m.overlay.load()); };
+    const auto strip = [&](float pos) { probe.Send(InputEvent::Type::StripTouch, 0, pos); };
+    const auto touch = [&](int knob, bool on) { probe.Send(InputEvent::Type::EncoderTouch, knob, on ? 1.0f : 0.0f); };
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    const auto open = [&] {
+        probe.Press(Button::Shift);
+        probe.Press(Button::Auto);
+        probe.Press(Button::Shift, false);
+    };
+
+    // AUTO alone is as before.
+    probe.Press(Button::Auto);
+    CHECK(m.automation && overlay() == Overlay::None);
+    probe.Press(Button::Auto);
+    CHECK(!m.automation);
+    open();
+    CHECK(overlay() == Overlay::Automation && !m.automation);
+    CHECK(probe.Panel().keys[0].state == ActionKey::Ready && probe.Panel().keys[2].state == ActionKey::Off);
+
+    // A held pad and the strip change one step. The finger may rest and go on, which stays one UNDO.
+    const std::vector<int> before = locks();
+    probe.Hit(3);
+    CHECK(locks() == before && m.selectedStep[0] == 3, "a pad only chooses");
+    CHECK(LightsFor(probe.Panel()).pads[3].color == Light::kWhite && LightsFor(probe.Panel()).pads[4].color == 0);
+    probe.Wait(3, 300);
+    CHECK(m.stepHeld && overlay() == Overlay::Automation, "no Step page");
+    strip(0.2f);
+    app.history_[0].EndRecording();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    strip(0.9f);
+    CHECK(LightsFor(probe.Panel()).strip[20].level == Light::Bright && LightsFor(probe.Panel()).strip[24].level == Light::Off);
+    std::vector<int> expected = before;
+    expected[at(3, kCutoff)] = FindLock(track.steps[3], kCutoff)->value;
+    CHECK(std::fabs(FindLock(track.steps[3], kCutoff)->Value01() - 0.9f) < 0.003f && locks() == expected);
+    probe.Release(3);
+    strip(0.1f);  // the finger is still there
+    CHECK(locks() == expected && !m.stepHeld);
+    strip(-1.0f);
+    CHECK(app.history_[0].UndoCount() == 1);
+    key(2);
+    CHECK(locks() == before, "UNDO");
+    CHECK(probe.Panel().keys[2].state == ActionKey::Off);
+
+    // An empty step gets a value without getting a note, and a full step says so.
+    probe.Press(Button::PageNext);
+    probe.Hit(8);  // step 25
+    probe.Wait(8, 300);
+    strip(0.5f);
+    strip(-1.0f);
+    probe.Release(8);
+    CHECK(FindLock(track.steps[24], kCutoff) && !track.steps[24].active);
+    key(2);
+    probe.Press(Button::PagePrev);
+    for (int slot : {0, 1, 2, 3}) SetLock(track.steps[21], slot, 0.5f);
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    probe.Press(Button::PageNext);
+    probe.Hit(5);  // step 22
+    probe.Wait(5, 300);
+    const std::vector<int> full = locks();
+    strip(0.7f);
+    CHECK(m.stepFull && locks() == full);
+    strip(-1.0f);
+    CHECK(!m.stepFull);
+    probe.Release(5);
+    app.Undo(0);
+    probe.Press(Button::PagePrev);
+    CHECK(locks() == before);
+
+    // FOLLOW does not move the page away from a held step.
+    m.follow.store(true);
+    app.pattern_.playing = true;
+    probe.Hit(2);
+    const int page = m.seqPage;
+    probe.Wait(2, 300);
+    app.ServicePage();
+    CHECK(m.seqPage == page && m.stepHeld);
+    probe.Release(2);
+    app.pattern_.playing = false;
+    m.follow.store(false);
+    probe.Press(Button::PagePrev);
+
+    // The knobs: VALUE changes one lock, and turning it is one UNDO.
+    probe.Hit(3), probe.Release(3);
+    probe.Turn(2, -0.1f);
+    probe.Turn(2, -0.1f);
+    CHECK(app.history_[0].UndoCount() == 1 && FindLock(track.steps[3], kCutoff)->Value01() < 0.35f);
+    key(2);
+    CHECK(locks() == before);
+    probe.Turn(0, 0.05f);
+    CHECK(probe.Panel().keys[0].state == ActionKey::Ready && m.autoSlot == kReso);
+    probe.Turn(1, 0.07f);
+    CHECK(m.selectedStep[0] > 3 && locks() == before, "STEP only chooses");
+
+    // ERASE + touching a knob clears the shown one, everywhere.
+    expected = before;
+    for (int i = 0; i < kSeqSteps; ++i) expected[at(i, kReso)] = -1;
+    probe.Press(Button::Erase);
+    touch(5, true), touch(5, false);
+    CHECK(locks() == before, "that knob has no function here");
+    touch(2, true), touch(2, false);
+    probe.Turn(2, 0.2f);
+    probe.Press(Button::Erase, false);
+    CHECK(locks() == expected);
+    key(2);
+    CHECK(locks() == before);
+
+    // ERASE + pad: the shown knob at that step. The note stays.
+    m.autoSlot.store(kCutoff);
+    expected = before;
+    expected[at(5, kCutoff)] = -1;
+    probe.Press(Button::Erase);
+    probe.Hit(5), probe.Release(5);
+    probe.Press(Button::Erase, false);
+    CHECK(locks() == expected);
+    key(2);
+
+    // The keys clear without asking.
+    expected = before;
+    for (int i = 0; i < kSeqSteps; ++i) expected[at(i, kCutoff)] = -1;
+    key(0);
+    CHECK(locks() == expected);
+    key(2);
+    CHECK(locks() == before);
+    key(1);
+    CHECK(LockedSlots(track) == 0 && track.steps[5].active && probe.Panel().keys[0].state == ActionKey::Off);
+    key(2);
+    CHECK(locks() == before);
+    key(3);
+    CHECK(overlay() == Overlay::None);
+
+    // Elsewhere a touch with ERASE clears too, the knob that the page has there.
+    probe.Press(Button::Erase);
+    touch(kReso, true), touch(kReso, false);
+    CHECK(!(LockedSlots(track) >> kReso & 1) && (LockedSlots(track) >> kCutoff & 1));
+    probe.Press(Button::ViewMix);
+    touch(1, true), touch(1, false);
+    probe.Press(Button::Erase, false);
+    CHECK(LockedSlots(track) == 1u << kCutoff);
+
+    // A mouse that only passes over a knob is not a touch.
+    probe.Press(Button::ViewSound);
+    const std::vector<int> kept = locks();
+    probe.Press(Button::Erase);
+    probe.Send(InputEvent::Type::EncoderTouch, kCutoff, kHoverTouch);
+    CHECK(locks() == kept, "hover on SOUND");
+    open();
+    probe.Send(InputEvent::Type::EncoderTouch, 0, kHoverTouch);
+    probe.Send(InputEvent::Type::EncoderTouch, 2, kHoverTouch);
+    CHECK(locks() == kept, "hover on the Automation page");
+    probe.Press(Button::Erase, false);
+
+    // The arrows: < and > turn the pages, 4D up and down choose the knob, left and right stay the track.
+    SetLock(track.steps[1], kLockPan, 0.5f);
+    SetLock(track.steps[1], kReso, 0.5f);
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    m.autoSlot.store(kCutoff);
+    const auto light = [&](Button b) { return int(LightsFor(probe.Panel()).buttons[int(b)].level); };
+    const int octave = m.octave;
+    probe.Press(Button::PageNext);
+    CHECK(m.seqPage == 1 && m.octave == octave && light(Button::PagePrev) != Light::Off);
+    probe.Press(Button::PagePrev);
+    CHECK(m.seqPage == 0 && light(Button::OctaveUp) == Light::Off && light(Button::OctaveDown) != Light::Off, "CUTOFF is first");
+    probe.Press(Button::OctaveUp);  // up in the list: RESO is before CUTOFF
+    CHECK(m.autoSlot == kCutoff && m.octave == octave);
+    probe.Press(Button::OctaveDown);
+    CHECK(m.autoSlot == kReso && m.octave == octave && light(Button::OctaveUp) != Light::Off);
+    probe.Press(Button::NextTrack);
+    CHECK(m.track == 1 && overlay() == Overlay::Automation);
+    probe.Press(Button::PrevTrack);
+    CHECK(m.track == 0);
+
+    // MUTE or SOLO held over the page: no step and no finger on the strip get stuck, and nothing changes unseen.
+    for (const Button held : {Button::Mute, Button::Solo}) {
+        m.autoSlot.store(kCutoff);
+        // The step is held first, and the finger is down when the button comes.
+        probe.Hit(3);
+        probe.Wait(3, 300);
+        strip(0.3f);
+        probe.Press(held);
+        const std::vector<int> under = locks();
+        strip(0.8f);
+        CHECK(locks() == under, "not under the other page");
+        probe.Release(3);
+        CHECK(!m.stepHeld && app.stepOwner_ < 0 && m.padsHeld == 0);
+        strip(-1.0f);
+        CHECK(!app.stripEditing_);
+        probe.Press(held, false);
+        // The button is down first: the pads are the tracks, and the strip is as usual.
+        probe.Press(held);
+        probe.Hit(3), probe.Release(3);
+        strip(0.6f);
+        CHECK(!app.stripEditing_ && locks() == under && app.stepOwner_ < 0);
+        strip(-1.0f);
+        probe.Press(held, false);
+        // A step held, and let go after the button.
+        probe.Hit(2);
+        probe.Press(held);
+        strip(0.6f);
+        probe.Press(held, false);
+        probe.Release(2);
+        strip(-1.0f);
+        CHECK(!m.stepHeld && app.stepOwner_ < 0 && m.padsHeld == 0 && !app.stripEditing_ && locks() == under);
+        CHECK(overlay() == Overlay::Automation && m.holding == 0 && m.stripPos < 0.0f);
+    }
+    m.muted.store(0);
+    m.solo.store(0);
+    open();
+    CHECK(overlay() == Overlay::None);
 }
 
 // Which scenes are stored. A press does something on an empty one too, so the test above cannot tell them apart.
@@ -3424,13 +3667,14 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Snapshot); ++o)
+        for (int o = 1; o <= int(Overlay::Automation); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
     }
     setups.push_back({View::Seq, Overlay::None, PadMode::Step, 3});
     setups.push_back({View::Mix, Overlay::None, PadMode::Step, 3});
+    setups.push_back({View::Seq, Overlay::Automation, PadMode::Pad, 3});
     size_t every = 1;
 #ifdef __SANITIZE_THREAD__
     every = 12;  // an App takes 50 ms there, and none of these share anything
@@ -3458,6 +3702,7 @@ static void TestLights() {
     AppProbe::TestLock(folder.u8string());
     AppProbe::TestArrows(folder.u8string());
     AppProbe::TestKnobTap(folder.u8string());
+    AppProbe::TestAutomationPage(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

@@ -62,6 +62,7 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             light(Button::File);
             light(Button::Macro);
             light(Button::Lock, s.lockActive);  // every knob goes back at once
+            light(Button::Auto);  // the Automation page
             light(Button::Browser, s.canPreview);
             // Without SHIFT they do the same where there are no pages.
             light(Button::PagePrev, ArrowsTurnPages(s) && s.octave > 0);
@@ -169,6 +170,16 @@ Light StepPad(const PanelState& s, int pad) {
     return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
 }
 
+// The Automation page: the pads are the steps, and bright are those where the shown knob is recorded.
+Light AutomationPad(const PanelState& s, int pad) {
+    const uint8_t track = uint8_t(s.track);
+    const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
+    if ((s.padsHeld >> pad & 1) != 0) return {Light::kWhite, Light::Bright};
+    if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
+    if ((s.autoMask >> pad & 1) != 0) return {track, Light::Bright};
+    return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
+}
+
 // In the order of App::HandlePadHit.
 Light Pad(const PanelState& s, Held held, int pad) {
     const uint8_t track = uint8_t(s.track);
@@ -185,7 +196,9 @@ Light Pad(const PanelState& s, Held held, int pad) {
         return {track, pad == s.namePad ? Light::Bright : Light::Dim};
     }
     if (held == Held::Erase) {
-        const int filled = OnSceneScreen(s) ? s.filledScenes : s.seqActiveMask | s.seqLockMask;
+        const int filled = OnSceneScreen(s)                    ? s.filledScenes
+                           : s.overlay == Overlay::Automation ? s.autoMask
+                                                              : s.seqActiveMask | s.seqLockMask;
         return {Light::kRed, (filled >> pad & 1) != 0 ? Light::Bright : Light::Off};
     }
     if (held == Held::Duplicate) return SlotPad(s, pad);
@@ -194,6 +207,7 @@ Light Pad(const PanelState& s, Held held, int pad) {
     const bool chooses = slots && pad < (OnSceneScreen(s) ? kNumScenes : kPatternSlots);
     if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
     if (chooses) return SlotPad(s, pad);
+    if (s.overlay == Overlay::Automation) return AutomationPad(s, pad);
     if (step) return slots ? Light{} : StepPad(s, pad);
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
     if (s.padsChoose) {
@@ -213,6 +227,8 @@ void LightStrip(const PanelState& s, Held held, PanelLights& l) {
 
     if (s.perform) {  // how much of the effects, from the left. It stays without a finger
         for (int i = 0; i <= at(s.throwAmount); ++i) l.strip[i] = {track, Light::Bright};
+    } else if (s.autoStrip >= 0.0f) {  // the value of the held step
+        for (int i = 0; i <= at(s.autoStrip); ++i) l.strip[i] = {track, Light::Bright};
     } else if (s.stripMode == StripMode::Notes) {
         uint8_t notes[4] = {};
         const int count = PadChordNotes(0, s.octave, s.brain.root, s.brain.scale, s.brain.chord, notes);

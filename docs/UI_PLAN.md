@@ -1,7 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g and
-11i are done, 11h is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g,
+11i, 11k and 11l are done, 11h is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -72,7 +72,7 @@ table.
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | Done |
 | 11j | Copy and erase, held | 11a | M | |
-| 11k | Automation page | 11b | M | |
+| 11k | Automation page | 11b | M | Done |
 | 11l | Snapshot page | 11b | S | Done |
 | 11m | Shift page | 11d | S | |
 
@@ -170,10 +170,11 @@ While `DUPLICATE` or `ERASE` is held, the screen shows the source and what each 
 
 **Done when:** `app_test` copies a pattern, a sound and both, and the targets on the screen match the bank.
 
-### 11k. Automation page (`automation.png`)
+### 11k. Automation page (`automation.png`) (done)
 
 `SHIFT` + `AUTO`. The recorded movement of each knob, one of them large. Hold a step pad and slide on the strip to change
-its value. `ERASE` + touching a knob clears it.
+its value. `ERASE` + touching a knob clears it, here and on the pages with the track's knobs. The reasons are under
+"Automation page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` changes one step and clears one knob, and the other locks stay as they are.
 

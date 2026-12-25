@@ -27,6 +27,9 @@ constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearSce
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
+constexpr Page kAutomation = {
+    {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
+
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Versions) return kVersions;
@@ -36,6 +39,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
+    if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
 }
 
@@ -74,6 +78,10 @@ const char* NameOf(Action action) {
         case Action::AllOn: return "ALL ON";
         case Action::ChangeNow: return "NOW";
         case Action::ChangeNextBar: return "NEXT BAR";
+        case Action::ClearKnob: return "CLEAR KNOB";
+        case Action::ClearKnobs: return "CLEAR ALL";
+        case Action::UndoChange: return "UNDO";
+        case Action::CloseAutomation: return "DONE";
         case Action::None:
         case Action::Count: break;
     }
@@ -104,7 +112,11 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::None:
         case Action::Count:
         case Action::BackToFiles:
-        case Action::Engine: break;
+        case Action::Engine:
+        case Action::CloseAutomation: break;
+        case Action::ClearKnob:
+        case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
+        case Action::UndoChange: works = s.bank.undoCount > 0; break;
         case Action::Play: on = theme::Playing(s); break;
         // One press is enough: the page shows what it does, and it is used while playing.
         case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;

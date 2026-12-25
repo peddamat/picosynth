@@ -17,11 +17,13 @@ enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
                                 Versions = 9, Name = 10,
                                 Mute = 11, Solo = 12,  // only while their button is held
-                                Snapshot = 13 };
+                                Snapshot = 13,
+                               Automation = 14 };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
-    const bool shown = overlay == Overlay::Step || (overlay == Overlay::None && view == View::Seq);
+    const bool shown = overlay == Overlay::Step || overlay == Overlay::Automation ||
+                       (overlay == Overlay::None && view == View::Seq);
     return pages > 1 && (shown || pads == PadMode::Step);
 }
 // Of the keys above the right screen, see ui/Actions.h.
@@ -33,6 +35,7 @@ enum class Action : uint8_t {
     AllOn, ChangeNow, ChangeNextBar,
     RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     RestoreSnapshot, RestoreTrack, NewSnapshot, KeepKnobs,
+    ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
     Count
 };
 
@@ -98,6 +101,7 @@ struct UiState {
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob found no room in a step
     bool dupHeld = false;
+    int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
