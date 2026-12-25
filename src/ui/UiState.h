@@ -104,6 +104,7 @@ struct UiState {
     bool rec = false;
     bool follow = true;
     bool shiftHeld = false;
+    bool shiftPage = false;  // SHIFT was held for a while: the Shift page lies over the pictures of overlay
     bool eraseHeld = false;
     bool noteRepeat = false;
     RepeatRate repeatRate = RepeatRate::Sixteenth;

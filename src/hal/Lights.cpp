@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "engine/Harmony.h"
+#include "ui/ShiftButtons.h"
 #include "ui/UiState.h"
 
 namespace monad {
@@ -59,16 +60,10 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
         case Held::Perform: light(Button::StripPerform); break;
         case Held::Shift:
             light(Button::Shift);
-            light(Button::Duplicate, s.seqLength * 2 <= kSeqSteps);  // doubles the pattern
-            light(Button::StripPerform);
-            light(Button::File);
-            light(Button::Macro);
-            light(Button::Lock, s.lockActive);  // every knob goes back at once
-            light(Button::Auto);  // the Automation page
-            light(Button::Browser, s.canPreview);
-            // Without SHIFT they do the same where there are no pages.
-            light(Button::PagePrev, ArrowsTurnPages(s) && s.octave > 0);
-            light(Button::PageNext, ArrowsTurnPages(s) && s.octave < 7);
+            // The Shift page lists the same table. The 4D push has no light.
+            for (int i = 0; i < kNumShiftButtons; ++i)
+                if (ShiftButtonAt(i).button != Button::NavPush)
+                    light(ShiftButtonAt(i).button, (s.shiftButtons >> i & 1) != 0);
             for (int k = 0; k < kActionKeys && s.shiftKeys; ++k)
                 l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;

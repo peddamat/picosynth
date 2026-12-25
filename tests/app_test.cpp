@@ -22,6 +22,7 @@
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
 #include "ui/ShiftPads.h"
+#include "ui/ShiftView.h"
 #include "ui/SnapshotView.h"
 
 using namespace monad;
@@ -2022,6 +2023,12 @@ struct AppProbe {
     static void TestArrows(const std::string& folder);
     static void TestKnobTap(const std::string& folder);
     static void TestAutomationPage(const std::string& folder);
+    static void TestShiftPage(const std::string& folder);
+    // As if SHIFT had been down for so long.
+    void WaitShift(int ms) {
+        for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
+        app->ServiceHold();
+    }
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -2571,6 +2578,134 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
                   where(on ? "lit, but nothing special" : "special, but off", input), int(held));
         }
     }
+}
+
+// The Shift page: it comes after half a second, never over something that was just done, and it lists every SHIFT
+// function of the two tables.
+void monad::AppProbe::TestShiftPage(const std::string& folder) {
+    const auto state = [](AppProbe& probe) {
+        UiState s;
+        probe.app->ReadUi(s);
+        return s;
+    };
+    const auto shown = [&](AppProbe& probe) { return state(probe).shiftPage; };
+    {
+        AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+        const auto shift = [&](bool down) { probe.Press(Button::Shift, down); };
+        shift(true);
+        probe.WaitShift(400);
+        CHECK(!shown(probe), "not before half a second");
+        probe.WaitShift(200);
+        CHECK(shown(probe) && state(probe).overlay == Overlay::None, "the page below stays as it is");
+        probe.Send(InputEvent::Type::EncoderTouch, 0, 1.0f);
+        probe.Send(InputEvent::Type::EncoderTouch, 0, 0.0f);
+        CHECK(shown(probe), "a resting hand is not a use");
+        shift(false);
+        CHECK(!shown(probe));
+
+        // A function before the page shows works at once, and the page does not come late.
+        shift(true);
+        probe.Press(Button::File);
+        CHECK(state(probe).overlay == Overlay::File);
+        probe.WaitShift(2000);
+        CHECK(!shown(probe));
+        shift(false);
+        probe.Press(Button::File);
+
+        // Using one while it shows puts it away until the next press.
+        probe.app->pattern_.tracks[0].steps[0].active = true;
+        probe.app->PublishPattern();
+        shift(true);
+        probe.WaitShift(600);
+        probe.Hit(8);  // Clear
+        probe.Release(8);
+        CHECK(!shown(probe) && !probe.app->pattern_.tracks[0].steps[0].active);
+        probe.WaitShift(2000);
+        CHECK(!shown(probe));
+        shift(false);
+        for (const InputEvent::Type type : {InputEvent::Type::EncoderTurn, InputEvent::Type::NavTurn,
+                                            InputEvent::Type::StripTouch}) {
+            shift(true);
+            probe.Send(type, 0, 0.1f);
+            probe.WaitShift(600);
+            CHECK(!shown(probe), "event %d", int(type));
+            probe.Send(InputEvent::Type::StripTouch, 0, -1.0f);
+            shift(false);
+        }
+
+        // SHIFT that goes with a button or a pad which is down already brings no page, also after that is let go.
+        for (const Button other : {Button::Mute, Button::Erase, Button::Duplicate}) {
+            probe.Press(other);
+            shift(true);
+            probe.Press(other, false);
+            probe.WaitShift(600);
+            CHECK(!shown(probe), "with button %d", int(other));
+            shift(false);
+        }
+        probe.Hit(0);
+        shift(true);
+        probe.WaitShift(600);
+        CHECK(!shown(probe));
+        probe.Release(0);
+        shift(false);
+
+        // In SEQ, the two knobs that SHIFT changes say so.
+        CHECK(std::strcmp(Ui::KnobOf(state(probe), 2).name, "PLAYS") != 0);
+        shift(true);
+        CHECK(std::strcmp(Ui::KnobOf(state(probe), 2).name, "PLAYS") == 0 &&
+              std::strcmp(Ui::KnobOf(state(probe), 3).name, "REPEATS") == 0);
+        const SeqStep& step = probe.app->pattern_.tracks[0].steps[probe.app->model_.selectedStep[0].load()];
+        const int ratchet = step.ratchet;
+        probe.Turn(3, 0.01f);
+        CHECK(step.ratchet == ratchet + 1);
+        shift(false);
+    }
+
+    // Every pad with a function is on the right screen.
+    bool listed[16] = {};
+    shift::PadLine lines[4];
+    const int lineCount = shift::PadLines(lines);
+    for (int i = 0; i < lineCount; ++i)
+        for (int k = 0; k < lines[i].count; ++k) listed[lines[i].pads[k]] = true;
+    for (int pad = 0; pad < 16; ++pad)
+        CHECK(listed[pad] == (ShiftPadOf(pad).edit != PadEdit::None) && (!listed[pad] || ShiftPadOf(pad).says[0]),
+              "pad %d", pad);
+
+    // Every button function is on the left screen, DOUBLE among them. The 4D push only where it does something.
+    struct Place {
+        View view;
+        Overlay overlay;
+    };
+    bool found[kNumShiftButtons] = {};
+    for (const Place place : {Place{View::Sound, Overlay::None}, Place{View::Mix, Overlay::None},
+                              Place{View::Sampler, Overlay::None}, Place{View::Sound, Overlay::File},
+                              Place{View::Sound, Overlay::Browser}}) {
+        AppProbe probe({place.view, place.overlay, PadMode::Pad, 1}, folder);
+        probe.app->sampler_.fileCount = 1;
+        probe.app->uiSampler_.Back() = probe.app->sampler_;
+        probe.app->uiSampler_.Publish();
+        const UiState s = state(probe);
+        shift::Cell cells[kNumShiftButtons];
+        const int count = shift::ButtonCells(s, cells);
+        CHECK(count <= 10, "two columns of five");
+        for (int i = 0; i < kNumShiftButtons; ++i) {
+            const ShiftButton& row = ShiftButtonAt(i);
+            const bool here = row.button != Button::NavPush || row.works(s);
+            bool on = false;
+            for (int c = 0; c < count; ++c)
+                on |= !std::strcmp(cells[c].key, row.key) && !std::strcmp(cells[c].name, row.name) &&
+                      (cells[c].works || !row.works(s));
+            CHECK(on == here, "%s %s, page %d", row.key, row.name, int(place.overlay));
+            found[i] |= on;
+        }
+    }
+    for (int i = 0; i < kNumShiftButtons; ++i) CHECK(found[i], "%s %s", ShiftButtonAt(i).key, ShiftButtonAt(i).name);
+
+    // The 4D push has no light, so TestLights does not try it.
+    AppProbe probe({View::Mix, Overlay::None, PadMode::Pad, 0}, folder);
+    probe.Press(Button::Shift);
+    probe.Press(Button::NavPush);
+    CHECK(probe.app->model_.solo.load() == 0x01 && probe.app->model_.muted.load() == 0);
 }
 
 // SHIFT + AUTO: one step is changed and one knob cleared, and every other lock stays as it is.
@@ -4116,18 +4251,26 @@ static void TestNames() {
     mk3.Tap(Button::Mute);
     waitFor("unmuted", [&] { return mk3.muted == 0; });
     waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    // Windows does not replace a file that is open, so waiting must not read what is being saved.
+    const auto written = fs::last_write_time(folder / "BD.monad");
     key(1);
-    waitFor("saved under its new name", [&] { return textOf(folder / "BD.monad") != first; });
+    waitFor("saved under its new name", [&] {
+        std::error_code error;
+        const auto now = fs::last_write_time(folder / "BD.monad", error);
+        return !error && now != written;
+    });
     CHECK(!fs::exists(folder / "PROJECT_001.monad"));
 
     waitFor("SAVE AS NEW", [&] { return mk3.key[1] == ActionKey::Ready; });
     settle();
+    CHECK(textOf(folder / "BD.monad") != first);
     shift(true);
     key(1);
     shift(false);
-    waitFor("a second one", [&] { return textOf(folder / ".last") == "PROJECT_001.monad"; });
-    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    waitFor("a second one", [&] { return fs::exists(folder / "PROJECT_001.monad"); });
     settle();
+    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    CHECK(textOf(folder / ".last") == "PROJECT_001.monad");
 
     renameToBd();  // a name that exists: the page stays, and nothing changes
     settle();
@@ -4204,6 +4347,7 @@ static void TestLights() {
     AppProbe::TestArrows(folder.u8string());
     AppProbe::TestKnobTap(folder.u8string());
     AppProbe::TestAutomationPage(folder.u8string());
+    AppProbe::TestShiftPage(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

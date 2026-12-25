@@ -156,7 +156,7 @@ static void ChangeSnapshot(UiState& s, Random& random) {
 }
 
 // stay: always this page. Otherwise each page is there too rarely to find everything.
-static void TestRandom(unsigned seed, Overlay stay) {
+static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
     const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
     auto ui = std::make_unique<Ui>();
@@ -164,6 +164,15 @@ static void TestRandom(unsigned seed, Overlay stay) {
     UiState s = Default(0);
     s.overlay = stay;
     for (int i = 0; i < 1500; ++i) {
+        // The Shift page, over whatever the rest changes. Now and then it goes, to see that nothing of it stays.
+        if (shiftPage && random(8) == 0) {
+            s.shiftPage = random(4) != 0;
+            s.shiftHeld = s.shiftPage;
+            if (random(3) == 0) s.overlay = Overlay(random(int(Overlay::Erase) + 1));
+            s.octave = random(8);
+            s.lockActive = random(2) == 0;
+            g_sampler.browser.count[0] = g_sampler.browser.count[g_sampler.browser.type] = random(2);
+        }
         for (int changes = random(4); changes > 0; --changes) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
@@ -857,6 +866,16 @@ static void WritePictures(const std::string& folder) {
     for (EngineId& e : s.engines) e = EngineId::DaisyVa;
     s.overlay = Overlay::None;
     s.automation = s.stepFull = g_pattern.playing = false;
+    // As in shift.png, over SEQ, and over the files, where the keys have other actions with SHIFT.
+    s.view = View::Seq, s.shiftHeld = s.shiftPage = true;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/shift_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/shift_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::File;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/shift_file_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/shift_file_right.ppm", panel.screens[1]);
+    s.overlay = Overlay::None, s.shiftHeld = s.shiftPage = false;
     s.view = View::Sampler;
 
     s.view = View::Sound, s.overlay = Overlay::Snapshot, s.lockActive = true, s.track = 0;
@@ -948,12 +967,13 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[14];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[14] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    std::thread random[15];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[15] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
-                                          Overlay::Erase, Overlay::Missing};
-    for (unsigned i = 0; i < 14; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i]);
+                                          Overlay::Erase, Overlay::Missing, Overlay::None};
+    // The last one has the Shift page.
+    for (unsigned i = 0; i < 15; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 14);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

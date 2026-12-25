@@ -644,9 +644,27 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Similar names are words in common** (`src/app/SimilarNames.cpp`). Folders, extension, case, separators and word order
   do not count, and numbers only sort. More than half of the letters of the wanted words must be found, or the other name
   must have nothing but wanted words. At most 5 are offered, of the same type: first
-  those of exactly the old size, then the more similar name, then the nearer size. The list is the one the loader already has, so bundles are not searched.
+  those of exactly the old size, then the more similar name, then the nearer size. The list is the one the loader
+  already has, so bundles are not searched.
 - **`HEAR IT` is the same switch as `PREVIEW` in the browser**, with the same level. The sound starts when the choice is
   changed, not when the page opens, and stops when the page closes.
 - **The selected track follows the file**, so that the pads play it and the title shows its number.
 - **A copied sound takes its missing file along**, and whether it was skipped. `DUPLICATE`, `ERASE`, `MUTE` and `SOLO`
   held lie over the page as over any other.
+
+## Shift page (Milestone 11m, 25 December 2026)
+
+- **It is only a picture.** Every `SHIFT` function works at once, and `SHIFT` still combines with every button.
+- **The first use puts it away until `SHIFT` is pressed again**, before or after it has shown. So it never comes over
+  what was just opened or changed, and the result of an undo or a nudge is seen. A hand that only touches a knob is no
+  use. `SHIFT` pressed while another button or a pad is down does not bring it.
+- **One table says what `SHIFT` + button does** (`src/ui/ShiftButtons.cpp`), as `ShiftPads` does for the pads. The page
+  and the lights both ask it, so `TestLights` checks the page as well. The four keys above the right screen keep their
+  own table and show their `SHIFT` actions as before.
+- **The page covers the pictures only.** The knobs stay, because they can be turned. In `SEQ`, the third and fourth are
+  `PLAYS` and `REPEATS` while `SHIFT` is held, which they were before without saying so.
+- **Only buttons and pads with a function of their own are listed**, not the printed words that are not made yet, such
+  as the click or the count-in. The 4D push has no light and does something else on each page, so only what it does on
+  the open one is listed.
+- **With the pad effects on the pads there is no page**, because the right screen shows the effects. On the Name page
+  all pads are dim, as their lights are off.
