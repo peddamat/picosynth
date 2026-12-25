@@ -4,6 +4,7 @@
 #include <initializer_list>
 
 #include "hal/Mk3Backend.h"
+#include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
@@ -22,6 +23,7 @@
 #include "ui/StepView.h"
 #include "ui/TransportView.h"
 #include "ui/VersionsView.h"
+#include "ui/SnapshotView.h"
 
 namespace monad {
 
@@ -279,6 +281,25 @@ uint64_t ProjectTracksKey(const UiState& s, int) {
     return k;
 }
 
+// The rows of the Snapshot page come from the knobs then and now.
+uint64_t SnapshotCardsKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.engines);
+    for (int t = 0; t < kNumTracks; ++t) k.Add(snapshot::MovedOnTrack(s, t));
+    return k;
+}
+uint64_t SnapshotSharedKey(const UiState& s, int) { return Key().Add(snapshot::MovedShared(s)); }
+uint64_t SnapshotListKey(const UiState& s, int) {
+    snapshot::Row rows[snapshot::kMaxRows];
+    int total = snapshot::MovedOnTrack(s, s.track, rows);
+    total += snapshot::MovedShared(s, rows + total);
+    Key k;
+    k.Add(s.track).Add(total).Add(snapshot::FirstRow(s));
+    for (int i = 0; i < total; ++i)
+        k.Add(rows[i].name).Add(rows[i].then).Add(rows[i].now).Add(rows[i].from).Add(rows[i].to).Add(rows[i].color);
+    return k;
+}
+
 uint64_t VersionListKey(const UiState& s, int) {
     const VersionState& v = sampler::StateOf(s).versions;
     Key k;
@@ -308,6 +329,19 @@ uint64_t NameStripKey(const UiState& s, int) {
 uint64_t NamePadsKey(const UiState& s, int) {
     const NameState& n = sampler::StateOf(s).naming;
     return Key().Add(s.track).Add(NamePadOf(n)).Add(n.lower);
+}
+
+uint64_t AutomationKey(const UiState& s, int screen) {
+    const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+    const int slot = automation::ShownSlot(track, s.autoSlot);
+    Key k;
+    k.Add(s.track).Add(s.muted).Add(s.engine).Add(s.seqPage).Add(slot).Add(track.length);
+    for (const SeqStep& step : track.steps) k.Add(step.locks);
+    if (screen == 0) {
+        k.Add(s.selectedStep);
+        if (slot >= 0) k.Add(automation::Rest(s, slot));
+    }
+    return k;
 }
 
 uint64_t ChannelKey(const UiState& s, int track) {
@@ -454,6 +488,16 @@ const Page& PageFor(const UiState& state, int screen) {
                                                       {naming::kStrip, naming::DrawStrip, NameStripKey, 0}}),
         MakePage<naming::TitleOf, NoKnob>(1, {{naming::kPads, naming::DrawPads, NamePadsKey, 0}}),
     };
+    // The left screen has one knob only, the card of the effects stands where the others would be.
+    static const Page snapshotPages[2] = {
+        [] {
+            Page page = MakePage<snapshot::TitleOf, NoKnob>(0, {{snapshot::kCards, snapshot::DrawCards, SnapshotCardsKey, 0},
+                                                                {snapshot::kShared, snapshot::DrawShared, SnapshotSharedKey, 0}});
+            page.widgets[page.count++] = {theme::KnobRect(0), DrawKnob<snapshot::KnobOf>, KnobKey<snapshot::KnobOf>, 0};
+            return page;
+        }(),
+        MakePage<snapshot::TitleOf, snapshot::KnobOf>(1, {{snapshot::kList, snapshot::DrawList, SnapshotListKey, 0}}),
+    };
     static const Page macroPages[2] = {
         MakePage<macro::TitleOf, macro::KnobOf>(0, {{macro::ColumnRect(0), macro::DrawColumn, MacroColumnKey, 0},
                                                     {macro::ColumnRect(1), macro::DrawColumn, MacroColumnKey, 1},
@@ -501,6 +545,10 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<erase::TitleOf, erase::KnobOf>(0, {{erase::kPicture, erase::DrawSteps, EraseKey, 0}}),
         MakePage<erase::TitleOf, erase::KnobOf>(1, {{erase::kPicture, erase::DrawPads, EraseKey, 0}}),
     };
+    static const Page automationPages[2] = {
+        MakePage<automation::TitleOf, automation::KnobOf>(0, {{automation::kGraph, automation::DrawGraph, AutomationKey, 0}}),
+        MakePage<automation::TitleOf, NoKnob>(1, {{automation::kList, automation::DrawList, AutomationKey, 1}}),
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -529,6 +577,8 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Solo:
         case Overlay::Copy:
         case Overlay::Erase: break;  // above
+        case Overlay::Snapshot: return snapshotPages[screen];
+        case Overlay::Automation: return automationPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -553,6 +603,8 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Solo:
         case Overlay::Copy: return NoKnob;
         case Overlay::Erase: return erase::KnobOf;
+        case Overlay::Snapshot: return snapshot::KnobOf;
+        case Overlay::Automation: return automation::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

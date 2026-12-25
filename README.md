@@ -102,12 +102,20 @@ tap. A short tap still selects the strip mode `PERFORM`.
 On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
 
 `LOCK` keeps all knobs of the sounds, the mixer, the effects and the macros as they are. Change what you like, and press
-it again to go back. Steps, tempo and the choice of engine stay as they are now.
+it again to see what has moved since: how many knobs on each track, and for the selected track their values then and
+now, with the effects and macros at the end of the list. `RESTORE` goes back, `TRACK ONLY` does that for the selected
+track, `NEW` keeps the knobs as they are now instead, and `KEEP` ends it and leaves them. `SHIFT` + `LOCK` goes back at
+once. Steps, tempo and the choice of engine stay as they are now.
 
 With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
 it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four
 knobs, with or without a note. If there is no room for another one, the screen says `STEP FULL`. A white dot marks the
-knobs that the pattern moves. `ERASE` + a knob removes its recording from the pattern.
+knobs that the pattern moves. `ERASE` + turning or touching a knob removes its recording from the pattern.
+`SHIFT` + `AUTO` opens the Automation page: one recorded knob large over the 16 steps of the page, with where the knob
+is as a dashed line, and all recorded knobs of the pattern small. The `KNOB` knob or Up / Down picks one, `<` and `>`
+turn the pages, `STEP` picks a step and `VALUE` changes it. A step pad chooses its step without changing notes. Hold it
+and slide on the strip to set the value there. `ERASE` + a pad removes the value of that step, and `ERASE` + touching
+`KNOB` or `VALUE` removes the whole knob. The keys are `CLEAR KNOB`, `CLEAR ALL`, `UNDO` and `DONE`.
 `MACRO` (`V`) opens four knobs that each move up to four others, on any tracks. To assign some, touch the macro, press
 `SHIFT` + `MACRO` and turn a knob of the `SOUND`, `SAMPLER` or `MIX / FX` page. You can go on with other knobs and
 tracks. `SHIFT` + `MACRO` again picks the next macro, and `MACRO` ends it and shows the result. There, knobs 5-8 set how

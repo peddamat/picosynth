@@ -9,17 +9,21 @@
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
 #include "ui/SamplerState.h"
+#include "ui/SnapshotState.h"
 
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
                                Versions = 9, Name = 10,
-                               Mute = 11, Solo = 12, Copy = 13, Erase = 14 };  // these only while their button is held
+                               Mute = 11, Solo = 12,  // only while their button is held
+                               Snapshot = 13, Automation = 14,
+                               Copy = 15, Erase = 16 };  // only while their button is held
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
-    const bool shown = overlay == Overlay::Step || (overlay == Overlay::None && view == View::Seq);
+    const bool shown = overlay == Overlay::Step || overlay == Overlay::Automation ||
+                       (overlay == Overlay::None && view == View::Seq);
     return pages > 1 && (shown || pads == PadMode::Step);
 }
 // Of the keys above the right screen, see ui/Actions.h.
@@ -30,6 +34,8 @@ enum class Action : uint8_t {
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,
     RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
+    RestoreSnapshot, RestoreTrack, NewSnapshot, KeepKnobs,
+    ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     Count
@@ -108,12 +114,15 @@ struct UiState {
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
     bool lockActive = false;
+    KnobState stored{}, knobs{};  // what LOCK kept and what the knobs are now, while lockActive
+    int snapshotRow = 0;          // where the list of the Snapshot page was moved to
     bool eventsMode = false;  // knobs lock to the selected step, and its page stays open
     bool stepHeld = false;    // a step pad is held, which does the same until it is let go
     bool stepCopied = false;
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob found no room in a step
     bool dupHeld = false;
+    int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot
     CopyState copy{};
     Overlay under = Overlay::None;  // what a page of a held button lies on
     MacroState macros{};

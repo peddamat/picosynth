@@ -18,6 +18,8 @@ Overlay App::HeldPage() const {
     if (!hold_.Has(Button::Erase)) return Overlay::Copy;
     // With both down, the pads erase. On these pages ERASE is about a step or a macro.
     if (under == Overlay::Step || under == Overlay::Macro || LocksKnobs()) return Overlay::None;
+    // On the Automation page it is about the shown knob, and while a macro waits, a knob does not clear.
+    if (under == Overlay::Automation || macros_.assigning) return Overlay::None;
     return Overlay::Erase;
 }
 
@@ -47,13 +49,19 @@ bool App::HandleCopyErase(const InputEvent& e) {
             break;
         }
         // The page of DUPLICATE has no knobs. That of ERASE shows the knobs that have something to clear.
-        case InputEvent::Type::EncoderTouch: done = copy && e.value >= 0.5f; break;
-        case InputEvent::Type::EncoderTurn:
-            hold_.Use();
-            done = copy || EraseSlotOf(View(model_.view.load(relaxed)), Overlay(model_.overlay.load(relaxed)),
-                                       EngineId(model_.engine[model_.track.load(relaxed)].load(relaxed)),
-                                       e.index & 7) < 0;
+        // A touch clears like a turn, so both leave the same knobs alone.
+        case InputEvent::Type::EncoderTouch:
+        case InputEvent::Type::EncoderTurn: {
+            const bool turn = e.type == InputEvent::Type::EncoderTurn;
+            if (!turn && e.value < 0.5f) break;  // letting go
+            const bool clears = !copy && EraseSlotOf(View(model_.view.load(relaxed)),
+                                                     Overlay(model_.overlay.load(relaxed)),
+                                                     EngineId(model_.engine[model_.track.load(relaxed)].load(relaxed)),
+                                                     e.index & 7) >= 0;
+            if (turn || (clears && e.value > kHoverTouch)) hold_.Use();
+            done = !clears;
             break;
+        }
         case InputEvent::Type::NavTurn:
         case InputEvent::Type::StepToggle: done = true; break;
         default: break;

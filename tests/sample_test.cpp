@@ -1033,6 +1033,16 @@ static void TestProjectFormat() {
         }
 }
 
+static void TestStartPatterns() {
+    const std::string head = "monad-project 2\nsong scene=2\nscene 2 patterns=3,4,1,1,1,1,1,1\n";
+    auto project = std::make_unique<ProjectData>();  // too large for the stack on Windows
+    CHECK(ReadProject(head + "track 2 pattern=2\nend\n", *project) == LoadError::None);
+    CHECK(project->tracks[0].activePattern == 2, "a track without a record takes the pattern of the scene");
+    CHECK(project->tracks[1].activePattern == 1, "pattern= counts, whatever the scene has");
+    CHECK(ReadProject(head + "track 1 level=0.5\nend\n", *project) == LoadError::None);
+    CHECK(project->tracks[0].activePattern == 2 && project->tracks[1].activePattern == 3);
+}
+
 static void TestSounds() {
     SoundList list;
     const auto read = [&](const std::string& lines) { return ReadSounds("monad-sounds 1\n" + lines + "end\n", list); };
@@ -1724,6 +1734,7 @@ int main(int argc, char** argv) {
     TestOverview();
     TestDx7Banks();
     TestProjectFormat();
+    TestStartPatterns();
     TestSounds();
     TestSavedProjects();
     TestProjectFiles();

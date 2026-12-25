@@ -73,7 +73,7 @@ void DrawSteps(Framebuffer& fb, const UiState& s, int) {
     bool knobs = false;
     for (int i = 0; i < 8; ++i) knobs = knobs || KnobOf(s, i).name[0] != 0;
     fb.Text(kFontBody, kLeft, 172,
-            knobs ? "A knob with a name below loses its recording when turned." : "A pad takes the note and the locks.", kDim);
+            knobs ? "Touching a knob with a name below clears its recording." : "A pad takes the note and the locks.", kDim);
 }
 
 // Pad 1 is at the bottom left, as on the controller.

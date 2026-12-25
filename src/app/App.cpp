@@ -10,8 +10,10 @@
 
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
+#include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/ShiftPads.h"
+#include "ui/SnapshotView.h"
 
 namespace monad {
 
@@ -137,12 +139,15 @@ void App::KeepHistory(const InputEvent* event) {
     seenRevision_ = pattern_.revision;
 
     uint32_t gesture = PatternHistory::kNoGesture;
-    if (!event || (event->type == InputEvent::Type::EncoderTurn && automation)) {
+    if (!event || (event->type == InputEvent::Type::EncoderTurn && automation &&
+                   Overlay(model_.overlay.load(relaxed)) != Overlay::Automation)) {
         gesture = PatternHistory::kRecording;
     } else if (event->type == InputEvent::Type::EncoderTurn) {
         const int track = model_.track.load(relaxed);
         gesture = 1u << 31 | uint32_t(model_.selectedStep[track].load(relaxed)) << 16 |
                   uint32_t(model_.overlay.load(relaxed)) << 8 | uint32_t(model_.view.load(relaxed)) << 4 | event->index;
+    } else if (event->type == InputEvent::Type::StripTouch && stripEditing_) {
+        gesture = PatternHistory::kTouch | stripTouches_;
     } else if (event->type == InputEvent::Type::PadHit && recording && !shiftHeld_ && !eraseHeld_ && !dupHeld_ &&
                PadModeNow() != PadMode::Step) {
         gesture = PatternHistory::kRecording;
@@ -495,6 +500,11 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
 
+    if (eraseHeld_ && overlay == Overlay::Automation) {
+        AutomationPadErase(pad);
+        return;
+    }
+
     if (eraseHeld_) {
         ClearStep(pattern_.tracks[track].steps[model_.seqPage.load(relaxed) * kPageSteps + pad]);
         PublishPattern();
@@ -514,6 +524,11 @@ void App::HandlePadHit(int pad, float velocity) {
         bank_.dupTarget = uint8_t(targetSlot);
         ApplyPatternSlot(track, targetSlot);
         KeepOverwritten(track, targetSlot, old);
+        return;
+    }
+
+    if (overlay == Overlay::Automation) {
+        AutomationPadDown(pad);
         return;
     }
 
@@ -675,6 +690,7 @@ void App::HandleStripTouch(float pos) {
         SetThrowAmount(std::min(1.0f, pos));
         return;
     }
+    if (AutomationStrip(pos)) return;
     if (pos < 0.0f) {
         model_.stripPos.store(-1.0f, relaxed);
         if (mode == StripMode::Pitch) {
@@ -750,21 +766,103 @@ void App::WatchKnobTap(const InputEvent& e) {
     RunAction(Action::OpenProject);
 }
 
-void App::LockKnobs() {
+void App::ReadKnobs(KnobState& knobs) const {
     const auto relaxed = std::memory_order_relaxed;
     for (int t = 0; t < kNumTracks; ++t) {
-        lock_.engine[t] = EngineId(model_.engine[t].load(relaxed));
-        for (int slot = 0; slot < kNumLockSlots; ++slot) lock_.knobs[t][slot] = Knob(t, slot);
-        lock_.pump[t] = model_.pump[t].load(relaxed);
+        knobs.engine[t] = EngineId(model_.engine[t].load(relaxed));
+        for (int slot = 0; slot < kNumLockSlots; ++slot) knobs.knobs[t][slot] = Knob(t, slot);
+        knobs.pump[t] = model_.pump[t].load(relaxed);
     }
-    for (int i = 0; i < kNumFxParams; ++i) lock_.fx[i] = model_.fx[i].load(relaxed);
-    for (int i = 0; i < kNumMacros; ++i) lock_.macros[i] = macros_.macros[i].value;
+    for (int i = 0; i < kNumFxParams; ++i) knobs.fx[i] = model_.fx[i].load(relaxed);
 }
 
-void App::RestoreKnobs() {
+void App::LockKnobs() {
+    ReadKnobs(lock_);
+    for (int i = 0; i < kNumMacros; ++i) lock_.macros[i] = macros_.macros[i].value;
+    uiLock_.Back() = lock_;
+    uiLock_.Publish();
+}
+
+void App::FillSnapshot(UiState& s) const {
+    ReadKnobs(s.knobs);
+    for (int i = 0; i < kNumMacros; ++i) s.knobs.macros[i] = s.macros.macros[i].value;
+    s.snapshotRow = model_.snapshotRowTrack.load(std::memory_order_relaxed) == s.track
+                        ? model_.snapshotRow.load(std::memory_order_relaxed)
+                        : 0;
+}
+
+UiState App::SnapshotNow() const {
+    UiState s;
+    s.track = model_.track.load(std::memory_order_relaxed);
+    s.sampler = &sampler_;
+    s.macros = macros_;
+    s.stored = lock_;
+    FillSnapshot(s);
+    return s;
+}
+
+void App::SetLockActive(bool on) {
+    const auto relaxed = std::memory_order_relaxed;
+    lockActive_ = on;
+    model_.lockActive.store(on, relaxed);
+    // Without a snapshot the page has nothing to show.
+    if (!on && Overlay(model_.overlay.load(relaxed)) == Overlay::Snapshot)
+        model_.overlay.store(uint8_t(Overlay::None), relaxed);
+}
+
+// The first press keeps the knobs. The next ones open and close the page that shows what has moved since. With SHIFT
+// they all go back at once.
+void App::HandleLockButton() {
+    const auto relaxed = std::memory_order_relaxed;
+    if (shiftHeld_) {
+        if (!lockActive_) return;
+        RestoreKnobs();
+        SetLockActive(false);
+    } else if (!lockActive_) {
+        LockKnobs();
+        SetLockActive(true);
+    } else {
+        const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Snapshot;
+        model_.snapshotRow.store(0, relaxed);
+        model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Snapshot), relaxed);
+    }
+}
+
+// A key that is dark does nothing, so this asks what the screen asks.
+void App::RunSnapshotAction(Action action) {
+    if (!lockActive_) return;
+    const UiState s = SnapshotNow();
+    switch (action) {
+        case Action::RestoreSnapshot:
+            if (snapshot::Moved(s) == 0) break;
+            RestoreKnobs();
+            SetLockActive(false);
+            break;
+        case Action::RestoreTrack:
+            if (snapshot::MovedOnTrack(s, s.track) > 0) RestoreKnobs(s.track);
+            break;
+        case Action::NewSnapshot:
+            if (snapshot::Differs(s)) LockKnobs();
+            break;
+        case Action::KeepKnobs: SetLockActive(false); break;
+        default: break;
+    }
+}
+
+// Moves the list on the right screen. It stops at both ends.
+void App::ScrollSnapshot(int step) {
+    const UiState s = SnapshotNow();
+    const int total = snapshot::MovedOnTrack(s, s.track) + snapshot::MovedShared(s);
+    const int row = std::max(0, std::min(snapshot::FirstRow(s) + step, total - snapshot::kRows));
+    model_.snapshotRow.store(row, std::memory_order_relaxed);
+    model_.snapshotRowTrack.store(s.track, std::memory_order_relaxed);
+}
+
+void App::RestoreKnobs(int only) {
     const auto relaxed = std::memory_order_relaxed;
     StopAutomation();  // or it would write the knob it was following into more steps
     for (int t = 0; t < kNumTracks; ++t) {
+        if (only >= 0 && t != only) continue;
         const bool sameEngine = lock_.engine[t] == EngineId(model_.engine[t].load(relaxed));
         for (int slot = 0; slot < kNumLockSlots; ++slot) {
             if (slot < 4 && !sameEngine) {  // means something else to this engine. ENGINE brings it back
@@ -776,14 +874,13 @@ void App::RestoreKnobs() {
         }
         model_.pump[t].store(lock_.pump[t], relaxed);
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, lock_.pump[t]});
+        for (float& put : macroPut_[t]) put = -1.0f;  // no knob is ever there, so the rests are worked out anew
     }
-    for (int i = 0; i < kNumFxParams; ++i) {
+    for (int i = 0; only < 0 && i < kNumFxParams; ++i) {
         model_.fx[i].store(lock_.fx[i], relaxed);
         SendToAudio({AudioEvent::Type::Fx, 0, uint8_t(i), lock_.fx[i]});
     }
-    for (int i = 0; i < kNumMacros; ++i) macros_.macros[i].value = lock_.macros[i];
-    for (auto& track : macroPut_)
-        for (float& put : track) put = -1.0f;  // no knob is ever there, so the rests are worked out anew
+    for (int i = 0; only < 0 && i < kNumMacros; ++i) macros_.macros[i].value = lock_.macros[i];
     PublishMacros();
 }
 
@@ -799,6 +896,10 @@ bool App::MoveInList(Button direction) {
     const Overlay overlay = Overlay(model_.overlay.load(std::memory_order_relaxed));
     const bool sideways = direction == Button::PrevTrack || direction == Button::NextTrack;
     const int step = direction == Button::PrevTrack || direction == Button::OctaveUp ? -1 : 1;
+    if (overlay == Overlay::Snapshot) {  // up and down only, the sides stay the tracks
+        if (!sideways) ScrollSnapshot(step);
+        return !sideways;
+    }
     if (overlay == Overlay::Browser) {
         BrowserState& b = sampler_.browser;
         if (!sideways) {
@@ -818,6 +919,11 @@ bool App::MoveInList(Button direction) {
     }
     if (overlay == Overlay::Versions) {
         if (!sideways) SelectVersion(step);  // all of them are on the screen
+        return true;
+    }
+    if (overlay == Overlay::Automation) {
+        if (sideways) return false;  // left and right stay the track
+        ChooseAutomationKnob(step);
         return true;
     }
     if (overlay == Overlay::Name) {
@@ -1462,8 +1568,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.repeatGate.store(p.repeatGate, relaxed);
     model_.repeatVel.store(p.repeatVelocity, relaxed);
     model_.rec.store(false, relaxed);
-    lockActive_ = false;
-    model_.lockActive.store(false, relaxed);
+    SetLockActive(false);  // the knobs of another project are no snapshot of this one
     brain_ = p.brain;
     PublishBrain();
     std::memcpy(projectTitle_, p.title, sizeof projectTitle_);
@@ -1834,6 +1939,8 @@ SeqStep& App::SelectedStep(int track) {
 }
 
 PadMode App::PadModeNow() const {
+    // The pads of the Automation page are steps, whatever they were before.
+    if (Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Automation) return PadMode::Step;
     const PadMode mode = PadMode(model_.padMode.load(std::memory_order_relaxed));
     return mode == PadMode::Step && PadsChoose() ? PadMode(model_.noteMode.load(std::memory_order_relaxed)) : mode;
 }
@@ -1882,6 +1989,7 @@ void App::OpenHeldStep() {
     if (model_.stepHeld.load(relaxed)) return;
     model_.stepHeld.store(true, relaxed);
     const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    if (overlay == Overlay::Automation) return;
     if (overlay == Overlay::Step || (overlay == Overlay::None && model_.view.load(relaxed) != int(View::Seq))) return;
     stepBefore_ = overlay == Overlay::None && model_.eventsMode.load(relaxed) ? Overlay::Step : overlay;
     stepPageOpened_ = true;
@@ -1943,7 +2051,9 @@ void App::ServicePage() {
     const int track = model_.track.load(relaxed);
     const SeqTrackPattern& trk = pattern_.tracks[track];
     int page = std::min(model_.seqPage.load(relaxed), PageCount(trk) - 1);
-    const bool following = model_.follow.load(relaxed) && pattern_.playing;
+    // A held step of the Automation page stays in sight.
+    const bool held = stepOwner_ >= 0 && Overlay(model_.overlay.load(relaxed)) == Overlay::Automation;
+    const bool following = model_.follow.load(relaxed) && pattern_.playing && !held;
     if (following)
         page = int(core_.SeqStep() % uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))))) / kPageSteps;
     model_.seqPage.store(page, relaxed);
@@ -1988,6 +2098,22 @@ static float TurnStepped(float& knob, float value, int steps, float change) {
     const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
     if (at(knob) != at(value)) knob = value;
     return knob = Clamp01(knob + change);
+}
+
+void App::TurnSnapshotKnob(int slot, float change) {
+    if (slot == 0) {
+        const int track = model_.track.load(std::memory_order_relaxed);
+        const float knob = TurnStepped(snapshotKnobs_[0], float(track) / float(kNumTracks - 1), kNumTracks - 1, change);
+        const int next = int(knob * float(kNumTracks - 1) + 0.5f);
+        if (next == track) return;
+        model_.track.store(next, std::memory_order_relaxed);
+        SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+    } else if (slot == 4) {
+        snapshotKnobs_[1] += change;
+        const int steps = int(snapshotKnobs_[1] / kBrowserStep);
+        snapshotKnobs_[1] -= float(steps) * kBrowserStep;
+        if (steps != 0) ScrollSnapshot(steps);
+    }
 }
 
 // The knobs of the Song page. They change the chosen scene, which is often not the one that plays.
@@ -2335,6 +2461,24 @@ void App::RunAction(Action action) {
             model_.copyWhat.store(uint8_t(int(action) - int(Action::CopyPatternOnly)), std::memory_order_relaxed);
             break;
         case Action::CopySound: break;
+        case Action::RestoreSnapshot:
+        case Action::RestoreTrack:
+        case Action::NewSnapshot:
+        case Action::KeepKnobs: RunSnapshotAction(action); break;
+        // Nothing here asks first, because UNDO brings it back.
+        case Action::ClearKnob:
+            if (ShownAutomation() >= 0)
+                EraseAutomation(model_.track.load(std::memory_order_relaxed), ShownAutomation());
+            break;
+        case Action::ClearKnobs:
+            StopAutomation();
+            if (ClearAllLocks(pattern_.tracks[model_.track.load(std::memory_order_relaxed)])) {
+                model_.stepFull.store(false, std::memory_order_relaxed);
+                PublishPattern();
+            }
+            break;
+        case Action::UndoChange: Undo(model_.track.load(std::memory_order_relaxed)); break;
+        case Action::CloseAutomation: ToggleAutomationPage(); break;
         case Action::Count: break;
     }
 }
@@ -2368,6 +2512,14 @@ void App::Handle(const InputEvent& e) {
             if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
             if (overlay == Overlay::Step) {
                 TurnStepKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Snapshot) {
+                TurnSnapshotKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Automation) {
+                TurnAutomationKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Macro) {
@@ -2607,6 +2759,7 @@ void App::Handle(const InputEvent& e) {
             model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed);
             if (e.value <= 0.5f) model_.stepFull.store(false, relaxed);
             if (e.value > 0.5f) OpenHeldStep();
+            if (e.value > kHoverTouch && eraseHeld_) EraseTouched(e.index & 7);  // not a mouse that passes
             if (e.value > 0.5f && e.index < kNumMacros && Overlay(model_.overlay.load(relaxed)) == Overlay::Macro) {
                 macros_.selected = e.index;
                 PublishMacros();
@@ -2644,6 +2797,8 @@ void App::Handle(const InputEvent& e) {
                 SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
             } else if (overlay == Overlay::Name) {
                 NameKnob(0, float(dir) * kBrowserStep);
+            } else if (overlay == Overlay::Automation) {
+                ChooseAutomationKnob(dir);
             } else if (overlay == Overlay::Song) {
                 SelectScene(std::min(kNumScenes - 1, std::max(0, int(bank_.editScene) + dir)));
             } else if (overlay == Overlay::Pad) {
@@ -2680,6 +2835,8 @@ void App::Handle(const InputEvent& e) {
                 SelectProject(dir);
             } else if (overlay == Overlay::Versions) {
                 SelectVersion(dir);
+            } else if (overlay == Overlay::Snapshot) {
+                ScrollSnapshot(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -2796,17 +2953,14 @@ void App::Handle(const InputEvent& e) {
                 SetEventsMode(!PadsChoose());  // from another page it comes back first
             } else if (e.index == uint8_t(Button::Macro)) {
                 HandleMacroButton();
+            } else if (e.index == uint8_t(Button::Auto) && shiftHeld_) {
+                ToggleAutomationPage();
             } else if (e.index == uint8_t(Button::Auto)) {
                 model_.automation.store(!model_.automation.load(relaxed), relaxed);
                 model_.stepFull.store(false, relaxed);
                 StopAutomation();
             } else if (e.index == uint8_t(Button::Lock)) {
-                if (lockActive_)
-                    RestoreKnobs();
-                else
-                    LockKnobs();
-                lockActive_ = !lockActive_;
-                model_.lockActive.store(lockActive_, relaxed);
+                HandleLockButton();
             } else if (e.index == uint8_t(Button::Variation)) {
                 if (dupHeld_) {
                     const int dst = int(bank_.dupTarget) & 3;
@@ -2904,7 +3058,7 @@ void App::Handle(const InputEvent& e) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
                 if (overlay == Overlay::Name) {
                     NameAction(Action::NameOk);
-                } else if (overlay == Overlay::Macro) {
+                } else if (overlay == Overlay::Macro || overlay == Overlay::Automation) {
                     // Nothing. What is under this page must not change unseen.
                 } else if (overlay == Overlay::Song) {
                     model_.asked.store(uint8_t(Action::None), relaxed);
@@ -3017,15 +3171,18 @@ void App::ReadUi(UiState& s) {
     s.masterVolume = model_.masterVolume.load(relaxed);
     s.transportFocus = model_.transportFocus.load(relaxed);
     s.lockActive = model_.lockActive.load(relaxed);
+    s.stored = uiLock_.Read();
     s.eventsMode = model_.eventsMode.load(relaxed);
     s.stepHeld = model_.stepHeld.load(relaxed);
     s.stepCopied = model_.stepCopied.load(relaxed);
     if (monad::PadsChoose(s) && s.padMode == PadMode::Step) s.padMode = PadMode(model_.noteMode.load(relaxed));
     s.automation = model_.automation.load(relaxed);
+    s.autoSlot = model_.autoSlot.load(relaxed);
     s.stepFull = model_.stepFull.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
     s.macros = uiMacros_.Read();
+    if (s.lockActive) FillSnapshot(s);
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
     const Macro& macro = s.macros.macros[s.macros.selected];
     for (int i = 0; i < macro.count; ++i)
@@ -3062,6 +3219,11 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listDown = b.selectedRow + 1 < b.rowCount || (voices && b.selected + 1 < b.count[b.type]);
         panel.listLeft = b.type > 0;
         panel.listRight = b.type + 1 < BrowserState::kTypes;
+    } else if (s.overlay == Overlay::Snapshot) {
+        const int first = snapshot::FirstRow(s);
+        panel.listOpen = true;
+        panel.listUp = first > 0;
+        panel.listDown = first + snapshot::kRows < snapshot::MovedOnTrack(s, s.track) + snapshot::MovedShared(s);
     } else if (s.overlay == Overlay::File) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = panel.listLeft = files.project.selected > 0;
@@ -3070,6 +3232,14 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = files.versions.selected > 0;
         panel.listDown = files.versions.selected + 1 < files.versions.count;
+    } else if (s.overlay == Overlay::Automation) {
+        const SeqTrackPattern& track = s.pattern->tracks[s.track];
+        int slots[kNumLockSlots];
+        const int count = automation::RecordedSlots(track, slots);
+        const int shown = automation::ShownSlot(track, s.autoSlot);
+        panel.listOpen = true;  // left and right are the track
+        panel.listUp = count > 0 && shown != slots[0];
+        panel.listDown = count > 0 && shown != slots[count - 1];
     } else if (s.overlay == Overlay::Name) {  // the cursor
         panel.listOpen = panel.listSideways = true;
         panel.listLeft = !files.naming.busy && files.naming.place > 0;
@@ -3156,6 +3326,14 @@ PanelState App::PanelFor(const UiState& s) {
         const SeqStep& step = pat.tracks[s.track].steps[s.seqPage * kPageSteps + i];
         if (step.active) panel.seqActiveMask |= uint16_t(1u << i);
         if (LockCount(step) > 0) panel.seqLockMask |= uint16_t(1u << i);
+    }
+    const int shown = s.overlay == Overlay::Automation ? automation::ShownSlot(pat.tracks[s.track], s.autoSlot) : -1;
+    if (shown >= 0) {
+        for (int i = 0; i < kPageSteps; ++i)
+            if (FindLock(pat.tracks[s.track].steps[s.seqPage * kPageSteps + i], shown))
+                panel.autoMask |= uint16_t(1u << i);
+        const StepLock* lock = FindLock(pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)], shown);
+        if (s.stepHeld && lock) panel.autoStrip = lock->Value01();
     }
     for (int i = 0; i < kNumEncoders; ++i) {
         const theme::Knob knob = Ui::KnobOf(s, i);
