@@ -109,6 +109,9 @@ file is complete. On the device the flush is `sync()`. Before that, `KeepVersion
 After each load and save, `RememberProject` writes the name to `.last`. `RequestLastProject` opens that one at the start,
 before the folders are listed, because that can take long.
 
+`RequestRename` and `RequestDelete` change one entry of the project list. A name from the list is only taken if it is a
+plain file or folder name, so nothing outside the two folders is touched. `NameProblem` has the rules for new names.
+
 A bundle is made in a hidden folder and renamed when it is complete. If the power fails between the two renames that
 replace an older bundle, the next bundle of that name repairs it.
 

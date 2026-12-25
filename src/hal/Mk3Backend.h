@@ -52,6 +52,7 @@ struct PanelState {
     bool macroAssign = false;
     bool dupHeld = false;
     uint16_t padsHeld = 0;    // that play a note or hold a step
+    int8_t namePad = -1;      // on the Name page, the pad with the chosen letter
     bool tapped = false;      // for a moment after each TAP
     bool beat = true;         // the first half of a beat, for lights that blink
     uint16_t shiftPads = 0;   // with SHIFT, these do something. See ui/ShiftPads.h

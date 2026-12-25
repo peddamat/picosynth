@@ -78,7 +78,8 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     for (int v = 0; v < 4; ++v)
         light(Button(int(Button::ViewSound) + v), (s.overlay == Overlay::None || heldPage) && s.view == v);
     light(Button::Browser, s.overlay == Overlay::Browser);
-    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions);
+    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions ||
+                            s.overlay == Overlay::Name);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
     light(Button::Pattern, s.overlay == Overlay::Pattern);
@@ -161,6 +162,10 @@ Light Pad(const PanelState& s, Held held, int pad) {
     const uint8_t track = uint8_t(s.track);
     if (s.perform)
         return (s.throwHeld >> pad & 1) != 0 ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
+    if (s.overlay == Overlay::Name) {  // the pads are letters here, and nothing else
+        if (held == Held::Shift || held == Held::Erase || held == Held::Duplicate) return {};
+        return {track, pad == s.namePad ? Light::Bright : Light::Dim};
+    }
     if (held == Held::Erase) {
         const int filled = OnSceneScreen(s) ? s.filledScenes : s.seqActiveMask | s.seqLockMask;
         return {Light::kRed, (filled >> pad & 1) != 0 ? Light::Bright : Light::Off};

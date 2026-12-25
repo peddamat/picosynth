@@ -206,6 +206,13 @@ private:
     void OpenVersion();
     void ServiceVersions();
     void CompareVersion();
+    // The Name page, RENAME and DELETE: AppNames.cpp.
+    void ShowNamePage();
+    void NamePad(int pad);
+    void NameKnob(int slot, float change);
+    void NameAction(Action action);
+    void DeleteProject();
+    void HandleNameResult(const ProjectResult& result);
     void RunAction(Action action);
     bool Confirmed(Action action);
     void MixPatterns();
@@ -305,6 +312,11 @@ private:
     char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
     std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
     std::chrono::steady_clock::time_point versionsCompared_{};
+    char renameFrom_[kMaxFileName] = {};   // what the Name page renames, as the list calls it
+    char deleteAsked_[kMaxFileName] = {};  // what the first press of DELETE was about
+    int namePad_ = -1;                     // the last letter pad, for the next letter of it
+    std::chrono::steady_clock::time_point nameTapped_{};
+    float nameTurn_[2] = {};  // LETTER and PLACE: movements that have not made a full step yet
     float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
     int browserTurnSlot_ = -1;
     struct PreviewRequest {

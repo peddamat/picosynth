@@ -40,7 +40,9 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
 }
 
 // These pages are not about a track.
-bool AboutProjects(const UiState& s) { return s.overlay == Overlay::File || s.overlay == Overlay::Versions; }
+bool AboutProjects(const UiState& s) {
+    return s.overlay == Overlay::File || s.overlay == Overlay::Versions || s.overlay == Overlay::Name;
+}
 
 struct Chip {
     char text[20];
