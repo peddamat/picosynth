@@ -1491,8 +1491,9 @@ static void TestBundle() {
         app->Start();
         const auto makeBundle = [&] {
             mk3.Press(Button::Shift);
-            mk3.Press(Button::Action1);
+            mk3.Press(Button::Action1);  // EXPORT
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+            mk3.Press(Button::Action1);  // BUNDLE
         };
         mk3.Press(Button::File);
         if (round == 0) {
