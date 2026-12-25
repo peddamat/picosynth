@@ -88,7 +88,8 @@ end
 bytes of a DX7 voice. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
 written only when it is not 0. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
 that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
-can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
+can lie outside 0 to 1. `DAISY VA` also has `envamt`, `envdecay`, `glide` and `vel` in `param`,
+written only where they are not at their default, and `lock.` and `macro` use the same names. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
 from those. The names of the first four knobs depend on the engine, as on the screen.
 
 ### Rules

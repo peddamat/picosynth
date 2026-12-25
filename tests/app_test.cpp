@@ -3666,6 +3666,23 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     CHECK(app.Knob(0, 0) == other && app.Knob(0, kCutoff) == cutoff);
     CHECK(app.engineKnobs_[0][int(engine)][0] == knob);
 
+    // SOUND once more shows the second knobs of DAISY VA, and ENGINE keeps them like the first ones.
+    probe.Press(Button::Track1);
+    while (int(m.engine[0]) != int(EngineId::DaisyVa)) probe.Press(Button::Engine);
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 0);
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 1);
+    probe.Turn(0, 0.5f);
+    probe.Turn(2, 0.25f);
+    CHECK(app.Knob(0, kEnvAmt) > 0.4f && app.Knob(0, kGlide) > 0.2f);
+    probe.Press(Button::Engine);
+    CHECK(app.Knob(0, kEnvAmt) == 0.0f && app.Knob(0, kGlide) == 0.0f);
+    while (int(m.engine[0]) != int(EngineId::DaisyVa)) probe.Press(Button::Engine);
+    CHECK(app.Knob(0, kEnvAmt) > 0.4f && app.Knob(0, kGlide) > 0.2f);
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 0);
+
     // What the page counts, and what its keys do.
     const auto moved = [&](int track) { return snapshot::MovedOnTrack(app.SnapshotNow(), track); };
     const auto shared = [&] { return snapshot::MovedShared(app.SnapshotNow()); };

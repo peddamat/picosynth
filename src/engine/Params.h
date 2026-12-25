@@ -9,7 +9,12 @@ namespace monad {
 enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Count };
 constexpr int kNumEngines = int(EngineId::Count);
 
-enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kNumParams };
+// The last four are on the second knob page of DAISY VA. They are zero or without effect on the other engines.
+enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kEnvAmt, kEnvDecay, kGlide, kVel,
+                 kNumParams };
+
+// Knobs that mean something else on another engine.
+constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && slot < kNumParams); }
 
 const char* EngineName(EngineId engine);
 bool EngineAvailable(EngineId engine);
@@ -109,5 +114,7 @@ bool IsDrumSound(EngineId engine, const float params[kNumParams]);
 float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 
 constexpr float kAttackSeconds = 0.002f;
+constexpr float kDefaultEnvDecay = 0.35f;
+float GlideSeconds(float value01);  // 0 = off .. 0.5 s to get nearly there
 
 }  // namespace monad

@@ -140,7 +140,8 @@ does not know everything in it, and saves a new file.
 6. **10f. Done** (25 December 2026). Plaits `CHIPTUNE` notes ended neither by themselves nor when let go: the wrapper
    left the speed of the model's own envelope at 0. It now follows `DECAY`, with a short release. Existing songs that
    use `CHIPTUNE` sound different. **Not yet heard.**
-7. **10g.** Upgrade `DAISY VA` (below).
+7. **10g. Done** (25 December 2026). `DAISY VA` has `ENV AMT`, `ENV DECAY`, `GLIDE` and `VEL` (below). Projects
+   leave them out while they are off. **Not yet heard**, and the CPU cost on the board is not measured.
 8. **10h.** About 64 factory sounds, 16 per synth engine (`DAISY DRUM` sounds are kits), with a command that renders
    them to WAV files, and the texts for the 24 Plaits models. Claude writes and measures the sounds, but cannot hear
    them. **The owner listens and rejects.** Comes after 10e to 10g, which change what the sounds can do. Kits tried

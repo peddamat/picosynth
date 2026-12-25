@@ -33,6 +33,7 @@ constexpr const char* kEngineParams[][4] = {
     {"tune", "length", "punch", "noise"},      {"algo", "ratio", "index", "feedback"},
     {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"}};
 constexpr const char* kTrackParams[] = {"cutoff", "reso", "decay", "fxsend"};
+constexpr const char* kSecondParams[] = {"envamt", "envdecay", "glide", "vel"};
 constexpr const char* kMixerLocks[] = {"level", "pan", "sendb"};
 constexpr const char* kFx[] = {
     "clouds.position", "clouds.size", "clouds.density", "clouds.texture", "clouds.mode", "clouds.pitch",
@@ -53,7 +54,7 @@ constexpr const char* kScales[] = {"chromatic", "major", "minor", "dorian", "min
                                    "harmonic-minor"};
 constexpr const char* kChords[] = {"triad", "7th", "sus2", "sus4", "power"};
 static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof kEngineParams[0] == size_t(kNumEngines) &&
-                  4 + CountOf(kTrackParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
+                  4 + CountOf(kTrackParams) + CountOf(kSecondParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
                   CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
                   CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
                   CountOf(kRates) == int(RepeatRate::Count) && CountOf(kQuantize) == int(QuantizeMode::Count) &&
@@ -649,7 +650,7 @@ bool ReadSound(const std::string& line, SoundList& list) {
         sound.patch = track.patch;
         sound.hasPatch = true;
     }
-    for (int i = 0; i < kFxSend; ++i)
+    for (int i = 0; i < kNumParams; ++i)
         sound.params[i] = patch && i < 4 ? Dx7PatchParam(sound.patch, i) : DefaultParam(sound.engine, 0, i);
 
     bool good = true;
@@ -664,9 +665,9 @@ bool ReadSound(const std::string& line, SoundList& list) {
             good &= ParseFloat(f.value, sound.trim, -kMaxTrimDb, kMaxTrimDb);
         } else {
             int slot = 0;
-            while (slot < kFxSend && f.name != SlotName(sound.engine, slot)) ++slot;
+            while (slot < kNumParams && (slot == kFxSend || f.name != SlotName(sound.engine, slot))) ++slot;
             Choice choice;
-            if (slot == kFxSend) list.fromNewer = true;
+            if (slot == kNumParams) list.fromNewer = true;
             else if (!ChoiceOf(sound.engine, slot, choice)) good &= ParseFloat(f.value, sound.params[slot], 0.0f, 1.0f);
             else {
                 // The reader of projects knows how choices are stored.
@@ -812,6 +813,8 @@ std::string WriteProject(const ProjectData& p) {
             LineWriter line(out, "param", {t + 1});
             for (int i = 0; i < kNumParams; ++i) {
                 Choice choice;
+                // So that older programs still know everything in a file that does not use them.
+                if (i >= kEnvAmt && track.params[i] == DefaultParam(track.engine, t, i)) continue;
                 if (ChoiceOf(track.engine, i, choice)) line.Pick(SlotName(track.engine, i), choice, track.params[i]);
                 else line.Float(SlotName(track.engine, i), track.params[i]);
             }

@@ -1020,6 +1020,17 @@ static void TestProjectFormat() {
     CHECK(back->macros[0].targets[1].slot == kLockLevel && back->macros[0].targets[1].rest == 0.2f);
     CHECK(WriteProject(ProjectData()).find("macro") == std::string::npos, "older programs can save a project without macros");
 
+    // The second knobs of DAISY VA are left out while off, and locks on them come back.
+    auto second = std::make_unique<ProjectData>();
+    CHECK(WriteProject(*second).find("envamt") == std::string::npos);
+    second->tracks[0].params[kEnvAmt] = 0.5f;
+    second->tracks[0].params[kGlide] = 0.25f;
+    SetLock(second->tracks[0].patterns[0].steps[0], kVel, 0.2f);
+    auto again = std::make_unique<ProjectData>();
+    CHECK(ReadProject(WriteProject(*second), *again) == LoadError::None && !again->fromNewer);
+    CHECK(again->tracks[0].params[kEnvAmt] == 0.5f && again->tracks[0].params[kGlide] == 0.25f);
+    CHECK(FindLock(again->tracks[0].patterns[0].steps[0], kVel));
+
     // Every step of every knob that has steps comes back as the same one.
     for (int engine = 0; engine < kNumEngines; ++engine)
         for (int i = 0; i <= 250; ++i) {  // finer than any knob has steps

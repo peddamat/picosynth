@@ -111,9 +111,13 @@ uint64_t ScopeKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
 }
 uint64_t FilterKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.muted).Add(s.params[kCutoff]).Add(s.params[kReso]);
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kCutoff]).Add(s.params[kReso])
+        .Add(s.params[kEnvAmt]).Add(s.params[kVel]);
 }
-uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kDecay]); }
+uint64_t EnvelopeKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kDecay]).Add(s.params[kEnvAmt])
+        .Add(s.params[kVel]).Add(s.params[kEnvDecay]);
+}
 uint64_t SendKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kFxSend]); }
 
 uint64_t StepGridKey(const UiState& s, int) {

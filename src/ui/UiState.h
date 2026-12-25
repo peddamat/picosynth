@@ -61,12 +61,18 @@ struct CopyState {
     int8_t asks = -1;     // the track whose sound is only replaced after a second press
 };
 
+// Which knob of the track an encoder turns. DAISY VA has a second page of them on the left of the SOUND view.
+inline int SoundSlot(View view, EngineId engine, int soundPage, int encoder) {
+    const bool second = view == View::Sound && engine == EngineId::DaisyVa && soundPage == 1 && encoder < 4;
+    return second ? kEnvAmt + encoder : encoder;
+}
+
 // The knob or fader of a track that ERASE + this knob clears the recording of, -1 if it does nothing of the kind.
 // under: the overlay below the page of ERASE.
-inline int EraseSlotOf(View view, Overlay under, EngineId engine, int knob) {
+inline int EraseSlotOf(View view, Overlay under, EngineId engine, int soundPage, int knob) {
     if (under != Overlay::None || view == View::Seq || knob < 0 || knob >= 8) return -1;
     if (view == View::Sampler && engine != EngineId::Sampler && engine != EngineId::SoundFont) return -1;
-    if (view != View::Mix) return knob;
+    if (view != View::Mix) return SoundSlot(view, engine, soundPage, knob);
     constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
     return knob < 4 ? kMixSlots[knob] : -1;
 }
@@ -91,6 +97,7 @@ struct UiState {
     bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
+    int soundPage = 0;  // of the knobs of DAISY VA, 0 or 1
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP
     Overlay overlay = Overlay::None;

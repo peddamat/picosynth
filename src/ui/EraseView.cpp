@@ -38,7 +38,7 @@ Title TitleOf(const UiState& s, int screen) {
 }
 
 Knob KnobOf(const UiState& s, int knob) {
-    const int slot = EraseSlotOf(s.view, s.under, s.engine, knob);
+    const int slot = EraseSlotOf(s.view, s.under, s.engine, s.soundPage, knob);
     if (slot < 0) return {};
     int steps = 0;
     for (const SeqStep& step : PatternOf(s).tracks[s.track].steps) steps += FindLock(step, slot) != nullptr;

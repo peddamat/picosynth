@@ -871,8 +871,8 @@ void App::RestoreKnobs(int only) {
         if (only >= 0 && t != only) continue;
         const bool sameEngine = lock_.engine[t] == EngineId(model_.engine[t].load(relaxed));
         for (int slot = 0; slot < kNumLockSlots; ++slot) {
-            if (slot < 4 && !sameEngine) {  // means something else to this engine. ENGINE brings it back
-                engineKnobs_[t][int(lock_.engine[t])][slot] = lock_.knobs[t][slot];
+            if (IsEngineKnob(slot) && !sameEngine) {  // means something else to this engine. ENGINE brings it back
+                engineKnobs_[t][int(lock_.engine[t])][slot < 4 ? slot : 4 + slot - kEnvAmt] = lock_.knobs[t][slot];
                 engineKept_[t][int(lock_.engine[t])] = true;
                 continue;
             }
@@ -2210,6 +2210,13 @@ void App::SetKnob(int track, int slot, float value) {
                      uint8_t(track), 0, value});
 }
 
+int App::SoundKnob(int encoder) const {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed);
+    return SoundSlot(View(model_.view.load(relaxed)), EngineId(model_.engine[track].load(relaxed)),
+                     model_.soundPage.load(relaxed), encoder);
+}
+
 void App::TurnTrackKnob(int slot, int encoder, float change) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
@@ -2709,7 +2716,7 @@ void App::Handle(const InputEvent& e) {
             // SEND A is the same knob as on the SOUND page.
             static constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
             if (macros_.assigning) {
-                AssignMacro(view != int(View::Mix) ? slot : slot < 4 ? kMixSlots[slot] : -1);
+                AssignMacro(view != int(View::Mix) ? SoundKnob(slot) : slot < 4 ? kMixSlots[slot] : -1);
                 break;
             }
             if (view == int(View::Mix) && slot >= 4) {
@@ -2729,7 +2736,7 @@ void App::Handle(const InputEvent& e) {
             const EngineId shown = EngineId(model_.engine[track].load(relaxed));
             if (view == int(View::Sampler) && shown != EngineId::Sampler && shown != EngineId::SoundFont) break;
             if (view != int(View::Seq)) {
-                TurnTrackKnob(view == int(View::Mix) ? kMixSlots[slot] : slot, slot, e.value);
+                TurnTrackKnob(view == int(View::Mix) ? kMixSlots[slot] : SoundKnob(slot), slot, e.value);
             } else {
                 SeqTrackPattern& trk = pattern_.tracks[track];
                 int sel = model_.selectedStep[track].load(relaxed);
@@ -2919,6 +2926,11 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
+                // SOUND once more turns to the other knobs of DAISY VA.
+                if (e.index == uint8_t(Button::ViewSound) && model_.view.load(relaxed) == int(View::Sound) &&
+                    Overlay(model_.overlay.load(relaxed)) == Overlay::None &&
+                    EngineId(model_.engine[track].load(relaxed)) == EngineId::DaisyVa)
+                    model_.soundPage.store(model_.soundPage.load(relaxed) ^ 1, relaxed);
                 model_.view.store(e.index, relaxed);
                 const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);
                 model_.overlay.store(uint8_t(stepPage ? Overlay::Step : Overlay::None), relaxed);
@@ -3139,16 +3151,20 @@ void App::Handle(const InputEvent& e) {
                 if (next != current) {
                     model_.engine[track].store(uint8_t(next), relaxed);
                     SetTrim(track, 0.0f);
-                    for (int p = 0; p < 4; ++p)
-                        engineKnobs_[track][int(current)][p] = model_.params[track][p].load(relaxed);
+                    for (int i = 0; i < kNumEngineKnobs; ++i)
+                        engineKnobs_[track][int(current)][i] = model_.params[track][EngineKnob(i)].load(relaxed);
                     engineKept_[track][int(current)] = true;
-                    for (int p = 0; p < 4; ++p)
-                        model_.params[track][p].store(engineKept_[track][int(next)] ? engineKnobs_[track][int(next)][p]
+                    for (int i = 0; i < kNumEngineKnobs; ++i) {
+                        const int p = EngineKnob(i);
+                        model_.params[track][p].store(engineKept_[track][int(next)] ? engineKnobs_[track][int(next)][i]
                                                                                     : EngineDefault(track, next, p),
                                                       relaxed);
+                    }
                     RequestEngineSwap(track, next);
-                    for (int p = 0; p < 4; ++p)  // what a step lock goes back to when it ends
+                    for (int i = 0; i < kNumEngineKnobs; ++i) {  // what a step lock goes back to when it ends
+                        const int p = EngineKnob(i);
                         SendToAudio({AudioEvent::Type::Param, uint8_t(track), uint8_t(p), model_.params[track][p]});
+                    }
                     PublishSampler();
                 }
             } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
@@ -3184,6 +3200,7 @@ void App::ReadUi(UiState& s) {
     }
     for (int i = 0; i < kNumFxParams; ++i) s.fx[i] = model_.fx[i].load(relaxed);
     s.fxPage = model_.fxPage.load(relaxed);
+    s.soundPage = model_.soundPage.load(relaxed);
     s.perform = model_.perform.load(relaxed);
     s.throwHeld = model_.throwHeld.load(relaxed);
     s.throwAmount = model_.throwAmount.load(relaxed);

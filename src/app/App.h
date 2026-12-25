@@ -26,6 +26,9 @@ namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
+    // The knobs that belong to an engine and not to the track: 0-3, and the second page of DAISY VA.
+    static constexpr int kNumEngineKnobs = 8;
+    static constexpr int EngineKnob(int i) { return i < 4 ? i : kEnvAmt + i - 4; }
 
 public:
     explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
@@ -57,6 +60,7 @@ private:
     // Written by the input thread only.
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
+        std::atomic<int> soundPage{0};  // of the knobs of DAISY VA
         std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> holding{0};  // the page of the held button: Mute, Solo, Copy or Erase
         std::atomic<uint8_t> copyWhat{0};  // CopyWhat, which stays
@@ -301,6 +305,7 @@ private:
     bool MoveInList(Button direction);
     void SetMod(int track, float offset, float vibrato);
     void TurnTrackKnob(int slot, int encoder, float change);
+    int SoundKnob(int encoder) const;  // the slot that an encoder turns on the SOUND view
     void EraseAutomation(int track, int slot);
     void StopAutomation();
     void ServiceAutomation();
@@ -430,7 +435,7 @@ private:
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;
     bool patternCopied_ = false;
-    float engineKnobs_[kNumTracks][kNumEngines][4] = {};
+    float engineKnobs_[kNumTracks][kNumEngines][kNumEngineKnobs] = {};
     bool engineKept_[kNumTracks][kNumEngines] = {};
     SceneSlot scenes_[kNumScenes];
     uint32_t scenesRevision_ = 0;

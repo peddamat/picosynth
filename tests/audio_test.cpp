@@ -132,7 +132,7 @@ static void TestKnobs() {
         Note(*c, 0, 45, true);
         return Render(*c, 24000);
     };
-    for (int slot = 0; slot < kNumParams; ++slot) {
+    for (int slot = 0; slot <= kFxSend; ++slot) {
         const auto low = render(slot, 0.1f), high = render(slot, 0.9f);
         std::vector<float> difference(low.size());
         for (size_t i = 0; i < low.size(); ++i) difference[i] = low[i] - high[i];
@@ -309,6 +309,53 @@ static void TestEngineSwapClicks() {
 }
 
 // The trim of a sound works on top of the mixer's level.
+// The second knob page of DAISY VA. Off, it must not change a single sample.
+static void TestAnalogKnobs() {
+    const auto render = [](float envAmt, float envDecay, float glide, float vel, float velocity, int second = 0) {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kCutoff, 0.35f);
+        Param(*c, 0, kDecay, 1.0f);
+        Param(*c, 0, kEnvAmt, envAmt);
+        Param(*c, 0, kEnvDecay, envDecay);
+        Param(*c, 0, kGlide, glide);
+        Param(*c, 0, kVel, vel);
+        Note(*c, 0, 45, true, velocity);
+        std::vector<float> out = Render(*c, 24000);
+        if (second) {
+            Note(*c, 0, second, true, velocity);
+            out = Render(*c, 4800);
+        }
+        return out;
+    };
+    const auto plain = render(0.0f, kDefaultEnvDecay, 0.0f, 0.0f, 0.8f);
+    CHECK(render(0.0f, 0.9f, 0.0f, 0.0f, 0.8f) == plain, "ENV DECAY alone changes nothing");
+    const auto part = [](const std::vector<float>& x, size_t from) {
+        return std::vector<float>(x.begin() + from, x.begin() + from + 2400);
+    };
+    const auto opened = render(0.6f, 0.2f, 0.0f, 0.0f, 0.8f);
+    CHECK(Rms(part(opened, 480)) > 1.2 * Rms(part(plain, 480)), "ENV AMT opens the filter");
+    CHECK(std::fabs(Rms(part(opened, 21000)) / Rms(part(plain, 21000)) - 1.0) < 0.05, "and it closes again");
+    CHECK(Rms(part(render(0.0f, 0.2f, 0.0f, 0.8f, 1.0f), 480)) >
+          1.2 * Rms(part(render(0.0f, 0.2f, 0.0f, 0.8f, 0.2f), 480)) * 1.0, "VEL opens it with velocity");
+    // An octave up: with GLIDE the pitch is still on its way shortly after.
+    const auto pitch = [&](float glide) {
+        Core c = std::make_unique<AudioCore>();
+        const float settings[kNumParams] = {0.33f, 0.0f, 0.0f, 0.0f, 0.8f, 0.0f, 1.0f, 0.0f};
+        for (int p = 0; p <= kFxSend; ++p) Param(*c, 0, p, settings[p]);
+        Param(*c, 0, kGlide, glide);
+        Note(*c, 0, 45, true);
+        const double first = MeasureHz(Render(*c, 24000), 110.0);
+        CHECK(std::fabs(first - 110.0) < 1.0, "the first note does not slide");
+        Note(*c, 0, 45, false);
+        Note(*c, 0, 57, true);
+        Render(*c, 48000);
+        return MeasureHz(Render(*c, 24000), 220.0);
+    };
+    CHECK(std::fabs(pitch(1.0f) - 220.0) < 2.0, "it arrives");
+    const auto slid = render(0.0f, 0.2f, 1.0f, 0.0f, 0.8f, 57), jumped = render(0.0f, 0.2f, 0.0f, 0.0f, 0.8f, 57);
+    CHECK(slid != jumped, "GLIDE slides");
+}
+
 static void TestTrim() {
     const auto level = [](float trimDb) {
         Core c = std::make_unique<AudioCore>();
@@ -2146,6 +2193,7 @@ int main() {
     TestEngineSwap();
     TestEngineSwapClicks();
     TestEngineSwapThreaded();
+    TestAnalogKnobs();
     TestPlaits();
     TestSixOpNames();
     TestChiptuneEnds();

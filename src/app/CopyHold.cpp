@@ -57,7 +57,7 @@ bool App::HandleCopyErase(const InputEvent& e) {
             const bool clears = !copy && EraseSlotOf(View(model_.view.load(relaxed)),
                                                      Overlay(model_.overlay.load(relaxed)),
                                                      EngineId(model_.engine[model_.track.load(relaxed)].load(relaxed)),
-                                                     e.index & 7) >= 0;
+                                                     model_.soundPage.load(relaxed), e.index & 7) >= 0;
             if (turn || (clears && e.value > kHoverTouch)) hold_.Use();
             done = !clears;
             break;
@@ -97,8 +97,8 @@ bool App::SameSound(int a, int b) const {
     if (model_.engine[a].load(relaxed) != model_.engine[b].load(relaxed) ||
         model_.trim[a].load(relaxed) != model_.trim[b].load(relaxed))
         return false;
-    for (int p = 0; p < kFxSend; ++p)
-        if (model_.params[a][p].load(relaxed) != model_.params[b][p].load(relaxed)) return false;
+    for (int p = 0; p < kNumParams; ++p)
+        if (p != kFxSend && model_.params[a][p].load(relaxed) != model_.params[b][p].load(relaxed)) return false;
     return std::strcmp(x.file, y.file) == 0 && x.downmix == y.downmix && x.hasPatch == y.hasPatch &&
            (!x.hasPatch || std::memcmp(x.patch.bytes, y.patch.bytes, sizeof x.patch.bytes) == 0) &&
            trackFile_[a] == trackFile_[b] && !loads_[b].wanted && loadingTrack_ != b;
@@ -112,8 +112,8 @@ bool App::PlainSound(int track) const {
         model_.trim[track].load(relaxed) != 0.0f)
         return false;
     const EngineId engine = EngineId(model_.engine[track].load(relaxed));
-    for (int p = 0; p < kFxSend; ++p)  // a project file rounds its numbers
-        if (std::fabs(model_.params[track][p].load(relaxed) - DefaultParam(engine, track, p)) > 0.002f) return false;
+    for (int p = 0; p < kNumParams; ++p)  // a project file rounds its numbers
+        if (p != kFxSend && std::fabs(model_.params[track][p].load(relaxed) - DefaultParam(engine, track, p)) > 0.002f) return false;
     return true;
 }
 
@@ -166,7 +166,8 @@ void App::CopySoundTo(int from, int to) {
                       std::memcmp(a.patch.bytes, b.patch.bytes, sizeof a.patch.bytes) != 0;
     if (recordingTrack_ == to) StopAutomation();
     if (engine != before) {  // ENGINE brings the old one back, as it was
-        for (int p = 0; p < 4; ++p) engineKnobs_[to][int(before)][p] = model_.params[to][p].load(relaxed);
+        for (int i = 0; i < kNumEngineKnobs; ++i)
+            engineKnobs_[to][int(before)][i] = model_.params[to][EngineKnob(i)].load(relaxed);
         engineKept_[to][int(before)] = true;
     }
 
@@ -189,10 +190,11 @@ void App::CopySoundTo(int from, int to) {
         sampler_.status = SamplerState::Status::Idle;
 
     model_.engine[to].store(uint8_t(engine), relaxed);
-    for (int p = 0; p < kFxSend; ++p) model_.params[to][p].store(model_.params[from][p].load(relaxed), relaxed);
+    for (int p = 0; p < kNumParams; ++p)
+        if (p != kFxSend) model_.params[to][p].store(model_.params[from][p].load(relaxed), relaxed);
     if (swap) RequestEngineSwap(to, engine);
-    for (int p = 0; p < kFxSend; ++p)
-        SendToAudio({AudioEvent::Type::Param, uint8_t(to), uint8_t(p), model_.params[to][p].load(relaxed)});
+    for (int p = 0; p < kNumParams; ++p)
+        if (p != kFxSend) SendToAudio({AudioEvent::Type::Param, uint8_t(to), uint8_t(p), model_.params[to][p].load(relaxed)});
     SetTrim(to, model_.trim[from].load(relaxed));
     PublishMacros();
     PublishSampler();
