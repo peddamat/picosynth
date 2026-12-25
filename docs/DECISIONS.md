@@ -154,6 +154,12 @@ prevent it, and it can do damage.
   not evenly so.
 - **Only track 1 has a channel to choose**, and the others follow. Eight settings would need a page of their own.
 
+### The card's files in the web page (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **Nothing can be deleted or renamed there.** Without a login, the worst that a mistake can do is a replaced file. The
+  project list and `SHUT DOWN` with a card reader do the rest.
+- **A bundle is uploaded as a folder, its project last.** So a cut leaves a folder without a project, which no list shows.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the

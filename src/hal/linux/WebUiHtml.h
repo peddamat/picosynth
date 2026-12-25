@@ -342,6 +342,7 @@ body.learning .chassis{cursor:crosshair}
     <button id="midi-learn" hidden>LEARN</button>
     <button id="midi-clear" hidden>RESET MAP</button>
     <button id="btn-dirty">SHOW REDRAWS</button>
+    <button id="btn-files">FILES</button>
     <span id="midi-status"></span>
     <span id="midi-maps"></span>
   </div>
@@ -983,6 +984,8 @@ window.addEventListener('keyup', e => {
 });
 
 window.addEventListener('blur', releaseAll);
+
+document.getElementById('btn-files').addEventListener('click', () => window.open('/files', 'files'));
 
 // --- MIDI keyboard (Web MIDI) ---
 // The browser reads the keyboard and sends the same commands as the mouse, so the server needs nothing new.

@@ -178,6 +178,9 @@ in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secur
 On the Luckfox there is a second way: a computer on the USB port also sees a MIDI port called `picosynth`. Each track has
 its own channel there, from the `CHANNEL` in `SETTINGS` on. **Not yet tried on the board.**
 
+`FILES` in the web page of the Luckfox shows the files on its card. Samples, SoundFonts, DX7 banks, projects and whole
+bundles can be downloaded, and uploaded by dropping them there.
+
 ## How it works
 
 This is the short version. `docs/ARCHITECTURE.md` has the whole one.

@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -17,10 +18,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -213,8 +218,139 @@ static void TestMidiPort() {
     CHECK(::rmdir(folder) == 0);
 }
 
+// One request, the whole answer. cut: ends the connection after so much of the body.
+static std::string Ask(int port, const std::string& head, const std::string& body = {}, size_t cut = std::string::npos) {
+    const int fd = ConnectLoopback(port);
+    std::string request = head + "\r\nHost: localhost:" + std::to_string(port) + "\r\n";
+    if (head.rfind("PUT", 0) == 0) request += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+    SendText(fd, request + "\r\n");
+    size_t sent = 0;
+    const std::string part = body.substr(0, cut);
+    while (sent < part.size()) {  // a refusal may end the connection before all is sent
+        const ssize_t n = ::send(fd, part.data() + sent, part.size() - sent, MSG_NOSIGNAL);
+        if (n <= 0) break;
+        sent += size_t(n);
+    }
+    if (cut != std::string::npos) ::shutdown(fd, SHUT_WR);
+    std::string answer;
+    char buf[65536];
+    for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) answer.append(buf, size_t(n));
+    ::close(fd);
+    return answer;
+}
+
+static std::string BodyOf(const std::string& answer) {
+    const size_t end = answer.find("\r\n\r\n");
+    return end == std::string::npos ? std::string() : answer.substr(end + 4);
+}
+
+static void TestWebFiles() {
+    namespace fs = std::filesystem;
+    using namespace monad;
+    char made[] = "/tmp/monad_files_XXXXXX";
+    CHECK(::mkdtemp(made));
+    const fs::path root = made;
+    static bool card = true;
+    const WebFolders folders{root / "SAMPLES", root / "PROJECTS", root / "BUNDLES", [](const std::string&) { return card; }};
+
+    CHECK(WebFilePath(folders, "SAMPLES/drums/big%20kick.wav") == folders.samples + "/drums/big kick.wav");
+    for (const char* bad : {"", "SAMPLES", "SAMPLES/", "/etc/passwd", "OTHER/a.wav", "samples/a.wav", "SAMPLES/../a.wav", "SAMPLES/%2e%2e/a.wav",
+                            "SAMPLES/a/../../b.wav", "SAMPLES//a.wav", "SAMPLES/.hidden.wav", "PROJECTS/.recovery", "SAMPLES/a%2F..%2Fb.wav",
+                            "SAMPLES/a%5Cb.wav", "SAMPLES/a%00.wav", "SAMPLES/a%0A.wav", "SAMPLES/a%2.wav", "SAMPLES/a%zz.wav", "SAMPLES/a:b.wav",
+                            "SAMPLES/a/b/c/d/e/f/g/h/i.wav", "SAMPLES/a./b.wav", "%2E%2E/a.wav", "SAMPLES%2F.%2Fa.wav"})
+        CHECK(WebFilePath(folders, bad).empty(), "%s -> %s", bad, WebFilePath(folders, bad).c_str());
+    CHECK(WebFileAllowed("SAMPLES/a.WAV") && WebFileAllowed("BUNDLES/a/a.monad") && WebFileAllowed("BUNDLES/a/b.sf2") && WebFileAllowed("PROJECTS/a.monad"));
+    CHECK(!WebFileAllowed("SAMPLES/a.monad") && !WebFileAllowed("PROJECTS/a.wav") && !WebFileAllowed("SAMPLES/a.html") && !WebFileAllowed("SAMPLES/.wav"));
+
+    WebMk3 mk3(0);
+    std::string error;
+    CHECK(mk3.ServeFiles(folders) && mk3.Start(error), "%s", error.c_str());
+    const int port = mk3.BoundPort();
+    const auto status = [](const std::string& answer) { return answer.size() > 12 ? std::atoi(answer.c_str() + 9) : 0; };
+    const auto left = [&] {  // everything on the card, also what is hidden
+        std::string names;
+        for (const auto& e : fs::recursive_directory_iterator(root))
+            if (e.is_regular_file()) names += e.path().filename().string() + " ";
+        return names;
+    };
+
+    CHECK(Ask(port, "GET /files HTTP/1.1").find("<title>picosynth files</title>") != std::string::npos);
+    CHECK(BodyOf(Ask(port, "GET /files/list HTTP/1.1")).find("{\"SAMPLES\":[],\"PROJECTS\":[],\"BUNDLES\":[],\"free\":") == 0);
+
+    std::string wav(3000000, 0);
+    for (size_t i = 0; i < wav.size(); ++i) wav[i] = char(i * 7 + i / 251);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/drums/big%20kick.wav HTTP/1.1", wav)) == 201);
+    CHECK(fs::file_size(root / "SAMPLES/drums/big kick.wav") == wav.size() && left() == "big kick.wav ");
+    std::string got = Ask(port, "GET /files/card/SAMPLES/drums/big%20kick.wav HTTP/1.1");
+    CHECK(BodyOf(got) == wav && got.find("application/octet-stream") != std::string::npos);
+    CHECK(BodyOf(Ask(port, "GET /files/list HTTP/1.1")).find("\"SAMPLES\":[[\"drums/big kick.wav\",3000000]]") != std::string::npos);
+
+    // Never over a file without being asked to, and never half of one.
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/drums/big%20kick.wav HTTP/1.1", "new")) == 409);
+    Ask(port, "PUT /files/card/SAMPLES/drums/big%20kick.wav?replace=1 HTTP/1.1", std::string(1000000, 'x'), 500000);
+    Ask(port, "PUT /files/card/SAMPLES/other.wav HTTP/1.1", std::string(1000000, 'x'), 0);
+    CHECK(BodyOf(Ask(port, "GET /files/card/SAMPLES/drums/big%20kick.wav HTTP/1.1")) == wav && left() == "big kick.wav ", "%s", left().c_str());
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/drums/big%20kick.wav?replace=1 HTTP/1.1", "new")) == 200);
+    CHECK(BodyOf(Ask(port, "GET /files/card/SAMPLES/drums/big%20kick.wav HTTP/1.1")) == "new");
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/empty.wav HTTP/1.1")) == 201 && fs::file_size(root / "SAMPLES/empty.wav") == 0);
+
+    // More than fits, no length, other kinds, outside, and from another page.
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/huge.wav HTTP/1.1\r\nContent-Length: 999999999999999")) == 507);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/huge.wav HTTP/1.1\r\nContent-Length: -1")) == 411);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/a.html HTTP/1.1", "x")) == 415);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/..%2Fa.wav HTTP/1.1", "x")) == 404);
+    CHECK(status(Ask(port, "GET /files/card/SAMPLES/none.wav HTTP/1.1")) == 404 && status(Ask(port, "GET /files/none HTTP/1.1")) == 404);
+    CHECK(status(Ask(port, "DELETE /files/card/SAMPLES/empty.wav HTTP/1.1")) == 405);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/a.wav HTTP/1.1\r\nOrigin: http://example.com", "x")) == 403);
+    const std::string own = "\r\nOrigin: http://localhost:" + std::to_string(port);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/a.wav HTTP/1.1" + own, "x")) == 201);
+
+    // The card is full before the end, although there was room at the start.
+    rlimit before {};
+    CHECK(::getrlimit(RLIMIT_FSIZE, &before) == 0);
+    rlimit small = before;
+    small.rlim_cur = 1000000;
+    std::signal(SIGXFSZ, SIG_IGN);
+    CHECK(::setrlimit(RLIMIT_FSIZE, &small) == 0);
+    const std::string names = left();
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/long.wav HTTP/1.1", wav)) == 507);
+    CHECK(::setrlimit(RLIMIT_FSIZE, &before) == 0 && left() == names, "%s", left().c_str());
+
+    // Links lead nowhere, neither as a file nor on the way.
+    std::ofstream(root / "secret.wav") << "secret";
+    fs::create_directory(root / "outside");
+    std::ofstream(root / "outside/in.wav") << "secret";
+    fs::create_symlink(root / "secret.wav", root / "SAMPLES/link.wav");
+    fs::create_symlink(root / "outside", root / "SAMPLES/way");
+    CHECK(status(Ask(port, "GET /files/card/SAMPLES/link.wav HTTP/1.1")) == 404);
+    CHECK(status(Ask(port, "GET /files/card/SAMPLES/way/in.wav HTTP/1.1")) == 404);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/way/new.wav HTTP/1.1", "x")) == 409);
+    CHECK(status(Ask(port, "PUT /files/card/SAMPLES/link.wav?replace=1 HTTP/1.1", "x")) == 409);
+    CHECK(BodyOf(Ask(port, "GET /files/list HTTP/1.1")).find("way") == std::string::npos);
+
+    card = false;
+    CHECK(status(Ask(port, "GET /files/list HTTP/1.1")) == 503 && status(Ask(port, "PUT /files/card/SAMPLES/b.wav HTTP/1.1", "x")) == 503);
+    card = true;
+
+    // SHUT DOWN in the middle of an upload: it ends at once and leaves nothing half.
+    const int fd = ConnectLoopback(port);
+    SendText(fd, "PUT /files/card/SAMPLES/slow.wav HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1000\r\n\r\nabc");
+    for (int i = 0; i < 1000 && !fs::exists(root / "SAMPLES/.slow.wav.tmp"); ++i) ::usleep(5000);
+    CHECK(fs::exists(root / "SAMPLES/.slow.wav.tmp"));
+    const auto start = std::chrono::steady_clock::now();
+    mk3.StopFiles();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    CHECK(!fs::exists(root / "SAMPLES/.slow.wav.tmp") && !fs::exists(root / "SAMPLES/slow.wav"));
+    ::close(fd);
+    CHECK(Ask(port, "GET /files/list HTTP/1.1").empty());
+    mk3.Stop();
+    fs::remove_all(root);
+}
+
 int main() {
     using namespace monad;
+
+    TestWebFiles();
 
     TestMidiPort();
 
