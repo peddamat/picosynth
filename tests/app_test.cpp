@@ -1058,6 +1058,9 @@ static void TestRecordAndDouble() {
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
         waitFor(name, [&] { return Exists(folder / name); });
+        // The next save does nothing until the app has heard of this one.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         std::ifstream in(folder / name, std::ios::binary);
@@ -1558,6 +1561,9 @@ static void TestAutomation() {
         mk3.Press(Button::NavPush);
         mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
         waitFor(name, [&] { return Exists(folder / name); });
+        // The next save does nothing until the app has heard of this one.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         std::ifstream in(folder / name, std::ios::binary);
@@ -1777,6 +1783,9 @@ static void TestMacros() {
         overlay(Button::File, Overlay::File);
         shifted(Button::NavPush);
         waitFor(name, [&] { return Exists(folder / name); });
+        // The next save does nothing until the app has heard of this one.
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
         overlay(Button::File, Overlay::None);
         std::ifstream in(folder / name, std::ios::binary);
         auto project = std::make_unique<ProjectData>();
