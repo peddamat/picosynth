@@ -374,6 +374,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     b.count = random(3) * random(100);
                     std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
                     std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
+                    std::snprintf(g_sampler.patternNote, sizeof g_sampler.patternNote, random(2) ? "SAVED %d" : "", random(10));
                     std::snprintf(g_sampler.soundName, sizeof g_sampler.soundName, random(2) ? "SOUND %d" : "", random(10));
                     g_sampler.soundKnown = random(2) == 1;
                     for (float& v : g_sampler.soundParams) v = random(2) ? DefaultFxParam(0) : float(random(101)) * 0.01f;
@@ -403,7 +404,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 }
                 case 30: {
                     ProjectState& p = g_sampler.project;
-                    p.status = ProjectState::Status(random(15));
+                    p.status = ProjectState::Status(random(17));
                     std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
                     std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
                     std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));

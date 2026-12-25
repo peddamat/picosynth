@@ -41,7 +41,7 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
 
 // These pages are not about a track.
 bool AboutProjects(const UiState& s) {
-    return s.overlay == Overlay::File || s.overlay == Overlay::Versions || s.overlay == Overlay::Name ||
+    return s.overlay == Overlay::File || s.overlay == Overlay::Export || s.overlay == Overlay::Versions || s.overlay == Overlay::Name ||
            s.overlay == Overlay::Missing;
 }
 

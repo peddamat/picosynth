@@ -17,14 +17,15 @@ struct Page {
 
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
-                        {Action::MakeBundle, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
+                        {Action::ShowExport, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
+constexpr Page kExport = {{Action::MakeBundle, Action::ExportMidi, Action::None, Action::CloseExport}, {}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
 constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, Action::NameCancel}, {}};
 constexpr Page kSnapshot = {{Action::RestoreSnapshot, Action::RestoreTrack, Action::NewSnapshot, Action::KeepKnobs},
                             {}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
-constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
+constexpr Page kPattern = {{Action::MixPatterns, Action::SavePattern, Action::LoadPattern, Action::None}, {}};
 constexpr Page kMissing = {{Action::UseFile, Action::SkipFile, Action::SkipAllFiles, Action::None}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
@@ -41,6 +42,7 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Copy) return kHeldCopy;
     if (overlay == Overlay::Erase) return kHeldErase;
     if (overlay == Overlay::File) return kFile;
+    if (overlay == Overlay::Export) return kExport;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Name) return kName;
@@ -78,6 +80,11 @@ const char* NameOf(Action action) {
         case Action::NewSnapshot: return "NEW";
         case Action::KeepKnobs: return "KEEP";
         case Action::MixPatterns: return "MIX";
+        case Action::SavePattern: return "SAVE FILE";
+        case Action::LoadPattern: return "LOAD FILE";
+        case Action::ShowExport: return "EXPORT";
+        case Action::ExportMidi: return "MIDI";
+        case Action::CloseExport: return "BACK";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
         case Action::ClearStep: return "CLEAR";
@@ -174,6 +181,11 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             on = s.muted;
             if (on) std::snprintf(k.name, sizeof k.name, "MUTED");
             break;
+        case Action::SavePattern: works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]); break;
+        case Action::LoadPattern:
+        case Action::ShowExport:
+        case Action::ExportMidi:
+        case Action::CloseExport: break;
         case Action::OpenProject:
         case Action::SaveProject:
         case Action::MakeBundle:

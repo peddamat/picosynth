@@ -19,7 +19,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Mute = 11, Solo = 12,  // only while their button is held
                                Snapshot = 13, Automation = 14,
                                Copy = 15, Erase = 16,  // only while their button is held
-                               Missing = 17 };
+                               Missing = 17,
+                               Export = 18 };  // a part of FILE
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
@@ -31,6 +32,7 @@ inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages)
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
+    SavePattern, LoadPattern, ShowExport, ExportMidi, CloseExport,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,

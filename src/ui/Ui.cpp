@@ -609,6 +609,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Transport: return transportPages[screen];
         case Overlay::Pattern: return patternPages[screen];
         case Overlay::Browser: return browserPages[screen];
+        case Overlay::Export:
         case Overlay::File: return filePages[screen];
         case Overlay::Macro: return macroPages[screen];
         case Overlay::Step: return stepPages[screen];
@@ -636,6 +637,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Transport: return transport::KnobOf;
         case Overlay::Pattern: return pat::KnobOf;
         case Overlay::Browser: return browser::KnobOf;
+        case Overlay::Export:
         case Overlay::File: return file::KnobOf;
         case Overlay::Macro: return macro::KnobOf;
         case Overlay::Step: return step::KnobOf;

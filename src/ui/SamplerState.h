@@ -66,7 +66,7 @@ struct BrowserState {
 struct ProjectState {
     // LoadedPart: a later version wrote the file, and some of it means nothing here.
     enum class Status : uint8_t { Idle, Loading, Saving, Loaded, LoadedPart, Saved, Error, Bundling, Bundled, New, OpenedCopy,
-                                  Renaming, Renamed, Deleting, Deleted };
+                                  Renaming, Renamed, Deleting, Deleted, Exporting, Exported };
     // Changed: there is a file of that name, but not the one the project was made with.
     enum class Load : uint8_t { None, Waiting, Done, Missing, Changed };
     struct Track {
@@ -130,6 +130,7 @@ struct SamplerState {
     using Row = FileRow;
 
     // The file on this track: a sample if frames > 0, a SoundFont if it has presets, else none.
+    char patternNote[40] = {};  // what the last pattern file did
     char name[40] = {};
     char patch[12] = {};  // the DX7 voice on this track, empty for the built-in one
     uint32_t frames = 0;

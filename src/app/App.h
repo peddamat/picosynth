@@ -44,6 +44,8 @@ public:
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
     // Saved sounds and favourites, read now. Before Start. Without it they last until the program ends.
     void SetSoundFolder(const std::string& utf8);
+    void SetExportFolder(const std::string& utf8) { loader_.SetExportFolder(utf8); }
+    void SetPatternFolder(const std::string& utf8) { loader_.SetPatternFolder(utf8); }
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
@@ -274,6 +276,11 @@ private:
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
     void CycleEngine();
+    std::string ExportName() const;
+    void ExportMidi();
+    void SavePatternFile();
+    void LoadPatternFile();
+    void ServiceFiles();
     void SaveSound();
     void SaveNamed(Action action);
     void DeleteSound();
@@ -447,6 +454,7 @@ private:
     char soundName_[kNumTracks][kMaxSoundName] = {};  // empty: none was chosen for the track
     int soundAt_[BrowserState::kTabs] = {};
     std::vector<std::string> favourites_;
+    char patternFile_[kMaxFileName] = {};  // the last one saved or loaded
     Sound saveDraft_;
     char replaceAsked_[kMaxSoundName] = {};
     char deleteSound_[kMaxSoundName] = {};

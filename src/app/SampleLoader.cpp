@@ -166,6 +166,17 @@ void SampleLoader::Loop() {
             case Kind::Versions: ReadVersions(request); break;
             case Kind::Rename: Rename(request); break;
             case Kind::Delete: Delete(request); break;
+            case Kind::Export: {
+                const std::unique_ptr<std::string> text(request.text);
+                const std::string name = request.name;
+                const size_t slash = name.rfind('/');
+                const std::string folder = exportFolder_ + "/" + name.substr(0, slash == std::string::npos ? 0 : slash);
+                const bool good = WriteWhole(folder, name.substr(slash + 1), *text);
+                exportDone_ = good ? 1 : -1;
+                break;
+            }
+            case Kind::SavePattern: SavePattern(request); break;
+            case Kind::LoadPattern: LoadPattern(request); break;
             case Kind::SoundFile: {
                 const std::unique_ptr<std::string> text(request.text);
                 if (!WriteWhole(soundFolder_, request.name, *text)) writeFailed_ = true;
@@ -401,6 +412,48 @@ void SampleLoader::KeepVersion(const std::string& name, const std::string& next)
     while (last < kProjectVersions && fs::exists(path(last), error)) ++last;
     for (int n = last; n > 1; --n) fs::rename(path(n - 1), path(n), error);
     WriteWhole(history, path(1).filename().u8string(), old);
+}
+
+namespace {
+// The pattern files of a folder, by name.
+std::vector<std::string> PatternFiles(const std::string& folder) {
+    std::vector<std::string> found;
+    std::error_code error;
+    fs::directory_iterator it(fs::u8path(folder), fs::directory_options::skip_permission_denied, error);
+    for (; !error && it != fs::directory_iterator() && found.size() < size_t(kMaxFiles); it.increment(error)) {
+        const std::string name = it->path().filename().u8string();
+        if (it->path().extension() == ".pattern" && name[0] != '.' && name.size() < size_t(kMaxFileName))
+            found.push_back(name);
+    }
+    std::sort(found.begin(), found.end());
+    return found;
+}
+}  // namespace
+
+void SampleLoader::SavePattern(const Request& request) {
+    const std::unique_ptr<std::string> text(request.text);
+    std::error_code error;
+    char name[32];
+    int n = 1;
+    do std::snprintf(name, sizeof name, "PATTERN_%03d.pattern", n++);
+    while (n <= 1000 && fs::exists(fs::u8path(patternFolder_) / name, error));
+    PatternResult result{true, n <= 1000 && WriteWhole(patternFolder_, name, *text), {}, nullptr};
+    std::snprintf(result.name, sizeof result.name, "%s", name);
+    Deliver(patternsDone_, result);
+}
+
+void SampleLoader::LoadPattern(const Request& request) {
+    const std::vector<std::string> files = PatternFiles(patternFolder_);
+    PatternResult result{false, false, {}, nullptr};
+    if (!files.empty()) {
+        auto next = std::upper_bound(files.begin(), files.end(), std::string(request.name));
+        if (next == files.end()) next = files.begin();
+        std::snprintf(result.name, sizeof result.name, "%s", next->c_str());
+        auto text = std::make_unique<std::string>();
+        result.ok = ReadText(fs::u8path(patternFolder_) / fs::u8path(*next), *text);
+        if (result.ok) result.text = text.release();
+    }
+    if (!Deliver(patternsDone_, result)) delete result.text;
 }
 
 void SampleLoader::SaveProject(const Request& request) {

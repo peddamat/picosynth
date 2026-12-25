@@ -2028,6 +2028,7 @@ void App::InputLoop() {
         ServiceProjects();
         ServiceVersions();
         ServiceSounds();
+        ServiceFiles();
     }
 }
 
@@ -2355,7 +2356,15 @@ void App::RunAction(Action action) {
         case Action::ChangeNextBar: model_.mixAtBar.store(true, std::memory_order_relaxed); break;
         case Action::OpenProject: LoadSelectedProject(); break;
         case Action::SaveProject: SaveProject(false); break;
-        case Action::MakeBundle: MakeBundle(); break;
+        case Action::MakeBundle:
+            model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // shows how it went
+            MakeBundle();
+            break;
+        case Action::ShowExport: model_.overlay.store(uint8_t(Overlay::Export), std::memory_order_relaxed); break;
+        case Action::ExportMidi: ExportMidi(); break;
+        case Action::CloseExport: model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); break;
+        case Action::SavePattern: SavePatternFile(); break;
+        case Action::LoadPattern: LoadPatternFile(); break;
         case Action::SaveAsNew: SaveProject(true); break;
         case Action::NewProject: NewProject(); break;
         case Action::ShowVersions: ShowVersions(); break;

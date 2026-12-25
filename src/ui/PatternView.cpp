@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "ui/SamplerView.h"
+
 namespace monad {
 namespace pat {
 
@@ -19,6 +21,7 @@ Title TitleOf(const UiState& s, int screen) {
         std::snprintf(t.detail, sizeof t.detail, "%s",
                       s.dupHeld      ? "pick where the copy goes"
                       : s.lockActive ? "LOCK is on"
+                                     : sampler::StateOf(s).patternNote[0] ? sampler::StateOf(s).patternNote
                                      : "pads 1-4 choose");
         if (s.dupHeld || s.lockActive) t.color = kNotice;
         return t;

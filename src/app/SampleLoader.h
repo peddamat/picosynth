@@ -91,6 +91,13 @@ struct ProjectResult {
 // Why a name cannot be given to a file, null if it can. The rules are those of Windows, so that a card can go to a PC.
 const char* NameProblem(const std::string& name);
 
+struct PatternResult {
+    bool saved;  // else loaded
+    bool ok;
+    char name[kMaxFileName];  // of the file, empty if there is none to load
+    std::string* text;        // after loading. Owned by whoever pops it
+};
+
 // A bundle is a folder with a project and all of its files. In the list of projects its name ends with "/".
 bool IsBundleName(const std::string& name);
 
@@ -110,6 +117,15 @@ public:
     // Writes a small file of that folder. TakeWriteFailure says later if it did not work.
     bool RequestSoundFile(const char* name, std::string text) { return RequestText(Kind::SoundFile, name, std::move(text)); }
     bool TakeWriteFailure() { return writeFailed_.exchange(false); }
+    void SetExportFolder(const std::string& utf8) { exportFolder_ = utf8; }    // before Start
+    void SetPatternFolder(const std::string& utf8) { patternFolder_ = utf8; }  // before Start
+    // name is "song/file.ext", below the export folder. TakeExport: 0 = nothing new, 1 = written, -1 = it failed.
+    bool RequestExport(const char* name, std::string text) { return RequestText(Kind::Export, name, std::move(text)); }
+    int TakeExport() { return exportDone_.exchange(0); }
+    // Saves to the next free PATTERN_nnn.pattern, or reads the file that follows `after` by name, round and round.
+    bool RequestSavePattern(std::string text) { return RequestText(Kind::SavePattern, "", std::move(text)); }
+    bool RequestNextPattern(const char* after) { return requests_.Push(Make(Kind::LoadPattern, after)); }
+    bool PopPattern(PatternResult& result) { return patternsDone_.Pop(result); }
     // Called after a project was written, to get it out of the system's cache. Before Start.
     void SetFlush(void (*flush)()) { flush_ = flush; }
     // Runs first on the new thread, for example to lower its priority. Before Start.
@@ -152,7 +168,8 @@ public:
 
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
-                               Rename, Delete, SoundFile };
+                               Rename, Delete, SoundFile,
+                               Export, SavePattern, LoadPattern };
     struct Request {
         Kind kind;
         bool downmix;
@@ -212,6 +229,11 @@ private:
     std::string folder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
     std::string soundFolder_;
     std::atomic<bool> writeFailed_{false};
+    std::string exportFolder_ = "exports", patternFolder_ = "patterns";
+    std::atomic<int> exportDone_{0};
+    SpscRing<PatternResult, 4> patternsDone_;
+    void SavePattern(const Request& request);
+    void LoadPattern(const Request& request);
     void (*setup_)() = nullptr;
     void (*flush_)() = nullptr;
     SpscRing<Request, 16> requests_;

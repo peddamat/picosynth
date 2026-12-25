@@ -16,6 +16,7 @@
 
 #include "MakeSoundFont.h"
 #include "app/App.h"
+#include "app/Export.h"
 #include "check.h"
 #include "hal/AudioFallback.h"
 #include "hal/Lights.h"
@@ -3881,7 +3882,8 @@ static void TestActionKeys() {
     mk3.Press(Button::File);
     waitFor("the page", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[3] == ActionKey::Off; });
     CHECK(mk3.key[1] == ActionKey::Ready && mk3.key[0] == ActionKey::Off && mk3.key[2] == ActionKey::Ready, "there is nothing to open");
-    shifted(0);
+    shifted(0);  // EXPORT
+    key(3);      // and back
     key(1);
     waitFor("the first project", [&] { return count("projects") == 1 && mk3.key[0] == ActionKey::Ready; });
     CHECK(count("bundles") == 0, "it was not saved before");
@@ -3896,7 +3898,8 @@ static void TestActionKeys() {
     waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
     waitFor("the bundle", [&] {
         if (count("bundles") == 1) return mk3.key[1] == ActionKey::Ready;
-        shifted(0);  // again, because the file of the project is there a moment before the keys work again
+        shifted(0);  // EXPORT, and on its page BUNDLE. Again, because the file of the project is there a moment before
+        key(0);      // the keys work again
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
     });
@@ -4584,11 +4587,70 @@ static void TestSoundPage() {
     std::filesystem::remove_all(folder);
 }
 
+// MIDI export, and a pattern to a file and back into another track.
+static void TestFiles() {
+    ProjectData project;
+    SeqTrackPattern& pattern = project.tracks[0].patterns[0];
+    pattern.steps[0].active = true;
+    pattern.steps[1].active = true;
+    pattern.steps[1].ratchet = 2;
+    pattern.steps[2].active = true;
+    pattern.steps[2].condB = 2;
+    project.swing = 0.5f;
+    project.bpm = 120.0f;
+    CHECK(ExportParts(project).size() == 1 && ExportParts(project)[0].bars == 4);
+    const std::string midi = WriteMidi(project);
+    CHECK(midi.compare(0, 4, "MThd") == 0 && uint8_t(midi[11]) == 1 + kNumTracks && uint8_t(midi[13]) == 96);
+    const size_t count = [&] {
+        size_t n = 0;
+        for (size_t at = 14; at + 8 <= midi.size(); ++n) {
+            CHECK(midi.compare(at, 4, "MTrk") == 0);
+            const size_t length = (size_t(uint8_t(midi[at + 6])) << 8) | uint8_t(midi[at + 7]);
+            CHECK(midi.compare(at + 8 + length - 3, 3, std::string("\xFF\x2F\x00", 3)) == 0);
+            at += 8 + length;
+        }
+        return n;
+    }();
+    CHECK(count == 1 + kNumTracks);
+    project.songChain = true;
+    CHECK(ExportParts(project).size() == 4, "the four scenes of the song");
+
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_files_test_" + std::to_string(std::random_device()()));
+    AppProbe probe;
+    App& app = *probe.app;
+    app.SetPatternFolder((folder / "patterns").u8string());
+    app.SetExportFolder((folder / "export").u8string());
+    app.loader_.Start();
+    const auto settle = [&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        app.ServiceFiles();
+    };
+    app.pattern_.tracks[0] = project.tracks[0].patterns[0];
+    app.PublishPattern();
+    app.SavePatternFile();
+    settle();
+    CHECK(std::filesystem::exists(folder / "patterns" / "PATTERN_001.pattern"));
+    probe.Press(Button::Track2);
+    app.patternFile_[0] = 0;
+    app.LoadPatternFile();
+    settle();
+    CHECK(SamePattern(app.pattern_.tracks[1], project.tracks[0].patterns[0]));
+    app.Undo(1, false);
+    CHECK(!SamePattern(app.pattern_.tracks[1], project.tracks[0].patterns[0]), "UNDO takes it back");
+    app.ExportMidi();
+    settle();
+    CHECK(std::filesystem::exists(folder / "export" / "UNTITLED" / "UNTITLED.mid"));
+    CHECK(app.sampler_.project.status == ProjectState::Status::Exported);
+    app.loader_.Stop();
+    std::filesystem::remove_all(folder);
+}
+
 int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", TestSoundPage}, {"projects", TestProjects}, {"names", TestNames},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", TestSoundPage}, {"files", TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
