@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 
+#include "app/ButtonHold.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
@@ -57,6 +58,9 @@ private:
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
         std::atomic<uint8_t> muted{0}, solo{0};
+        std::atomic<uint8_t> holding{0};  // Overlay::Mute or Solo while the button is down
+        std::atomic<bool> holdShown{false}, mixAtBar{false};
+        std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
         std::atomic<int> seqPage{0};
@@ -108,6 +112,15 @@ private:
     void SendToAudio(const AudioEvent& event);
     void SetTrim(int track, float db);
     void SyncTrackMutes();
+    // MUTE and SOLO, see MixHold.cpp.
+    bool HandleHold(const InputEvent& event);
+    void ServiceHold();
+    void ToggleNow(int track, bool solo);
+    void ToggleHeld(int track, bool solo);
+    void AllOn();
+    uint32_t NextBar() const;
+    void TakeSwitchedMutes();
+    void ServiceMutes();
     void PublishPattern();
     void PublishBrain();
     void PublishBank();
@@ -137,18 +150,24 @@ private:
         uint8_t solo = 0;       // decides with the scene what is silent
         int8_t scene = -1;
         int8_t pattern[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
+        // Mutes that wait for their bar.
+        bool mutes = false;
+        uint32_t muteStep = 0;
+        uint8_t silent = 0;
 
-        bool Any() const {
+        bool Any() const {  // patterns or a scene
             bool any = scene >= 0;
             for (int8_t p : pattern) any = any || p >= 0;
             return any;
         }
         bool operator!=(const PlannedSwitch& o) const {
             return atStep != o.atStep || revision != o.revision || solo != o.solo || scene != o.scene ||
+                   mutes != o.mutes || muteStep != o.muteStep || silent != o.silent ||
                    std::memcmp(pattern, o.pattern, sizeof pattern) != 0;
         }
     };
     PlannedSwitch PlanSwitch() const;
+    void PlanMutes(PlannedSwitch& plan) const;
     void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
     void ReadStepKnobs(int track, int step);
@@ -350,6 +369,8 @@ private:
     uint32_t rngState_ = 0xC0FFEE11u;
     PatternSwitch nextSwitch_;  // the last one that went to the audio thread
     PlannedSwitch planned_;     // what it does. Empty once it is done
+    ButtonHold hold_;
+    uint32_t waitStep_ = 0;  // the bar that Model::waiting is for
     uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing

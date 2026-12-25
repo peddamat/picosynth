@@ -178,8 +178,10 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r5 & 0x80u) != 0) PushButton(Button::StripMod, out);
 
     if ((r7 & 0x20u) != 0) PushButton(Button::Engine, out);
-    if ((r5 & 0x20u) != 0) PushButton(Button::Mute, out);
-    if ((r5 & 0x10u) != 0) PushButton(Button::Solo, out);
+    if ((r5 & 0x20u) != 0) PushButton(Button::Mute, out, 1.0f);
+    if ((f5 & 0x20u) != 0) PushButton(Button::Mute, out, 0.0f);
+    if ((r5 & 0x10u) != 0) PushButton(Button::Solo, out, 1.0f);
+    if ((f5 & 0x10u) != 0) PushButton(Button::Solo, out, 0.0f);
     if ((r8 & 0x01u) != 0) PushButton(Button::ViewSound, out);    // CHANNEL
     if ((r7 & 0x10u) != 0) PushButton(Button::ViewMix, out);      // MIXER
     if ((r7 & 0x08u) != 0) PushButton(Button::ViewSampler, out);  // SAMPLING

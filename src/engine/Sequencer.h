@@ -147,6 +147,10 @@ struct PatternSwitch {
     uint8_t muted = 0;  // what is silent from then on, with solo taken into account
     SeqTrackPattern tracks[kNumTracks];
     uint8_t source[kNumTracks] = {};  // as PatternState has it once the switch is part of it
+    // Mutes that wait for their bar. Apart from the patterns, which can switch at an earlier step.
+    uint32_t muteId = 0;  // counts up when they change
+    uint32_t muteAtStep = UINT32_MAX;
+    uint8_t silent = 0;  // what is silent from then on, with solo taken into account
 };
 
 // Pages of a pattern. Its last page may be partly beyond its length. Steps on later pages cannot be selected.
@@ -247,6 +251,7 @@ public:
         return FromSwitch(pattern, next, track) ? next.tracks[track] : pattern.tracks[track];
     }
     uint32_t SwitchedId() const { return switchedId_; }  // of the last switch that took place
+    uint32_t SwitchedMuteId() const { return switchedMuteId_; }
 
     template <typename EmitFn>
     void AdvanceBlock(const PatternState& pattern, size_t frames, EmitFn&& emit) {
@@ -324,6 +329,7 @@ public:
                 switchedId_ = next.id;
                 for (int t = 0; t < kNumTracks; ++t) EndOrphan(pattern, next, t, emit);
             }
+            if (next.muteId != switchedMuteId_ && globalStep_ >= next.muteAtStep) switchedMuteId_ = next.muteId;
             for (int t = 0; t < kNumTracks; ++t) {
                 const SeqTrackPattern& trk = TrackOf(pattern, next, t);
                 const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
@@ -483,6 +489,7 @@ private:
 
     bool wasPlaying_ = false;
     uint32_t switchedId_ = 0;  // stays when the sequencer is reset
+    uint32_t switchedMuteId_ = 0;
     uint32_t globalStep_ = 0;
     uint32_t stepDisplay_ = 0;
     uint32_t lastRestartCounter_ = 0;

@@ -68,6 +68,7 @@ private:
     int octave_ = 3;
     int throwPad_ = -1;         // the one the mouse holds on the PERFORM page
     bool draggingAmount_ = false;
+    bool muteKey_ = false;  // M is down, so 1 to 8 are pads
     int keyNote_[512];
     bool showDirty_ = false, quit_ = false;
     double lastDraw_ = 0.0;

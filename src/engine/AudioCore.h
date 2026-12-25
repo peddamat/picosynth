@@ -125,6 +125,7 @@ public:
     // Hands over patterns ahead of their step. SwitchedId says when they play, and is never behind SeqStep.
     void SetPatternSwitch(const PatternSwitch& next);
     uint32_t SwitchedId() const { return switchedId_.load(std::memory_order_acquire); }
+    uint32_t SwitchedMuteId() const { return switchedMuteId_.load(std::memory_order_acquire); }  // of its mutes
 
     // UI thread only.
     const AudioSnapshot& ReadSnapshot() { return snapshot_.Read(); }
@@ -245,6 +246,7 @@ private:
     uint32_t sequence_ = 0;
     uint32_t lastSeqStep_ = 0;
     std::atomic<uint32_t> switchedId_{0};
+    std::atomic<uint32_t> switchedMuteId_{0};
     bool lastSeqPlaying_ = false;
     float scopeBuffer_[kScopePoints] = {};
     float scopeShown_[kScopePoints] = {};  // the last complete picture

@@ -159,6 +159,10 @@ void TestControlReports() {
             CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(ab.btn));
             r[ab.byteIdx] = 0;
         }
+        // MUTE also says when it is let go.
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Mute) && ev[0].value == 0.0f);
 
         // Track 1..8 via byte 2 (0x01..0x80).
         for (int t = 0; t < 8; ++t) {
@@ -220,6 +224,9 @@ void TestControlReports() {
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Solo));
         r[5] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Solo) && ev[0].value == 0.0f);
 
         const uint8_t b4Bits[5] = {0x01, 0x02, 0x04, 0x08, 0x10};
         const monad::Button b4Btns[5] = {monad::Button::PadMode, monad::Button::Keyboard, monad::Button::Chords,

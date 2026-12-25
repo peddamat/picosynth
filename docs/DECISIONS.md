@@ -349,6 +349,26 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   what one changes by hand.
 - **`SELECT` opens the Song page**, and on it and the `PATTERN` page it is the same switch as `SONG`.
 
+## Mute and solo, held (Milestone 11i, 24 December 2026)
+
+- **A short press is under 250 ms**, as for a step pad, and changes the selected track when the button is let go. A
+  longer one, or one during which a pad or another button was pressed, changes nothing.
+- **The page shows after 250 ms or with the first pad**, so that it does not flash at a short press. The pads and keys
+  work from the start, and the lights change at once.
+- **The page is not an overlay that is opened.** It lies over whatever is shown, and nothing has to be restored when the
+  button is let go. `ButtonHold` (`src/app/ButtonHold.h`) keeps which buttons are down.
+- **`NOW` is the start**, because `MUTE` always worked at once. A short press is always at once. So are the `MUTE` key
+  above the right screen, which stays a simple press, and the 4D push in `MIX / FX`.
+- **The bar is fixed when the first change starts to wait.** Later ones join it. A second hit on a waiting track takes
+  it back, and so does a short press that changes it at once. A scene that sets the same takes it back too.
+- **The audio thread mutes at the bar**, before the notes of that step. The mutes are a part of the `PatternSwitch` with
+  their own step and number, so that patterns or a scene can switch earlier and neither replaces the other. A scene at
+  the same bar sets its mutes first, and the waiting changes come on top.
+- **The other buttons still work while `MUTE` is held**, without light, as with `ERASE`. Knobs and pads 9 to 16 do
+  nothing, because the page does not show what they would change.
+- **Bright pads are tracks that are not muted**, on the `SOLO` page the soloed ones. `MUTE` or `SOLO` blinks while such a
+  change waits.
+
 ## Last song and older versions (Milestone 11f, 24 December 2026)
 
 - **`.last` in the project folder holds the name of the project** that was last opened or saved. It is with the projects,

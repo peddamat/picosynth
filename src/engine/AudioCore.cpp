@@ -509,7 +509,22 @@ void AudioCore::Process(float* stereo, size_t frames) {
             // The switch first: a pattern that arrives in between has it already, never the other way round.
             const PatternSwitch& next = switch_.Read();
             const PatternState& pat = pattern_.Read();
+            // What a switch mutes, before the notes of its step: a track that is silent until then must not start
+            // them, and one that comes in plays them from their start.
+            const auto applyMutes = [&] {
+                if (seq_.SwitchedId() != switchedId_.load(std::memory_order_relaxed)) {
+                    for (int t = 0; next.setMutes && t < kNumTracks; ++t)
+                        Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.muted >> t & 1 ? 1.0f : 0.0f});
+                    switchedId_.store(seq_.SwitchedId(), std::memory_order_release);
+                }
+                if (seq_.SwitchedMuteId() != switchedMuteId_.load(std::memory_order_relaxed)) {  // after the scene's
+                    for (int t = 0; t < kNumTracks; ++t)
+                        Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.silent >> t & 1 ? 1.0f : 0.0f});
+                    switchedMuteId_.store(seq_.SwitchedMuteId(), std::memory_order_release);
+                }
+            };
             seq_.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                applyMutes();
                 const int ti = tr.track & 7;
                 if (tr.noteOn) {  // a note ends the locks before it
                     uint16_t locked = 0;
@@ -522,11 +537,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 Apply({tr.noteOn ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, tr.track, tr.note,
                        tr.velocity});
             });
-            if (seq_.SwitchedId() != switchedId_.load(std::memory_order_relaxed)) {
-                for (int t = 0; next.setMutes && t < kNumTracks; ++t)
-                    Apply({AudioEvent::Type::Mute, uint8_t(t), 0, next.muted >> t & 1 ? 1.0f : 0.0f});
-                switchedId_.store(seq_.SwitchedId(), std::memory_order_release);
-            }
+            applyMutes();
             seqPosition_.store(uint32_t(seq_.Position() * double(kGateUnits)), std::memory_order_relaxed);
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();

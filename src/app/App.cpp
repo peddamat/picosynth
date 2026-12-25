@@ -73,16 +73,6 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     PublishMacros();
 }
 
-void App::SyncTrackMutes() {
-    const auto relaxed = std::memory_order_relaxed;
-    const uint8_t muted = model_.muted.load(relaxed);
-    const uint8_t solo = model_.solo.load(relaxed);
-    for (int t = 0; t < kNumTracks; ++t) {
-        const bool effMute = solo != 0 ? (((solo >> t) & 1u) == 0) : (((muted >> t) & 1u) != 0);
-        SendToAudio({AudioEvent::Type::Mute, uint8_t(t), 0, effMute ? 1.0f : 0.0f});
-    }
-}
-
 void App::PublishBrain() {
     uiBrain_.Back() = brain_;
     uiBrain_.Publish();
@@ -399,6 +389,10 @@ void App::SendSwitch(const PlannedSwitch& plan) {
     }
     next.setMutes = plan.scene >= 0;
     next.muted = plan.solo != 0 ? uint8_t(~plan.solo) : plan.scene >= 0 ? scenes_[plan.scene].mutedMask : uint8_t(0);
+    // Only a change counts up, so that a switch that is sent again does not mute twice.
+    if (plan.muteStep != planned_.muteStep || plan.silent != planned_.silent) ++next.muteId;
+    next.muteAtStep = plan.mutes ? plan.muteStep : UINT32_MAX;
+    next.silent = plan.silent;
     core_.SetPatternSwitch(next);
     planned_ = plan;
 }
@@ -409,6 +403,7 @@ void App::ServicePatternQueue() {
     if (planned_.Any() && core_.SwitchedId() == nextSwitch_.id) {
         const PlannedSwitch done = planned_;
         planned_ = {};
+        planned_.mutes = done.mutes, planned_.muteStep = done.muteStep, planned_.silent = done.silent;
         pattern_.switchId = nextSwitch_.id;
         if (done.scene >= 0) {
             const int8_t queued = bank_.queuedScene;
@@ -442,8 +437,11 @@ void App::ServicePatternQueue() {
         }
         if (queued) PublishPattern();
     }
-    const PlannedSwitch plan = pattern_.playing ? PlanSwitch() : PlannedSwitch{};
-    if (plan.Any() ? plan != planned_ : planned_.Any()) SendSwitch(plan);
+    ServiceMutes();
+    PlannedSwitch plan = pattern_.playing ? PlanSwitch() : PlannedSwitch{};
+    if (!plan.Any()) plan = {};  // the step and the revision only matter with patterns
+    PlanMutes(plan);
+    if (plan.Any() || plan.mutes ? plan != planned_ : planned_.Any() || planned_.mutes) SendSwitch(plan);
 }
 
 void App::HandlePadHit(int pad, float velocity) {
@@ -1358,7 +1356,8 @@ void App::ApplyProject(const ProjectData& p) {
     bank_.quantize = p.quantize;
     bank_.songChain = p.songChain;
     sceneStartStep_ = 0;
-    planned_ = {};  // a switch that is on its way belongs to the old project
+    model_.waiting.store({}, relaxed);
+    SendSwitch({});  // a switch that is on its way belongs to the old project
     pattern_.switchId = nextSwitch_.id;
     std::copy(p.scenes, p.scenes + kNumScenes, scenes_);
     model_.muted.store(p.muted, relaxed);
@@ -1844,6 +1843,7 @@ void App::InputLoop() {
         KeepHistory(nullptr);
         ServicePage();
         ServiceStepHold();
+        ServiceHold();
         ServiceEngineSwaps();
         ServiceLoader();
         ServiceProjects();
@@ -2146,7 +2146,10 @@ void App::RunAction(Action action) {
         case Action::None: break;
         case Action::Play: press(Button::Play); break;
         case Action::Engine: press(Button::Engine); break;
-        case Action::Mute: press(Button::Mute); break;
+        case Action::Mute: ToggleNow(model_.track.load(std::memory_order_relaxed), false); break;
+        case Action::AllOn: AllOn(); break;
+        case Action::ChangeNow: model_.mixAtBar.store(false, std::memory_order_relaxed); break;
+        case Action::ChangeNextBar: model_.mixAtBar.store(true, std::memory_order_relaxed); break;
         case Action::OpenProject: LoadSelectedProject(); break;
         case Action::SaveProject: SaveProject(false); break;
         case Action::MakeBundle: MakeBundle(); break;
@@ -2214,6 +2217,7 @@ void App::Handle(const InputEvent& e) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
     if (Declines(e)) model_.asked.store(uint8_t(Action::None), relaxed);
+    if (HandleHold(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             OpenHeldStep();
@@ -2712,14 +2716,6 @@ void App::Handle(const InputEvent& e) {
                 const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
                 ReleaseStripState();
                 model_.stripMode.store(next, relaxed);
-            } else if (e.index == uint8_t(Button::Mute)) {
-                const uint8_t muted = model_.muted.load(relaxed) ^ uint8_t(1u << track);
-                model_.muted.store(muted, relaxed);
-                SyncTrackMutes();
-            } else if (e.index == uint8_t(Button::Solo)) {
-                const uint8_t solo = model_.solo.load(relaxed) ^ uint8_t(1u << track);
-                model_.solo.store(solo, relaxed);
-                SyncTrackMutes();
             } else if (e.index == uint8_t(Button::PadMode) || e.index == uint8_t(Button::Keyboard) ||
                        e.index == uint8_t(Button::Chords)) {
                 const PadMode target = e.index == uint8_t(Button::PadMode)
@@ -2794,7 +2790,7 @@ void App::Handle(const InputEvent& e) {
                 } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                     if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
                 } else if (model_.view.load(relaxed) == int(View::Mix)) {
-                    Handle({InputEvent::Type::Button, uint8_t(shiftHeld_ ? Button::Solo : Button::Mute), 1.0f});
+                    ToggleNow(track, shiftHeld_);
                 } else {
                     Handle({InputEvent::Type::Button, uint8_t(Button::Engine), 1.0f});
                 }
@@ -2852,7 +2848,11 @@ void App::ReadUi(UiState& s) {
     s.throwHeld = model_.throwHeld.load(relaxed);
     s.throwAmount = model_.throwAmount.load(relaxed);
     s.padMode = PadMode(model_.padMode.load(relaxed));
-    s.overlay = Overlay(model_.overlay.load(relaxed));
+    s.holding = Overlay(model_.holding.load(relaxed));
+    const bool heldPage = s.holding != Overlay::None && model_.holdShown.load(relaxed);
+    s.overlay = heldPage ? s.holding : Overlay(model_.overlay.load(relaxed));
+    s.waiting = model_.waiting.load(relaxed);
+    s.mixAtBar = model_.mixAtBar.load(relaxed);
     s.fixedVel = model_.fixedVel.load(relaxed);
     s.fixedVelocity = model_.fixedVelocity.load(relaxed);
     s.octave = model_.octave.load(relaxed);
@@ -2940,7 +2940,17 @@ PanelState App::PanelFor(const UiState& s) {
     panel.dupHeld = s.dupHeld;
     panel.shiftHeld = s.shiftHeld;
     panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay);
-    for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
+    panel.holding = s.holding;
+    panel.waitingTracks = uint8_t(s.waiting.muteMask | s.waiting.soloMask);
+    panel.waitingMute = s.waiting.muteMask != 0;
+    panel.waitingSolo = s.waiting.soloMask != 0;
+    if (s.holding != Overlay::None && s.overlay != s.holding) {  // the keys work before the page shows
+        UiState held = s;
+        held.overlay = s.holding;
+        for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(held, i);
+    } else {
+        for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
+    }
     panel.performHeld = model_.performHeld.load(relaxed);
     panel.padsHeld = model_.padsHeld.load(relaxed);
     if (s.shiftHeld) panel.shiftPads = WorkingShiftPads(s);

@@ -8,6 +8,7 @@
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
 #include "ui/MixView.h"
+#include "ui/MuteView.h"
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
@@ -326,6 +327,15 @@ uint64_t MacroTargetKey(const UiState& s, int target) {
     return Key().Add(range.used).Add(range.knob).Add(range.from).Add(range.to).Add(t.track).Add(t.slot).Add(s.engines[t.track]);
 }
 
+uint64_t MuteTileKey(const UiState& s, int track) {
+    return Key().Add(s.overlay).Add(s.mutedTracks).Add(s.soloTracks).Add(s.waiting).Add(s.engines[track]).Add(s.level[track]);
+}
+uint64_t MuteWaitingKey(const UiState& s, int) {
+    const int beat = theme::Playing(s) ? int(s.audio->seqStep / 4 % 4) : -1;
+    return Key().Add(s.waiting).Add(s.mixAtBar).Add(beat);
+}
+uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
+
 uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
@@ -424,6 +434,18 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<song::TitleOf, song::KnobOf>(0, {{song::kScenes, song::DrawScenes, SongKey, 0}}),
         MakePage<song::TitleOf, song::KnobOf>(1, {{song::kTracks, song::DrawTracks, SceneTracksKey, 0}}),
     };
+    static const Page mutePages[2] = {
+        MakePage<mute::TitleOf, NoKnob>(0, {{mute::TileRect(0), mute::DrawTile, MuteTileKey, 0},
+                                            {mute::TileRect(1), mute::DrawTile, MuteTileKey, 1},
+                                            {mute::TileRect(2), mute::DrawTile, MuteTileKey, 2},
+                                            {mute::TileRect(3), mute::DrawTile, MuteTileKey, 3},
+                                            {mute::TileRect(4), mute::DrawTile, MuteTileKey, 4},
+                                            {mute::TileRect(5), mute::DrawTile, MuteTileKey, 5},
+                                            {mute::TileRect(6), mute::DrawTile, MuteTileKey, 6},
+                                            {mute::TileRect(7), mute::DrawTile, MuteTileKey, 7}}),
+        MakePage<mute::TitleOf, NoKnob>(1, {{mute::kWaiting, mute::DrawWaiting, MuteWaitingKey, 0},
+                                            {mute::kHints, mute::DrawHints, MuteHintsKey, 0}}),
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -431,6 +453,8 @@ const Page& PageFor(const UiState& state, int screen) {
         return page;
     }();
 
+    // While MUTE or SOLO is held, its page is over everything.
+    if (state.overlay == Overlay::Mute || state.overlay == Overlay::Solo) return mutePages[screen];
     if (state.perform && screen == 1) return performPage;
     switch (state.overlay) {
         case Overlay::None: break;
@@ -443,6 +467,8 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
         case Overlay::Versions: return versionPages[screen];
+        case Overlay::Mute:
+        case Overlay::Solo: break;  // above
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -462,6 +488,8 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
         case Overlay::Versions: return versions::KnobOf;
+        case Overlay::Mute:
+        case Overlay::Solo: return NoKnob;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

@@ -34,6 +34,7 @@ struct ScriptedMk3 final : Mk3Backend {
         if (i == 999) e = {T::Button, uint8_t(int(Button::Track1) + 2), 1.0f};  // finish on track 3
         else if (i % 97 == 0) e = {T::Button, uint8_t(int(Button::Track1) + i / 97 % 8), 1.0f};
         else if (i % 89 == 0) e = {T::Button, uint8_t(Button::Mute), 1.0f};
+        else if (i % 89 == 1) e = {T::Button, uint8_t(Button::Mute), 0.0f};
         else if (i % 73 == 0) e = {T::Button, uint8_t(Button::Engine), 1.0f};
         else if (i % 8 == 0) e = {T::NoteOn, uint8_t(40 + i / 8 % 24), 0.9f};
         else if (i % 8 == 6) e = {T::NoteOff, uint8_t(40 + i / 8 % 24), 0.0f};
@@ -68,6 +69,11 @@ struct QueueMk3 final : Mk3Backend {
         events.push_back({type, uint8_t(index), value});
     }
     void Press(Button b) { Push(InputEvent::Type::Button, int(b), 1.0f); }
+    // For MUTE and SOLO, which change the selected track when they are let go.
+    void Tap(Button b) {
+        Press(b);
+        Push(InputEvent::Type::Button, int(b), 0.0f);
+    }
     bool ReadInput(InputEvent& e, int) override {
         {
             std::lock_guard<std::mutex> lock(mutex);
@@ -1113,7 +1119,7 @@ static void TestStoreScenes() {
     auto p = session(folder, [&](QueueMk3& mk3, auto& waitFor) {
         const auto mute = [&](int track) {
             mk3.Press(Button(int(Button::Track1) + track));
-            mk3.Press(Button::Mute);
+            mk3.Tap(Button::Mute);
             mk3.Press(Button::Track1);
         };
         const auto store = [&](int scene) {
@@ -1130,10 +1136,10 @@ static void TestStoreScenes() {
             mk3.Press(Button::Pattern);
         };
         mk3.Press(Button::Pattern);
-        mk3.Press(Button::Solo);  // is not part of a scene
+        mk3.Tap(Button::Solo);  // is not part of a scene
         mute(1);
         store(0);
-        mk3.Press(Button::Solo);
+        mk3.Tap(Button::Solo);
         mute(1);
         store(1);
         mute(2);
@@ -1445,7 +1451,7 @@ static void TestLockAfterEngine() {
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.2f);
     for (int i = 0; i < 4; ++i) mk3.Press(Button::Engine);
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
-    mk3.Press(Button::Solo);    // the other tracks would hide it
+    mk3.Tap(Button::Solo);    // the other tracks would hide it
     mk3.Press(Button::Events);  // START of the first step
     mk3.Press(Button::ViewSound);
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.6f);
@@ -1660,6 +1666,7 @@ struct AppProbe {
         app->KeepHistory(nullptr);
         app->ServicePage();
         app->ServiceStepHold();
+        app->ServiceHold();
     }
     void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
     void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
@@ -1699,7 +1706,9 @@ struct AppProbe {
         const auto relaxed = std::memory_order_relaxed;
         App::Model& m = app->model_;
         m.view.store(int(s.view), relaxed);
-        m.overlay.store(uint8_t(s.overlay), relaxed);
+        const bool holds = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;
+        m.overlay.store(uint8_t(holds ? Overlay::None : s.overlay), relaxed);
+        m.mixAtBar.store(holds && s.variant == 1, relaxed);  // that variant plays
         m.padMode.store(uint8_t(s.padMode), relaxed);
         m.eventsMode.store(s.overlay == Overlay::Step, relaxed);  // otherwise a pad would have to be held
         if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
@@ -1762,6 +1771,7 @@ struct AppProbe {
             Hit(5);
             Wait(5, 1000);
         }
+        if (holds) Press(s.overlay == Overlay::Solo ? Button::Solo : Button::Mute);
     }
 
     static void TestMix(const std::string& folder);
@@ -1770,6 +1780,12 @@ struct AppProbe {
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
     static void TestSong(const std::string& folder);
+    static void TestMuteHold(const std::string& folder);
+    // As if MUTE or SOLO had been down for so long.
+    void WaitHeld(int ms) {
+        for (ButtonHold::Entry& e : app->hold_.held) e.since -= std::chrono::milliseconds(ms);
+        app->ServiceHold();
+    }
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1781,6 +1797,7 @@ struct AppProbe {
             m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
+            m.holding, m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted};
         for (int t = 0; t < kNumTracks; ++t) {
@@ -1793,6 +1810,122 @@ struct AppProbe {
     }
 };
 }  // namespace monad
+
+// A short press is about the selected track. While MUTE or SOLO is held, the pads are about all of them.
+void monad::AppProbe::TestMuteHold(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto shown = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return s.overlay;
+    };
+    const auto waiting = [&] { return m.waiting.load(); };
+    const auto lights = [&](bool beat) {
+        PanelState panel = probe.Panel();
+        panel.beat = beat;
+        return LightsFor(panel);
+    };
+    const auto hit = [&](int pad) {
+        probe.Hit(pad);
+        probe.Release(pad);
+    };
+    const uint16_t steps = probe.Panel().seqActiveMask;
+
+    probe.Press(Button::Mute);
+    CHECK(m.muted == 0 && shown() == Overlay::None, "nothing yet, and the page does not flash");
+    probe.WaitHeld(200);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x01 && shown() == Overlay::None && m.holding == 0, "a short press, on release");
+    probe.Press(Button::Mute);
+    probe.WaitHeld(300);
+    CHECK(shown() == Overlay::Mute);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x01 && shown() == Overlay::None, "a long one changes nothing");
+
+    // Pads 1 to 8 are the tracks, also in STEP, and also before the page shows.
+    probe.Press(Button::Mute);
+    hit(1);
+    hit(2);
+    CHECK(m.muted == 0x07 && shown() == Overlay::Mute && probe.Panel().seqActiveMask == steps);
+    hit(9);
+    probe.Turn(1, 0.2f);
+    CHECK(m.muted == 0x07 && probe.Panel().seqActiveMask == steps);
+    CHECK(lights(true).pads[1].level == Light::Dim && lights(true).pads[3].level == Light::Bright);
+    CHECK(lights(true).pads[8].level == Light::Off);
+    CHECK(lights(true).buttons[int(Button::Play)].level == Light::Off);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x07, "the selected track stays as it is");
+
+    // SHIFT and another page do not keep it open.
+    probe.Press(Button::Browser);
+    probe.Press(Button::Shift);
+    probe.Press(Button::Mute);
+    hit(1);
+    CHECK(m.muted == 0x05 && shown() == Overlay::Mute);
+    probe.Press(Button::Mute, false);
+    CHECK(shown() == Overlay::Browser);
+    probe.Press(Button::Shift, false);
+    probe.Press(Button::Browser);
+
+    // SOLO has the same page, and on top of MUTE it goes back to it.
+    probe.Press(Button::Mute);
+    probe.Press(Button::Solo);
+    CHECK(shown() == Overlay::Solo);
+    hit(3);
+    CHECK(m.solo == 0x08);
+    hit(3);
+    probe.Press(Button::Solo, false);
+    CHECK(m.solo == 0 && shown() == Overlay::Mute);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x05 && m.solo == 0 && shown() == Overlay::None);
+
+    // NEXT BAR: while stopped it is at once. While playing it waits, also after the button is let go.
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    probe.Press(Button::Mute);
+    key(2);
+    hit(1);
+    CHECK(m.mixAtBar && m.muted == 0x07 && !waiting().Any());
+    hit(1);
+    probe.Press(Button::Mute, false);
+    probe.Press(Button::Play);
+    probe.Press(Button::Mute);
+    CHECK(probe.Panel().keys[2].state == ActionKey::On, "the choice stays");
+    hit(1);
+    hit(2);
+    CHECK(m.muted == 0x05 && waiting().muteMask == 0x06 && waiting().muteValue == 0x02);
+    CHECK(app.planned_.mutes && app.planned_.muteStep == 16 && app.nextSwitch_.silent == 0x03);
+    CHECK(lights(true).pads[1].level == Light::Bright && lights(false).pads[1].level == Light::Off);
+    hit(2);
+    CHECK(waiting().muteMask == 0x02, "a second hit takes it back");
+    probe.Press(Button::Mute, false);
+    CHECK(waiting().muteMask == 0x02 && m.muted == 0x05);
+    CHECK(lights(true).buttons[int(Button::Mute)].level == Light::Bright);
+    CHECK(lights(false).buttons[int(Button::Mute)].level == Light::Off);
+
+    // A waiting pattern and a waiting mute: neither loses the other.
+    app.patternBank_[0][1] = app.pattern_.tracks[0];
+    app.RequestPatternSlot(0, 1);
+    app.ServicePatternQueue();
+    CHECK(app.planned_.pattern[0] == 1 && app.planned_.mutes && app.nextSwitch_.trackMask == 0x01);
+    CHECK(app.nextSwitch_.muteAtStep == 16 && app.nextSwitch_.silent == 0x07);
+    // A scene at the same bar: its mutes, and then the changes that wait.
+    app.scenes_[2].mutedMask = 0x80;
+    app.bank_.queuedPat[0] = -1;
+    app.RequestScene(2);
+    app.ServicePatternQueue();
+    CHECK(app.planned_.scene == 2 && app.nextSwitch_.muted == 0x80 && app.nextSwitch_.silent == 0x82);
+
+    // ALL ON waits as well, and STOP does at once what waits.
+    probe.Press(Button::Mute);
+    key(0);
+    CHECK(waiting().muteMask == 0x05 && waiting().muteValue == 0 && m.muted == 0x05);
+    probe.Press(Button::Mute, false);
+    probe.Press(Button::Stop);
+    CHECK(!waiting().Any() && !app.planned_.mutes && app.nextSwitch_.muteAtStep == UINT32_MAX);
+    CHECK(m.muted == 0x80, "the scene, and then all on");
+}
 
 // The lights promise what a button does, so ask the buttons. Dim: a press changes something. Off: it does not.
 // Bright is also what is on already. While a button is held: lit is what does something else than without it.
@@ -1823,9 +1956,10 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
             const Light& light = input < kButtons ? result->lights.buttons[input] : result->lights.pads[input - kButtons];
             result->after[input] = result->before;
             if (input == int(held) || (onlyLit && light.level == Light::Off)) continue;
-            if (input < kButtons)
+            if (input < kButtons) {
                 probe->Press(Button(input));
-            else
+                if (input == int(Button::Mute) || input == int(Button::Solo)) probe->Press(Button(input), false);
+            } else
                 probe->Hit(input - kButtons);
             ++g_presses;
             result->after[input] = probe->State();
@@ -1854,9 +1988,13 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
                              setup.overlay != Overlay::Song;
         const int level = lightOf(*alone, input).level;
         if (level == Light::Dim) CHECK(changes, "%s", where("dim, but does nothing", input));
-        if (level == Light::Off && !isGroup(input) && !stepPad) CHECK(!changes, "%s", where("off, but does something", input));
+        // While MUTE or SOLO is held, the other buttons still work, as with ERASE.
+        const bool mixHeld = setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo;
+        if (level == Light::Off && !isGroup(input) && !stepPad && !(mixHeld && input < kButtons))
+            CHECK(!changes, "%s", where("off, but does something", input));
         if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
     }
+    if (setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo) return;  // a button is held already
     for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
         const auto together = pressAll(held, held == Button::Erase);
         for (int input = 0; input < kButtons + 16; ++input) {
@@ -2543,7 +2681,7 @@ static void TestActionKeys() {
     CHECK(count("bundles") == 0, "it was not saved before");
     const auto written = [&] { return fs::last_write_time(folder / "projects" / "PROJECT_001.monad"); };
     // Another project, because the same one is not written again. The keys do nothing while it is saved.
-    mk3.Press(Button::Mute);
+    mk3.Tap(Button::Mute);
     const auto first = written();
     key(1);
     waitFor("saved again", [&] { return written() != first; });
@@ -2718,7 +2856,7 @@ static void TestContinue() {
         CHECK(mk3.engine == third, "BACK opens nothing");
 
         // The oldest one. The change to the open project is not saved, so it asks.
-        mk3.Press(Button::Mute);
+        mk3.Tap(Button::Mute);
         waitFor("muted", [&] { return mk3.muted == 1; });
         key(mk3, 3);
         waitFor("the versions", [&] { return mk3.overlay == int(Overlay::Versions) && mk3.key[0] == ActionKey::Ready; });
@@ -2759,7 +2897,7 @@ static void TestContinue() {
         waitFor("the last project", engineIs(mk3, EngineId(third.load())));
         mk3.Press(Button::ViewSeq);
         waitFor("its steps", [&] { return mk3.view == int(View::Seq) && mk3.steps != 0; });
-        mk3.Press(Button::Mute);
+        mk3.Tap(Button::Mute);
         mk3.Press(Button::File);
         page(mk3, waitFor, Overlay::File);
         key(mk3, 2);
@@ -2796,7 +2934,7 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Versions); ++o)
+        for (int o = 1; o <= int(Overlay::Solo); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -2825,6 +2963,7 @@ static void TestLights() {
     AppProbe::TestShiftPads(folder.u8string());
     AppProbe::TestHistory(folder.u8string());
     AppProbe::TestSong(folder.u8string());
+    AppProbe::TestMuteHold(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

@@ -24,6 +24,9 @@ struct PanelState {
     int touchedEncoder = -1;
     uint8_t mutedTracks = 0;
     uint8_t soloTracks = 0;
+    Overlay holding = Overlay::None;  // MUTE or SOLO is down
+    uint8_t waitingTracks = 0;        // whose MUTE or SOLO changes at the next bar
+    bool waitingMute = false, waitingSolo = false;
     PadMode padMode = PadMode::Pad;
     Overlay overlay = Overlay::None;
     bool fixedVel = false;

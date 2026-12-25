@@ -10,10 +10,11 @@ namespace monad {
 namespace {
 
 // Of the buttons that can be held, the one that decides what the pads do.
-enum class Held { Nothing, Shift, Erase, Duplicate, Perform };
+enum class Held { Nothing, Shift, Erase, Duplicate, Perform, Mix };
 
 Held HeldButton(const PanelState& s) {
-    return s.eraseHeld     ? Held::Erase
+    return s.holding != Overlay::None ? Held::Mix  // MUTE or SOLO
+           : s.eraseHeld   ? Held::Erase
            : s.dupHeld     ? Held::Duplicate
            : s.performHeld ? Held::Perform
            : s.shiftHeld   ? Held::Shift
@@ -37,6 +38,11 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
         if (works) l[b] = {Light::kWhite, Light::Bright};
     };
     switch (held) {
+        case Held::Mix:
+            light(Button::Mute);
+            light(Button::Solo);
+            for (int k = 0; k < kActionKeys; ++k) l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
+            break;
         case Held::Erase:
             l[Button::Erase] = {Light::kRed, Light::Bright};
             light(Button::PagePrev, s.seqPage > 0 && !s.stepHeld);
@@ -102,6 +108,11 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Engine);
     light(Button::Mute, (s.mutedTracks & track) != 0);
     light(Button::Solo, (s.soloTracks & track) != 0);
+    // A change that waits for the bar, after the button was let go.
+    if (s.waitingMute && !s.beat) l[Button::Mute] = {};
+    if (s.waitingSolo && !s.beat) l[Button::Solo] = {};
+    if (s.waitingMute && s.beat) l[Button::Mute] = {Light::kWhite, Light::Bright};
+    if (s.waitingSolo && s.beat) l[Button::Solo] = {Light::kWhite, Light::Bright};
 
     light(Button::FixedVel, s.fixedVel);
     light(Button::PadMode, s.padMode == PadMode::Pad);
@@ -155,6 +166,12 @@ Light StepPad(const PanelState& s, int pad) {
 // In the order of App::HandlePadHit.
 Light Pad(const PanelState& s, Held held, int pad) {
     const uint8_t track = uint8_t(s.track);
+    if (held == Held::Mix) {  // the tracks. Bright: not muted, or soloed
+        if (pad >= kNumTracks) return {};
+        const bool on = s.holding == Overlay::Solo ? (s.soloTracks >> pad & 1) != 0 : (s.mutedTracks >> pad & 1) == 0;
+        if ((s.waitingTracks >> pad & 1) != 0) return {uint8_t(pad), s.beat ? Light::Bright : Light::Off};
+        return {uint8_t(pad), on ? Light::Bright : Light::Dim};
+    }
     if (s.perform)
         return (s.throwHeld >> pad & 1) != 0 ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
     if (held == Held::Erase) {
