@@ -240,7 +240,7 @@ void DrawList(Framebuffer& fb, const UiState& s, int) {
     for (int i = 0; i < kRows && first + i < total; ++i) {
         const Row& r = rows[first + i];
         const int y = kFirstY + i * kRowStep, middle = y + kRowHeight / 2;
-        const auto at = [](float v) { return kBarX + int(std::min(1.0f, std::max(0.0f, v)) * float(kBarW) + 0.5f); };
+        const auto at = [&](float v) { return kBarX + int(std::min(1.0f, std::max(0.0f, v)) * float(kBarW) + 0.5f); };
         fb.RoundFill({kLeft, y, kWidth, kRowHeight}, 4, kPanel);
         fb.TextFit(kFontLabel, kLeft + 9, y + 21, kThenX - kLeft - 13, r.name, kText);
         fb.TextFit(kFontBody, kThenX, y + 21, kBarX - kThenX - 8, r.then, kDim);
