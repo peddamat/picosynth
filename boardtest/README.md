@@ -168,7 +168,8 @@ To go back, choose `peripheral` in `luckfox-config`, power off, and only then re
 
 picosynth is meant to find out by itself whether a PC or an MK3 is on its USB port. For that the port has to change
 between host and device without a restart. The kernel has a switch for it. With the MK3 it worked 10 of 10 times
-(24 December 2026, `docs/HARDWARE.md`). The PC, step 2, has not been tried yet.
+(24 December 2026, `docs/HARDWARE.md`). It also worked 10 of 10 times with a Windows PC
+(25 December 2026).
 `boardtest role` changes the port 10 times each way and measures how long the PC or the MK3 takes to answer.
 
 ### Know this first

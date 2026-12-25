@@ -109,7 +109,7 @@ prevent it, and it can do damage.
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
   device tree instead of `host` or `peripheral`. With the MK3 it works: 10 of 10 changes each way, and the MK3 was found
-  0.7 s after the change (24 December 2026). With a computer it has not been tried, and everything else depends on it.
+  0.7 s after the change (24 December 2026). With a Windows PC it works too: 10 of 10 changes each way (25 December 2026).
 - **All USB functions at once.** Network, sound, MIDI and ADB share the controller's endpoints, and all three systems have
   to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
 - **Replacing controller and sound card while the program runs.** An MK3 that was unplugged comes back without a restart

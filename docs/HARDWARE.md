@@ -186,7 +186,14 @@ The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB 
 - With `dr_mode = "otg"` (`image/usb-mode.sh`), writing `host` or `peripheral` to that file changes the port while
   running. Measured with the MK3 connected (`boardtest role`, 24 December 2026): 10 of 10 changes each way, host after
   0.13 s, MK3 found after 0.7 s, device after 0.14 s, no kernel errors. `monad-pico --mk3` ran normally afterwards.
-  Not measured with a PC yet.
+  With the owner's Windows PC (25 December 2026): 10 of 10 changes each way, no kernel errors. The PC answered after
+  4.7 s in 8 rounds, 0.4 s in the first and 14.7 s in the second. Tried with the network gadget of the current image,
+  not yet with sound or MIDI.
+- **U-Boot can stop at its `=>` prompt at power-up** and wait there. Seen once (25 December 2026), powered from the PC
+  with the ESP-01 wired to `UART2`. Garbage bytes were waiting at the prompt, so input on the serial line (perhaps the
+  ESP-01's own boot messages) is the likely cause. Not confirmed. `boot` on the console starts the board.
+- **The letters `fiq` sent to the console switch it to the kernel's FIQ debugger** (`debug>` prompt), also in the
+  middle of a line. `console` leaves it, without a restart.
 
 ### Serial console over the network
 
@@ -207,7 +214,9 @@ Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-str
 - Small files can go through it, such as a new `monad-pico`. A 200 KB test file arrived intact (SHA-256) at about
   11 KB/s (25 December 2026), sent as gzip and base64:
   `stty -echo; head -n LINES | base64 -d | gzip -d > FILE; stty echo; sha256sum FILE`, then the base64 text, where
-  `LINES` is its number of lines. A 2.9 MB `monad-pico` would take about 3 minutes.
+  `LINES` is its number of lines. A 2.9 MB `monad-pico` would take about 3 minutes. Break the base64 lines so that
+  `fiq` never appears (`base64 -d` ignores the extra breaks), or a large file will stop in the FIQ debugger. Send large
+  files in parts of about 32 KB and check each one.
 - To try a new build: send it to `/root/monad-pico.new` and compare the checksum, run
   `/etc/init.d/S99picosynth stop`, keep the old `/root/monad-pico` as a backup, move the new one into its place,
   `chmod +x` it and run `/etc/init.d/S99picosynth start`.
