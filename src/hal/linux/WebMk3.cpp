@@ -262,7 +262,58 @@ size_t FindHeaderEnd(const std::vector<uint8_t>& buf) {
     return std::string::npos;
 }
 
+// Of the first one with this name, empty without one.
+std::string HeaderOf(const std::string& request, const char* name) {
+    size_t pos = request.find("\r\n");
+    while (pos != std::string::npos && (pos += 2u) < request.size()) {
+        const size_t next = request.find("\r\n", pos);
+        if (next == std::string::npos || next == pos) break;
+        const std::string line = request.substr(pos, next - pos);
+        const size_t colon = line.find(':');
+        if (colon != std::string::npos && EqualsIgnoreCase(TrimAscii(line.substr(0, colon)), name))
+            return TrimAscii(line.substr(colon + 1u));
+        pos = next;
+    }
+    return {};
+}
+
+std::string PlainAnswer(const char* status, const std::string& body) {
+    return std::string("HTTP/1.1 ") + status +
+           "\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) +
+           "\r\n\r\n" + body;
+}
+
+// "name:port" without the port, in small letters. False if there is something else behind the name.
+bool SplitHost(const std::string& host, std::string& name) {
+    const size_t bracket = host.empty() || host[0] != '[' ? std::string::npos : host.find(']');
+    const size_t end = bracket != std::string::npos ? bracket + 1u : std::min(host.find(':'), host.size());
+    name = host.substr(0, end);
+    for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (end == host.size()) return !name.empty();
+    int port = 0;
+    return !name.empty() && host[end] == ':' && ParseIntStrict(host.substr(end + 1u), port) && port > 0 && port < 65536;
+}
+
 }  // namespace
+
+bool OwnHost(const std::string& host) {
+    std::string name;
+    if (!SplitHost(host, name)) return false;
+    in6_addr address{};
+    if (::inet_pton(AF_INET, name.c_str(), &address) == 1) return true;
+    if (name.size() > 2u && name[0] == '[')
+        return ::inet_pton(AF_INET6, name.substr(1u, name.size() - 2u).c_str(), &address) == 1;
+    if (name == "localhost" || name == "picosynth" || name == "picosynth.local") return true;
+    char own[256] = {};
+    if (::gethostname(own, sizeof own - 1u) != 0 || own[0] == 0) return false;
+    return EqualsIgnoreCase(name, own) || EqualsIgnoreCase(name, (std::string(own) + ".local").c_str());
+}
+
+bool OwnOrigin(const std::string& origin, const std::string& host) {
+    static constexpr char kScheme[] = "http://";
+    return origin.compare(0, sizeof kScheme - 1u, kScheme) == 0 &&
+           EqualsIgnoreCase(origin.substr(sizeof kScheme - 1u), host.c_str());
+}
 
 std::string WebSocketAcceptKey(const std::string& clientKey) {
     static constexpr char kWsGuid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -828,12 +879,12 @@ bool WebMk3::ProcessHttpLocked(Client& client) {
     const size_t sp1 = reqLine.find(' ');
     const size_t sp2 = (sp1 != std::string::npos) ? reqLine.find(' ', sp1 + 1u) : std::string::npos;
     if (sp1 == std::string::npos || sp2 == std::string::npos) {
-        static constexpr char kBadReq[] =
-            "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        std::vector<uint8_t> resp(kBadReq, kBadReq + sizeof(kBadReq) - 1u);
-        client.txBytes += resp.size();
-        client.txQueue.push_back(std::move(resp));
-        client.closeAfterTx = true;
+        AnswerLocked(client, PlainAnswer("400 Bad Request", ""));
+        return true;
+    }
+    const std::string host = HeaderOf(req, "Host");
+    if (!OwnHost(host)) {
+        AnswerLocked(client, PlainAnswer("403 Forbidden", "Use the address of this device, or picosynth.local."));
         return true;
     }
 
@@ -867,30 +918,13 @@ bool WebMk3::ProcessHttpLocked(Client& client) {
     }
 
     if (method == "GET" && path.rfind("/ws", 0) == 0) {
-        std::string wsKey;
-        size_t pos = lineEnd + 2u;
-        while (pos < req.size()) {
-            const size_t next = req.find("\r\n", pos);
-            if (next == std::string::npos || next == pos) break;
-            const std::string line = req.substr(pos, next - pos);
-            const size_t colon = line.find(':');
-            if (colon != std::string::npos) {
-                const std::string name = TrimAscii(line.substr(0, colon));
-                if (EqualsIgnoreCase(name, "Sec-WebSocket-Key")) {
-                    wsKey = TrimAscii(line.substr(colon + 1u));
-                    break;
-                }
-            }
-            pos = next + 2u;
-        }
-
+        const std::string wsKey = HeaderOf(req, "Sec-WebSocket-Key"), origin = HeaderOf(req, "Origin");
         if (wsKey.empty()) {
-            static constexpr char kBadWs[] =
-                "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            std::vector<uint8_t> resp(kBadWs, kBadWs + sizeof(kBadWs) - 1u);
-            client.txBytes += resp.size();
-            client.txQueue.push_back(std::move(resp));
-            client.closeAfterTx = true;
+            AnswerLocked(client, PlainAnswer("400 Bad Request", ""));
+            return true;
+        }
+        if (!origin.empty() && !OwnOrigin(origin, host)) {
+            AnswerLocked(client, PlainAnswer("403 Forbidden", "Not from this page."));
             return true;
         }
 
@@ -909,17 +943,14 @@ bool WebMk3::ProcessHttpLocked(Client& client) {
         return true;
     }
 
-    static constexpr char kNotFound[] =
-        "HTTP/1.1 404 Not Found\r\n"
-        "Content-Type: text/plain\r\n"
-        "Connection: close\r\n"
-        "Content-Length: 9\r\n\r\n"
-        "Not Found";
-    std::vector<uint8_t> resp(kNotFound, kNotFound + sizeof(kNotFound) - 1u);
-    client.txBytes += resp.size();
-    client.txQueue.push_back(std::move(resp));
-    client.closeAfterTx = true;
+    AnswerLocked(client, PlainAnswer("404 Not Found", "Not Found"));
     return true;
+}
+
+void WebMk3::AnswerLocked(Client& client, const std::string& response) {
+    client.txBytes += response.size();
+    client.txQueue.emplace_back(response.begin(), response.end());
+    client.closeAfterTx = true;
 }
 
 bool WebMk3::ProcessWsFramesLocked(Client& client, std::vector<InputEvent>& parsedEvents) {

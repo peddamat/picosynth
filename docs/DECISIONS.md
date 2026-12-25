@@ -128,6 +128,12 @@ prevent it, and it can do damage.
   So a try-out never replaces a good save because the instrument was switched off.
 - **The card is taken out of the system only on the board** (`--require-mount`). Elsewhere it belongs to someone else.
 
+### The web page (decided overnight, 25 December 2026, not yet reviewed by the owner)
+
+- **The `Host` of a request is checked too, not only the `Origin`.** Otherwise a web site could point its own name at the
+  board's address, and its page would then have the "right" origin.
+- **Any IP address is accepted as `Host`**, because no foreign name is involved then, and the board's address may change.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
@@ -137,8 +143,6 @@ prevent it, and it can do damage.
   to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
 - **Replacing controller and sound card while the program runs.** An MK3 that was unplugged comes back without a restart
   (PR #62, tried on the MK3). Still missing: `--auto` chooses between MK3 and web page once, at the start.
-- **`WebMk3` has to check the `Origin` of a connection.** It accepts any now, so a web site open in the computer's browser
-  could control the groovebox, and with file access also reach the card.
 
 ## Architecture
 
