@@ -12,6 +12,7 @@ on:
         options:
           - host
           - peripheral
+          - otg
 
 permissions:
   contents: read

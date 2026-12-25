@@ -9,6 +9,7 @@ target_compile_options(bench_dsp PRIVATE -O3 -ffast-math -w
     "SHELL:-include cstddef -include cstdio")  # headers that older compilers pulled in by themselves
 target_link_libraries(bench_dsp PUBLIC monad_core)
 
-add_executable(boardtest main.cpp System.cpp AudioOut.cpp Mk3Test.cpp ${PROJECT_SOURCE_DIR}/src/hal/linux/Mk3Usb.cpp)
+add_executable(boardtest main.cpp System.cpp AudioOut.cpp Mk3Test.cpp RoleTest.cpp
+    ${PROJECT_SOURCE_DIR}/src/hal/linux/Mk3Usb.cpp)
 target_compile_options(boardtest PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall> $<$<COMPILE_LANGUAGE:C>:-w>)
 target_link_libraries(boardtest PRIVATE bench_dsp monad_linux_io tinyalsa_static)
