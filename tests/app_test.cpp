@@ -25,6 +25,7 @@
 #include "hal/Lights.h"
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
+#include "ui/SamplingView.h"
 #include "ui/ShiftPads.h"
 #include "ui/ShiftView.h"
 #include "ui/SnapshotView.h"
@@ -1994,6 +1995,15 @@ struct AppProbe {
         app->PublishPattern();
         app->KeepHistory(nullptr);
         app->PublishMacros();
+        if (s.overlay == Overlay::Sampling) {  // without a line input, ready, and with a take
+            app->sampling_.source = s.variant == 0 ? RecordSource::LineIn : RecordSource::Output;
+            app->ServiceSampling();
+            if (s.variant == 2) {
+                app->sampling_.frames = 4800;
+                app->TakeEnded();
+            }
+            app->ServiceSampling();
+        }
         if (s.overlay == Overlay::Missing) {  // two files that are not there, and in one variant two that look like them
             std::strcpy(app->sources_[0].file, "amen.wav");  // the track that the variant has its steps on
             std::strcpy(app->sources_[5].file, "rhodes.sf2");
@@ -2087,6 +2097,7 @@ struct AppProbe {
     static void TestShiftPage(const std::string& folder);
     static void TestBrain(const std::string& folder);
     static void TestArp(const std::string& folder);
+    static void TestSampling(const std::string& folder);
     // As if SHIFT had been down for so long.
     void WaitShift(int ms) {
         for (ButtonHold::Entry& e : app->shiftHold_.held) e.since -= std::chrono::milliseconds(ms);
@@ -2106,6 +2117,7 @@ struct AppProbe {
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
             a.pattern_.repeat.arp.on, int(a.pattern_.repeat.arp.order), a.pattern_.repeat.arp.octaves, a.pattern_.repeat.arp.hold,
+            int(a.sampling_.take), int(a.sampling_.source), int(a.sampling_.start), a.takeSaving_,
             a.brain_.on, a.brain_.leading, a.brain_.degree, a.brain_.cue,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
@@ -2772,6 +2784,123 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
     probe.Press(Button::Shift);
     probe.Press(Button::NavPush);
     CHECK(probe.app->model_.solo.load() == 0x01 && probe.app->model_.muted.load() == 0);
+}
+
+// Records what the groovebox plays, keeps it as a file and gets it onto a track.
+void monad::AppProbe::TestSampling(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const std::string samples = folder + "/sampling";
+    app.SetSampleFolder(samples);
+    app.loader_.Start();
+    float out[kAudioFrames * 2];
+    float loudest = 0.0f;
+    const auto play = [&](int blocks) {
+        for (int i = 0; i < blocks; ++i) {
+            App::AudioCallback(&app, out, kAudioFrames);
+            for (const float x : out) loudest = std::max(loudest, std::fabs(x));
+        }
+        app.ServiceEngineSwaps();
+        app.ServiceLoader();
+        app.ServiceSampling();
+    };
+    const SamplingState& r = app.sampling_;
+    const size_t usedBefore = app.samplePool_.Used();
+    probe.Press(Button::Sampling);
+    play(1);
+    CHECK(app.model_.overlay == int(Overlay::Sampling) && r.room == uint32_t(kMaxTakeSeconds * kSampleRate));
+    CHECK(r.inputFailed && !probe.Panel().canRecord, "there is no line input here");
+    probe.Press(Button::Rec);
+    CHECK(r.take == SamplingState::Take::None && !app.model_.rec);
+
+    // The output, from the first sound to the end of a bar.
+    probe.Turn(sampling::kFrom, 0.5f);
+    play(1);
+    CHECK(r.source == RecordSource::Output && probe.Panel().canRecord);
+    probe.Turn(sampling::kLength, 0.25f);
+    CHECK(TakeBars(r.length) == 1);
+    probe.Turn(sampling::kToTrack, 5.0f / 7.0f);
+    probe.Turn(sampling::kSlices, 3.0f / 15.0f);
+    CHECK(r.track == 5 && r.slices == 4);
+    probe.Press(Button::Rec);
+    play(20);
+    CHECK(r.take == SamplingState::Take::Waiting && r.frames == 0, "silence does not start it");
+    app.Handle({InputEvent::Type::NoteOn, 60, 1.0f});
+    play(20);
+    CHECK(r.take == SamplingState::Take::Recording && r.frames > 0);
+    probe.Press(Button::ViewSeq);  // it goes on under another page
+    const uint32_t bar = uint32_t(r.barFrames + 0.5f);
+    for (uint32_t i = 0; i < bar / kAudioFrames / 20 + 2; ++i) play(20);
+    CHECK(r.take == SamplingState::Take::Taken && r.frames == bar, "%u, not %u", unsigned(r.frames), unsigned(bar));
+    CHECK(probe.Panel().take == SamplingState::Take::Taken);
+    int top = 0;
+    for (int c = 0; c < kOverviewColumns; ++c) top = std::max({top, int(r.taken.high[c]), -int(r.taken.low[c])});
+    CHECK(std::abs(top - int(loudest * 127.0f)) <= 6, "%d and %f", top, double(loudest));
+
+    probe.Press(Button::Sampling);
+    probe.Turn(sampling::kSaveAs, -0.1f);
+    CHECK(r.mono);
+    probe.Press(Button::Action1);
+    CHECK(r.take == SamplingState::Take::Saving);
+    const auto until = [&](const char* what, auto done) {
+        for (int i = 0; i < 2000 && !done(); ++i) {
+            play(1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        CHECK(done(), "%s", what);
+    };
+    until("the file on the track", [&] { return app.trackFile_[5].sample && app.takeTrack_ < 0; });
+    const Sample& sample = *app.trackFile_[5].sample;
+    CHECK(sample.frames == bar && sample.channels == 1 && sample.sampleRate == uint32_t(kSampleRate));
+    CHECK(std::string(app.sources_[5].file) == "TAKES/take_001.wav", "%s", app.sources_[5].file);
+    CHECK(app.model_.engine[5] == uint8_t(EngineId::Sampler) && std::fabs(app.model_.params[5][2] - 3.0f / 15.0f) < 1e-4f);
+    CHECK(r.take == SamplingState::Take::None && r.number == 2);
+
+    // Dropped while it records. Then the page closes and gives its memory back.
+    until("memory for the next take", [&] { return r.room > 0 && app.takeRam_; });
+    probe.Turn(sampling::kStart, -1.0f);
+    CHECK(r.start == RecordStart::Now);
+    probe.Press(Button::Rec);
+    play(4);
+    CHECK(r.take == SamplingState::Take::Recording);
+    probe.Press(Button(int(Button::Action1) + 1));
+    play(2);
+    CHECK(r.take == SamplingState::Take::None && r.frames == 0);
+    probe.Press(Button::Action4);
+    play(2);
+    CHECK(app.model_.overlay == int(Overlay::None) && !app.takeRam_);
+    CHECK(app.samplePool_.Used() == usedBefore + sample.bytes, "%d", int(app.samplePool_.Used()));
+
+    // The line input, with a card that is pulled out.
+    struct FakeInput : AudioInput {
+        Callback callback = nullptr;
+        void* user = nullptr;
+        State state = State::Closed;
+        void Start(Callback c, void* u) override { callback = c, user = u, state = State::Running; }
+        void Stop() override { state = State::Closed; }
+        State Now() const override { return state; }
+    } input;
+    app.SetAudioInput(&input);
+    probe.Press(Button::Sampling);
+    probe.Turn(sampling::kFrom, -1.0f);
+    play(1);
+    CHECK(r.source == RecordSource::LineIn && input.state == AudioInput::State::Running && !r.inputFailed);
+    probe.Turn(sampling::kGain, 6.0f / float(kMaxRecordGain));
+    CHECK(r.gain == 6);
+    play(1);
+    probe.Press(Button::Rec);
+    float in[kAudioFrames * 2];
+    for (float& x : in) x = 0.25f;
+    for (int i = 0; i < 10; ++i) input.callback(input.user, in, kAudioFrames);
+    input.state = AudioInput::State::Failed;
+    play(1);
+    CHECK(r.take == SamplingState::Take::Taken && r.frames == 10 * kAudioFrames && r.inputFailed);
+    CHECK(std::abs(app.takeRam_->Data()[100] - 16345) < 40, "6 dB more: %d", app.takeRam_->Data()[100]);
+    probe.Press(Button(int(Button::Action1) + 1));
+    CHECK(r.take == SamplingState::Take::None);
+    app.SetAudioInput(nullptr);
+    app.inputOpen_ = false;
+    app.loader_.Stop();
 }
 
 // The notes of held pads together, and a chord that is strummed.
@@ -5085,6 +5214,7 @@ static void TestLights() {
     AppProbe::TestShiftPage(folder.u8string());
     AppProbe::TestBrain(folder.u8string());
     AppProbe::TestArp(folder.u8string());
+    AppProbe::TestSampling(folder.u8string());
     RemoveAll(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

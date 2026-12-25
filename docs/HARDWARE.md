@@ -259,3 +259,13 @@ verified against the owner's stock board. Our own image (`image/`) makes all of 
 - Luckfox Pico Mini schematic: https://files.luckfox.com/wiki/Luckfox-Pico/PDF/Luckfox-Pico-SCH/Luckfox%20Pico%20Mini.pdf
 - Luckfox USB host mode: https://wiki.luckfox.com/Luckfox-Pico/Luckfox-Pico-USB
 - Luckfox SDK: https://github.com/LuckfoxTECH/luckfox-pico
+
+## Line input of the MK3 (not tried yet)
+
+`AlsaInput` opens the capture side of the card with USB ID `17cc:1600`, else of the first card that has one, at 48 kHz. Nothing
+about this input was measured. To find out, in this order:
+
+1. `cat /proc/asound/card*/stream*` with the MK3 plugged in: number of channels, formats and rates below `Capture`.
+2. Does the `SAMPLING` page of `monad-pico --mk3` show the level of a signal at the line input?
+3. While a take from the line input runs and the screens move: does the playback stay free of dropouts, and does the take?
+   Screens, playback and capture share one USB 2.0 port.

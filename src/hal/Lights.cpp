@@ -98,6 +98,14 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Restart);
     light(Button::Stop);
     light(Button::Rec, s.rec, Light::kRed);
+    // SAMPLING records while other pages are open too. On its own page REC is about the take.
+    const bool taping = s.take == SamplingState::Take::Recording, waits = s.take == SamplingState::Take::Waiting;
+    light(Button::Sampling, s.overlay == Overlay::Sampling || taping || waits, taping || waits ? Light::kRed : Light::kWhite);
+    if (waits && !s.beat) l[Button::Sampling] = {};
+    if (s.overlay == Overlay::Sampling) {
+        light(Button::Rec, taping || waits, Light::kRed);
+        if (!s.canRecord || (waits && !s.beat)) l[Button::Rec] = {};
+    }
     light(Button::Auto, s.automation, Light::kRed);
     light(Button::Erase);
     light(Button::Tap, s.tapped);

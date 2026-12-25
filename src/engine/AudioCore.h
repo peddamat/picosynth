@@ -15,6 +15,7 @@
 #include "engine/EngineSlot.h"
 #include "engine/Limiter.h"
 #include "engine/Params.h"
+#include "engine/Recorder.h"
 #include "engine/Sequencer.h"
 #include "engine/StereoDelay.h"
 #include "engine/Throws.h"
@@ -130,6 +131,9 @@ public:
     uint32_t SwitchedId() const { return switchedId_.load(std::memory_order_acquire); }
     uint32_t SwitchedMuteId() const { return switchedMuteId_.load(std::memory_order_acquire); }  // of its mutes
 
+    // Records what this plays, or the line input. See Recorder.h for who may call what.
+    Recorder& Tape() { return tape_; }
+
     // UI thread only.
     const AudioSnapshot& ReadSnapshot() { return snapshot_.Read(); }
 
@@ -211,6 +215,7 @@ private:
     Sequencer seq_;
     Track tracks_[kNumTracks];
     Preview preview_;
+    Recorder tape_;
 
     // Input thread only: tracks which buffer is free and whether a swap is awaiting retirement.
     uint8_t spareBank_[kNumTracks] = {};

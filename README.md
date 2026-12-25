@@ -57,6 +57,8 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
+| `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |
+| `F10` | `NOTE REPEAT`. `Shift`+`F10`: as an arpeggio |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
@@ -79,6 +81,10 @@ soon as you use one of the functions.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
+`SAMPLING` (`F12`) records up to 30 seconds: from the line input, from the output of the groovebox, or from one track before
+the mixer. `REC` starts at once, with the next sound, or at the next bar, and ends by itself after a number of bars if one
+is set. `KEEP` writes the take to `TAKES` in the sample folder and loads it on the chosen track, cut into slices if you
+like. `DISCARD` drops it. The simulator uses the default input of the computer.
 The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV files,
 SoundFonts and DX7 voices separately and plays each one you stop at before you load it: the first 4 seconds of
 a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`

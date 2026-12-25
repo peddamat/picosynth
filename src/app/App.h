@@ -20,6 +20,7 @@
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
+#include "hal/AudioInput.h"
 #include "hal/Mk3Backend.h"
 #include "ui/Ui.h"
 
@@ -40,6 +41,7 @@ public:
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
     void SetDemoFolder(const std::string& utf8) { loader_.SetDemoFolder(utf8); }  // copied to the bundles, each once
+    void SetAudioInput(AudioInput* input) { audioInput_ = input; }  // for SAMPLING. Before Start, and it outlives this
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
@@ -169,6 +171,17 @@ private:
     bool PlainSound(int track) const;
     const SeqTrackPattern& PatternIn(int track, int slot) const;
     void KeepOverwritten(int track, int slot, const SeqTrackPattern& old);
+    // Sampling.cpp.
+    RecordSettings RecordNow() const;
+    void ToggleSamplingPage();
+    void RecordTake();
+    void KeepTake();
+    void DiscardTake();
+    void TakeEnded();
+    void SliceTake(int track, uint32_t serial);
+    void TurnSamplingKnob(int slot, float change);
+    void ServiceSampling();
+    static void LineInCallback(void* user, const float* stereo, size_t frames);
     // Arpeggio.cpp.
     void RepeatPadDown(int pad, float velocity);
     void RepeatPadUp(int pad);
@@ -267,6 +280,7 @@ private:
     float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
     void LoadSelectedFile(const char* name, bool downmix);
+    void LoadFileOnto(int track, const char* name, bool downmix);
     void SetBrowserType(int type);
     void HandleBrowserEncoder(int slot, float change);
     void SelectBrowserFile(int direction);
@@ -490,6 +504,16 @@ private:
     PreviewRequest preview_;
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
+    AudioInput* audioInput_ = nullptr;
+    bool inputOpen_ = false;
+    SamplingState sampling_;
+    Snapshot<SamplingState> uiSampling_;
+    std::shared_ptr<Sample> takeRam_;  // while the page is open or there is a take
+    bool takeSaving_ = false, takeDropped_ = false;
+    int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
+    uint32_t takeSerial_ = 0;
+    uint8_t takeSlices_ = 1;
+    float samplingKnobs_[kNumEncoders]{};
     int samplerTrack_ = -1;      // what sampler_ was last filled for
     const void* samplerShown_ = nullptr;
     AudioCore core_;

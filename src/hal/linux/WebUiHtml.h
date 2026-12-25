@@ -362,7 +362,7 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h40" data-btn="1"><span class="btn-t">ARRANGER</span></button>
           <button class="hw-btn h40" data-btn="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
-          <button class="hw-btn h40" data-btn="2"><span class="btn-t">SAMPLING</span></button>
+          <button class="hw-btn h40" data-btn="59"><span class="btn-t">SAMPLING</span></button>
           <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Octave down, or the previous 16 steps of a longer pattern (left arrow key)"><span class="btn-t">&lt;</span></button>
           <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Octave up, or the next 16 steps of a longer pattern (right arrow key)"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>

@@ -54,6 +54,7 @@ static void WritePpm(const std::string& path, const Framebuffer& fb) {
 static thread_local AudioSnapshot g_audio;
 static thread_local PatternState g_pattern;
 static thread_local SamplerState g_sampler;
+static thread_local SamplingState g_sampling;
 
 static UiState Default(int track) {
     UiState s;
@@ -66,6 +67,7 @@ static UiState Default(int track) {
     s.pattern = &g_pattern;
     s.audio = &g_audio;
     s.sampler = &g_sampler;
+    s.sampling = &g_sampling;
     return s;
 }
 
@@ -157,6 +159,36 @@ static void ChangeSnapshot(UiState& s, Random& random) {
 }
 
 // stay: always this page. Otherwise each page is there too rarely to find everything.
+// One thing at a time, so that a key which lacks it is found.
+template <typename Random>
+static void ChangeSampling(Random& random) {
+    SamplingState& r = g_sampling;
+    switch (random(16)) {
+        case 0: r.source = RecordSource(random(int(RecordSource::Count))); break;
+        case 1: r.start = RecordStart(random(int(RecordStart::Count))); break;
+        case 2: r.gain = int8_t(random(kMaxRecordGain + 1)); break;
+        case 3: r.level = int8_t(kQuietestStart + random(kLoudestStart - kQuietestStart + 1)); break;
+        case 4: r.length = uint8_t(random(kTakeLengths)); break;
+        case 5: r.track = uint8_t(random(kNumTracks)); break;
+        case 6: r.slices = uint8_t(1 + random(16)); break;
+        case 7: r.mono = !r.mono; break;
+        case 8: r.take = SamplingState::Take(random(5)); break;
+        case 9: r.inputFailed = !r.inputFailed; break;
+        case 10: r.frames = uint32_t(random(30000)) * 48u; break;
+        case 11: r.room = random(4) ? uint32_t(random(30000)) * 48u : 0; break;
+        case 12: r.peak[random(2)] = uint8_t(random(101)); break;
+        case 13: std::snprintf(r.message, sizeof r.message, "%s", random(2) ? "SAVED, TRACK 5" : ""); break;
+        case 14: r.poolUsed = uint32_t(random(29)) << 20, r.poolLimit = 28u << 20; break;
+        default:
+            r.columns = random(kOverviewColumns + 1);
+            for (SampleOverview* o : {&r.live, &r.taken}) {
+                const int c = random(kOverviewColumns);
+                o->low[c] = int8_t(-random(128)), o->high[c] = int8_t(random(128));
+            }
+            break;
+    }
+}
+
 static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
     const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
@@ -180,6 +212,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
             if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
             if (stay == Overlay::Missing && random(3) == 0) ChangeMissing(random);
+            if (stay == Overlay::Sampling && random(2) == 0) ChangeSampling(random);
             if (stay == Overlay::None && random(20) == 0) ChangeMissing(random);
             if (stay == Overlay::Automation && random(3) == 0) {  // one lock, on a page that may be shown
                 SeqStep& st = g_pattern.tracks[s.track].steps[s.seqPage * kPageSteps + random(kPageSteps)];
@@ -763,6 +796,23 @@ static void WritePictures(const std::string& folder) {
         CHECK(ui.Render(a, panel));
         WritePpm(folder + "/arp_left.ppm", panel.screens[0]);
         WritePpm(folder + "/arp_right.ppm", panel.screens[1]);
+        // As in sampling.png: while it records, and with the take.
+        SamplingState& r = g_sampling;
+        r = {};
+        a.track = 4, a.overlay = Overlay::Sampling;
+        r.track = 4, r.gain = 6, r.level = -24, r.length = 3, r.slices = 4, r.mono = true, r.columns = 300;
+        r.room = 30 * 48000, r.poolUsed = 9856614, r.poolLimit = 28 << 20, r.peak[0] = 74, r.peak[1] = 66;
+        r.take = SamplingState::Take::Recording;
+        for (int c = 0; c < kOverviewColumns; ++c) {
+            const float v = std::exp(-float(c % 112) * 0.05f) * (0.6f + 0.4f * std::sin(float(c * 7)));
+            r.live.high[c] = r.taken.high[c] = int8_t(v * 110.0f), r.live.low[c] = r.taken.low[c] = int8_t(-v * 100.0f);
+        }
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/sampling_left.ppm", panel.screens[0]);
+        r.take = SamplingState::Take::Taken, r.frames = 368640, r.barFrames = 92160.0f;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/sampling_take_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/sampling_right.ppm", panel.screens[1]);
     }
 
     // As in missing.png, then eight files and no similar name.
@@ -1075,13 +1125,14 @@ int main(int argc, char** argv) {
     TestTouchedTitle();
     TestCost();
     TestMissingTitle();
-    std::thread random[16];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[16] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    std::thread random[17];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[17] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
-                                          Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::None};
+                                          Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
+                                          Overlay::None};
     // The last one has the Shift page.
-    for (unsigned i = 0; i < 16; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 15);
+    for (unsigned i = 0; i < 17; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

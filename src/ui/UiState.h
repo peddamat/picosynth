@@ -10,6 +10,7 @@
 #include "engine/Throws.h"
 #include "ui/DeviceState.h"
 #include "ui/SamplerState.h"
+#include "ui/SamplingState.h"
 #include "ui/SnapshotState.h"
 
 namespace monad {
@@ -24,8 +25,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                NoCard = 18,  // a message, see ui/MessageView.h
                                Settings = 19,
                                Goodbye = 20,  // a message too, the last one
-                               Arpeggio };
-constexpr int kNumOverlays = int(Overlay::Arpeggio) + 1;
+                               Arpeggio, Sampling };
+constexpr int kNumOverlays = int(Overlay::Sampling) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -49,6 +50,7 @@ enum class Action : uint8_t {
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
     TestTone, DefaultSettings, ShutDown, CloseSettings,
+    KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
     Count
 };
@@ -148,6 +150,7 @@ struct UiState {
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const SamplerState* sampler = nullptr;
+    const SamplingState* sampling = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
 

@@ -1104,6 +1104,69 @@ static void TestFollow() {
     CHECK((played[1] == std::vector<int>{48, -48, 53, -53}));
 }
 
+static void TestRecorder() {
+    // The output, exactly as it leaves.
+    {
+        Core c = std::make_unique<AudioCore>();
+        std::vector<int16_t> tape(2 * 4800);
+        RecordSettings s;
+        s.source = RecordSource::Output;
+        Render(*c, kAudioFrames);
+        CHECK(c->Tape().Arm(s, tape.data(), 4800) && !c->Tape().Arm(s, tape.data(), 4800), "one at a time");
+        Note(*c, 0, 48, true, 1.0f);
+        std::vector<float> out(2 * 6400);
+        c->Process(out.data(), 6400);
+        CHECK(c->Tape().Now() == Recorder::State::Done && c->Tape().Frames() == 4800);
+        for (size_t i = 0; i < tape.size(); ++i)
+            CHECK(std::abs(int(tape[i]) - int(out[i] * 32767.0f)) <= 1, "%d is %d, not %f", int(i), tape[i], double(out[i]));
+    }
+    // One track, from the start of a bar.
+    {
+        Core c = std::make_unique<AudioCore>();
+        PatternState pat;
+        pat.bpm = 120.0f;
+        for (int t : {0, 1}) pat.tracks[t].steps[t * 4].active = true;
+        pat.playing = true;
+        c->SetPattern(pat);
+        Render(*c, 6000);
+        std::vector<int16_t> tape(2 * 96000);
+        RecordSettings s;
+        s.source = RecordSource::Track;
+        s.track = 1;
+        s.start = RecordStart::AtBar;
+        CHECK(c->Tape().Arm(s, tape.data(), 96000));
+        Render(*c, 48000);
+        CHECK(c->Tape().Now() == Recorder::State::Waiting);
+        Render(*c, 96000);
+        c->Tape().Finish();
+        Render(*c, kAudioFrames);
+        CHECK(c->Tape().Now() == Recorder::State::Done);
+        const int frames = int(c->Tape().Frames());
+        CHECK(std::abs(frames - (6000 + 48000 + 96000 - 96000)) <= 2 * int(kAudioFrames), "%d", frames);
+        int before = 0, after = 0;  // track 2 plays on the fifth step, 24000 frames later. Track 1 is not in it
+        for (int i = 0; i < 2 * 30000; ++i) (i < 2 * 23900 ? before : after) = std::max(i < 2 * 23900 ? before : after, std::abs(int(tape[size_t(i)])));
+        CHECK(after > 1000 && before < after / 50, "%d %d", before, after);
+    }
+    // At a level, with what was just before it.
+    {
+        Recorder rec;
+        std::vector<int16_t> tape(2 * 1000);
+        RecordSettings s;
+        s.start = RecordStart::AtLevel;
+        s.threshold = 0.5f;
+        CHECK(rec.Arm(s, tape.data(), 1000));
+        float in[2 * 512] = {};
+        for (int i = 0; i < 512; ++i) in[2 * i] = in[2 * i + 1] = i < 300 ? 0.1f : 0.6f;
+        rec.Write(RecordSource::Output, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Waiting && rec.Peak(0) == 0.0f, "another source");
+        rec.Write(RecordSource::LineIn, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Recording && rec.Frames() == 240 + 212, "%d", int(rec.Frames()));
+        CHECK(std::abs(tape[0] - 3276) < 3 && std::abs(tape[2 * 240] - 19660) < 3 && rec.Peak(1) > 0.59f);
+        for (int i = 0; i < 2; ++i) rec.Write(RecordSource::LineIn, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Done && rec.Frames() == 1000, "it stops when it is full");
+    }
+}
+
 static void TestArp() {
     const uint8_t held[3] = {60, 67, 64};
     const auto notes = [&](ArpOrder order, int octaves, int count) {
@@ -2297,6 +2360,7 @@ int main() {
     TestHarmony();
     TestFollow();
     TestArp();
+    TestRecorder();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();
