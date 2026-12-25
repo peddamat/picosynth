@@ -3367,18 +3367,26 @@ static void TestNames() {
     mk3.Tap(Button::Mute);
     waitFor("unmuted", [&] { return mk3.muted == 0; });
     waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    // Windows does not replace a file that is open, so waiting must not read what is being saved.
+    const auto written = fs::last_write_time(folder / "BD.monad");
     key(1);
-    waitFor("saved under its new name", [&] { return textOf(folder / "BD.monad") != first; });
+    waitFor("saved under its new name", [&] {
+        std::error_code error;
+        const auto now = fs::last_write_time(folder / "BD.monad", error);
+        return !error && now != written;
+    });
     CHECK(!fs::exists(folder / "PROJECT_001.monad"));
 
     waitFor("SAVE AS NEW", [&] { return mk3.key[1] == ActionKey::Ready; });
     settle();
+    CHECK(textOf(folder / "BD.monad") != first);
     shift(true);
     key(1);
     shift(false);
-    waitFor("a second one", [&] { return textOf(folder / ".last") == "PROJECT_001.monad"; });
-    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    waitFor("a second one", [&] { return fs::exists(folder / "PROJECT_001.monad"); });
     settle();
+    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    CHECK(textOf(folder / ".last") == "PROJECT_001.monad");
 
     renameToBd();  // a name that exists: the page stays, and nothing changes
     settle();
