@@ -44,18 +44,16 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             break;
         case Held::Duplicate:
             light(Button::Duplicate);
-            light(Button::Variation);                             // mixes two patterns
-            light(Button::PageNext, s.seqLength * 2 <= kSeqSteps);  // doubles the pattern
+            light(Button::Variation);  // mixes two patterns
             break;
         case Held::Perform: light(Button::StripPerform); break;
         case Held::Shift:
             light(Button::Shift);
-            light(Button::Erase);
+            light(Button::Duplicate, s.seqLength * 2 <= kSeqSteps);  // doubles the pattern
             light(Button::StripPerform);
             light(Button::File);
             light(Button::Macro);
             light(Button::Browser, s.canPreview);
-            light(Button::Variation, s.canUndo);
             light(Button::PagePrev, s.octave > 0);
             light(Button::PageNext, s.octave < 7);
             for (int k = 0; k < kActionKeys && s.shiftKeys; ++k)
@@ -167,7 +165,7 @@ Light Pad(const PanelState& s, Held held, int pad) {
 
     const bool pattern = s.overlay == Overlay::Pattern, step = s.padMode == PadMode::Step;
     const bool chooses = pattern && pad < (s.patternFocus == 0 ? kPatternSlots : kNumScenes);
-    if (held == Held::Shift) return {};  // it does nothing with a pad
+    if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
     if (chooses) return SlotPad(s, pad);
     if (step) return pattern ? Light{} : StepPad(s, pad);
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};

@@ -288,6 +288,9 @@ h1 span{color:#64748b}
 .pad.led-white.step-sel{outline-color:#0f172a}
 .pad.step-dim{opacity:.42}
 .pad-main{font-size:10.5px;font-weight:700;letter-spacing:.04em;pointer-events:none;text-align:left}
+.pad-word{position:absolute;right:9px;top:8px;font-size:7.5px;color:#6b7280;pointer-events:none}
+.pad.led-on .pad-word{color:rgba(255,255,255,.7)}
+.pad.led-on.led-white .pad-word{color:#334155}
 .pad-sub{font-size:9px;color:#94a3b8;pointer-events:none;align-self:flex-end}
 .hints{
   margin-top:8px;font-size:10px;color:#64748b;padding:0 4px;
@@ -425,13 +428,13 @@ body.learning .chassis{cursor:crosshair}
             <div></div>
           </div>
           <div class="stack-col">
-            <button class="hw-btn h36" id="b-vol" data-btn="35"><span class="btn-t">VOLUME</span><span class="btn-s">[Master]</span></button>
-            <button class="hw-btn h36" id="b-swing" data-btn="34"><span class="btn-t">SWING</span><span class="btn-s">[Groove]</span></button>
-            <button class="hw-btn h36" id="b-tempo" data-btn="33"><span class="btn-t">TEMPO</span><span class="btn-s">[BPM]</span></button>
+            <button class="hw-btn h36" id="b-vol" data-btn="35"><span class="btn-t">VOLUME</span><span class="btn-s">[Velocity]</span></button>
+            <button class="hw-btn h36" id="b-swing" data-btn="34"><span class="btn-t">SWING</span><span class="btn-s">[Position]</span></button>
+            <button class="hw-btn h36" id="b-tempo" data-btn="33"><span class="btn-t">TEMPO</span><span class="btn-s">[Tune]</span></button>
           </div>
           <div class="stack-col">
-            <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Ratchet</span></button>
-            <button class="hw-btn h36" id="b-lock" data-btn="47"><span class="btn-t">LOCK</span><span class="btn-s">Snap/Revert</span></button>
+            <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Arp</span></button>
+            <button class="hw-btn h36" id="b-lock" data-btn="47"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
           </div>
         </div>
 
@@ -439,7 +442,7 @@ body.learning .chassis{cursor:crosshair}
           <div class="grid4">
             <button class="strip-btn" data-btn="37"><span class="btn-t">PITCH</span></button>
             <button class="strip-btn" data-btn="38"><span class="btn-t">MOD</span></button>
-            <button class="strip-btn" id="b-perform" data-hold-btn="39" title="Tap: strip moves all filters. Hold (or key Q): pads play effects. SHIFT + PERFORM keeps them on the pads"><span class="btn-t">PERFORM</span><span class="btn-s">Hold: FX</span></button>
+            <button class="strip-btn" id="b-perform" data-hold-btn="39" title="Tap: strip moves all filters. Hold (or key Q): pads play effects. SHIFT + PERFORM keeps them on the pads"><span class="btn-t">PERFORM</span><span class="btn-s">FX Select</span></button>
             <button class="strip-btn" data-btn="40"><span class="btn-t">NOTES</span></button>
           </div>
           <div class="smart-leds" id="smart-leds"></div>
@@ -456,24 +459,24 @@ body.learning .chassis{cursor:crosshair}
 
         <div class="t-grid">
           <button class="hw-btn h36" id="t-restart" data-btn="27"><span class="btn-t">RESTART</span><span class="btn-s">Loop</span></button>
-          <button class="hw-btn h36" id="t-erase" data-hold-btn="30"><span class="btn-t">ERASE</span><span class="btn-s">Hold+Pad</span></button>
-          <button class="hw-btn h36" id="t-tap" data-btn="31"><span class="btn-t">TAP</span><span class="btn-s">Tempo</span></button>
+          <button class="hw-btn h36" id="t-erase" data-hold-btn="30"><span class="btn-t">ERASE</span><span class="btn-s">Replace</span></button>
+          <button class="hw-btn h36" id="t-tap" data-btn="31"><span class="btn-t">TAP</span><span class="btn-s">Metro</span></button>
           <button class="hw-btn h36" id="t-follow" data-btn="32"><span class="btn-t">FOLLOW</span><span class="btn-s">Grid</span></button>
           <button class="hw-btn h44" id="t-play" data-btn="14" data-led="#22c55e"><span class="btn-t t-play">&#9658; PLAY</span></button>
-          <button class="hw-btn h44" id="t-rec" data-btn="29"><span class="btn-t t-rec">&#9679; REC</span><span class="btn-s">Quant</span></button>
-          <button class="hw-btn h44" id="t-stop" data-btn="28"><span class="btn-t t-stop">&#9632; STOP</span><span class="btn-s">x2 Panic</span></button>
-          <button class="hw-btn h44" id="t-shift" data-light="26" title="Hold Shift for fine 0.2x / Erase Track / Cond & Ratchet"><span class="shift-badge">SHIFT</span><span class="btn-s">Hold / 0.2x</span></button>
+          <button class="hw-btn h44" id="t-rec" data-btn="29"><span class="btn-t t-rec">&#9679; REC</span><span class="btn-s">Count-In</span></button>
+          <button class="hw-btn h44" id="t-stop" data-btn="28"><span class="btn-t t-stop">&#9632; STOP</span></button>
+          <button class="hw-btn h44" id="t-shift" data-light="26" title="Hold for the small words on buttons and pads. Knobs turn in fine steps"><span class="shift-badge">SHIFT</span></button>
         </div>
       </div>
 
       <div class="center-col">
         <button class="hw-btn h36" id="c-fvel" data-btn="20"><span class="btn-t">FIXED VEL</span><span class="btn-s">16 Vel</span></button>
         <button class="hw-btn h36" id="c-scene" data-btn="41"><span class="btn-t">SCENE</span><span class="btn-s">Section</span></button>
-        <button class="hw-btn h36" id="c-pat" data-btn="42"><span class="btn-t">PATTERN</span><span class="btn-s">Slots</span></button>
-        <button class="hw-btn h36" id="c-events" data-btn="43"><span class="btn-t">EVENTS</span><span class="btn-s">P-Lock</span></button>
-        <button class="hw-btn h36" id="c-var" data-btn="44"><span class="btn-t">VARIATION</span><span class="btn-s">Mutate</span></button>
-        <button class="hw-btn h36" id="c-dup" data-hold-btn="45"><span class="btn-t">DUPLICATE</span><span class="btn-s">Hold+Pad</span></button>
-        <button class="hw-btn h36" id="c-sel" data-btn="46"><span class="btn-t">SELECT</span><span class="btn-s">Chain</span></button>
+        <button class="hw-btn h36" id="c-pat" data-btn="42"><span class="btn-t">PATTERN</span></button>
+        <button class="hw-btn h36" id="c-events" data-btn="43"><span class="btn-t">EVENTS</span></button>
+        <button class="hw-btn h36" id="c-var" data-btn="44"><span class="btn-t">VARIATION</span><span class="btn-s">Navigate</span></button>
+        <button class="hw-btn h36" id="c-dup" data-hold-btn="45"><span class="btn-t">DUPLICATE</span><span class="btn-s">Double</span></button>
+        <button class="hw-btn h36" id="c-sel" data-btn="46"><span class="btn-t">SELECT</span></button>
         <button class="hw-btn h36" id="c-solo" data-btn="15"><span class="btn-t">SOLO</span></button>
         <button class="hw-btn h36" id="c-mute" data-btn="4"><span class="btn-t">MUTE</span><span class="btn-s">Choke</span></button>
       </div>
@@ -492,7 +495,7 @@ body.learning .chassis{cursor:crosshair}
 
   <div class="hints mono">
     <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | I: Step | Z/X: Oct | Q (hold): Perform | R: Auto | C (hold): Erase | Tab: Redraws</span>
-    <span>Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
+    <span>Ctrl+Z/Y: Undo/Redo | Ctrl+C/V: Copy/Paste | Ctrl+Arrows: Move | Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
   </div>
 </main>
 
@@ -751,13 +754,17 @@ for (let i = 0; i < 8; i++) {
 
 // --- 16 Performance Pads (0..3 bottom -> 12..15 top) ---
 const padGrid = document.getElementById('pads');
+// As on the MK3, for SHIFT + pad. web_test compares them with ShiftPadOf in ShiftPads.cpp.
+const PAD_WORDS = ['Undo', 'Redo', 'Step Undo', 'Step Redo', 'Quantize', 'Quantize 50%', 'Nudge <', 'Nudge >',
+  'Clear', 'Clear Auto', 'Copy', 'Paste', 'Semitone -', 'Semitone +', 'Octave -', 'Octave +'];
 const padEls = [];
 for (let row = 0; row < 4; row++) {
   for (let col = 0; col < 4; col++) {
     const idx = (3 - row) * 4 + col;
     const p = document.createElement('button');
     p.className = 'pad mono';
-    p.innerHTML = '<span class="pad-main"></span><span class="pad-sub"></span>';
+    p.innerHTML = '<span class="pad-main"></span><span class="pad-word"></span><span class="pad-sub"></span>';
+    p.querySelector('.pad-word').textContent = PAD_WORDS[idx];
     padGrid.appendChild(p);
     p.dataset.midi = 'pad:' + idx;
     padEls[idx] = { el: p, main: p.querySelector('.pad-main'), sub: p.querySelector('.pad-sub') };
@@ -907,8 +914,23 @@ function renderPanel() {
 }
 
 // --- Keyboard Shortcuts ---
+// Ctrl + key: SHIFT + pad, as in the simulator (SdlMk3::HandleShiftPadKey). With the Shift key the second one.
+const PAD_KEYS = { z: [0, 1], y: [1, 1], ArrowLeft: [6, 6], ArrowRight: [7, 7], Delete: [8, 9], Backspace: [8, 9],
+  c: [10, 10], v: [11, 11], ArrowDown: [12, 14], ArrowUp: [13, 15] };
 window.addEventListener('keydown', e => {
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.ctrlKey && !e.altKey && !e.metaKey) {
+    const pads = PAD_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!pads) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    const pad = pads[e.shiftKey ? 1 : 0], held = e.shiftKey || fineLock;
+    if (!held) send('b:26:1');
+    send('ph:' + pad + ':1');
+    send('ph:' + pad + ':0');
+    if (!held) send('b:26:0');
+    return;
+  }
+  if (e.altKey || e.metaKey) return;
   if (e.key === 'Shift') { if (!e.repeat) send('b:26:1'); return; }
   if (e.key === 'Tab') { e.preventDefault(); toggleDirty(); return; }
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) send('b:14:1'); return; }

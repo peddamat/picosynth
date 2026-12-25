@@ -801,15 +801,12 @@ void TestButtonLights() {
     check(s, {39, 8, 30}, {31}, {7, 42, 17, 47, 45, 1});
     s.eraseHeld = false;
     s.shiftHeld = true;
-    check(s, {45, 39, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 55, 30, 31, 59});
-    s.canUndo = true;
-    check(s, {54}, {}, {});
+    check(s, {45, 55, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 39, 30, 31, 59});
+    s.seqLength = 33;
+    check(s, {}, {}, {55});  // too long to be doubled
     s.shiftHeld = false;
     s.dupHeld = true;
-    s.seqLength = 32;
-    check(s, {55, 54, 8, 30}, {31}, {7, 42, 39});
-    s.seqLength = 33;
-    check(s, {55, 54}, {}, {8});  // too long to be doubled
+    check(s, {55, 54, 30}, {31}, {7, 8, 42, 39});
 }
 
 }  // namespace

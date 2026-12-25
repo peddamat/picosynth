@@ -1,5 +1,7 @@
 #include "check.h"
 #include "hal/linux/WebMk3.h"
+#include "hal/linux/WebUiHtml.h"
+#include "ui/ShiftPads.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -168,6 +170,12 @@ int main() {
     wsRxBuf.erase(wsRxBuf.begin(), wsRxBuf.begin() + ptrdiff_t(hdrEnd));
     CHECK(wsHdr.find("101") != std::string::npos);
     CHECK(wsHdr.find("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+
+    // The page prints the same words on the pads as the table with their functions.
+    std::string words = "const PAD_WORDS = [";
+    for (int pad = 0; pad < 16; ++pad)
+        words += (pad == 0 ? "'" : pad == 8 ? ",\n  '" : ", '") + std::string(ShiftPadOf(pad).printed) + "'";
+    CHECK(std::string(kWebUiHtml).find(words + "];") != std::string::npos, "%s", words.c_str());
 
     // 5. Blit 8x4 test rect on screen 1 + ShowPanel, verify both WS frames arrive.
     uint16_t pixels[8 * 4];

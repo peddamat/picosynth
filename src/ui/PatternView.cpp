@@ -53,7 +53,7 @@ static Knob SceneKnobOf(const UiState& s, int slot) {
 
 Knob KnobOf(const UiState& s, int slot) {
     if (s.patternFocus == 1) return SceneKnobOf(s, slot);
-    static constexpr int steps[kNumEncoders] = {kPatternSlots, kSeqSteps, 0, 2, kNumScenes, int(QuantizeMode::Count), kPatternSlots, 0};
+    static constexpr int steps[kNumEncoders] = {kPatternSlots, kSeqSteps, 0, 0, kNumScenes, int(QuantizeMode::Count), kPatternSlots, 0};
     const PatternState& pat = PatternOf(s);
     Knob k = MakeKnob(PatternOverlayParamName(slot),
                       PatternOverlayEncoderValue(slot, pat, s.bank, s.track, Selected(s)), steps[slot]);

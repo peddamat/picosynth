@@ -281,7 +281,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   steps. The key blinks, and the same key again means yes. Any other button, pad or knob means no. Notes from a MIDI
   keyboard and `SHIFT` do not count, and there is no time limit, because a blinking key cannot be overlooked.
 - **`MIX` left `SHIFT` + `DUPLICATE`**, which becomes `DOUBLE` in 11d. That one replaced a pattern without asking, and
-  did nothing if the target was the current pattern. Now that works, and `SHIFT` + `VARIATION` undoes it.
+  did nothing if the target was the current pattern. Now that works, and `SHIFT` + pad 1 undoes it.
 - **`DUPLICATE` no longer makes a bundle.** On the `FILE` page it now does the same as everywhere else.
 
 ## Step page (Milestone 11c, 24 December 2026)
@@ -301,10 +301,35 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   `STEP` also ends it, because the pads are for the steps again.
 - **On the page that stays open, step pads turn into note pads**, in the mode used before `STEP`. The pad with the step's
   note is bright. Its lights follow, so `STEP` is not lit then. In `CHORDS` the step gets the first note.
-- **`PASTE` and `CLEAR` do not ask**, because `SHIFT` + `VARIATION` undoes them.
+- **`PASTE` and `CLEAR` do not ask**, because `SHIFT` + pad 1 undoes them.
 - **Repeats are drawn inside one step**, unlike in the drawing. That is how they sound: the note length can only make
   them shorter.
 - **A click on a step on the screen still switches it at once.** A mouse has no second hand to turn a knob with.
+
+## Printed words (Milestone 11d, 24 December 2026)
+
+- **`SHIFT` + a button or pad does what is printed on it, or nothing.** So `SHIFT` + `VARIATION` (printed: Navigate) no
+  longer undoes, and `SHIFT` + `ERASE` (Replace) no longer clears the pattern. Pads 1 and 9 do that. It works on every
+  page and in every pad mode. `PERFORM`, `ERASE` and `DUPLICATE` come first if they are held too.
+- **One table has the words and functions of the pads** (`src/ui/ShiftPads.cpp`). `App` and the lights use it, and
+  `web_test` compares it with the words on the web page. A pad is lit if it would change something now. To find that out,
+  the edit is tried on a copy, so light and function cannot disagree.
+- **Undo covers every change to a pattern.** A single step that was hit by mistake is the most common one. With only the
+  large edits, undo would also have thrown away the steps entered since then.
+- **Nothing that edits a pattern has to know about undo.** `App::KeepHistory` compares the patterns after each event, and
+  so also finds what a later feature changes. It only compares after `PublishPattern`.
+- **A knob turn is one change**, until it rests for a second. So is everything recorded with `REC` or `AUTO` until that
+  is turned off or the sequencer stops. 16 changes are kept for each track, about 18 KB. Projects do not store them.
+- **The `UNDO` knob on the `PATTERN` page goes through the history**, left to undo and right to redo. Before, any turn
+  undid.
+- **`Clear` leaves the locks, `Clear Auto` leaves the notes.** They are two words on the MK3. A lock on a step without a note
+  still moves its knob.
+- **Transposing moves all notes or none.** At the end of the MIDI range, some notes would otherwise stop and change the
+  melody. Steps that are off keep their note. On a drum track it changes the drums, because their notes are the drums.
+- **`Nudge` moves whole steps**, with their locks and lengths. The first and last step join. A Euclidean pattern keeps
+  its knobs, because `ROTATE` moves along.
+- **`Copy` takes a pattern to any track or slot.** On the Step page it takes the step, like the key there. `Clear` is about
+  the pattern there too, because the key `CLEAR` already does the step.
 
 ## Long notes (Milestone 9a)
 
@@ -341,8 +366,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
   buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
-- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it. Copying
-  another pattern into the slot drops it.
+- **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it, unless
+  another pattern of the track was changed meanwhile. Copying another pattern into the slot drops it.
 
 ## Storing scenes (Milestone 3d)
 

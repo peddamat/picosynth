@@ -209,7 +209,8 @@ static void TestRandom(unsigned seed, Overlay stay) {
                     s.bank.songChain = !s.bank.songChain;
                     s.bank.dupTarget = uint8_t(random(kPatternSlots));
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
-                    s.bank.hasUndo = !s.bank.hasUndo;
+                    s.bank.undoCount = uint8_t(random(2) * random(17));
+                    s.bank.redoCount = uint8_t(random(2) * random(17));
                     s.bank.sceneFilledMask = uint8_t(random(256));
                     s.bank.sceneInSong = uint8_t(random(256));
                     s.bank.editScene = uint8_t(random(kNumScenes));

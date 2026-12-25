@@ -10,6 +10,7 @@
 #include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
 #include "ui/BrowserView.h"
+#include "ui/ShiftPads.h"
 
 namespace monad {
 
@@ -42,8 +43,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
             patternBank_[t][s] = SeqTrackPattern{};
         }
         patternBank_[t][0] = pattern_.tracks[t];
-        undoPattern_[t] = pattern_.tracks[t];
-        hasUndo_[t] = false;
+        seen_[t] = pattern_.tracks[t];
         bank_.activePat[t] = 0;
         bank_.queuedPat[t] = -1;
         bank_.filledMask[t] = TrackPatternHasSteps(pattern_.tracks[t]) ? 0x01u : 0x00u;
@@ -88,7 +88,10 @@ void App::PublishBrain() {
 
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
-    bank_.hasUndo = CanUndo(track);
+    const PatternHistory* const history = HistoryOf(track);
+    bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
+    bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
+    bank_.canPaste = patternCopied_ && !SamePattern(patternClipboard_, pattern_.tracks[track]);
     bank_.sceneFilledMask = bank_.sceneInSong = 0;
     for (int i = 0; i < kNumScenes; ++i) {
         const SceneSlot& scene = scenes_[i];
@@ -124,22 +127,95 @@ void App::SyncActiveTrackToBank(int track) {
         bank_.filledMask[track] &= uint8_t(~bit);
 }
 
-void App::KeepForUndo(int track, const SeqTrackPattern& before) {
-    undoPattern_[track] = before;
-    undoSlot_[track] = bank_.activePat[track] & 3u;
-    hasUndo_[track] = true;
+PatternHistory* App::HistoryOf(int track) {
+    return history_[track].slot == (bank_.activePat[track] & 3) ? &history_[track] : nullptr;
 }
 
-void App::Undo(int track) {
-    if (!CanUndo(track)) return;
-    pattern_.tracks[track] = undoPattern_[track];
-    hasUndo_[track] = false;
+// After every event and every round of the input loop: finds what has changed in the patterns, whatever did it. So
+// nothing that edits a pattern has to know about UNDO. event: the cause, null if it was recorded AUTO.
+void App::KeepHistory(const InputEvent* event) {
+    const auto relaxed = std::memory_order_relaxed;
+    const bool automation = model_.automation.load(relaxed) && pattern_.playing;
+    const bool recording = model_.rec.load(relaxed) && pattern_.playing;
+    if (!automation && !recording)
+        for (PatternHistory& history : history_) history.EndRecording();
+    if (pattern_.revision == seenRevision_) return;
+    seenRevision_ = pattern_.revision;
+
+    uint32_t gesture = PatternHistory::kNoGesture;
+    if (!event || (event->type == InputEvent::Type::EncoderTurn && automation)) {
+        gesture = PatternHistory::kRecording;
+    } else if (event->type == InputEvent::Type::EncoderTurn) {
+        const int track = model_.track.load(relaxed);
+        gesture = 1u << 31 | uint32_t(model_.selectedStep[track].load(relaxed)) << 16 |
+                  uint32_t(model_.overlay.load(relaxed)) << 8 | uint32_t(model_.view.load(relaxed)) << 4 | event->index;
+    } else if (event->type == InputEvent::Type::PadHit && recording && !shiftHeld_ && !eraseHeld_ && !dupHeld_ &&
+               PadModeNow() != PadMode::Step) {
+        gesture = PatternHistory::kRecording;
+    }
+
+    bool added = false;
+    for (int t = 0; t < kNumTracks; ++t) {
+        const bool other = pattern_.source[t] != seenSource_[t];  // another pattern, not a change to this one
+        if (!other && SamePattern(seen_[t], pattern_.tracks[t])) continue;
+        seenSource_[t] = pattern_.source[t];
+        if (!other) {
+            const uint8_t slot = bank_.activePat[t] & 3u;
+            if (history_[t].slot != slot) history_[t].Clear();
+            history_[t].slot = slot;
+            history_[t].Add(seen_[t], gesture, Clock::now());
+            added = true;
+        }
+        seen_[t] = pattern_.tracks[t];
+    }
+    if (added) PublishBank();
+}
+
+void App::Undo(int track, bool redo) {
+    PatternHistory* const history = HistoryOf(track);
+    if (!history || !(redo ? history->Redo(pattern_.tracks[track]) : history->Undo(pattern_.tracks[track]))) return;
+    seen_[track] = pattern_.tracks[track];
     PublishPattern();
+}
+
+// The words printed on the pads. The lights of the pads come from WorkingShiftPads.
+void App::ShiftPadHit(int pad) {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    const bool step = Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Step;
+    SeqTrackPattern& pattern = pattern_.tracks[track];
+    switch (const PadEdit edit = ShiftPadOf(pad).edit) {
+        case PadEdit::None: break;
+        case PadEdit::Undo: Undo(track); break;
+        case PadEdit::Redo: Undo(track, true); break;
+        case PadEdit::Copy:
+            if (step) {
+                RunAction(Action::CopyStep);
+            } else if (TrackPatternHasSteps(pattern)) {
+                patternClipboard_ = pattern;
+                patternCopied_ = true;
+                PublishBank();
+            }
+            break;
+        case PadEdit::Paste:
+            if (step) {
+                RunAction(Action::PasteStep);
+            } else if (patternCopied_) {
+                pattern = patternClipboard_;
+                PublishPattern();
+            }
+            break;
+        case PadEdit::ClearAuto: StopAutomation(); [[fallthrough]];
+        default:
+            if (!EditPattern(edit, pattern)) break;
+            model_.stepFull.store(false, std::memory_order_relaxed);
+            PublishPattern();
+            break;
+    }
 }
 
 // Another pattern was put into a slot. What was undoable there is gone. The active slot keeps its pattern.
 void App::SlotOverwritten(int track, int slot) {
-    if (slot == undoSlot_[track] && slot != (bank_.activePat[track] & 3)) hasUndo_[track] = false;
+    if (slot == history_[track].slot && slot != (bank_.activePat[track] & 3)) history_[track].Clear();
 }
 
 // Without PublishPattern, so that several tracks can change together.
@@ -178,7 +254,6 @@ void App::MixPatterns() {
     SeqTrackPattern mixed;
     WeavePatterns(pattern_.tracks[track], notes, mixed);
     if (to == active) {
-        KeepForUndo(track, pattern_.tracks[track]);
         pattern_.tracks[track] = mixed;
         PublishPattern();
         return;
@@ -364,6 +439,11 @@ void App::HandlePadHit(int pad, float velocity) {
             pattern_.repeat.noteCount = 0;
             PublishPattern();
         }
+        return;
+    }
+
+    if (shiftHeld_ && !eraseHeld_ && !dupHeld_) {
+        ShiftPadHit(pad);
         return;
     }
 
@@ -1256,7 +1336,7 @@ void App::ApplyProject(const ProjectData& p) {
             if (TrackPatternHasSteps(patternBank_[t][slot])) bank_.filledMask[t] |= uint8_t(1u << slot);
         pattern_.tracks[t] = patternBank_[t][track.activePattern];
         ++pattern_.source[t];
-        hasUndo_[t] = false;
+        history_[t].Clear();
         model_.selectedStep[t].store(0, relaxed);
 
         TrackSource& source = sources_[t];
@@ -1612,10 +1692,14 @@ void App::ServicePage() {
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
-        if (mk3_.ReadInput(event, 20)) Handle(event);
+        if (mk3_.ReadInput(event, 20)) {
+            Handle(event);
+            KeepHistory(&event);
+        }
         ServicePerform();
         ServicePatternQueue();
         ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
+        KeepHistory(nullptr);
         ServicePage();
         ServiceStepHold();
         ServiceEngineSwaps();
@@ -1933,7 +2017,6 @@ void App::RunAction(Action action) {
                 model_.stepCopied.store(true, std::memory_order_relaxed);
                 break;
             }
-            KeepForUndo(track, pattern_.tracks[track]);
             if (action == Action::PasteStep)
                 st = stepClipboard_;
             else
@@ -2083,8 +2166,12 @@ void App::Handle(const InputEvent& e) {
                 } else if (slot == 2) {
                     bank_.mutateAmount = std::min(1.0f, std::max(0.0f, bank_.mutateAmount + e.value));
                     PublishBank();
-                } else if (slot == 3 && dir != 0) {
-                    Undo(track);
+                } else if (slot == 3) {  // back to the left, forward to the right
+                    const int undo = bank_.undoCount, total = undo + bank_.redoCount;
+                    if (total == 0) break;
+                    const float v = TurnStepped(historyKnob_, float(undo) / float(total), total, e.value);
+                    const int moves = int(v * float(total) + 0.5f) - undo;
+                    for (int i = 0; i < std::abs(moves); ++i) Undo(track, moves > 0);
                 } else if (slot == 4 && dir != 0) {
                     const int next = (int(bank_.activeScene) + dir + kNumScenes) % kNumScenes;
                     RequestScene(next);
@@ -2179,7 +2266,6 @@ void App::Handle(const InputEvent& e) {
                         int hits = 0;
                         for (int i = 0; i < trk.length; ++i) hits += trk.steps[i].active;
                         const bool byHand = trk.euclidK == 0 && hits > 0;
-                        if (byHand) KeepForUndo(track, trk);
                         const float now = byHand ? float(hits) / float(trk.length) : SeqEncoderValue(6, pattern_, track, sel);
                         const float v = TurnStepped(noteKnobs_[1], now, trk.length, e.value * 1.5f);
                         trk.euclidK = uint8_t(v * float(trk.length) + 0.5f);
@@ -2290,6 +2376,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.index == uint8_t(Button::Duplicate)) {
                 const bool down = e.value >= 0.5f;
+                if (down && shiftHeld_) {
+                    if (DoublePattern(pattern_.tracks[track])) PublishPattern();
+                    break;
+                }
                 dupHeld_ = down;
                 model_.dupHeld.store(down, relaxed);
                 break;
@@ -2298,13 +2388,6 @@ void App::Handle(const InputEvent& e) {
                 const bool down = e.value >= 0.5f;
                 eraseHeld_ = down;
                 model_.eraseHeld.store(down, relaxed);
-                if (down && shiftHeld_) {
-                    SeqTrackPattern& trk = pattern_.tracks[track];
-                    KeepForUndo(track, trk);
-                    for (SeqStep& step : trk.steps) ClearStep(step);
-                    trk.euclidK = 0;
-                    PublishPattern();
-                }
                 break;
             }
             if (e.index == uint8_t(Button::StripPerform)) {
@@ -2422,10 +2505,7 @@ void App::Handle(const InputEvent& e) {
                     if (TrackPatternHasSteps(patternBank_[track][dst]))
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
-                } else if (shiftHeld_) {
-                    Undo(track);
-                } else {
-                    KeepForUndo(track, pattern_.tracks[track]);
+                } else if (!shiftHeld_) {  // with SHIFT it is Navigate, which does not exist yet
                     MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
                     PublishPattern();
                 }
@@ -2507,12 +2587,6 @@ void App::Handle(const InputEvent& e) {
                 if (shiftHeld_ && !dupHeld_ && !eraseHeld_) {
                     const bool up = e.index == uint8_t(Button::PageNext);
                     Handle({InputEvent::Type::Button, uint8_t(up ? Button::OctaveUp : Button::OctaveDown), 1.0f});
-                } else if (dupHeld_ && e.index == uint8_t(Button::PageNext)) {
-                    const SeqTrackPattern before = pattern_.tracks[track];
-                    if (DoublePattern(pattern_.tracks[track])) {
-                        KeepForUndo(track, before);
-                        PublishPattern();
-                    }
                 } else {
                     TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
                 }
@@ -2700,7 +2774,7 @@ PanelState App::PanelFor(const UiState& s) {
     for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
     panel.performHeld = model_.performHeld.load(relaxed);
     panel.padsHeld = model_.padsHeld.load(relaxed);
-    panel.canUndo = s.bank.hasUndo;
+    if (s.shiftHeld) panel.shiftPads = WorkingShiftPads(s);
     panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count[s.sampler->browser.type] > 0;
     panel.patternFocus = s.patternFocus;
     panel.activePat = s.bank.activePat[s.track];

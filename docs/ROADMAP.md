@@ -23,13 +23,13 @@ Each task should keep all tests passing and add tests of its own.
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a, 10d done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11c are done, 11d is next |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **In progress.** 13 tasks in `UI_PLAN.md`. 11a to 11d are done, 11e is next |
 
 ## What is next
 
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
 2. **9**: the owner tries long notes and 64 steps on the Luckfox.
-3. **11d**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
+3. **11e**, then the other tasks of `docs/UI_PLAN.md`. They need no hardware.
 4. **2b**: the owner runs part 3 of `boardtest/README.md` with the MK3. Then fix what it finds, and **6b**.
 5. The open parts of 3b, 3c, 3d and 4, when the owner wants them. 11 finishes most of 3d.
 
@@ -154,8 +154,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
   start exactly on their step (fixed before Milestone 9).
 - **`DUPLICATE`:** copy active pattern or sound params to another slot (`DUPLICATE` + pad/track). **Partly done:** it
   copies patterns, not sounds.
-- **`VARIATION`:** mutate active pattern (velocity, probability and ratchets, and it switches a few steps); `SHIFT + VARIATION`
-  undoes the last mutation.
+- **`VARIATION`:** mutate active pattern (velocity, probability and ratchets, and it switches a few steps); `SHIFT` + pad 1
+  undoes it, like every change to a pattern.
 - **`LOCK`:** snapshot the params of all tracks; toggle off to snap back.
 - **`EVENTS`:** step parameter-lock mode (select a step + turn knob to lock param for that step).
 - **`Weave` (LOOM-8):** cross-pollinate two patterns into a third (rhythm-swap: pattern A's
@@ -269,8 +269,8 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
 3. **9c. 64 steps:** **Done.** `LENGTH` goes from 1 to 64 steps for each track, in the sequencer, the views and the
    project file. New steps are empty. Scenes and `BAR` still count 16 steps. To be measured on the board: 8 tracks of
    64 steps while turning knobs with `AUTO`.
-4. **9d. Comfort:** **Done.** `REC` stores how long a pad was held as the length of the note. `DUPLICATE` + `>` makes the
-   pattern twice as long, with its steps repeated, and `SHIFT` + `VARIATION` takes that back.
+4. **9d. Comfort:** **Done.** `REC` stores how long a pad was held as the length of the note. `SHIFT` + `DUPLICATE` makes
+   the pattern twice as long, with its steps repeated.
 
 ## Milestone 10: Sound presets (approved, one PR per task)
 

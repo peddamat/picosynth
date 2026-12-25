@@ -64,8 +64,8 @@ table.
 | 11a | One function decides all lights | | L | Done |
 | 11b | Action keys | | M | Done |
 | 11c | Step page | 11b | L | Done |
-| 11d | The printed `SHIFT` words | 11b, 11c | L | Next |
-| 11e | Song page | 11b | L | |
+| 11d | The printed `SHIFT` words | 11b, 11c | L | Done |
+| 11e | Song page | 11b | L | Next |
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | |
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | |
 | 11h | Missing files | 11b | M | |
@@ -103,19 +103,20 @@ are under "Step page" in `docs/DECISIONS.md`.
 **Done when:** `app_test` covers these: a hit on an empty step adds it, a short hit on an existing one removes it, and
 holding it while turning a knob keeps it.
 
-### 11d. The printed `SHIFT` words
+### 11d. The printed `SHIFT` words (done)
 
 | Printed | Function |
 |---|---|
-| Pads 1, 2: Undo, Redo | The last change to the pattern. Redo is new |
+| Pads 1, 2: Undo, Redo | The last 16 changes to the pattern |
 | Pads 7, 8: Nudge | Move the pattern by one step |
 | Pads 9, 10: Clear, Clear Auto | The notes. The recorded knobs |
 | Pads 11, 12: Copy, Paste | The pattern, or the step on the Step page |
 | Pads 13 to 16: Semitone, Octave | Move all notes of the pattern |
 | Pads 3 to 6: Step Undo, Step Redo, Quantize | Stay dark |
-| `DUPLICATE`: Double | Doubles the pattern. Until then it is `DUPLICATE` + `PAGE` right |
+| `DUPLICATE`: Double | Doubles the pattern |
 
-The web page prints the words of the MK3. It has other ones on 14 buttons now, and none on the pads.
+`src/ui/ShiftPads.cpp` has the words and functions of the pads. The web page prints the words of the MK3. The reasons
+are under "Printed words" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` covers every row, and undo followed by redo gives the same pattern for each of them.
 

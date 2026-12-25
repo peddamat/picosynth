@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 
+#include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
 #include "engine/AudioCore.h"
@@ -110,9 +111,10 @@ private:
     void PublishBank();
     void SyncActiveTrackToBank(int track);
     void RequestPatternSlot(int track, int slot);
-    bool CanUndo(int track) const { return hasUndo_[track] && undoSlot_[track] == (bank_.activePat[track] & 3); }
-    void KeepForUndo(int track, const SeqTrackPattern& before);
-    void Undo(int track);
+    void KeepHistory(const InputEvent* event);
+    PatternHistory* HistoryOf(int track);  // null if it belongs to another pattern slot
+    void Undo(int track, bool redo = false);
+    void ShiftPadHit(int pad);
     void SlotOverwritten(int track, int slot);
     void TakePatternSlot(int track, int slot);
     void ApplyPatternSlot(int track, int slot);
@@ -298,11 +300,14 @@ private:
     BrainState brain_;
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
-    SeqTrackPattern undoPattern_[kNumTracks];
+    PatternHistory history_[kNumTracks];
+    SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
+    uint8_t seenSource_[kNumTracks] = {};
+    uint32_t seenRevision_ = 0;
+    SeqTrackPattern patternClipboard_;
+    bool patternCopied_ = false;
     float engineKnobs_[kNumTracks][kNumEngines][4] = {};
     bool engineKept_[kNumTracks][kNumEngines] = {};
-    bool hasUndo_[kNumTracks] = {};
-    uint8_t undoSlot_[kNumTracks] = {};  // the pattern slot that undoPattern_ belongs to
     SceneSlot scenes_[kNumScenes];
     uint32_t scenesRevision_ = 0;
     float sceneKnobs_[kNumEncoders] = {};
@@ -332,6 +337,7 @@ private:
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
     float stepKnobs_[6] = {};     // of the Step page, for whatever step they were turned
+    float historyKnob_ = 0.0f;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad

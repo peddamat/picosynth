@@ -47,14 +47,18 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `L` | Solo (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | The 16 steps before or after, in longer patterns |
-| `Shift`+Right | Make the pattern twice as long, with its steps repeated (hold `DUPLICATE` and press `>` on the controller and the web page) |
+| `Shift`+Right | Make the pattern twice as long, with its steps repeated (simulator. On the controller and the web page: `SHIFT` + `DUPLICATE`) |
+| `Ctrl`+`Z`, `Ctrl`+`Y` | Undo and redo the last 16 changes to the pattern |
+| `Ctrl`+`C`, `Ctrl`+`V` | Copy the pattern, and paste it into any track. On the step page: the step |
+| `Ctrl`+arrow keys | Left / Right: move the pattern by a step. Up / Down: move its notes by a semitone, with `Shift` by an octave |
+| `Ctrl`+`Delete` | Clear the notes of the pattern, with `Shift` the knobs locked to its steps |
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
-| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it. `Shift`+`C` clears the pattern |
+| `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `Tab` | Show the areas sent to the screens |
 
@@ -64,6 +68,8 @@ which passes of the pattern it plays, its repeats, and the knobs that are differ
 Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX / FX` are locked to this step. `EVENTS`
 again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
 knobs with the other hand. A short hit adds or removes the step.
+On the controller and the web page, `SHIFT` + a pad does what is printed on the pad. The `Ctrl` keys above are the same
+functions. Lit pads do something now.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
