@@ -1,4 +1,5 @@
 // The whole program with a scripted controller: three threads, real queues, no window.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -1744,6 +1745,12 @@ struct AppProbe {
         app->PublishPattern();
         app->KeepHistory(nullptr);
         app->PublishMacros();
+        if (s.overlay == Overlay::Versions && s.variant == 1) {
+            app->versions_ = std::make_unique<ProjectVersions>();
+            app->versions_->saves[0] = {LoadError::None, std::make_unique<ProjectData>()};
+            app->sampler_.versions.selected = 1;
+            app->CompareVersion();
+        }
         app->PublishSampler();
         // As if the loader had looked, and in one variant found a file.
         app->sampler_.listRead = true;
@@ -1779,7 +1786,7 @@ struct AppProbe {
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
-            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_};
+            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, a.sampler_.versions.selected};
         for (int t = 0; t < kNumTracks; ++t) {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
             s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
@@ -2674,13 +2681,13 @@ static void TestActionKeys() {
     };
 
     mk3.Press(Button::File);
-    waitFor("the page", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[2] == ActionKey::Off; });
-    CHECK(mk3.key[1] == ActionKey::Ready && mk3.key[0] == ActionKey::Off && mk3.key[2] == ActionKey::Off, "there is nothing to open");
+    waitFor("the page", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[3] == ActionKey::Off; });
+    CHECK(mk3.key[1] == ActionKey::Ready && mk3.key[0] == ActionKey::Off && mk3.key[2] == ActionKey::Ready, "there is nothing to open");
     shifted(0);
     key(1);
     waitFor("the first project", [&] { return count("projects") == 1 && mk3.key[0] == ActionKey::Ready; });
     CHECK(count("bundles") == 0, "it was not saved before");
-    const auto written = [&] { return fs::last_write_time(fs::directory_iterator(folder / "projects")->path()); };
+    const auto written = [&] { return fs::last_write_time(folder / "projects" / "PROJECT_001.monad"); };
     // Another project, because the same one is not written again. The keys do nothing while it is saved.
     mk3.Press(Button::Mute);
     const auto first = written();
@@ -2689,8 +2696,12 @@ static void TestActionKeys() {
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     shifted(1);
     waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
-    shifted(0);
-    waitFor("the bundle", [&] { return count("bundles") == 1 && mk3.key[1] == ActionKey::Ready; });
+    waitFor("the bundle", [&] {
+        if (count("bundles") == 1) return mk3.key[1] == ActionKey::Ready;
+        shifted(0);  // again, because the file of the project is there a moment before the keys work again
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
 
     // The changed engine is not saved. One press only asks, and turning a knob means no.
     mk3.Press(Button::Engine);
@@ -2712,11 +2723,230 @@ static void TestActionKeys() {
     fs::remove_all(folder);
 }
 
+// What the VERSIONS page says about one change at a time.
+static void TestChanges() {
+    const auto now = std::make_unique<ProjectData>();
+    now->tracks[2].patterns[0].steps[0].active = true;
+    now->tracks[2].patterns[1].steps[0].active = true;
+    now->tracks[3].engine = EngineId::Sampler;
+    std::strcpy(now->tracks[3].file, "drums/amen.wav");
+    now->tracks[3].check = {1000, 77, true};
+    const auto check = [&](int track, const char* text, const char* song, auto change) {
+        const auto then = std::make_unique<ProjectData>(*now);
+        change(*then);
+        VersionState v;
+        DescribeChanges(*then, *now, v);
+        for (int t = 0; t < kNumTracks; ++t)
+            CHECK(std::string(v.tracks[t]) == (t == track ? text : ""), "track %d: %s, not %s", t + 1, v.tracks[t], text);
+        CHECK(std::string(v.song) == song, "%s, not %s", v.song, song);
+    };
+    using P = ProjectData;
+    check(0, "", "", [](P&) {});
+    check(0, "1 knob", "", [](P& p) { p.tracks[0].pan = 0.1f; });
+    check(0, "3 knobs", "", [](P& p) { p.tracks[0].level = p.tracks[0].params[0] = p.tracks[0].params[7] = 0.1f; });
+    check(0, "other pattern", "", [](P& p) { p.tracks[0].patterns[3].steps[63].active = true; });
+    check(2, "other pattern", "", [](P& p) { p.tracks[2].patterns[1].length = 12; });
+    check(2, "no notes", "", [](P& p) { p.tracks[2].patterns[0] = p.tracks[2].patterns[1] = {}; });
+    check(2, "plays another pattern", "", [](P& p) { p.tracks[2].activePattern = 1; });
+    check(1, "1 knob, another sound: PLAITS", "", [](P& p) {
+        p.tracks[1].engine = EngineId::Plaits;
+        p.tracks[1].params[0] = 0.3f;  // means something else there
+        p.tracks[1].params[kCutoff] = 0.3f;
+    });
+    check(3, "another sample: think.wav", "", [](P& p) {
+        std::strcpy(p.tracks[3].file, "drums/think.wav");
+        p.tracks[3].check.crc = 78;
+    });
+    check(3, "", "", [](P& p) { std::strcpy(p.tracks[3].file, "old place/amen.wav"); });  // the same file
+    check(3, "", "", [](P& p) { p.tracks[3].check = {}; });  // from before there were checksums
+    check(4, "another sound: BRASS   1", "", [](P& p) {
+        p.tracks[4].engine = EngineId::MsfaDx7;
+        p.tracks[4].hasPatch = true;
+        std::memcpy(p.tracks[4].patch.bytes + 118, "BRASS   1 ", 10);
+    });
+    check(5, "trim", "", [](P& p) { p.tracks[5].trim = -3.0f; });
+    check(0, "", "tempo, swing", [](P& p) { p.bpm = 90.0f, p.swing = 0.2f; });
+    check(0, "", "scenes", [](P& p) { p.scenes[4].bars = 9; });
+    check(0, "", "scenes", [](P& p) { p.songChain = true; });
+    check(0, "", "", [](P& p) { p.activeScene = 3; });  // only where the song stands
+    check(0, "", "mutes, effects", [](P& p) { p.muted = 1, p.fx[2] = 0.9f; });
+    check(0, "", "key, macros, note repeat", [](P& p) {
+        p.brain.root = 5, p.repeatGate = 0.2f;
+        AddTarget(p.macros[1], {0, 1, 0.5f, 0.3f});
+    });
+}
+
+// Restarts with the last project, and goes back to an older save.
+static void TestContinue() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_continue_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    const auto textOf = [&](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    WriteLevelWav(folder / "given.wav", 12000, 4800);
+    int number = 0;
+    const auto session = [&](auto use, bool continues = true, bool wav = false) {
+        ++number;
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder(folder.u8string());
+        app->SetProjectFolder(folder.u8string());
+        app->SetBundleFolder((folder / "bundles").u8string());
+        app->SetContinueLast(continues);
+        std::string error;
+        if (wav) CHECK(app->LoadFile(0, (folder / "given.wav").u8string(), false, error), "%s", error.c_str());
+        std::atomic<bool> running{true};
+        std::thread audio([&] {  // engines change only while it runs
+            float out[kAudioFrames * 2];
+            while (running) {
+                App::AudioCallback(app.get(), out, kAudioFrames);
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
+        });
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "session %d, timed out: %s", number, what);
+        };
+        use(mk3, waitFor);
+        app->Stop();
+        running = false;
+        audio.join();
+    };
+    const auto key = [](QueueMk3& mk3, int i) { mk3.Press(Button(int(Button::Action1) + i)); };
+    const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); };
+    const auto page = [](QueueMk3& mk3, auto& waitFor, Overlay overlay) {
+        waitFor("the page", [&] { return mk3.overlay == int(overlay); });
+    };
+    const auto engineIs = [](QueueMk3& mk3, EngineId e) { return [&mk3, e] { return mk3.engine == int(e); }; };
+    // The engine of track 1 tells the saves apart.
+    const EngineId first = EngineId::DaisyVa;
+    std::atomic<int> second{-1}, third{-1};
+
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        settle();
+        CHECK(mk3.overlay == int(Overlay::None) && mk3.engine == int(first) && mk3.steps != 0, "nothing to continue");
+        mk3.Press(Button::File);
+        page(mk3, waitFor, Overlay::File);
+        CHECK(mk3.key[3] == ActionKey::Off, "no versions without a project");
+        for (int save = 0; save < 3; ++save) {
+            const std::string before = textOf(folder / "PROJECT_001.monad");
+            waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+            key(mk3, 1);
+            waitFor("saved", [&] {
+                const std::string text = textOf(folder / "PROJECT_001.monad");
+                return !text.empty() && text != before;
+            });
+            waitFor("VERSIONS", [&] { return mk3.key[3] == ActionKey::Ready; });
+            if (save == 2) break;
+            const int engine = mk3.engine;
+            mk3.Press(Button::Engine);
+            waitFor("another engine", [&] { return mk3.engine != engine; });
+            (save == 0 ? second : third) = mk3.engine.load();
+        }
+    });
+    CHECK(second != third && second != int(first) && third != int(first));
+    CHECK(textOf(folder / ".last") == "PROJECT_001.monad");
+    const std::string saved = textOf(folder / "PROJECT_001.monad");
+    const std::string oldest = textOf(folder / ".history" / "PROJECT_001.2.monad");
+    CHECK(!oldest.empty());
+
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the last project", engineIs(mk3, EngineId(third.load())));
+        CHECK(mk3.overlay == int(Overlay::None), "that needs no page");
+        mk3.Press(Button::File);
+        page(mk3, waitFor, Overlay::File);
+        key(mk3, 3);
+        page(mk3, waitFor, Overlay::Versions);
+        waitFor("the last save", [&] { return mk3.key[0] == ActionKey::Ready && mk3.knob[0] == 1.0f / 3.0f; });
+        mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+        waitFor("now", [&] { return mk3.key[0] == ActionKey::Off && mk3.knob[0] == 0.0f; });
+        key(mk3, 3);
+        page(mk3, waitFor, Overlay::File);
+        CHECK(mk3.engine == third, "BACK opens nothing");
+
+        // The oldest one. The change to the open project is not saved, so it asks.
+        mk3.Press(Button::Mute);
+        waitFor("muted", [&] { return mk3.muted == 1; });
+        key(mk3, 3);
+        waitFor("the versions", [&] { return mk3.overlay == int(Overlay::Versions) && mk3.key[0] == ActionKey::Ready; });
+        mk3.Push(InputEvent::Type::EncoderTurn, 0, 1.0f);
+        waitFor("3 saves ago", [&] { return mk3.knob[0] == 1.0f; });
+        key(mk3, 0);
+        waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));  // comparing again is no answer
+        CHECK(mk3.key[0] == ActionKey::Asks && mk3.engine == third && mk3.muted == 1);
+        key(mk3, 0);
+        waitFor("the oldest version", [&] { return mk3.engine == int(first) && mk3.muted == 0; });
+        page(mk3, waitFor, Overlay::File);
+        CHECK(textOf(folder / "PROJECT_001.monad") == saved && !fs::exists(folder / "PROJECT_002.monad"));
+        key(mk3, 1);
+        waitFor("a project of its own", [&] { return textOf(folder / ".last") == "PROJECT_002.monad"; });
+        CHECK(textOf(folder / "PROJECT_002.monad") == oldest && textOf(folder / "PROJECT_001.monad") == saved);
+    });
+
+    // A damaged file: the page says so, and the older versions are still there.
+    std::ofstream(folder / ".last", std::ios::binary) << "PROJECT_001.monad";
+    std::ofstream(folder / "PROJECT_001.monad", std::ios::binary) << saved.substr(0, saved.size() / 2);
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        page(mk3, waitFor, Overlay::File);
+        waitFor("VERSIONS", [&] { return mk3.key[0] == ActionKey::Ready && mk3.key[3] == ActionKey::Ready; });
+        CHECK(mk3.engine == int(first) && mk3.knob[0] == 0.0f, "it is the chosen one");
+        key(mk3, 3);
+        waitFor("the damaged save", [&] { return mk3.overlay == int(Overlay::Versions) && mk3.knob[0] == 1.0f / 3.0f; });
+        CHECK(mk3.key[0] == ActionKey::Off);
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        waitFor("a good one", [&] { return mk3.key[0] == ActionKey::Ready; });
+        mk3.Press(Button::NavPush);
+        waitFor("the version before", engineIs(mk3, EngineId(second.load())));
+    });
+
+    // NEW, first with something that is not saved.
+    std::ofstream(folder / "PROJECT_001.monad", std::ios::binary) << saved;
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the last project", engineIs(mk3, EngineId(third.load())));
+        mk3.Press(Button::ViewSeq);
+        waitFor("its steps", [&] { return mk3.view == int(View::Seq) && mk3.steps != 0; });
+        mk3.Press(Button::Mute);
+        mk3.Press(Button::File);
+        page(mk3, waitFor, Overlay::File);
+        key(mk3, 2);
+        waitFor("the question", [&] { return mk3.key[2] == ActionKey::Asks; });
+        CHECK(mk3.engine == third && mk3.steps != 0);
+        key(mk3, 2);
+        waitFor("an empty project", [&] { return mk3.engine == int(first) && mk3.steps == 0 && mk3.muted == 0; });
+        key(mk3, 2);  // nothing to lose now
+        settle();
+        CHECK(mk3.key[2] == ActionKey::Ready);
+        key(mk3, 1);
+        waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_003.monad"; });
+    });
+    CHECK(textOf(folder / "PROJECT_001.monad") == saved);
+
+    fs::remove(folder / "PROJECT_003.monad");
+    session([&](QueueMk3& mk3, auto& waitFor) {  // the file is gone
+        page(mk3, waitFor, Overlay::File);
+        CHECK(mk3.engine == int(first) && mk3.steps != 0);
+    });
+    std::ofstream(folder / ".last", std::ios::binary) << "PROJECT_001.monad";
+    session([&](QueueMk3& mk3, auto&) {
+        settle();
+        CHECK(mk3.engine == int(first) && mk3.overlay == int(Overlay::None), "--new");
+    }, false);
+    session([&](QueueMk3& mk3, auto&) {
+        settle();
+        CHECK(mk3.engine == int(EngineId::Sampler) && mk3.overlay == int(Overlay::None), "--wav");
+    }, true, true);
+    fs::remove_all(folder);
+}
+
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Song); ++o)
+        for (int o = 1; o <= int(Overlay::Versions); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -2758,21 +2988,24 @@ static void TestLights() {
     std::printf("  %d presses\n", g_presses.load());
 }
 
-int main() {
+// With names of tests, only those run.
+int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
-        {"undo", TestUndo}, {"action keys", TestActionKeys}, {"store scenes", TestStoreScenes}};
+        {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes}};
     for (const auto& test : tests) {
+        if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();
         std::printf("%s\n", test.first);
         std::fflush(stdout);  // so that a crash shows where it happened
         test.second();
         std::printf("  %.1f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
     }
+    if (argc > 1) return 0;
     ScriptedMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     std::atomic<bool> running{true};

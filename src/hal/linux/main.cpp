@@ -81,6 +81,7 @@ int Usage(FILE* out) {
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
+                 "  --new         start with a new project, not with the last one\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -100,6 +101,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
+    bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
@@ -139,6 +141,8 @@ int main(int argc, char** argv) {
             bundles = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
+        } else if (is("--new")) {
+            continueLast = false;
         } else if (is("--downmix")) {
             downmix = true;
         } else if (is("--no-audio")) {
@@ -189,6 +193,7 @@ int main(int argc, char** argv) {
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
     app->SetBundleFolder(bundles);
+    app->SetContinueLast(continueLast);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     app->SetLoaderFlush([] { sync(); });

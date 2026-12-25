@@ -1,6 +1,6 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11e are done, 11f is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11f are done, 11g is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -66,8 +66,8 @@ table.
 | 11c | Step page | 11b | L | Done |
 | 11d | The printed `SHIFT` words | 11b, 11c | L | Done |
 | 11e | Song page | 11b | L | Done |
-| 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Next |
-| 11g | Name page, `RENAME`, `DELETE` | 11b | M | |
+| 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | Done |
+| 11g | Name page, `RENAME`, `DELETE` | 11b | M | Next |
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | |
 | 11j | Copy and erase, held | 11a | M | |
@@ -87,7 +87,7 @@ page or function has to be added to its setups and to `LightsFor`, or the test f
 
 A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Pages without any keep `PLAY`,
 `ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
-`VERSIONS` follow in 11f, `RENAME` and `DELETE` in 11g. `PATTERN` has a key for mixing two patterns, so that `DUPLICATE`
+`VERSIONS` came with 11f, `RENAME` and `DELETE` in 11g. `PATTERN` has a key for mixing two patterns, so that `DUPLICATE`
 is free for 11d. The reasons are under "Action keys" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` saves, opens and bundles a project with the keys alone, and a key that asks for a second press
@@ -129,10 +129,11 @@ reasons are under "Song page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` stores three scenes, plays them as a song and gets the same after saving and loading.
 
-### 11f. Continue the last song, `NEW`, `VERSIONS` (`versions.png`)
+### 11f. Continue the last song, `NEW`, `VERSIONS` (`versions.png`) (done)
 
 At the start, the last project opens by itself. `NEW` gives an empty one. `VERSIONS` lists the saves in `.history`, says
-what is different, and opens one as a new project. Nothing is replaced.
+what is different, and opens one as a new project. No file is replaced. The reasons are under "Last song and older
+versions" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` restarts with the last project, also when its file is gone or damaged, and opens an older save.
 

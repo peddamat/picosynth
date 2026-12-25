@@ -16,6 +16,7 @@ namespace {
 constexpr const char* kProjectExtension = ".monad";
 constexpr const char* kProjectName = "PROJECT_";  // and a number
 constexpr const char* kBundleSamples = "samples";
+constexpr const char* kLastProject = ".last";  // holds the name of a project, hidden so that no list shows it
 constexpr size_t kMaxProjectBytes = 1 << 20;
 
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
@@ -75,6 +76,7 @@ void SampleLoader::Stop() {
     while (banksRead_.Pop(bank)) delete bank.bank;
     ProjectResult project{};
     while (projectsDone_.Pop(project)) delete project.project;
+    while (PopVersions()) {}
     Request request{};
     while (requests_.Pop(request)) {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
@@ -104,6 +106,12 @@ bool SampleLoader::RequestSaveProject(const char* name, std::string text) {
 
 bool SampleLoader::RequestBundle(const char* name, std::string text) {
     return RequestText(Kind::Bundle, name, std::move(text));
+}
+
+std::unique_ptr<ProjectVersions> SampleLoader::PopVersions() {
+    ProjectVersions* versions = nullptr;
+    versionsRead_.Pop(versions);
+    return std::unique_ptr<ProjectVersions>(versions);
 }
 
 bool SampleLoader::RequestText(Kind kind, const char* name, std::string text) {
@@ -145,6 +153,8 @@ void SampleLoader::Loop() {
             case Kind::LoadProject: LoadProject(request); break;
             case Kind::SaveProject: SaveProject(request); break;
             case Kind::Bundle: MakeBundle(request); break;
+            case Kind::LastProject: LoadLastProject(); break;
+            case Kind::Versions: ReadVersions(request); break;
         }
     }
 }
@@ -214,6 +224,12 @@ bool ReadText(const fs::path& path, std::string& text) {
         text.append(part, size_t(in.gcount()));
     return !text.empty() || in.eof();
 }
+
+// n = 1 is the newest of the older versions.
+fs::path VersionPath(const std::string& projects, const std::string& name, int n) {
+    const std::string stem = name.substr(0, name.size() - std::strlen(kProjectExtension));
+    return fs::u8path(projects) / ".history" / fs::u8path(stem + "." + std::to_string(n) + kProjectExtension);
+}
 }  // namespace
 
 void SampleLoader::ListFolder() {
@@ -260,8 +276,8 @@ void SampleLoader::ReadBank(const Request& request) {
     if (Deliver(banksRead_, result) && result.bank) bank.release();
 }
 
-void SampleLoader::LoadProject(const Request& request) {
-    ProjectResult result{false, LoadError::None, {}, nullptr, false};
+void SampleLoader::LoadProject(const Request& request, bool atStart) {
+    ProjectResult result{false, LoadError::None, {}, nullptr, false, atStart};
     std::memcpy(result.name, request.name, sizeof result.name);
     fs::path path = fs::u8path(projectFolder_) / fs::u8path(request.name);
     if (IsBundleName(request.name)) {
@@ -276,6 +292,43 @@ void SampleLoader::LoadProject(const Request& request) {
         result.error = ReadProject(text, *project);
     if (result.error == LoadError::None) result.project = project.get();
     if (Deliver(projectsDone_, result) && result.project) project.release();
+    if (result.error == LoadError::None) RememberProject(result.name);  // last, because the card may be slow
+}
+
+void SampleLoader::LoadLastProject() {
+    std::string name;
+    ReadText(fs::u8path(projectFolder_) / kLastProject, name);
+    while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();  // edited by hand
+    const std::string plain = IsBundleName(name) ? name.substr(0, name.size() - 1) : name;
+    if (name.size() >= size_t(kMaxFileName) || !IsPlainFileName(plain) || (!IsBundleName(name) && !IsProjectFile(name))) {
+        Deliver(projectsDone_, ProjectResult{false, LoadError::None, {}, nullptr, false, true});
+        return;
+    }
+    LoadProject(Make(Kind::LoadProject, name.c_str()), true);
+}
+
+// If this fails, the next start opens an older one or none. That is no reason to report an error now.
+void SampleLoader::RememberProject(const std::string& name) {
+    std::string last;
+    if (ReadText(fs::u8path(projectFolder_) / kLastProject, last) && last == name) return;  // spares the card
+    WriteWhole(projectFolder_, kLastProject, name);
+}
+
+void SampleLoader::ReadVersions(const Request& request) {
+    auto versions = std::make_unique<ProjectVersions>();
+    std::memcpy(versions->name, request.name, sizeof versions->name);
+    const std::string name = request.name;
+    for (int n = 0; n <= kProjectVersions; ++n) {
+        ProjectVersions::Save& save = versions->saves[n];
+        const fs::path path = n == 0 ? fs::u8path(projectFolder_) / fs::u8path(name) : VersionPath(projectFolder_, name, n);
+        std::string text;
+        std::error_code error;
+        if (!IsProjectFile(name) || !fs::is_regular_file(path, error) || !ReadText(path, text)) continue;
+        auto project = std::make_unique<ProjectData>();
+        save.error = ReadProject(text, *project);
+        if (save.error == LoadError::None) save.project = std::move(project);
+    }
+    if (Deliver(versionsRead_, versions.get())) versions.release();
 }
 
 std::string SampleLoader::NextProjectName() const {
@@ -325,15 +378,13 @@ void SampleLoader::KeepVersion(const std::string& name, const std::string& next)
     if (!ReadText(fs::u8path(projectFolder_) / fs::u8path(name), old) || old.empty()) return;
     if (old == next || old.size() > kMaxProjectBytes) return;  // saving twice must not push out an older version
     const std::string history = projectFolder_ + "/.history";
-    const std::string stem = name.substr(0, name.size() - std::strlen(kProjectExtension));
-    const auto file = [&](int n) { return stem + "." + std::to_string(n) + kProjectExtension; };
-    const auto path = [&](int n) { return fs::u8path(history) / fs::u8path(file(n)); };
+    const auto path = [&](int n) { return VersionPath(projectFolder_, name, n); };
     std::error_code error;
     // Up to the first gap, which is there if the power failed in here.
     int last = 1;
     while (last < kProjectVersions && fs::exists(path(last), error)) ++last;
     for (int n = last; n > 1; --n) fs::rename(path(n - 1), path(n), error);
-    WriteWhole(history, file(1), old);
+    WriteWhole(history, path(1).filename().u8string(), old);
 }
 
 void SampleLoader::SaveProject(const Request& request) {
@@ -341,6 +392,7 @@ void SampleLoader::SaveProject(const Request& request) {
     const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
     if (request.name[0]) KeepVersion(name, *text);
     const bool good = WriteWhole(projectFolder_, name, *text);
+    if (good) RememberProject(name);
 
     ListProjects();
     ProjectResult result{true, good ? LoadError::None : LoadError::WriteFailed, {}, nullptr, false};
