@@ -15,11 +15,11 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
 - **Start:** `/etc/init.d/S99picosynth` starts `monad-pico` for the MK3 or for a computer and restarts it if it fails. `S99picosynth stop` ends it,
   `touch /userdata/no_autostart` keeps it off. Logs: `/tmp/picosynth.log`, `.first` (first failure) and `.old`.
 - **U-Boot (`monad-pico-uboot.config`, `uboot-ignore-serial.patch`):** takes no input from the serial line and has no `=>`
-  prompt, so noise on `UART2` cannot stop the boot. **Not yet tried on the board.**
+  prompt, so noise on `UART2` cannot stop the boot. It has booted the board once (25 December 2026).
 - **USB (`usb-port`, `S50usbdevice`):** the image finds out by itself what is on the USB-C port. It looks for an MK3 for
   5 s, then for a computer for 10 s, and so on. A computer gets a network device, a 48 kHz stereo sound card, MIDI and ADB,
-  all named `picosynth`, and finds the groovebox at `http://picosynth.local` or `http://172.32.0.93`. **Not yet tried on
-  the board.** `--usb-mode host` and `--usb-mode peripheral` build an image for one side only.
+  all named `picosynth`, and finds the groovebox at `http://picosynth.local` or `http://172.32.0.93`. On 25 December 2026
+  Windows showed all four and the page answered at the address. The name did not resolve, the MK3 side is not yet tried. `--usb-mode host` and `--usb-mode peripheral` build an image for one side only.
 - To hear the sound card on Windows, open `mmsys.cpl` → **Recording** → **picosynth** → **Properties** → **Listen** → check
   **Listen to this device**. (`S98hosttest` supports unattended Part 2 host-mode logging to `/userdata/host_test.txt` when
   armed with `/userdata/run_host_test`.)
@@ -65,6 +65,55 @@ protection diode (see `docs/HARDWARE.md`):
    Image tab.)
 5. Wait for reset/completion, then unplug USB-C from the PC.
 
+## Flashing from WSL, without the BOOT button
+
+For a board that runs Linux, for instance one in a case. It needs the serial console (`docs/HARDWARE.md`) and a USB cable
+to the PC. First done on 25 December 2026, from an image of 21 December.
+
+**No 5 V on header pin 1.** Unplug that supply before the cable goes to the PC.
+
+1. Build the image with the workflow and put `update.img` on the Windows disk:
+
+   ```sh
+   gh workflow run image --ref BRANCH
+   gh run watch RUN_ID --exit-status          # about 30 minutes
+   gh run download RUN_ID -D NEW_EMPTY_FOLDER
+   cp NEW_EMPTY_FOLDER/monad-pico-nand-otg/update.img /mnt/c/Users/NAME/picosynth-flash/
+   ```
+
+2. Build the helper and copy it to the board (BusyBox's `reboot` cannot ask for the download mode):
+
+   ```sh
+   arm-linux-gnueabihf-gcc -static -Os -s -o reboot-loader tools/reboot-loader.c
+   python3 tools/serial_send.py reboot-loader /tmp/reboot-loader
+   ```
+
+3. On the console (`nc 192.168.1.112 6638`), save what flashing erases, stop the groovebox, let go of the card and restart
+   into the download mode. `/tmp` must still hold the helper, so do not power-cycle in between.
+
+   ```sh
+   cp -r /root /mnt/sd/root-backup
+   /etc/init.d/S99picosynth stop
+   sync; umount /mnt/sdcard; umount /mnt/sd
+   chmod +x /tmp/reboot-loader; /tmp/reboot-loader
+   ```
+
+   The U-Boot of 21 December said `Enter rockusb failed, fallback to bootrom`, and the board showed up as `Maskrom`, which
+   flashes all the same. What the newer U-Boot does here has not been tried. Then leave the console.
+
+4. Flash with `upgrade_tool` of the SocToolKit (Rockchip's driver, `DriverAssitant`, installed once):
+
+   ```sh
+   cd /mnt/c/.../SocToolKit/bin/windows
+   ./upgrade_tool.exe LD                                              # must list Vid=0x2207
+   ./upgrade_tool.exe UF 'C:\Users\NAME\picosynth-flash\update.img'      # ends with "Upgrade firmware ok."
+   ```
+
+   If WSL answers `UtilAcceptVsock ... accept4 failed 110`, the Windows program did not start and nothing was written.
+   Try again, or first pick another socket: `export WSL_INTEROP=/run/WSL/NUMBER_interop` (`ls /run/WSL`).
+
+The board restarts by itself. With the PC still connected it starts as a device for the computer.
+
 ## Verifying on hardware
 
 Connect your 3.3 V UART adapter (115200 baud, pins 4/5/2), power the board (via powered USB hub if
@@ -96,6 +145,20 @@ With a computer on the USB port:
 ssh root@172.32.0.93 /etc/init.d/S99picosynth stop
 scp -O monad-pico root@172.32.0.93:/root/
 ssh root@172.32.0.93 "chmod +x /root/monad-pico && /etc/init.d/S99picosynth start"
+```
+
+With no computer on the port, only over the serial console (about 3 minutes):
+
+```sh
+python3 tools/serial_send.py monad-pico /root/monad-pico.new    # strip it first: arm-linux-gnueabihf-strip
+```
+
+Then on the console:
+
+```sh
+cp /root/monad-pico /root/monad-pico.old                        # if there is one
+chmod +x /root/monad-pico.new && mv /root/monad-pico.new /root/monad-pico
+/etc/init.d/S99picosynth stop; /etc/init.d/S99picosynth start   # unsaved work: save first
 ```
 
 A copy in `/root` hides the one in the image. `SETTINGS`, page About, shows which one runs. Delete it to go back, and
