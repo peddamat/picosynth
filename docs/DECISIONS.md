@@ -532,6 +532,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   `SHIFT` + keys 3 and 4, as in `file.png`.
 - **The pads type as on an old phone.** A second hit on the same pad within one second gives its next letter. A pad with
   one character adds it again. While the page is open, the pads do nothing else, also with a button held.
+- **The sides of the 4D encoder move the cursor**, as they move in lists. Before, they changed the track or the octave unseen.
 - **The cursor stands behind the chosen letter**, so `DELETE` removes what is highlighted, and `PLACE` 0 is before the
   first letter. `CASE` changes the chosen letter and those to come.
 - **A name is at most 32 characters and has to work on Windows**, so that the card can go to a PC. A name that a project

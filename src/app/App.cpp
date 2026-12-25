@@ -818,6 +818,10 @@ bool App::MoveInList(Button direction) {
         if (!sideways) SelectVersion(step);  // all of them are on the screen
         return true;
     }
+    if (overlay == Overlay::Name) {
+        if (sideways) NameArrow(step);
+        return true;
+    }
     if (overlay != Overlay::None || model_.view.load(std::memory_order_relaxed) != int(View::Sampler) || sideways)
         return false;
     SelectFile(step);
@@ -3055,6 +3059,10 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = files.versions.selected > 0;
         panel.listDown = files.versions.selected + 1 < files.versions.count;
+    } else if (s.overlay == Overlay::Name) {  // the cursor
+        panel.listOpen = panel.listSideways = true;
+        panel.listLeft = !files.naming.busy && files.naming.place > 0;
+        panel.listRight = !files.naming.busy && files.naming.place < NameLength(files.naming);
     } else if (s.overlay == Overlay::None && s.view == View::Sampler) {
         panel.listOpen = true;
         panel.listUp = files.selectedFile > 0;

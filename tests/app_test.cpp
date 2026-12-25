@@ -3163,6 +3163,11 @@ void monad::AppProbe::TestNamePage(const std::string& folder) {
     is("AB99 ", 0);
     probe.Turn(0, 0.025f);  // with nothing chosen it adds one
     is("AAB99 ", 1);
+    const int octave = app.model_.octave;
+    for (const Button side : {Button::NextTrack, Button::NextTrack, Button::PrevTrack, Button::OctaveUp}) probe.Press(side);
+    is("AAB99 ", 2);  // the sides of the 4D encoder move the cursor, and nothing unseen
+    CHECK(app.model_.track == 0 && app.model_.octave == octave);
+    probe.Press(Button::PrevTrack);
 
     // The pads do nothing else here, also with a button held.
     for (const Button held : {Button::Shift, Button::Erase, Button::Duplicate}) {
