@@ -14,6 +14,7 @@ constexpr float kHeadroom = 0.5f;     // Clouds works with 16 bits, and 8 tracks
 constexpr float kSilentIn = 1e-5f, kSilentOut = 3e-4f;
 constexpr int kIdleAfter = 2200;      // ms. Longer than the 1 s memory, so that nothing old is left in it
 constexpr int kFlush = 1800;          // ms. The memory first, then what its last grains left in the reverb
+constexpr int kFill = 1000;           // ms of sound before FREEZE holds. A memory with nothing in it would stay silent
 constexpr float kGateStep = 1.0f / 8.0f;
 constexpr float kBelowOne = 0.9999f;  // at 1.0 Clouds would read past the end of its tables
 
@@ -47,6 +48,7 @@ CloudsFx::~CloudsFx() = default;
 void CloudsFx::Clear() {
     if (idle_) return;
     flush_ = kFlush;
+    recorded_ = 0;
     std::memset(in_, 0, sizeof in_);
     std::memset(out_, 0, sizeof out_);
 }
@@ -104,7 +106,9 @@ void CloudsFx::Run() {
     p.pitch = pitch_;
     p.stereo_spread = 0.6f;
     p.dry_wet = kBelowOne;
-    p.freeze = freeze_ && flush_ == 0;
+    // A project can load with FREEZE on, so it starts to hold once there is something to hold.
+    if (flush_ == 0 && recorded_ < kFill && (recorded_ > 0 || loudest >= kSilentIn)) ++recorded_;
+    p.freeze = freeze_ && recorded_ >= kFill;
     if (flush_ > 0) p.feedback = p.reverb = 0.0f, p.density = 0.5f;  // and no new grains
 
     float inside[2][kInside];
@@ -126,9 +130,12 @@ void CloudsFx::Run() {
     for (int c = 0; c < 2; ++c) inside_->up[c].Process(inside[c], out_[c]);
 
     if (flush_ > 0) --flush_;
-    quiet_ = loudest < kSilentIn && loudestOut < kSilentOut && !freeze_ ? quiet_ + 1 : 0;
+    quiet_ = loudest < kSilentIn && loudestOut < kSilentOut && !p.freeze ? quiet_ + 1 : 0;
     idle_ = quiet_ >= kIdleAfter;
-    if (idle_) std::memset(out_, 0, sizeof out_);
+    if (idle_) {
+        std::memset(out_, 0, sizeof out_);
+        recorded_ = 0;  // by now it holds only silence
+    }
 }
 
 }  // namespace monad

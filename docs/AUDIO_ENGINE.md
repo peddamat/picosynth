@@ -195,7 +195,8 @@ step and reports `SwitchedMuteId`. The song chain uses the same way: it plans th
 | `Limiter` | Last | Stereo-linked, looks 1 ms ahead. Below the ceiling it changes nothing |
 
 The other pad effects are done where they belong. The octave effects are pitch bend, DRUM BREAK and SOLO are track
-gains, DELAY and CLOUDS open the sends, and FREEZE freezes Clouds.
+gains, DELAY and CLOUDS open the sends, and FREEZE freezes Clouds. A frozen Clouds with less than a second of sound in its
+memory records that first, so a project that loads with FREEZE on is not silent.
 
 The pump starts with every note of its source track, also if that track is muted. It needs no detector, so it adds
 no latency.
