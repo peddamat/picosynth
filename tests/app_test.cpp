@@ -384,7 +384,7 @@ static void TestProjects() {
         if (round == 0) {
             // Track 1: a DX7 voice from the bank. Track 2: the second WAV file.
             mk3.Press(Button::Browser);
-            mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.076f);  // three tabs on, from ANALOG to DX7
+            for (int i = 0; i < 3; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // from ANALOG to DX7
             waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - 0.6f) < 0.01f; });
             // The eighth voice of the bank, which comes after the factory sounds.
             SoundList factory;
