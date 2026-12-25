@@ -72,7 +72,7 @@ table.
 | 11i | Mute and solo, held | 11a | M | |
 | 11j | Copy and erase, held | 11a | M | |
 | 11k | Automation page | 11b | M | |
-| 11l | Snapshot page | 11b | S | |
+| 11l | Snapshot page | 11b | S | Done |
 | 11m | Shift page | 11d | S | |
 
 ### 11a. One function decides all lights (done)
@@ -174,10 +174,11 @@ its value. `ERASE` + touching a knob clears it.
 
 **Done when:** `app_test` changes one step and clears one knob, and the other locks stay as they are.
 
-### 11l. Snapshot page (`snapshot.png`)
+### 11l. Snapshot page (`snapshot.png`) (done)
 
 `LOCK` stores the knobs, and pressed again shows what has moved since. `RESTORE`, `TRACK ONLY`, `NEW` and `KEEP`.
-`SHIFT` + `LOCK` restores at once.
+`SHIFT` + `LOCK` restores at once. The effects and macros, which the drawing does not show, have a card on the left and
+rows at the end of the list. The reasons are under "Snapshot page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` restores one track and leaves the others alone.
 

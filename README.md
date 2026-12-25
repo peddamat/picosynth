@@ -91,7 +91,10 @@ tap. A short tap still selects the strip mode `PERFORM`.
 On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
 
 `LOCK` keeps all knobs of the sounds, the mixer, the effects and the macros as they are. Change what you like, and press
-it again to go back. Steps, tempo and the choice of engine stay as they are now.
+it again to see what has moved since: how many knobs on each track, and for the selected track their values then and
+now, with the effects and macros at the end of the list. `RESTORE` goes back, `TRACK ONLY` does that for the selected
+track, `NEW` keeps the knobs as they are now instead, and `KEEP` ends it and leaves them. `SHIFT` + `LOCK` goes back at
+once. Steps, tempo and the choice of engine stay as they are now.
 
 With `AUTO` on and the sequencer playing, a knob you turn is written into every step that passes until you let go of
 it. That works for the 8 knobs of the `SOUND` page and for `LEVEL`, `PAN` and both sends. A step holds up to four

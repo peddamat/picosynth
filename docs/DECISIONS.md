@@ -368,6 +368,21 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **A line for the song below the tracks**, which is not in the drawing. Without it, a save with other scenes or another
   tempo would say `same` eight times.
 
+## Snapshot page (Milestone 11l, 24 December 2026)
+
+- **The second press of `LOCK` shows instead of restoring** (decision 5 of `UI_PLAN.md`). A third press closes the page.
+  `SHIFT` + `LOCK` restores at once. Without a snapshot it does nothing.
+- **`RESTORE` takes one press.** The page shows what it changes, it is used while playing, and `SHIFT` + `LOCK` does the
+  same without asking. Its key is amber, as in the drawing. It restores every knob and ends `LOCK`.
+- **`TRACK ONLY` leaves the effects and macros alone**, because they belong to no track. The page and the snapshot stay.
+- **`NEW` and `KEEP` take one press too.** They drop the old snapshot but change nothing that is heard.
+- **Effects and macros have a card under the tracks**, and their rows follow those of the selected track. The drawing does
+  not have them, and `RESTORE` would change them without saying so.
+- **Three rows fit.** The `LIST` knob and the 4D encoder reach the others.
+- **Moved means elsewhere and reading differently**, by at least 0.002 of the way. A knob turned back is the same again.
+- **The first four knobs of a track with another engine than at `LOCK` are not compared.** Their old values mean something
+  else. They go back to their own engine, as before. The title says `new engine`.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is

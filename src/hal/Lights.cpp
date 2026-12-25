@@ -55,6 +55,7 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             light(Button::StripPerform);
             light(Button::File);
             light(Button::Macro);
+            light(Button::Lock, s.lockActive);  // every knob goes back at once
             light(Button::Browser, s.canPreview);
             // Without SHIFT they do the same where there are no pages.
             light(Button::PagePrev, ArrowsTurnPages(s) && s.octave > 0);

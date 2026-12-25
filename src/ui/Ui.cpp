@@ -18,6 +18,7 @@
 #include "ui/StepView.h"
 #include "ui/TransportView.h"
 #include "ui/VersionsView.h"
+#include "ui/SnapshotView.h"
 
 namespace monad {
 
@@ -275,6 +276,25 @@ uint64_t ProjectTracksKey(const UiState& s, int) {
     return k;
 }
 
+// The rows of the Snapshot page come from the knobs then and now.
+uint64_t SnapshotCardsKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.engines);
+    for (int t = 0; t < kNumTracks; ++t) k.Add(snapshot::MovedOnTrack(s, t));
+    return k;
+}
+uint64_t SnapshotSharedKey(const UiState& s, int) { return Key().Add(snapshot::MovedShared(s)); }
+uint64_t SnapshotListKey(const UiState& s, int) {
+    snapshot::Row rows[snapshot::kMaxRows];
+    int total = snapshot::MovedOnTrack(s, s.track, rows);
+    total += snapshot::MovedShared(s, rows + total);
+    Key k;
+    k.Add(s.track).Add(total).Add(snapshot::FirstRow(s));
+    for (int i = 0; i < total; ++i)
+        k.Add(rows[i].name).Add(rows[i].then).Add(rows[i].now).Add(rows[i].from).Add(rows[i].to).Add(rows[i].color);
+    return k;
+}
+
 uint64_t VersionListKey(const UiState& s, int) {
     const VersionState& v = sampler::StateOf(s).versions;
     Key k;
@@ -399,6 +419,16 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<versions::TitleOf, NoKnob>(1, {{versions::kTracks, versions::DrawTracks, VersionTracksKey, 0},
                                                 {versions::kSong, versions::DrawSong, VersionSongKey, 0}}),
     };
+    // The left screen has one knob only, the card of the effects stands where the others would be.
+    static const Page snapshotPages[2] = {
+        [] {
+            Page page = MakePage<snapshot::TitleOf, NoKnob>(0, {{snapshot::kCards, snapshot::DrawCards, SnapshotCardsKey, 0},
+                                                                {snapshot::kShared, snapshot::DrawShared, SnapshotSharedKey, 0}});
+            page.widgets[page.count++] = {theme::KnobRect(0), DrawKnob<snapshot::KnobOf>, KnobKey<snapshot::KnobOf>, 0};
+            return page;
+        }(),
+        MakePage<snapshot::TitleOf, snapshot::KnobOf>(1, {{snapshot::kList, snapshot::DrawList, SnapshotListKey, 0}}),
+    };
     static const Page macroPages[2] = {
         MakePage<macro::TitleOf, macro::KnobOf>(0, {{macro::ColumnRect(0), macro::DrawColumn, MacroColumnKey, 0},
                                                     {macro::ColumnRect(1), macro::DrawColumn, MacroColumnKey, 1},
@@ -443,6 +473,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
         case Overlay::Versions: return versionPages[screen];
+        case Overlay::Snapshot: return snapshotPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -462,6 +493,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
         case Overlay::Versions: return versions::KnobOf;
+        case Overlay::Snapshot: return snapshot::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

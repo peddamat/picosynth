@@ -232,7 +232,13 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         const ActionKey k = ActionKeyOf(s, i);
         if (k.action == Action::None) continue;
         switch (k.state) {
-            case ActionKey::On: key(i, k.name, k.action == Action::Play || k.action == Action::PlaySong ? kPlay : kText, kBlack); break;
+            case ActionKey::On: {
+                const Color fill = k.action == Action::RestoreSnapshot                        ? kNotice
+                                   : k.action == Action::Play || k.action == Action::PlaySong ? kPlay
+                                                                                              : kText;
+                key(i, k.name, fill, kBlack);
+                break;
+            }
             case ActionKey::Asks: key(i, k.name, kNotice, kBlack); break;
             case ActionKey::Ready: key(i, k.name, own ? kRaised : kBlack, own ? kText : kDim); break;
             default: key(i, k.name, kBlack, kFaint); break;

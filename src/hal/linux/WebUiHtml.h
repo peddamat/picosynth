@@ -434,7 +434,7 @@ body.learning .chassis{cursor:crosshair}
           </div>
           <div class="stack-col">
             <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Arp</span></button>
-            <button class="hw-btn h36" id="b-lock" data-btn="47" title="Keep all knobs as they are now. Press again to go back to them"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
+            <button class="hw-btn h36" id="b-lock" data-btn="47" title="Keep all knobs as they are now. Press again to see what has moved, Shift + LOCK goes back to them"><span class="btn-t">LOCK</span><span class="btn-s">Ext Lock</span></button>
           </div>
         </div>
 
