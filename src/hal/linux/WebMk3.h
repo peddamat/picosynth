@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "hal/Lights.h"
+#include "hal/linux/WebFiles.h"
 #include "ui/Framebuffer.h"
 
 namespace monad {
@@ -34,6 +35,9 @@ public:
 
     bool Start(std::string& error);
     void Stop();
+    // Shows the files of the card on /files, until StopFiles. Before Start.
+    bool ServeFiles(const WebFolders& folders) { return files_.Start(folders); }
+    void StopFiles() { files_.Stop(); }
     int BoundPort() const { return boundPort_.load(); }
 
     void SetStatus(float audioLoad, const char* audioDesc);
@@ -73,6 +77,7 @@ private:
     void BroadcastWsFrame(uint8_t opcode, const uint8_t* payload, size_t len);
     std::string BuildPanelJsonLocked() const;
 
+    WebFiles files_;
     int requestedPort_;
     std::atomic<int> boundPort_{0};
     int listenFd_ = -1;

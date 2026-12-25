@@ -109,7 +109,7 @@ endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Shared by the program and the tests, so each file compiles once.
-    add_library(monad_linux_io OBJECT src/hal/linux/Mk3Protocol.cpp src/hal/linux/WebMk3.cpp
+    add_library(monad_linux_io OBJECT src/hal/linux/Mk3Protocol.cpp src/hal/linux/WebMk3.cpp src/hal/linux/WebFiles.cpp
                 src/hal/linux/MidiPort.cpp)
     target_link_libraries(monad_linux_io PUBLIC monad_core)
     target_compile_options(monad_linux_io PRIVATE -Wall -Wextra)

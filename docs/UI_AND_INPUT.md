@@ -170,6 +170,9 @@ From the server:
 | Binary | `1`, screen, then x, y, w, h as 16-bit little endian, then the RGB565 pixels, little endian |
 | Text | `PanelState` and the lights as JSON, with audio load and status. A light is two digits: colour and level |
 
+`/files` and everything below it is answered by `WebFiles`, on a thread of its own: `GET /files/list`,
+`GET /files/card/SAMPLES/...` and `PUT` of the same (`?replace=1` over an existing file).
+
 To the server, as text:
 
 | Message | Event |

@@ -58,6 +58,7 @@ Everything except `src/hal/desktop` and `src/hal/linux` is portable C++17 and go
 | Loader | `SampleLoader::Loop` | Looks for requests every 20 ms | Nice 10, set in `main.cpp` |
 | MIDI | `MidiPort::Run` | Every message | `SCHED_FIFO` 80 |
 | Web server | `WebMk3` only | `poll` on its sockets | Default, 256 KB stack |
+| Web files | `WebFiles::Run`, with `WebMk3` only | One request after the other | Nice 10 |
 | Main | `main` | Waits for a signal. In the simulator it runs SDL | Default |
 
 The roles are strict:
@@ -68,7 +69,8 @@ The roles are strict:
 - **The audio thread owns the sound.** Nothing else touches a running engine, filter or effect.
 - **The UI thread only reads.** It copies what it needs into a `UiState`, draws it and sends the pixels.
 - **The loader thread does all file access**, so a slow card never holds up the controls, screens or sound.
-  The one exception is `App::LoadFile`, for the `--wav` option before `App::Start`.
+  The exceptions are `App::LoadFile`, for the `--wav` option before `App::Start`, and `WebFiles`, which only shares the
+  folders with it: both write under another name first, so neither sees half a file of the other.
 
 > The input and UI threads both have the default priority and stack size, and the device program does not call
 > `mlockall`. [DECISIONS.md](DECISIONS.md) plans more than that. Only `boardtest` locks its memory so far.

@@ -19,6 +19,7 @@
 
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
+#include "hal/linux/Http.h"
 #include "hal/linux/WebUiHtml.h"
 #include "ui/Theme.h"
 
@@ -184,30 +185,6 @@ std::vector<uint8_t> BuildBlitPayload(int screen, const Rect& area, const uint16
     return payload;
 }
 
-void AppendJsonEscaped(std::string& out, const char* s) {
-    if (s == nullptr) return;
-    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p != '\0'; ++p) {
-        const unsigned char ch = *p;
-        if (ch == '"') {
-            out += "\\\"";
-        } else if (ch == '\\') {
-            out += "\\\\";
-        } else if (ch == '\n') {
-            out += "\\n";
-        } else if (ch == '\r') {
-            out += "\\r";
-        } else if (ch == '\t') {
-            out += "\\t";
-        } else if (ch < 0x20u) {
-            char buf[8];
-            std::snprintf(buf, sizeof(buf), "\\u%04x", unsigned(ch));
-            out += buf;
-        } else {
-            out.push_back(char(ch));
-        }
-    }
-}
-
 bool EqualsIgnoreCase(const std::string& a, const char* b) {
     const size_t len = std::strlen(b);
     if (a.size() != len) return false;
@@ -262,7 +239,43 @@ size_t FindHeaderEnd(const std::vector<uint8_t>& buf) {
     return std::string::npos;
 }
 
-// Of the first one with this name, empty without one.
+// "name:port" without the port, in small letters. False if there is something else behind the name.
+bool SplitHost(const std::string& host, std::string& name) {
+    const size_t bracket = host.empty() || host[0] != '[' ? std::string::npos : host.find(']');
+    const size_t end = bracket != std::string::npos ? bracket + 1u : std::min(host.find(':'), host.size());
+    name = host.substr(0, end);
+    for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (end == host.size()) return !name.empty();
+    int port = 0;
+    return !name.empty() && host[end] == ':' && ParseIntStrict(host.substr(end + 1u), port) && port > 0 && port < 65536;
+}
+
+}  // namespace
+
+void AppendJsonEscaped(std::string& out, const char* s) {
+    if (s == nullptr) return;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p != '\0'; ++p) {
+        const unsigned char ch = *p;
+        if (ch == '"') {
+            out += "\\\"";
+        } else if (ch == '\\') {
+            out += "\\\\";
+        } else if (ch == '\n') {
+            out += "\\n";
+        } else if (ch == '\r') {
+            out += "\\r";
+        } else if (ch == '\t') {
+            out += "\\t";
+        } else if (ch < 0x20u) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", unsigned(ch));
+            out += buf;
+        } else {
+            out.push_back(char(ch));
+        }
+    }
+}
+
 std::string HeaderOf(const std::string& request, const char* name) {
     size_t pos = request.find("\r\n");
     while (pos != std::string::npos && (pos += 2u) < request.size()) {
@@ -277,24 +290,11 @@ std::string HeaderOf(const std::string& request, const char* name) {
     return {};
 }
 
-std::string PlainAnswer(const char* status, const std::string& body) {
-    return std::string("HTTP/1.1 ") + status +
-           "\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) +
-           "\r\n\r\n" + body;
+std::string PlainAnswer(const char* status, const std::string& body, const char* type) {
+    return std::string("HTTP/1.1 ") + status + "\r\nContent-Type: " + type +
+           "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: " +
+           std::to_string(body.size()) + "\r\n\r\n" + body;
 }
-
-// "name:port" without the port, in small letters. False if there is something else behind the name.
-bool SplitHost(const std::string& host, std::string& name) {
-    const size_t bracket = host.empty() || host[0] != '[' ? std::string::npos : host.find(']');
-    const size_t end = bracket != std::string::npos ? bracket + 1u : std::min(host.find(':'), host.size());
-    name = host.substr(0, end);
-    for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
-    if (end == host.size()) return !name.empty();
-    int port = 0;
-    return !name.empty() && host[end] == ':' && ParseIntStrict(host.substr(end + 1u), port) && port > 0 && port < 65536;
-}
-
-}  // namespace
 
 bool OwnHost(const std::string& host) {
     std::string name;
@@ -470,6 +470,7 @@ void WebMk3::Stop() {
         }
     }
     boundPort_.store(0);
+    files_.Stop();
 }
 
 void WebMk3::SetStatus(float audioLoad, const char* audioDesc) {
@@ -940,6 +941,14 @@ bool WebMk3::ProcessHttpLocked(Client& client) {
         client.txQueue.push_back(std::move(resp));
         client.isWs = true;
         client.needsFullSync = true;
+        return true;
+    }
+
+    if (path == "/files" || path.rfind("/files/", 0) == 0) {
+        // The answer comes from another thread, see WebFiles.h. This slot is free again.
+        files_.Take(client.fd, req, std::move(client.rxBuf));
+        client.fd = -1;
+        CloseClientLocked(client);
         return true;
     }
 

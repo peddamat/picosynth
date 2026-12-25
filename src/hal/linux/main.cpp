@@ -202,6 +202,7 @@ int main(int argc, char** argv) {
     if (!backend) {
         if (mode == Mode::Auto) std::fprintf(stderr, "No Maschine MK3 on USB, starting the web page\n");
         web = std::make_unique<WebMk3>(port);
+        web->ServeFiles({samples, projects, bundles, requireMount ? OnMountedCard : nullptr});
         std::string webError;
         if (!web->Start(webError)) {
             std::fprintf(stderr, "Cannot start WebMk3 on port %d: %s\n", port, webError.c_str());
@@ -312,6 +313,7 @@ int main(int argc, char** argv) {
     audio.Stop();
     const bool shutDown = app->ShutDownAsked();
     if (shutDown) {
+        if (web) web->StopFiles();  // an open file would keep the card in use
         sync();
         if (requireMount && !UnmountCard(projects))
             std::fprintf(stderr, "The card is still in use: %s\n", std::strerror(errno));
