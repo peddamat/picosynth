@@ -39,6 +39,11 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
     fb.Text(kFontBody, x + numberW + 2, baseline, text + split, unitColor);
 }
 
+// These pages are not about a track.
+bool AboutProjects(const UiState& s) {
+    return s.overlay == Overlay::File || s.overlay == Overlay::Versions || s.overlay == Overlay::Name;
+}
+
 struct Chip {
     char text[20];
     Color fill, ink;
@@ -54,7 +59,9 @@ int Chips(const UiState& s, Chip chips[6]) {
         ++n;
     };
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
-    if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && s.overlay != Overlay::File) add(kRaised, kText, "OCT %d", s.octave);
+    const bool held = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;  // the pads are tracks
+    if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !held && !AboutProjects(s))
+        add(kRaised, kText, "OCT %d", s.octave);
     if (s.lockActive) add(kText, kBlack, "LOCK", 0);
     if (LocksKnobs(s) && s.overlay != Overlay::Step) add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
     if (s.macros.assigning) {
@@ -165,7 +172,7 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
         const char number[2] = {char('1' + (s.track & (kNumTracks - 1))), 0};
         // The engine is part of the badge, unless the title is its name already. The projects are not about a track, and
         // need the room for their warnings.
-        const bool named = s.overlay == Overlay::File || !std::strcmp(title.text, EngineTitle(s.engine));
+        const bool named = AboutProjects(s) || !std::strcmp(title.text, EngineTitle(s.engine));
         const char* const engine = named ? "" : EngineLabel(s.engine);
         const int badge = 20 + (named ? 0 : TextWidth(kFontLabel, engine) + 6);
         const Color ink = s.muted ? kText : kBlack;

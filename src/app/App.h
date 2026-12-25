@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 
+#include "app/ButtonHold.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
@@ -57,6 +58,9 @@ private:
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
         std::atomic<uint8_t> muted{0}, solo{0};
+        std::atomic<uint8_t> holding{0};  // Overlay::Mute or Solo while the button is down
+        std::atomic<bool> holdShown{false}, mixAtBar{false};
+        std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
         std::atomic<int> seqPage{0};
@@ -64,6 +68,7 @@ private:
         std::atomic<uint8_t> overlay{0};
         std::atomic<bool> fixedVel{false};
         std::atomic<float> fixedVelocity{110.0f / 127.0f};
+        std::atomic<float> padSensitivity{kDefaultPadSensitivity};
         std::atomic<int> octave{2};
         std::atomic<bool> rec{false};
         std::atomic<bool> follow{true};
@@ -109,6 +114,15 @@ private:
     void SendToAudio(const AudioEvent& event);
     void SetTrim(int track, float db);
     void SyncTrackMutes();
+    // MUTE and SOLO, see MixHold.cpp.
+    bool HandleHold(const InputEvent& event);
+    void ServiceHold();
+    void ToggleNow(int track, bool solo);
+    void ToggleHeld(int track, bool solo);
+    void AllOn();
+    uint32_t NextBar() const;
+    void TakeSwitchedMutes();
+    void ServiceMutes();
     void PublishPattern();
     void PublishBrain();
     void PublishBank();
@@ -138,18 +152,24 @@ private:
         uint8_t solo = 0;       // decides with the scene what is silent
         int8_t scene = -1;
         int8_t pattern[kNumTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
+        // Mutes that wait for their bar.
+        bool mutes = false;
+        uint32_t muteStep = 0;
+        uint8_t silent = 0;
 
-        bool Any() const {
+        bool Any() const {  // patterns or a scene
             bool any = scene >= 0;
             for (int8_t p : pattern) any = any || p >= 0;
             return any;
         }
         bool operator!=(const PlannedSwitch& o) const {
             return atStep != o.atStep || revision != o.revision || solo != o.solo || scene != o.scene ||
+                   mutes != o.mutes || muteStep != o.muteStep || silent != o.silent ||
                    std::memcmp(pattern, o.pattern, sizeof pattern) != 0;
         }
     };
     PlannedSwitch PlanSwitch() const;
+    void PlanMutes(PlannedSwitch& plan) const;
     void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
     void ReadStepKnobs(int track, int step);
@@ -206,6 +226,14 @@ private:
     void OpenVersion();
     void ServiceVersions();
     void CompareVersion();
+    // The Name page, RENAME and DELETE: AppNames.cpp.
+    void ShowNamePage();
+    void NamePad(int pad);
+    void NameKnob(int slot, float change);
+    void NameArrow(int direction);
+    void NameAction(Action action);
+    void DeleteProject();
+    void HandleNameResult(const ProjectResult& result);
     void RunAction(Action action);
     bool Confirmed(Action action);
     void MixPatterns();
@@ -224,6 +252,7 @@ private:
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
+    void WatchKnobTap(const InputEvent& e);
     void LockKnobs();
     void RestoreKnobs(int only = -1);  // only: one track, without the effects and macros
     void ReadKnobs(KnobState& knobs) const;  // all but the macros
@@ -312,6 +341,11 @@ private:
     char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
     std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
     std::chrono::steady_clock::time_point versionsCompared_{};
+    char renameFrom_[kMaxFileName] = {};   // what the Name page renames, as the list calls it
+    char deleteAsked_[kMaxFileName] = {};  // what the first press of DELETE was about
+    int namePad_ = -1;                     // the last letter pad, for the next letter of it
+    std::chrono::steady_clock::time_point nameTapped_{};
+    float nameTurn_[2] = {};  // LETTER and PLACE: movements that have not made a full step yet
     float browserTurn_ = 0.0f;     // movement of a knob that has not made a full step yet
     int browserTurnSlot_ = -1;
     struct PreviewRequest {
@@ -367,6 +401,8 @@ private:
     uint32_t rngState_ = 0xC0FFEE11u;
     PatternSwitch nextSwitch_;  // the last one that went to the audio thread
     PlannedSwitch planned_;     // what it does. Empty once it is done
+    ButtonHold hold_;
+    uint32_t waitStep_ = 0;  // the bar that Model::waiting is for
     uint32_t sceneStartStep_ = 0;
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
@@ -407,6 +443,14 @@ private:
     bool performHeld_ = false, performLatched_ = false;
     bool performUsed_ = false;  // not a tap any more, so letting go does not select the strip mode
     std::chrono::steady_clock::time_point performDown_{};
+    struct KnobTap {  // a knob that was touched and may be let go without turning it
+        int knob = -1;
+        float turned = 0.0f;
+        int project = 0;
+        Action asked = Action::None;
+        std::chrono::steady_clock::time_point since{};
+    };
+    KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;

@@ -35,7 +35,7 @@ bool RealTime(int priority) {
     return pthread_setschedparam(pthread_self(), SCHED_FIFO, &p) == 0;
 }
 
-static std::string ReadText(const std::string& path) {
+std::string ReadText(const std::string& path) {
     std::string text;
     if (FILE* f = std::fopen(path.c_str(), "r")) {
         char buffer[512];
@@ -47,9 +47,9 @@ static std::string ReadText(const std::string& path) {
     return text;
 }
 
-static bool Exists(const char* path) { return access(path, F_OK) == 0; }
+bool Exists(const char* path) { return access(path, F_OK) == 0; }
 
-static std::vector<std::string> List(const char* folder) {
+std::vector<std::string> List(const char* folder) {
     std::vector<std::string> names;
     if (DIR* d = opendir(folder)) {
         while (dirent* e = readdir(d))
@@ -62,7 +62,7 @@ static std::vector<std::string> List(const char* folder) {
 
 static const char* const kGovernor = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
 
-static bool WriteText(const char* path, const char* text) {
+bool WriteText(const char* path, const char* text) {
     FILE* f = std::fopen(path, "w");
     if (!f) return false;
     const bool ok = std::fputs(text, f) >= 0;

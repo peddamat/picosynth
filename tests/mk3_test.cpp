@@ -159,6 +159,10 @@ void TestControlReports() {
             CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(ab.btn));
             r[ab.byteIdx] = 0;
         }
+        // MUTE also says when it is let go.
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Mute) && ev[0].value == 0.0f);
 
         // Track 1..8 via byte 2 (0x01..0x80).
         for (int t = 0; t < 8; ++t) {
@@ -220,6 +224,9 @@ void TestControlReports() {
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Solo));
         r[5] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Solo) && ev[0].value == 0.0f);
 
         const uint8_t b4Bits[5] = {0x01, 0x02, 0x04, 0x08, 0x10};
         const monad::Button b4Btns[5] = {monad::Button::PadMode, monad::Button::Keyboard, monad::Button::Chords,
@@ -441,7 +448,8 @@ void TestPadReports() {
 
         dec.Feed(p.data(), p.size(), false, ev);
         CHECK(ev.size() == 2);
-        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 && Near(ev[0].value, 0.05f));
+        CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 12 &&
+              Near(ev[0].value, float(0x0042) / 4095.0f));
         CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 0 &&
               Near(ev[1].value, float(0x0800) / 4095.0f));
 
@@ -472,6 +480,45 @@ void TestPadReports() {
         CHECK(ev[0].type == monad::InputEvent::Type::PadHit && ev[0].index == 3 && Near(ev[0].value, 1.0f));
         CHECK(ev[1].type == monad::InputEvent::Type::PadHit && ev[1].index == 3 && Near(ev[1].value, 0.0f));
     }
+}
+
+// The MK3 is unplugged with a pad, SHIFT, a knob and the strip held.
+void TestReleaseAll() {
+    using T = monad::InputEvent::Type;
+    monad::Mk3HidDecoder dec;
+    std::vector<monad::InputEvent> ev;
+    dec.ReleaseAll(ev);
+    CHECK(ev.empty());
+
+    auto r = MakeControlReport();
+    r[11] = 5;
+    for (int i = 0; i < 8; ++i) SetEncoder(r, i, uint16_t(100 * i + 77));
+    dec.Feed(r.data(), r.size(), ev);
+    r[1] = 0x40;   // SHIFT
+    r[10] = 0x80;  // knob 1 touched
+    r[30] = 200;   // strip
+    dec.Feed(r.data(), r.size(), ev);
+    std::array<uint8_t, 64> pad{};
+    pad[0] = 0x02;
+    SetPadEntry(pad.data(), 0, 0, 1, 0x0800);  // mus 12
+    dec.Feed(pad.data(), pad.size(), ev);
+
+    ev.clear();
+    dec.ReleaseAll(ev);
+    int shift = 0, touch = 0, strip = 0, pads = 0;
+    for (const monad::InputEvent& e : ev) {
+        shift += e.type == T::Button && e.index == uint8_t(monad::Button::Shift) && e.value == 0.0f;
+        touch += e.type == T::EncoderTouch && e.index == 0 && e.value == 0.0f;
+        strip += e.type == T::StripTouch && e.value < 0.0f;
+        pads += e.type == T::PadHit && e.index == 12 && e.value == 0.0f;
+    }
+    CHECK(ev.size() == 4 && shift == 1 && touch == 1 && strip == 1 && pads == 1);
+
+    // The first report after it was plugged in again has other knob positions, which nobody turned.
+    ev.clear();
+    dec.ReleaseAll(ev);
+    dec.Feed(MakeControlReport().data(), 42, ev);
+    CHECK(ev.empty());
 }
 
 void TestScreenEncoder() {
@@ -830,6 +877,7 @@ void TestButtonLights() {
 int main() {
     TestControlReports();
     TestPadReports();
+    TestReleaseAll();
     TestScreenEncoder();
     TestPadLights();
     TestStripLights();

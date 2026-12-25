@@ -17,6 +17,7 @@
 #include "MakeSoundFont.h"
 #include "app/App.h"
 #include "check.h"
+#include "hal/AudioFallback.h"
 #include "hal/Lights.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
@@ -35,6 +36,7 @@ struct ScriptedMk3 final : Mk3Backend {
         if (i == 999) e = {T::Button, uint8_t(int(Button::Track1) + 2), 1.0f};  // finish on track 3
         else if (i % 97 == 0) e = {T::Button, uint8_t(int(Button::Track1) + i / 97 % 8), 1.0f};
         else if (i % 89 == 0) e = {T::Button, uint8_t(Button::Mute), 1.0f};
+        else if (i % 89 == 1) e = {T::Button, uint8_t(Button::Mute), 0.0f};
         else if (i % 73 == 0) e = {T::Button, uint8_t(Button::Engine), 1.0f};
         else if (i % 8 == 0) e = {T::NoteOn, uint8_t(40 + i / 8 % 24), 0.9f};
         else if (i % 8 == 6) e = {T::NoteOff, uint8_t(40 + i / 8 % 24), 0.0f};
@@ -69,6 +71,11 @@ struct QueueMk3 final : Mk3Backend {
         events.push_back({type, uint8_t(index), value});
     }
     void Press(Button b) { Push(InputEvent::Type::Button, int(b), 1.0f); }
+    // For MUTE and SOLO, which change the selected track when they are let go.
+    void Tap(Button b) {
+        Press(b);
+        Push(InputEvent::Type::Button, int(b), 0.0f);
+    }
     bool ReadInput(InputEvent& e, int) override {
         {
             std::lock_guard<std::mutex> lock(mutex);
@@ -769,6 +776,18 @@ static void TestPages() {
     waitFor("EUCLID 5", shows(6, 5.0f / float(kSeqSteps)));
     for (int i = 0; i < 50; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 7, 0.1f / 1.5f / float(kSeqSteps - 1));
     waitFor("ROTATE 5", shows(7, 5.0f / float(kSeqSteps - 1)));
+
+    // Knob 4 of the pad page has two values, and each one stays while the other is shown.
+    mk3.Press(Button::PadMode);
+    waitFor("the sensitivity", shows(3, kDefaultPadSensitivity));
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.1f);
+    waitFor("more sensitive", shows(3, kDefaultPadSensitivity + 0.1f));
+    mk3.Press(Button::FixedVel);
+    waitFor("the fixed velocity", shows(3, 110.0f / 127.0f));
+    mk3.Push(InputEvent::Type::EncoderTurn, 3, -0.2f);
+    waitFor("a lower fixed velocity", shows(3, 110.0f / 127.0f - 0.2f));
+    mk3.Press(Button::FixedVel);
+    waitFor("the sensitivity again", shows(3, kDefaultPadSensitivity + 0.1f));
     app->Stop();
     running = false;
     audio.join();
@@ -1114,7 +1133,7 @@ static void TestStoreScenes() {
     auto p = session(folder, [&](QueueMk3& mk3, auto& waitFor) {
         const auto mute = [&](int track) {
             mk3.Press(Button(int(Button::Track1) + track));
-            mk3.Press(Button::Mute);
+            mk3.Tap(Button::Mute);
             mk3.Press(Button::Track1);
         };
         const auto store = [&](int scene) {
@@ -1131,10 +1150,10 @@ static void TestStoreScenes() {
             mk3.Press(Button::Pattern);
         };
         mk3.Press(Button::Pattern);
-        mk3.Press(Button::Solo);  // is not part of a scene
+        mk3.Tap(Button::Solo);  // is not part of a scene
         mute(1);
         store(0);
-        mk3.Press(Button::Solo);
+        mk3.Tap(Button::Solo);
         mute(1);
         store(1);
         mute(2);
@@ -1446,7 +1465,7 @@ static void TestLockAfterEngine() {
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.2f);
     for (int i = 0; i < 4; ++i) mk3.Press(Button::Engine);
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
-    mk3.Press(Button::Solo);    // the other tracks would hide it
+    mk3.Tap(Button::Solo);    // the other tracks would hide it
     mk3.Press(Button::Events);  // START of the first step
     mk3.Press(Button::ViewSound);
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.6f);
@@ -1661,6 +1680,7 @@ struct AppProbe {
         app->KeepHistory(nullptr);
         app->ServicePage();
         app->ServiceStepHold();
+        app->ServiceHold();
     }
     void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
     void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
@@ -1700,7 +1720,9 @@ struct AppProbe {
         const auto relaxed = std::memory_order_relaxed;
         App::Model& m = app->model_;
         m.view.store(int(s.view), relaxed);
-        m.overlay.store(uint8_t(s.overlay), relaxed);
+        const bool holds = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;
+        m.overlay.store(uint8_t(holds ? Overlay::None : s.overlay), relaxed);
+        m.mixAtBar.store(holds && s.variant == 1, relaxed);  // that variant plays
         m.padMode.store(uint8_t(s.padMode), relaxed);
         m.eventsMode.store(s.overlay == Overlay::Step, relaxed);  // otherwise a pad would have to be held
         if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
@@ -1772,10 +1794,17 @@ struct AppProbe {
         app->sampler_.project.count = s.variant == 1;
         app->uiSampler_.Back() = app->sampler_;
         app->uiSampler_.Publish();
+        if (s.overlay == Overlay::Name && s.variant == 1) {  // a name that OK and DELETE can do something with
+            std::strcpy(app->renameFrom_, "Night Bus.monad");
+            StartName(app->sampler_.naming, "Night Bu", "Night Bus");
+            app->uiSampler_.Back() = app->sampler_;
+            app->uiSampler_.Publish();
+        }
         if (s.variant == 3) {
             Hit(5);
             Wait(5, 1000);
         }
+        if (holds) Press(s.overlay == Overlay::Solo ? Button::Solo : Button::Mute);
     }
 
     static void TestMix(const std::string& folder);
@@ -1784,8 +1813,16 @@ struct AppProbe {
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
     static void TestSong(const std::string& folder);
+    static void TestMuteHold(const std::string& folder);
+    // As if MUTE or SOLO had been down for so long.
+    void WaitHeld(int ms) {
+        for (ButtonHold::Entry& e : app->hold_.held) e.since -= std::chrono::milliseconds(ms);
+        app->ServiceHold();
+    }
+    static void TestNamePage(const std::string& folder);
     static void TestLock(const std::string& folder);
     static void TestArrows(const std::string& folder);
+    static void TestKnobTap(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1797,9 +1834,11 @@ struct AppProbe {
             m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
+            m.holding, m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
-            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow};
+            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
+            a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
         // What LOCK has kept.
         float kept = 0.0f;
         for (int t = 0; t < kNumTracks; ++t)
@@ -1821,6 +1860,122 @@ struct AppProbe {
     }
 };
 }  // namespace monad
+
+// A short press is about the selected track. While MUTE or SOLO is held, the pads are about all of them.
+void monad::AppProbe::TestMuteHold(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto shown = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return s.overlay;
+    };
+    const auto waiting = [&] { return m.waiting.load(); };
+    const auto lights = [&](bool beat) {
+        PanelState panel = probe.Panel();
+        panel.beat = beat;
+        return LightsFor(panel);
+    };
+    const auto hit = [&](int pad) {
+        probe.Hit(pad);
+        probe.Release(pad);
+    };
+    const uint16_t steps = probe.Panel().seqActiveMask;
+
+    probe.Press(Button::Mute);
+    CHECK(m.muted == 0 && shown() == Overlay::None, "nothing yet, and the page does not flash");
+    probe.WaitHeld(200);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x01 && shown() == Overlay::None && m.holding == 0, "a short press, on release");
+    probe.Press(Button::Mute);
+    probe.WaitHeld(300);
+    CHECK(shown() == Overlay::Mute);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x01 && shown() == Overlay::None, "a long one changes nothing");
+
+    // Pads 1 to 8 are the tracks, also in STEP, and also before the page shows.
+    probe.Press(Button::Mute);
+    hit(1);
+    hit(2);
+    CHECK(m.muted == 0x07 && shown() == Overlay::Mute && probe.Panel().seqActiveMask == steps);
+    hit(9);
+    probe.Turn(1, 0.2f);
+    CHECK(m.muted == 0x07 && probe.Panel().seqActiveMask == steps);
+    CHECK(lights(true).pads[1].level == Light::Dim && lights(true).pads[3].level == Light::Bright);
+    CHECK(lights(true).pads[8].level == Light::Off);
+    CHECK(lights(true).buttons[int(Button::Play)].level == Light::Off);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x07, "the selected track stays as it is");
+
+    // SHIFT and another page do not keep it open.
+    probe.Press(Button::Browser);
+    probe.Press(Button::Shift);
+    probe.Press(Button::Mute);
+    hit(1);
+    CHECK(m.muted == 0x05 && shown() == Overlay::Mute);
+    probe.Press(Button::Mute, false);
+    CHECK(shown() == Overlay::Browser);
+    probe.Press(Button::Shift, false);
+    probe.Press(Button::Browser);
+
+    // SOLO has the same page, and on top of MUTE it goes back to it.
+    probe.Press(Button::Mute);
+    probe.Press(Button::Solo);
+    CHECK(shown() == Overlay::Solo);
+    hit(3);
+    CHECK(m.solo == 0x08);
+    hit(3);
+    probe.Press(Button::Solo, false);
+    CHECK(m.solo == 0 && shown() == Overlay::Mute);
+    probe.Press(Button::Mute, false);
+    CHECK(m.muted == 0x05 && m.solo == 0 && shown() == Overlay::None);
+
+    // NEXT BAR: while stopped it is at once. While playing it waits, also after the button is let go.
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    probe.Press(Button::Mute);
+    key(2);
+    hit(1);
+    CHECK(m.mixAtBar && m.muted == 0x07 && !waiting().Any());
+    hit(1);
+    probe.Press(Button::Mute, false);
+    probe.Press(Button::Play);
+    probe.Press(Button::Mute);
+    CHECK(probe.Panel().keys[2].state == ActionKey::On, "the choice stays");
+    hit(1);
+    hit(2);
+    CHECK(m.muted == 0x05 && waiting().muteMask == 0x06 && waiting().muteValue == 0x02);
+    CHECK(app.planned_.mutes && app.planned_.muteStep == 16 && app.nextSwitch_.silent == 0x03);
+    CHECK(lights(true).pads[1].level == Light::Bright && lights(false).pads[1].level == Light::Off);
+    hit(2);
+    CHECK(waiting().muteMask == 0x02, "a second hit takes it back");
+    probe.Press(Button::Mute, false);
+    CHECK(waiting().muteMask == 0x02 && m.muted == 0x05);
+    CHECK(lights(true).buttons[int(Button::Mute)].level == Light::Bright);
+    CHECK(lights(false).buttons[int(Button::Mute)].level == Light::Off);
+
+    // A waiting pattern and a waiting mute: neither loses the other.
+    app.patternBank_[0][1] = app.pattern_.tracks[0];
+    app.RequestPatternSlot(0, 1);
+    app.ServicePatternQueue();
+    CHECK(app.planned_.pattern[0] == 1 && app.planned_.mutes && app.nextSwitch_.trackMask == 0x01);
+    CHECK(app.nextSwitch_.muteAtStep == 16 && app.nextSwitch_.silent == 0x07);
+    // A scene at the same bar: its mutes, and then the changes that wait.
+    app.scenes_[2].mutedMask = 0x80;
+    app.bank_.queuedPat[0] = -1;
+    app.RequestScene(2);
+    app.ServicePatternQueue();
+    CHECK(app.planned_.scene == 2 && app.nextSwitch_.muted == 0x80 && app.nextSwitch_.silent == 0x82);
+
+    // ALL ON waits as well, and STOP does at once what waits.
+    probe.Press(Button::Mute);
+    key(0);
+    CHECK(waiting().muteMask == 0x05 && waiting().muteValue == 0 && m.muted == 0x05);
+    probe.Press(Button::Mute, false);
+    probe.Press(Button::Stop);
+    CHECK(!waiting().Any() && !app.planned_.mutes && app.nextSwitch_.muteAtStep == UINT32_MAX);
+    CHECK(m.muted == 0x80, "the scene, and then all on");
+}
 
 // The lights promise what a button does, so ask the buttons. Dim: a press changes something. Off: it does not.
 // Bright is also what is on already. While a button is held: lit is what does something else than without it.
@@ -1851,9 +2006,10 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
             const Light& light = input < kButtons ? result->lights.buttons[input] : result->lights.pads[input - kButtons];
             result->after[input] = result->before;
             if (input == int(held) || (onlyLit && light.level == Light::Off)) continue;
-            if (input < kButtons)
+            if (input < kButtons) {
                 probe->Press(Button(input));
-            else
+                if (input == int(Button::Mute) || input == int(Button::Solo)) probe->Press(Button(input), false);
+            } else
                 probe->Hit(input - kButtons);
             ++g_presses;
             result->after[input] = probe->State();
@@ -1882,9 +2038,13 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
                              setup.overlay != Overlay::Song;
         const int level = lightOf(*alone, input).level;
         if (level == Light::Dim) CHECK(changes, "%s", where("dim, but does nothing", input));
-        if (level == Light::Off && !isGroup(input) && !stepPad) CHECK(!changes, "%s", where("off, but does something", input));
+        // While MUTE or SOLO is held, the other buttons still work, as with ERASE.
+        const bool mixHeld = setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo;
+        if (level == Light::Off && !isGroup(input) && !stepPad && !(mixHeld && input < kButtons))
+            CHECK(!changes, "%s", where("off, but does something", input));
         if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
     }
+    if (setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo) return;  // a button is held already
     for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
         const auto together = pressAll(held, held == Button::Erase);
         for (int input = 0; input < kButtons + 16; ++input) {
@@ -2665,6 +2825,33 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     key(3);  // KEEP
     CHECK(!m.lockActive && page() == Overlay::None && app.Knob(0, kCutoff) == 0.07f && m.fx[kFxSize] == 0.1f);
 
+    // Mutes are no knobs: LOCK neither keeps nor restores them.
+    probe.Press(Button::Lock);
+    probe.Press(Button::Mute);
+    probe.Press(Button::Mute, false);
+    const int muted = m.muted;
+    CHECK(muted != 0 && snapshot::Moved(app.SnapshotNow()) == 0 && !snapshot::Differs(app.SnapshotNow()));
+    app.SetKnob(0, kReso, 0.9f);
+    shiftLock();
+    CHECK(!m.lockActive && m.muted == muted);
+
+    // While MUTE or SOLO is held, the knobs of the page do nothing.
+    probe.Press(Button::Lock);
+    for (int slot : {int(kCutoff), int(kReso), int(kDecay), int(kFxSend)}) app.SetKnob(0, slot, 0.93f);
+    probe.Press(Button::Lock);
+    for (const Button held : {Button::Mute, Button::Solo}) {
+        probe.Press(held);
+        probe.Turn(0, 1.0f);
+        probe.Turn(4, 1.0f);
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        CHECK(m.track == 0 && first() == 0 && app.Knob(0, kCutoff) == 0.93f && page() == Overlay::Snapshot);
+        probe.Press(held, false);
+    }
+    CHECK(m.lockActive);
+    probe.Turn(4, 1.0f);
+    CHECK(first() > 0, "and work again after it");
+    shiftLock();
+
     // Another project drops the snapshot, and the page with it.
     probe.Press(Button::Lock);
     probe.Press(Button::Lock);
@@ -2714,6 +2901,42 @@ void monad::AppProbe::TestArrows(const std::string& folder) {
     CHECK(m.octave == octave + 1 && m.track == 1);
 }
 
+// A tap on the knob that chooses the project is the same as OPEN.
+void monad::AppProbe::TestKnobTap(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::File, PadMode::Pad, 1}, folder);
+    App& app = *probe.app;
+    app.savedProject_ = "something else";  // so that opening asks first
+    const auto asks = [&] { return Action(int(app.model_.asked)) == Action::OpenProject; };
+    const auto tap = [&](int knob, float turn, int ms = 0, float touch = 1.0f) {
+        probe.Send(InputEvent::Type::EncoderTouch, knob, touch);
+        if (turn != 0.0f) probe.Turn(knob, turn);
+        app.tap_.since -= std::chrono::milliseconds(ms);
+        probe.Send(InputEvent::Type::EncoderTouch, knob, 0.0f);
+    };
+    tap(0, 0.0f, 1000);
+    CHECK(!asks() && !app.projectBusy_, "a finger that rests");
+    tap(0, 0.05f);
+    CHECK(!asks() && !app.projectBusy_, "turned");
+    tap(1, 0.0f);
+    CHECK(!asks() && !app.projectBusy_, "another knob");
+    tap(0, 0.0f, 0, kHoverTouch);
+    CHECK(!asks() && !app.projectBusy_, "a mouse that passes over it");
+    probe.Send(InputEvent::Type::Button, int(Button::Mute), 1.0f);
+    tap(0, 0.0f);
+    CHECK(!asks() && !app.projectBusy_, "the knobs do nothing while MUTE is held");
+    probe.Send(InputEvent::Type::Button, int(Button::Mute), 0.0f);
+    tap(0, 0.0f);
+    CHECK(asks() && !app.projectBusy_, "unsaved changes");
+    tap(0, 0.0025f);
+    CHECK(!asks() && app.projectBusy_, "the second tap opens it");
+
+    AppProbe sound({View::Sound, Overlay::None, PadMode::Pad, 1}, folder);
+    sound.app->savedProject_ = "something else";
+    sound.Send(InputEvent::Type::EncoderTouch, 0, 1.0f);
+    sound.Send(InputEvent::Type::EncoderTouch, 0, 0.0f);
+    CHECK(sound.app->model_.asked == int(Action::None) && !sound.app->projectBusy_);
+}
+
 static void TestActionKeys() {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / ("monad_keys_app_test_" + std::to_string(std::random_device()()));
@@ -2751,15 +2974,19 @@ static void TestActionKeys() {
     CHECK(count("bundles") == 0, "it was not saved before");
     const auto written = [&] { return fs::last_write_time(folder / "projects" / "PROJECT_001.monad"); };
     // Another project, because the same one is not written again. The keys do nothing while it is saved.
-    mk3.Press(Button::Mute);
+    mk3.Tap(Button::Mute);
     const auto first = written();
     key(1);
     waitFor("saved again", [&] { return written() != first; });
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     shifted(1);
     waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
-    shifted(0);
-    waitFor("the bundle", [&] { return count("bundles") == 1 && mk3.key[1] == ActionKey::Ready; });
+    waitFor("the bundle", [&] {
+        if (count("bundles") == 1) return mk3.key[1] == ActionKey::Ready;
+        shifted(0);  // again, because the file of the project is there a moment before the keys work again
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
 
     // The changed engine is not saved. One press only asks, and turning a knob means no.
     mk3.Press(Button::Engine);
@@ -2926,7 +3153,7 @@ static void TestContinue() {
         CHECK(mk3.engine == third, "BACK opens nothing");
 
         // The oldest one. The change to the open project is not saved, so it asks.
-        mk3.Press(Button::Mute);
+        mk3.Tap(Button::Mute);
         waitFor("muted", [&] { return mk3.muted == 1; });
         key(mk3, 3);
         waitFor("the versions", [&] { return mk3.overlay == int(Overlay::Versions) && mk3.key[0] == ActionKey::Ready; });
@@ -2967,7 +3194,7 @@ static void TestContinue() {
         waitFor("the last project", engineIs(mk3, EngineId(third.load())));
         mk3.Press(Button::ViewSeq);
         waitFor("its steps", [&] { return mk3.view == int(View::Seq) && mk3.steps != 0; });
-        mk3.Press(Button::Mute);
+        mk3.Tap(Button::Mute);
         mk3.Press(Button::File);
         page(mk3, waitFor, Overlay::File);
         key(mk3, 2);
@@ -2997,6 +3224,191 @@ static void TestContinue() {
         settle();
         CHECK(mk3.engine == int(EngineId::Sampler) && mk3.overlay == int(Overlay::None), "--wav");
     }, true, true);
+    fs::remove_all(folder);
+}
+
+// Letters from the pads as on an old phone, and from the knobs. No pad plays a note or changes a step.
+void monad::AppProbe::TestNamePage(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::Name, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const NameState& name = app.sampler_.naming;
+    const auto is = [&](const char* text, int place) {
+        CHECK(std::strcmp(name.text, text) == 0 && name.place == place, "'%s' %d, not '%s' %d", name.text, name.place,
+              text, place);
+    };
+    const auto tap = [&](int pad) {
+        probe.Hit(pad);
+        CHECK(app.model_.padsHeld == 0 && app.padHeldCount_[pad] == 0, "no note");
+        probe.Release(pad);
+    };
+    const auto wait = [&] { app.nameTapped_ -= std::chrono::seconds(2); };
+    const std::vector<int> pattern = [&] {
+        std::vector<int> steps;
+        for (const SeqStep& step : app.pattern_.tracks[0].steps) steps.push_back(step.active);
+        return steps;
+    }();
+    tap(12);
+    is("A", 1);
+    tap(12);
+    tap(12);
+    is("C", 1);
+    tap(12);
+    is("A", 1);  // round again
+    wait();
+    tap(12);
+    is("AA", 2);
+    tap(9);  // PQRS
+    for (int i = 0; i < 3; ++i) tap(9);
+    is("AAS", 3);
+    probe.Turn(2, 0.1f);  // CASE: the chosen letter and those to come
+    is("AAs", 3);
+    tap(7);
+    tap(7);  // a pad with one character adds it again
+    is("AAs99", 5);
+    probe.Turn(2, -0.1f);
+    probe.Press(Button(int(Button::Action1) + 2 - 1));  // SPACE
+    tap(2);
+    tap(2);
+    is("AAs99 )", 7);
+    probe.Press(Button(int(Button::Action1) + 3 - 1));  // DELETE
+    probe.Turn(1, -0.075f);        // PLACE: three to the left
+    is("AAs99 ", 3);
+    probe.Press(Button(int(Button::Action1) + 3 - 1));
+    is("AA99 ", 2);
+    probe.Turn(0, 0.05f);  // LETTER
+    is("AC99 ", 2);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    is("AB99 ", 2);
+    probe.Turn(1, -1.0f);
+    is("AB99 ", 0);
+    probe.Press(Button(int(Button::Action1) + 3 - 1));
+    is("AB99 ", 0);
+    probe.Turn(0, 0.025f);  // with nothing chosen it adds one
+    is("AAB99 ", 1);
+    const int octave = app.model_.octave;
+    for (const Button side : {Button::NextTrack, Button::NextTrack, Button::PrevTrack, Button::OctaveUp}) probe.Press(side);
+    is("AAB99 ", 2);  // the sides of the 4D encoder move the cursor, and nothing unseen
+    CHECK(app.model_.track == 0 && app.model_.octave == octave);
+    probe.Press(Button::PrevTrack);
+
+    // The pads do nothing else here, also with a button held.
+    for (const Button held : {Button::Shift, Button::Erase, Button::Duplicate}) {
+        probe.Press(held);
+        tap(12);
+        probe.Press(held, false);
+    }
+    is("AAB99 ", 1);
+    for (int i = 0; i < 40; ++i) wait(), tap(3);
+    CHECK(NameLength(name) == kNameChars);
+    for (size_t i = 0; i < pattern.size(); ++i) CHECK(app.pattern_.tracks[0].steps[i].active == (pattern[i] != 0));
+
+    probe.Press(Button(int(Button::Action1) + 4 - 1));  // CANCEL
+    CHECK(app.model_.overlay == uint8_t(Overlay::File) && !app.projectBusy_);
+}
+
+// RENAME and DELETE with the keys, on the open project and on another one.
+static void TestNames() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_names_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    const auto textOf = [&](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder((folder / "samples").u8string());
+    app->SetProjectFolder(folder.u8string());
+    app->SetBundleFolder((folder / "bundles").u8string());
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); };
+    const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
+    const auto shift = [&](bool down) { mk3.Push(InputEvent::Type::Button, int(Button::Shift), down ? 1.0f : 0.0f); };
+    const auto page = [&](Overlay overlay) { waitFor("the page", [&] { return mk3.overlay == int(overlay); }); };
+    const auto hit = [&](int pad) {
+        mk3.Push(InputEvent::Type::PadHit, pad, 0.9f);
+        mk3.Push(InputEvent::Type::PadHit, pad, 0.0f);
+    };
+    // RENAME the chosen project, and type B and D.
+    const auto renameToBd = [&] {
+        shift(true);
+        key(2);
+        shift(false);
+        page(Overlay::Name);
+        for (int i = 0; i < 16; ++i) key(2);  // DELETE
+        hit(12);
+        hit(12);
+        hit(13);
+        waitFor("a name", [&] { return mk3.key[0] == ActionKey::On; });
+        key(0);
+    };
+
+    mk3.Press(Button::File);
+    page(Overlay::File);
+    waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    key(1);
+    waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_001.monad" && mk3.key[0] == ActionKey::Ready; });
+    mk3.Tap(Button::Mute);
+    waitFor("muted", [&] { return mk3.muted == 1; });
+    key(1);
+    waitFor("a save before it",
+            [&] { return fs::exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; });
+    settle();
+    const std::string first = textOf(folder / "PROJECT_001.monad");
+
+    renameToBd();  // the open one
+    page(Overlay::File);
+    CHECK(textOf(folder / "BD.monad") == first && !fs::exists(folder / "PROJECT_001.monad"));
+    CHECK(fs::exists(folder / ".history" / "BD.1.monad") && textOf(folder / ".last") == "BD.monad");
+    mk3.Tap(Button::Mute);
+    waitFor("unmuted", [&] { return mk3.muted == 0; });
+    waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    key(1);
+    waitFor("saved under its new name", [&] { return textOf(folder / "BD.monad") != first; });
+    CHECK(!fs::exists(folder / "PROJECT_001.monad"));
+
+    waitFor("SAVE AS NEW", [&] { return mk3.key[1] == ActionKey::Ready; });
+    settle();
+    shift(true);
+    key(1);
+    shift(false);
+    waitFor("a second one", [&] { return textOf(folder / ".last") == "PROJECT_001.monad"; });
+    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    settle();
+
+    renameToBd();  // a name that exists: the page stays, and nothing changes
+    settle();
+    CHECK(mk3.overlay == int(Overlay::Name) && fs::exists(folder / "PROJECT_001.monad"));
+    key(3);  // CANCEL
+    page(Overlay::File);
+
+    // DELETE the open one. One press only asks, and turning a knob means no.
+    shift(true);
+    for (int round = 0; round < 2; ++round) {
+        key(3);
+        waitFor("the question", [&] { return mk3.key[3] == ActionKey::Asks; });
+        settle();
+        CHECK(fs::exists(folder / "PROJECT_001.monad"));
+        if (round == 0) {
+            mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.01f);
+            waitFor("no question", [&] { return mk3.key[3] == ActionKey::Ready; });
+        }
+    }
+    key(3);
+    waitFor("deleted", [&] { return !fs::exists(folder / "PROJECT_001.monad") && !fs::exists(folder / ".last"); });
+    shift(false);
+    CHECK(fs::exists(folder / "BD.monad") && fs::exists(folder / ".history" / "BD.1.monad"));
+    // What was open is in no file now, so OPEN asks.
+    waitFor("OPEN", [&] { return mk3.key[0] == ActionKey::Ready; });
+    settle();
+    key(0);
+    waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
+    app->Stop();
+    app.reset();
     fs::remove_all(folder);
 }
 
@@ -3033,8 +3445,11 @@ static void TestLights() {
     AppProbe::TestShiftPads(folder.u8string());
     AppProbe::TestHistory(folder.u8string());
     AppProbe::TestSong(folder.u8string());
+    AppProbe::TestMuteHold(folder.u8string());
+    AppProbe::TestNamePage(folder.u8string());
     AppProbe::TestLock(folder.u8string());
     AppProbe::TestArrows(folder.u8string());
+    AppProbe::TestKnobTap(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {
@@ -3045,11 +3460,114 @@ static void TestLights() {
     std::printf("  %d presses\n", g_presses.load());
 }
 
+// A controller that can be unplugged. Counts the pixels that arrive.
+struct LoosePlugMk3 final : Mk3Backend {
+    std::atomic<int> connection{1}, pixels[2]{}, frames{0};
+
+    bool ReadInput(InputEvent&, int) override {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return false;
+    }
+    bool Blit(int screen, const Rect& r, const uint16_t*, int) override {
+        if (connection == 0) return false;
+        pixels[screen] += r.Area();
+        return true;
+    }
+    void ShowPanel(const PanelState&) override { ++frames; }
+    int Connection() const override { return connection; }
+    void WaitFrames(int count) {
+        const int until = frames + count;
+        while (frames < until) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+};
+
+static void TestReconnectedScreens() {
+    constexpr int kAll = kScreenW * kScreenH;
+    LoosePlugMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->Start();
+    mk3.WaitFrames(5);
+    CHECK(mk3.pixels[0] >= kAll && mk3.pixels[1] >= kAll);
+    // Nothing plays or moves, so nothing is sent. That is why the UI has to be told about a new connection.
+    mk3.pixels[0] = mk3.pixels[1] = 0;
+    mk3.WaitFrames(5);
+    CHECK(mk3.pixels[0] < kAll && mk3.pixels[1] < kAll);
+
+    mk3.connection = 0;
+    mk3.WaitFrames(3);
+    mk3.pixels[0] = mk3.pixels[1] = 0;
+    mk3.connection = 2;
+    mk3.WaitFrames(3);
+    CHECK(mk3.pixels[0] >= kAll && mk3.pixels[1] >= kAll);
+
+    // Unplugged and back between two frames.
+    mk3.pixels[0] = mk3.pixels[1] = 0;
+    mk3.connection = 3;
+    mk3.WaitFrames(3);
+    CHECK(mk3.pixels[0] >= kAll && mk3.pixels[1] >= kAll);
+    app->Stop();
+}
+
+static void TestAudioFallback() {
+    static int running;  // never two at once
+    running = 0;
+    struct Fake final : AudioBackend {
+        bool opens = true, lost = false, present = true, on = false;
+        int starts = 0;
+        bool Start(Callback, void*) override {
+            CHECK(running == 0);
+            ++starts;
+            on = opens;
+            lost = false;
+            running += on;
+            return on;
+        }
+        void Stop() override {
+            running -= on;
+            on = false;
+        }
+        const char* Error() const override { return ""; }
+        const char* Description() const override { return "fake"; }
+        bool Lost() const override { return lost; }
+        bool Present() const override { return present; }
+    };
+    const auto callback = [](void*, float*, size_t) {};
+    {
+        Fake card, silent;
+        AudioFallback audio(card, silent);
+        CHECK(audio.Start(callback, nullptr) && audio.OnCard() && card.on && !silent.on);
+        CHECK(!audio.Service() && card.starts == 1);
+
+        card.lost = true;
+        card.present = false;
+        CHECK(audio.Service() && !audio.OnCard() && silent.on && !card.on);
+        CHECK(!audio.Service() && card.starts == 1 && silent.starts == 1);
+
+        card.present = true;  // found, but not ready yet
+        card.opens = false;
+        CHECK(!audio.Service() && !audio.OnCard() && silent.on);
+        card.opens = true;
+        CHECK(audio.Service() && audio.OnCard() && card.on && !silent.on);
+        audio.Stop();
+        CHECK(running == 0);
+    }
+    // Without a card at the start it stays silent.
+    Fake card, silent;
+    card.opens = false;
+    AudioFallback audio(card, silent);
+    CHECK(audio.Start(callback, nullptr) && !audio.OnCard() && silent.on);
+    CHECK(!audio.Service() && card.starts == 1);
+    audio.Stop();
+    silent.opens = false;
+    CHECK(!audio.Start(callback, nullptr) && running == 0);
+}
+
 // With names of tests, only those run.
 int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
+        {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},

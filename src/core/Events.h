@@ -18,8 +18,11 @@ struct InputEvent {
     };
     Type type;
     uint8_t index;  // encoder 0..7, Button value, MIDI note, step 0..15, or pad 0..15
-    float value;    // turn: change in 0..1. touch: 1/0. note/pad: vel 0..1. strip: 0..1 (-1 lift)
+    float value;    // turn: change in 0..1. touch: 1/0, or kHoverTouch. note/pad: vel 0..1. strip: 0..1 (-1 lift)
 };
+
+// A mouse over a knob of the web page or the simulator. It shows the knob like a finger does, but is never a tap.
+constexpr float kHoverTouch = 0.75f;
 
 enum class Button : uint8_t {
     ViewSound,
