@@ -201,6 +201,8 @@ Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-str
 
 - **Log in as `root` / `luckfox`, and type `exit` when done.** The board cannot tell that a TCP client has gone, so a
   session left open stays logged in, and the next one to connect gets a root shell. The bridge asks for no password.
+  `image/overlay/etc/profile.d/console-timeout.sh` logs an idle console out after 10 minutes. An image built before
+  25 December 2026 does not have it.
 - It is a console only. No `scp`, ADB or web controller goes through it, and `RKDevTool` still needs the USB cable.
 - Small files can go through it, such as a new `monad-pico`. A 200 KB test file arrived intact (SHA-256) at about
   11 KB/s (25 December 2026), sent as gzip and base64:
