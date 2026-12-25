@@ -17,6 +17,7 @@ using Clock = std::chrono::steady_clock;
 constexpr auto kFrameTime = std::chrono::milliseconds(33);  // 30 fps
 constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
 constexpr auto kPerformShow = std::chrono::milliseconds(200);
+constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
 constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
@@ -348,10 +349,11 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
     const int track = model_.track.load(relaxed);
-    const PadMode mode = PadMode(model_.padMode.load(relaxed));
+    const PadMode mode = PadModeNow();
 
     if (velocity <= 0.0f) {
         EndRecordedNote(pad);
+        StepPadUp(pad);
         const uint8_t count = padHeldCount_[pad];
         for (uint8_t i = 0; i < count; ++i) {
             SendToAudio({AudioEvent::Type::NoteOff, padHeldTrack_[pad], padHeldNotes_[pad][i], 0.0f});
@@ -377,12 +379,7 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 
     if (eraseHeld_) {
-        SeqStep& st = pattern_.tracks[track].steps[model_.seqPage.load(relaxed) * kPageSteps + pad];
-        st.active = false;
-        st.condA = 1;
-        st.condB = 1;
-        st.ratchet = 1;
-        ClearLocks(st);
+        ClearStep(pattern_.tracks[track].steps[model_.seqPage.load(relaxed) * kPageSteps + pad]);
         PublishPattern();
         return;
     }
@@ -415,7 +412,7 @@ void App::HandlePadHit(int pad, float velocity) {
     }
 
     if (mode == PadMode::Step) {
-        Handle({InputEvent::Type::StepToggle, uint8_t(pad), 1.0f});
+        StepPadDown(pad);
         return;
     }
 
@@ -429,14 +426,7 @@ void App::HandlePadHit(int pad, float velocity) {
     const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
                                                      : std::min(1.0f, std::max(0.05f, velocity));
     uint8_t notes[4] = {};
-    int count = 1;
-    if (mode == PadMode::Pad) {
-        notes[0] = uint8_t(std::min(127, std::max(0, (octave + 1) * 12 + pad)));
-    } else if (mode == PadMode::Keyboard) {
-        notes[0] = PadScaleNote(pad, octave, brain_.root, brain_.scale);
-    } else {
-        count = PadChordNotes(pad, octave, brain_.root, brain_.scale, brain_.chord, notes);
-    }
+    int count = PadNotes(mode, pad, octave, brain_, notes);
 
     if (model_.rec.load(relaxed)) {
         SeqTrackPattern& trk = pattern_.tracks[track];
@@ -451,9 +441,11 @@ void App::HandlePadHit(int pad, float velocity) {
         recorded_[pad] = {pattern_.playing && !pattern_.repeat.enabled, uint8_t(track), uint8_t(stepIdx), notes[0],
                           pattern_.source[track], core_.SeqPosition()};
         PublishPattern();
-    } else if (shiftHeld_ && model_.view.load(relaxed) == int(View::Seq)) {
-        const int sel = model_.selectedStep[track].load(relaxed);
-        pattern_.tracks[track].steps[sel].note = notes[0];
+    } else if (PadsChoose()) {
+        SeqStep& st = SelectedStep(track);
+        st.note = notes[0];
+        st.active = true;
+        count = 1;  // a step has one note, so that is what is heard
         PublishPattern();
     }
 
@@ -1488,9 +1480,107 @@ void App::ToggleStep(int track, int step) {
     PublishPattern();
 }
 
+SeqStep& App::SelectedStep(int track) {
+    return pattern_.tracks[track].steps[model_.selectedStep[track].load(std::memory_order_relaxed) & (kSeqSteps - 1)];
+}
+
+PadMode App::PadModeNow() const {
+    const PadMode mode = PadMode(model_.padMode.load(std::memory_order_relaxed));
+    return mode == PadMode::Step && PadsChoose() ? PadMode(model_.noteMode.load(std::memory_order_relaxed)) : mode;
+}
+
+// An empty step is added at once, so that it is heard in time. Whether an existing one is removed is only known when
+// the pad is let go.
+void App::StepPadDown(int pad) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int track = model_.track.load(relaxed), step = model_.seqPage.load(relaxed) * kPageSteps + pad;
+    const bool existed = pattern_.tracks[track].steps[step].active;
+    stepPads_[pad] = {true, existed, false, uint8_t(track), uint8_t(step), pattern_.source[track], Clock::now()};
+    stepOwner_ = pad;
+    model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) | 1u << pad), relaxed);
+    if (existed)
+        SelectStep(track, step);
+    else
+        ToggleStep(track, step);
+}
+
+void App::StepPadUp(int pad) {
+    StepPad& p = stepPads_[pad];
+    if (!p.on) return;
+    p.on = false;
+    SeqStep& st = pattern_.tracks[p.track].steps[p.step];
+    if (p.remove && !p.opened && st.active && Clock::now() - p.since < kStepHold) {
+        st.active = false;
+        PublishPattern();
+    }
+    if (pad != stepOwner_) return;
+    stepOwner_ = -1;
+    for (int i = 0; i < 16; ++i)
+        if (stepPads_[i].on && (stepOwner_ < 0 || stepPads_[i].since > stepPads_[stepOwner_].since)) stepOwner_ = i;
+    if (stepOwner_ < 0) {
+        EndStepHold();
+        return;
+    }
+    SelectStep(stepPads_[stepOwner_].track, stepPads_[stepOwner_].step);
+}
+
+// The pad has been down for a while, or a knob is touched: from now on the knobs are about this step. In SOUND and
+// MIX / FX the page stays, because its knobs can be locked.
+void App::OpenHeldStep() {
+    const auto relaxed = std::memory_order_relaxed;
+    if (stepOwner_ < 0) return;
+    stepPads_[stepOwner_].opened = true;
+    if (model_.stepHeld.load(relaxed)) return;
+    model_.stepHeld.store(true, relaxed);
+    const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    if (overlay == Overlay::Step || (overlay == Overlay::None && model_.view.load(relaxed) != int(View::Seq))) return;
+    stepBefore_ = overlay == Overlay::None && model_.eventsMode.load(relaxed) ? Overlay::Step : overlay;
+    stepPageOpened_ = true;
+    model_.overlay.store(uint8_t(Overlay::Step), relaxed);
+}
+
+void App::EndStepHold() {
+    const auto relaxed = std::memory_order_relaxed;
+    for (StepPad& p : stepPads_) p.on = false;
+    stepOwner_ = -1;
+    if (model_.stepHeld.load(relaxed)) model_.stepFull.store(false, relaxed);
+    model_.stepHeld.store(false, relaxed);
+    if (stepPageOpened_ && Overlay(model_.overlay.load(relaxed)) == Overlay::Step)
+        model_.overlay.store(uint8_t(stepBefore_), relaxed);
+    stepPageOpened_ = false;
+}
+
+void App::ServiceStepHold() {
+    if (stepOwner_ < 0) return;
+    const auto relaxed = std::memory_order_relaxed;
+    const StepPad& p = stepPads_[stepOwner_];
+    // Another track, pattern or project, or a step that does not exist any more.
+    if (model_.track.load(relaxed) != p.track || pattern_.source[p.track] != p.source ||
+        model_.selectedStep[p.track].load(relaxed) != p.step)
+        EndStepHold();
+    else if (!p.opened && Clock::now() - p.since >= kStepHold)
+        OpenHeldStep();
+}
+
+// Knobs lock to the selected step until it is turned off, also on other pages.
+void App::SetEventsMode(bool on) {
+    const auto relaxed = std::memory_order_relaxed;
+    model_.eventsMode.store(on, relaxed);
+    model_.stepFull.store(false, relaxed);
+    const bool shown = Overlay(model_.overlay.load(relaxed)) == Overlay::Step;
+    if (model_.stepHeld.load(relaxed) && (on || shown)) {  // it is decided now what remains when the pad is let go
+        stepPageOpened_ = true;
+        stepBefore_ = on ? Overlay::Step : Overlay::None;
+    } else if (!on && shown) {
+        model_.overlay.store(uint8_t(Overlay::None), relaxed);
+    }
+    if (on) model_.overlay.store(uint8_t(Overlay::Step), relaxed);
+}
+
 // The selected step moves along, to the same place on the other page.
 void App::TurnPage(int direction) {
     const auto relaxed = std::memory_order_relaxed;
+    if (model_.stepHeld.load(relaxed)) return;
     const int track = model_.track.load(relaxed);
     const int page = model_.seqPage.load(relaxed) + direction;
     if (page < 0 || page >= PageCount(pattern_.tracks[track])) return;
@@ -1527,6 +1617,7 @@ void App::InputLoop() {
         ServicePatternQueue();
         ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
         ServicePage();
+        ServiceStepHold();
         ServiceEngineSwaps();
         ServiceLoader();
         ServiceProjects();
@@ -1609,12 +1700,19 @@ void App::SetKnob(int track, int slot, float value) {
 void App::TurnTrackKnob(int slot, int encoder, float change) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
-    if (eraseHeld_) {
+    if (eraseHeld_ && !LocksKnobs()) {
         EraseAutomation(track, slot);
         return;
     }
-    if (model_.eventsMode.load(relaxed)) {
-        SeqStep& st = pattern_.tracks[track].steps[model_.selectedStep[track].load(relaxed) & (kSeqSteps - 1)];
+    if (LocksKnobs()) {
+        SeqStep& st = SelectedStep(track);
+        if (eraseHeld_) {  // here it is about this step only
+            recording_[slot].on = false;
+            if (!ClearLock(st, slot)) return;
+            model_.stepFull.store(false, relaxed);
+            PublishPattern();
+            return;
+        }
         const StepLock* lock = FindLock(st, slot);
         const float value = Clamp01((lock ? lock->Value01() : Knob(track, slot)) + change);
         model_.stepFull.store(!SetLock(st, slot, value), relaxed);
@@ -1634,6 +1732,27 @@ void App::TurnTrackKnob(int slot, int encoder, float change) {
     SeqTrackPattern& trk = pattern_.tracks[track];
     const uint32_t length = uint32_t(std::max(1, std::min(kSeqSteps, int(trk.length))));
     model_.stepFull.store(!SetLock(trk.steps[recordedStep_ % length], slot, value), relaxed);
+    PublishPattern();
+}
+
+void App::TurnStepKnob(int slot, float change) {
+    if (eraseHeld_ || slot >= 6) return;
+    const int track = model_.track.load(std::memory_order_relaxed);
+    SeqStep& st = SelectedStep(track);
+    static constexpr int kPositions[6] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1};
+    const int now[6] = {st.note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1};
+    const float steps = float(kPositions[slot]);
+    const float knob = TurnStepped(stepKnobs_[slot], float(now[slot]) / steps, kPositions[slot], change);
+    const int next = int(knob * steps + 0.5f);
+    if (next == now[slot]) return;
+    switch (slot) {
+        case 0: st.note = uint8_t(next); break;
+        case 1: st.velocity = uint8_t(std::max(1, next)); break;
+        case 2: st.gate = uint16_t(GateAt(next)); break;
+        case 3: st.prob = uint8_t(next); break;
+        case 4: SetCondition(st, next); break;
+        default: st.ratchet = uint8_t(next + 1); break;
+    }
     PublishPattern();
 }
 
@@ -1803,6 +1922,29 @@ void App::RunAction(Action action) {
         case Action::MakeBundle: MakeBundle(); break;
         case Action::SaveAsNew: SaveProject(true); break;
         case Action::MixPatterns: MixPatterns(); break;
+        case Action::CopyStep:
+        case Action::PasteStep:
+        case Action::ClearStep: {
+            const int track = model_.track.load(std::memory_order_relaxed);
+            SeqStep& st = SelectedStep(track);
+            if (action == Action::PasteStep ? !model_.stepCopied.load(std::memory_order_relaxed) : !StepUsed(st)) break;
+            if (action == Action::CopyStep) {
+                stepClipboard_ = st;
+                model_.stepCopied.store(true, std::memory_order_relaxed);
+                break;
+            }
+            KeepForUndo(track, pattern_.tracks[track]);
+            if (action == Action::PasteStep)
+                st = stepClipboard_;
+            else
+                ClearStep(st);
+            PublishPattern();
+            break;
+        }
+        case Action::CloseStep:
+            if (!model_.stepHeld.load(std::memory_order_relaxed)) SetEventsMode(false);
+            break;
+        case Action::Count: break;
     }
 }
 
@@ -1826,10 +1968,15 @@ void App::Handle(const InputEvent& e) {
     if (Declines(e)) model_.asked.store(uint8_t(Action::None), relaxed);
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
+            OpenHeldStep();
             const int view = model_.view.load(relaxed);
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
             const int slot = e.index & 7;
             if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
+            if (overlay == Overlay::Step) {
+                TurnStepKnob(slot, e.value);
+                break;
+            }
             if (overlay == Overlay::Macro) {
                 TurnMacroKnob(slot, e.value);
                 break;
@@ -2002,20 +2149,7 @@ void App::Handle(const InputEvent& e) {
                     } else if (slot == 2) {
                         if (shiftHeld_) {
                             const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
-                            if (dir != 0) {
-                                static constexpr uint8_t kCondA[7] = {1, 1, 2, 1, 2, 3, 4};
-                                static constexpr uint8_t kCondB[7] = {1, 2, 2, 4, 4, 4, 4};
-                                int ci = 0;
-                                for (int k = 0; k < 7; ++k) {
-                                    if (trk.steps[sel].condA == kCondA[k] && trk.steps[sel].condB == kCondB[k]) {
-                                        ci = k;
-                                        break;
-                                    }
-                                }
-                                ci = std::min(6, std::max(0, ci + dir));
-                                trk.steps[sel].condA = kCondA[ci];
-                                trk.steps[sel].condB = kCondB[ci];
-                            }
+                            if (dir != 0) SetCondition(trk.steps[sel], ConditionOf(trk.steps[sel]) + dir);
                         } else {
                             trk.steps[sel].prob = uint8_t(std::min(100, std::max(0, int(v * 100.0f + 0.5f))));
                         }
@@ -2065,15 +2199,17 @@ void App::Handle(const InputEvent& e) {
         case InputEvent::Type::EncoderTouch:
             model_.touched.store(e.value > 0.5f ? e.index : -1, relaxed);
             if (e.value <= 0.5f) model_.stepFull.store(false, relaxed);
+            if (e.value > 0.5f) OpenHeldStep();
             if (e.value > 0.5f && e.index < kNumMacros && Overlay(model_.overlay.load(relaxed)) == Overlay::Macro) {
                 macros_.selected = e.index;
                 PublishMacros();
             }
             break;
         case InputEvent::Type::NoteOn:
-            if (model_.view.load(relaxed) == int(View::Seq)) {
-                const int sel = model_.selectedStep[track].load(relaxed);
-                pattern_.tracks[track].steps[sel].note = uint8_t(e.index & 127);
+            if (PadsChoose() || model_.view.load(relaxed) == int(View::Seq)) {
+                SeqStep& st = SelectedStep(track);
+                st.note = uint8_t(e.index & 127);
+                if (PadsChoose()) st.active = true;
                 PublishPattern();
             }
             noteTrack_[e.index & 127] = uint8_t(track);
@@ -2095,7 +2231,11 @@ void App::Handle(const InputEvent& e) {
             const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
             if (dir == 0) break;
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-            if (overlay == Overlay::Pad) {
+            if (overlay == Overlay::Step) {
+                if (model_.stepHeld.load(relaxed)) break;  // the held step stays
+                const int steps = SelectableSteps(pattern_.tracks[track]);
+                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+            } else if (overlay == Overlay::Pad) {
                 const int n = int(ScaleId::Count);
                 brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
                 PublishBrain();
@@ -2161,13 +2301,7 @@ void App::Handle(const InputEvent& e) {
                 if (down && shiftHeld_) {
                     SeqTrackPattern& trk = pattern_.tracks[track];
                     KeepForUndo(track, trk);
-                    for (int s = 0; s < kSeqSteps; ++s) {
-                        trk.steps[s].active = false;
-                        trk.steps[s].condA = 1;
-                        trk.steps[s].condB = 1;
-                        trk.steps[s].ratchet = 1;
-                        ClearLocks(trk.steps[s]);
-                    }
+                    for (SeqStep& step : trk.steps) ClearStep(step);
                     trk.euclidK = 0;
                     PublishPattern();
                 }
@@ -2180,7 +2314,12 @@ void App::Handle(const InputEvent& e) {
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
                 model_.view.store(e.index, relaxed);
-                model_.overlay.store(uint8_t(Overlay::None), relaxed);
+                const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);
+                model_.overlay.store(uint8_t(stepPage ? Overlay::Step : Overlay::None), relaxed);
+                if (stepPage) {
+                    stepPageOpened_ = true;
+                    stepBefore_ = Overlay::None;
+                }
                 if (e.index == uint8_t(Button::ViewSampler)) loader_.RequestList();  // files may have changed
             } else if (e.index == uint8_t(Button::Play)) {
                 pattern_.playing = !pattern_.playing;
@@ -2202,6 +2341,7 @@ void App::Handle(const InputEvent& e) {
                 if (doubleTap) {
                     for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
                     model_.padsHeld.store(0, relaxed);
+                    EndStepHold();
                     throwPads_ = 0;
                     model_.throwHeld.store(0, relaxed);
                     pattern_.repeat.noteCount = 0;
@@ -2247,8 +2387,8 @@ void App::Handle(const InputEvent& e) {
                     }
                 }
             } else if (e.index == uint8_t(Button::Events)) {
-                model_.eventsMode.store(!model_.eventsMode.load(relaxed), relaxed);
-                model_.stepFull.store(false, relaxed);
+                OpenHeldStep();
+                SetEventsMode(!PadsChoose());  // from another page it comes back first
             } else if (e.index == uint8_t(Button::Macro)) {
                 HandleMacroButton();
             } else if (e.index == uint8_t(Button::Auto)) {
@@ -2345,9 +2485,11 @@ void App::Handle(const InputEvent& e) {
                     model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Pad), relaxed);
                 } else {
                     model_.padMode.store(uint8_t(target), relaxed);
+                    model_.noteMode.store(uint8_t(target), relaxed);
                     model_.overlay.store(uint8_t(Overlay::Pad), relaxed);
                 }
             } else if (e.index == uint8_t(Button::StepMode)) {
+                SetEventsMode(false);  // the pads are for the steps now, not for their notes
                 model_.padMode.store(uint8_t(PadMode::Step), relaxed);
                 model_.view.store(int(View::Seq), relaxed);
                 model_.overlay.store(uint8_t(Overlay::None), relaxed);
@@ -2385,6 +2527,8 @@ void App::Handle(const InputEvent& e) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
                 if (overlay == Overlay::Macro) {
                     // Nothing. What is under this page must not change unseen.
+                } else if (overlay == Overlay::Step) {
+                    if (!model_.stepHeld.load(relaxed)) ToggleStep(track, model_.selectedStep[track].load(relaxed));
                 } else if (overlay == Overlay::Pad) {
                     model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
                 } else if (overlay == Overlay::Transport) {
@@ -2482,6 +2626,9 @@ void App::ReadUi(UiState& s) {
     s.transportFocus = model_.transportFocus.load(relaxed);
     s.lockActive = model_.lockActive.load(relaxed);
     s.eventsMode = model_.eventsMode.load(relaxed);
+    s.stepHeld = model_.stepHeld.load(relaxed);
+    s.stepCopied = model_.stepCopied.load(relaxed);
+    if (monad::PadsChoose(s) && s.padMode == PadMode::Step) s.padMode = PadMode(model_.noteMode.load(relaxed));
     s.automation = model_.automation.load(relaxed);
     s.stepFull = model_.stepFull.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
@@ -2501,10 +2648,16 @@ void App::ReadUi(UiState& s) {
     s.seqPage = model_.seqPage.load(relaxed);
     s.sampler = &uiSampler_.Read();
     s.audio = &core_.ReadSnapshot();
-    if (s.eventsMode && s.view == View::Sound)
-        for (int p = 0; p < kNumParams; ++p)
-            if (const StepLock* lock = FindLock(pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)], p))
-                s.params[p] = lock->Value01();
+    // The knobs of the page show what they change. The Step page shows both values.
+    if (monad::LocksKnobs(s) && s.view != View::Seq && s.overlay == Overlay::None)
+        for (const StepLock& lock : pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].locks) {
+            if (lock.slot < 0) continue;
+            float& knob = lock.slot < kNumParams    ? s.params[lock.slot]
+                          : lock.slot == kLockLevel ? s.level[s.track]
+                          : lock.slot == kLockPan   ? s.pan[s.track]
+                                                    : s.sendB[s.track];
+            knob = lock.Value01();
+        }
 }
 
 PanelState App::PanelFor(const UiState& s) {
@@ -2537,6 +2690,8 @@ PanelState App::PanelFor(const UiState& s) {
     panel.transportFocus = s.transportFocus;
     panel.lockActive = s.lockActive;
     panel.eventsMode = s.eventsMode;
+    panel.padsChoose = monad::PadsChoose(s);
+    panel.stepHeld = s.stepHeld;
     panel.automation = s.automation;
     panel.macroAssign = s.macros.assigning;
     panel.dupHeld = s.dupHeld;

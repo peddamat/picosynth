@@ -26,7 +26,7 @@ Every backend turns its controls into the same `InputEvent` (`src/core/Events.h`
 | `NavTurn` | | Change |
 | `StripTouch` | | Position 0 to 1, -1 = released |
 
-Only `Shift`, `Erase`, `Duplicate` and `StripPerform` use their release. A backend must send it for them.
+Only `Shift`, `Erase`, `Duplicate`, `StripPerform` and all pads use their release. A backend must send it for them.
 
 `App::Handle` is the only place that decides what a control means. A knob turn goes to the first of these that
 applies:
@@ -39,7 +39,10 @@ applies:
 6. In `SEQ`, the knobs edit the selected step and the pattern.
 7. Otherwise the knob belongs to the selected track: `TurnTrackKnob`.
 
-`TurnTrackKnob` is also where a turn becomes a lock of the selected step (`EVENTS`), is recorded into the steps
+Before that, a turn or touch while a step pad is held opens the Step page or starts locking (`OpenHeldStep`). The input
+loop does the same after 250 ms (`ServiceStepHold`).
+
+`TurnTrackKnob` is also where a turn becomes a lock of the selected step (`EVENTS` or a held step), is recorded into the steps
 (`AUTO`), or clears the locks of that knob (`ERASE` held). A change that comes from
 somewhere else, such as a macro, uses `SetKnob`. It updates `Model` and sends the value to the audio thread.
 
@@ -54,7 +57,7 @@ For each frame, `UiLoop` fills a new `UiState` from the `Model` atomics and the 
 What is shown is decided in `PageFor` in `Ui.cpp`, in this order:
 
 1. `perform`: the pad effects on the right screen.
-2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER, FILE or MACRO.
+2. `overlay`: PAD, TRANSPORT, PATTERN, BROWSER, FILE, MACRO or STEP.
 3. `view`: `SOUND`, `SEQ`, `SAMPLER` or `MIX / FX`.
 
 ## Drawing

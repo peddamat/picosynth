@@ -75,6 +75,8 @@ private:
         std::atomic<uint8_t> transportFocus{0};
         std::atomic<bool> lockActive{false};
         std::atomic<bool> eventsMode{false};
+        std::atomic<bool> stepHeld{false}, stepCopied{false};
+        std::atomic<uint8_t> noteMode{0};  // the PadMode before STEP, for choosing the note of a step
         std::atomic<bool> automation{false};
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
@@ -145,6 +147,17 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    SeqStep& SelectedStep(int track);
+    void StepPadDown(int pad);
+    void StepPadUp(int pad);
+    void OpenHeldStep();
+    void EndStepHold();
+    void ServiceStepHold();
+    void SetEventsMode(bool on);
+    bool LocksKnobs() const { return model_.eventsMode || model_.stepHeld; }
+    bool PadsChoose() const { return model_.eventsMode && Overlay(model_.overlay.load()) == Overlay::Step; }
+    PadMode PadModeNow() const;
+    void TurnStepKnob(int slot, float change);
     void TurnPage(int direction);
     void ServicePage();
     void EndRecordedNote(int pad);
@@ -318,6 +331,7 @@ private:
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
+    float stepKnobs_[6] = {};     // of the Step page, for whatever step they were turned
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
@@ -330,6 +344,19 @@ private:
         uint32_t start = 0;  // AudioCore::SeqPosition
     };
     RecordedNote recorded_[16];
+    // A held step pad. The one that was hit last decides which step the knobs change.
+    struct StepPad {
+        bool on = false;
+        bool remove = false;  // it was a hit on an existing step, which a short one removes
+        bool opened = false;  // not a short hit any more
+        uint8_t track = 0, step = 0, source = 0;
+        std::chrono::steady_clock::time_point since{};
+    };
+    StepPad stepPads_[16];
+    int stepOwner_ = -1;
+    bool stepPageOpened_ = false;  // by the held pad, so it goes back to stepBefore_
+    Overlay stepBefore_ = Overlay::None;
+    SeqStep stepClipboard_;
     bool shiftHeld_ = false;
     bool eraseHeld_ = false;
     std::chrono::steady_clock::time_point lastStopTime_{};

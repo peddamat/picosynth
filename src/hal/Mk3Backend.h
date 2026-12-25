@@ -51,7 +51,7 @@ struct PanelState {
     bool automation = false;
     bool macroAssign = false;
     bool dupHeld = false;
-    uint16_t padsHeld = 0;    // that play a note
+    uint16_t padsHeld = 0;    // that play a note or hold a step
     bool tapped = false;      // for a moment after each TAP
     bool beat = true;         // the first half of a beat, for lights that blink
     bool canUndo = false;
@@ -70,6 +70,8 @@ struct PanelState {
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;
+    bool padsChoose = false;  // a pad gives the selected step its note
+    bool stepHeld = false;    // a step pad is held. The selected step stays
     uint32_t seqStep = 0;
     float encoders[kNumEncoders] = {};
     ActionKey keys[kActionKeys] = {};       // above the right screen

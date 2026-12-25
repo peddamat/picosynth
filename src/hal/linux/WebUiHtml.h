@@ -491,7 +491,7 @@ body.learning .chassis{cursor:crosshair}
   </section>
 
   <div class="hints mono">
-    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | Z/X: Oct | Q (hold): Perform | R: Auto | C (hold): Erase | Tab: Redraws</span>
+    <span>Space: Play | F1-F4: Views | 1-8: Tracks | M: Mute | L: Solo | N: Engine | I: Step | Z/X: Oct | Q (hold): Perform | R: Auto | C (hold): Erase | Tab: Redraws</span>
     <span>Keys: A W S E D F T G Y H U J K | Shift+Drag/Wheel Encoders: 0.2x Fine | Click Steps in SEQ</span>
   </div>
 </main>
@@ -600,7 +600,7 @@ function handleBinary(buf) {
 }
 
 lcds[0].addEventListener('pointerdown', e => {
-  if (panel.view !== 1) return;
+  if (panel.view !== 1 || panel.overlay) return;
   const r = lcds[0].getBoundingClientRect();
   const x = (e.clientX - r.left) * W / r.width;
   const y = (e.clientY - r.top) * H / r.height;
@@ -764,7 +764,6 @@ for (let row = 0; row < 4; row++) {
     p.addEventListener('pointerdown', e => {
       e.preventDefault();
       send('ph:' + idx + ':0.85');
-      if (panel.padMode === 3 && !panel.perform) return;
       p.setPointerCapture(e.pointerId);
       heldPads.set(e.pointerId, idx);
     });
@@ -932,6 +931,7 @@ window.addEventListener('keydown', e => {
   if (k === 'n') { send('b:5:1'); return; }
   if (k === 'b') { send('b:48:1'); return; }
   if (k === 'p') { send('b:49:1'); return; }
+  if (k === 'i') { send('b:43:1'); return; }
   if (k === 'z') { send('b:23:1'); return; }
   if (k === 'x') { send('b:24:1'); return; }
   const semi = KEYS.indexOf(k);

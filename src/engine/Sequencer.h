@@ -155,6 +155,8 @@ bool SetLock(SeqStep& step, int slot, float value01);     // false if the step a
 bool ClearLock(SeqStep& step, int slot);                  // false if there was none
 void ClearLocks(SeqStep& step);
 int LockCount(const SeqStep& step);
+inline bool StepUsed(const SeqStep& step) { return step.active || step.locks[0].slot >= 0; }
+void ClearStep(SeqStep& step);  // keeps its note, velocity and length for the next time
 uint16_t LockedSlots(const SeqTrackPattern& track);  // bit per slot that some step within the length locks
 const char* LockName(EngineId engine, int slot);
 
@@ -171,6 +173,12 @@ const char* StripModeName(StripMode mode);
 
 // Plays the pattern twice in one pass. Returns false if there is no room for that.
 bool DoublePattern(SeqTrackPattern& track);
+
+// In which passes of the pattern a step plays: always, 1 of 2, 2 of 2, 1 of 4 to 4 of 4.
+constexpr int kNumConditions = 7;
+int ConditionOf(const SeqStep& step);  // 0 for one that is not in the list
+void SetCondition(SeqStep& step, int condition);
+constexpr int kMaxRatchet = 4;
 
 const char* SeqParamName(int slot);
 // The positions of the NOTE knob: fine up to one step, then quarters of a step, then whole steps.

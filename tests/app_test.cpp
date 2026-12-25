@@ -1388,6 +1388,7 @@ static void TestAutomation() {
 
     // EVENTS adds to the selected step instead of replacing its lock.
     mk3.Press(Button::Events);
+    mk3.Press(Button::ViewMix);  // from its page, whose knobs are others
     turn(0, 0.1f);
     p = save();
     CHECK(locked(*p, kLockLevel) == 1 && LockCount(p->tracks[0].patterns[0].steps[0]) == 4);
@@ -1437,6 +1438,7 @@ static void TestLockAfterEngine() {
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
     mk3.Press(Button::Solo);    // the other tracks would hide it
     mk3.Press(Button::Events);  // START of the first step
+    mk3.Press(Button::ViewSound);
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.6f);
     mk3.Press(Button::Play);
     waitFor("the locked step", [&] { return last < -0.05f; });
@@ -1645,9 +1647,17 @@ struct AppProbe {
         app->ServicePerform();
         app->ServicePatternQueue();
         app->ServicePage();
+        app->ServiceStepHold();
     }
     void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
     void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
+    void Release(int pad) { Send(InputEvent::Type::PadHit, pad, 0.0f); }
+    void Turn(int knob, float change) { Send(InputEvent::Type::EncoderTurn, knob, change); }
+    // As if the pad had been down for so long.
+    void Wait(int pad, int ms) {
+        app->stepPads_[pad].since -= std::chrono::milliseconds(ms);
+        app->ServiceStepHold();
+    }
 
     PanelState Panel() {
         UiState s;
@@ -1676,6 +1686,7 @@ struct AppProbe {
         m.patternFocus.store(s.focus, relaxed);
         m.transportFocus.store(s.focus, relaxed);
         m.padMode.store(uint8_t(s.padMode), relaxed);
+        m.eventsMode.store(s.overlay == Overlay::Step, relaxed);  // otherwise a pad would have to be held
         if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
             app->pattern_.tracks[0].length = 64;
             app->pattern_.tracks[0].steps[18].active = true;
@@ -1685,6 +1696,9 @@ struct AppProbe {
             m.octave.store(7, relaxed);
             m.stripMode.store(uint8_t(StripMode::Notes), relaxed);
             app->SelectStep(0, 17);
+            app->pattern_.tracks[0].steps[17].active = true;
+            app->stepClipboard_.note = 71;
+            m.stepCopied.store(true, relaxed);
             app->KeepForUndo(0, app->pattern_.tracks[0]);
             app->patternBank_[0][1].steps[4].active = true;
             app->bank_.filledMask[0] |= 2;
@@ -1698,6 +1712,9 @@ struct AppProbe {
             app->bank_.songChain = true;
             app->bank_.activeScene = app->bank_.editScene = 1;
             app->scenes_[6].patternIdx[3] = 2;
+        } else if (s.variant == 3) {  // a held step
+            app->pattern_.tracks[0].length = 64;
+            app->SelectStep(0, 20);
         }
         app->PublishPattern();
         app->PublishMacros();
@@ -1708,9 +1725,15 @@ struct AppProbe {
         app->sampler_.project.count = s.variant == 1;
         app->uiSampler_.Back() = app->sampler_;
         app->uiSampler_.Publish();
+        if (s.variant == 3) {
+            Hit(5);
+            Wait(5, 1000);
+        }
     }
 
     static void TestMix(const std::string& folder);
+    static void TestStepPads(const std::string& folder);
+    static void TestStepPage(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1719,7 +1742,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.automation, m.patternFocus,
+            m.noteRepeat, m.stripMode, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, m.automation, m.patternFocus,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
@@ -1728,7 +1751,7 @@ struct AppProbe {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
             s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
                                a.hasUndo_[t], pattern.length});
-            for (const SeqStep& step : pattern.steps) s.push_back(step.active ? step.note : -1);
+            for (const SeqStep& step : pattern.steps) s.push_back((step.active ? step.note : -1) * 8 + LockCount(step));
         }
         return s;
     }
@@ -1888,6 +1911,187 @@ void monad::AppProbe::TestMix(const std::string& folder) {
     CHECK(app.pattern_.tracks[0].steps[0].note == note && note != 72);
 }
 
+// A step pad: a short hit adds or removes a step, and holding it is about the knobs.
+void monad::AppProbe::TestStepPads(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::None, 0, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    for (SeqStep& step : track.steps) step = {};
+    const auto overlay = [&] { return Overlay(m.overlay.load()); };
+    const auto light = [&](int pad) { return LightsFor(probe.Panel()).pads[pad]; };
+
+    probe.Hit(4);
+    CHECK(track.steps[4].active && overlay() == Overlay::None, "heard at once, and the page does not flash");
+    CHECK(light(4).color == Light::kWhite && light(4).level == Light::Bright);
+    probe.Release(4);
+    CHECK(track.steps[4].active && light(4).color == 0);
+    probe.Hit(4);
+    CHECK(track.steps[4].active, "it is not known yet what this is");
+    probe.Wait(4, 200);
+    probe.Release(4);
+    CHECK(!track.steps[4].active && overlay() == Overlay::None);
+
+    // A turned knob keeps it, however short that was. The first turn is already about the step.
+    probe.Hit(4);
+    probe.Release(4);
+    probe.Hit(4);
+    probe.Turn(1, -0.2f);
+    CHECK(overlay() == Overlay::Step && track.steps[4].velocity < 108 && m.selectedStep[0] == 4);
+    probe.Turn(5, 0.34f);
+    CHECK(track.steps[4].ratchet == 2);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    probe.Press(Button::PageNext);
+    CHECK(m.selectedStep[0] == 4, "the held step stays");
+    probe.Release(4);
+    CHECK(track.steps[4].active && overlay() == Overlay::None && !m.stepHeld);
+
+    // So does looking at it.
+    probe.Hit(4);
+    probe.Wait(4, 300);
+    CHECK(overlay() == Overlay::Step);
+    probe.Release(4);
+    CHECK(track.steps[4].active && overlay() == Overlay::None);
+    probe.Hit(4);
+    probe.Send(InputEvent::Type::EncoderTouch, 2, 1.0f);
+    CHECK(overlay() == Overlay::Step, "a touch is enough");
+    probe.Release(4);
+    CHECK(track.steps[4].active);
+
+    // Two pads. The page is about the last one that is still down.
+    probe.Hit(4);
+    probe.Wait(4, 300);
+    probe.Hit(9);
+    CHECK(m.selectedStep[0] == 9 && track.steps[9].active);
+    probe.Release(9);
+    CHECK(m.selectedStep[0] == 4 && overlay() == Overlay::Step && track.steps[9].active);
+    probe.Release(4);
+    CHECK(overlay() == Overlay::None);
+    probe.Hit(4);
+    probe.Hit(9);
+    probe.Release(4);
+    probe.Release(9);
+    CHECK(!track.steps[4].active && !track.steps[9].active, "two fast hits that overlap");
+
+    // On another page and back.
+    m.overlay.store(uint8_t(Overlay::Browser));
+    probe.Hit(4);
+    probe.Wait(4, 300);
+    CHECK(overlay() == Overlay::Step);
+    probe.Release(4);
+    CHECK(overlay() == Overlay::Browser);
+
+    // In MIX / FX and SOUND the knobs of the page are locked, and the track keeps its own.
+    probe.Press(Button::ViewMix);
+    const float pan = m.pan[0];
+    probe.Hit(4);
+    probe.Turn(1, 0.25f);
+    CHECK(overlay() == Overlay::None && FindLock(track.steps[4], kLockPan) && m.pan[0] == pan);
+    CHECK(probe.Panel().encoders[1] > 0.7f, "the page shows what is turned");
+    probe.Press(Button::ViewSound);
+    probe.Turn(kCutoff, -0.2f);
+    CHECK(LockCount(track.steps[4]) == 2 && track.steps[4].active);
+    SetLock(track.steps[7], kLockPan, 0.1f);
+    probe.Press(Button::ViewMix);
+    probe.Press(Button::Erase);
+    probe.Turn(1, 0.1f);
+    probe.Press(Button::Erase, false);
+    CHECK(!FindLock(track.steps[4], kLockPan) && FindLock(track.steps[7], kLockPan), "ERASE is about this step too");
+    probe.Press(Button::ViewSeq);
+    CHECK(overlay() == Overlay::Step);
+    probe.Release(4);
+    CHECK(overlay() == Overlay::None && track.steps[4].active);
+    probe.Turn(1, 0.1f);
+    CHECK(LockCount(track.steps[4]) == 1, "it is over");
+
+    // Another track or pattern ends it, and a release that comes later must not remove anything.
+    for (int round = 0; round < 2; ++round) {
+        probe.Hit(4);
+        probe.Turn(1, 0.01f);
+        if (round == 0)
+            probe.Press(Button(int(Button::Track1) + 1));
+        else
+            app.ApplyPatternSlot(0, 1);
+        app.ServiceStepHold();
+        CHECK(overlay() == Overlay::None && !m.stepHeld);
+        if (round == 0)
+            probe.Press(Button::Track1);
+        else
+            app.ApplyPatternSlot(0, 0);
+        probe.Release(4);
+        CHECK(track.steps[4].active);
+    }
+    // A mouse has no second hand: a click on a step on the screen only switches it.
+    probe.Send(InputEvent::Type::StepToggle, 4, 1.0f);
+    CHECK(!track.steps[4].active && app.stepOwner_ < 0);
+}
+
+// EVENTS keeps the page open, and the pads give the notes.
+void monad::AppProbe::TestStepPage(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::None, 0, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    for (SeqStep& step : track.steps) step = {};
+    const auto overlay = [&] { return Overlay(m.overlay.load()); };
+    const auto key = [&](int i) { return int(probe.Panel().keys[i].state); };
+    const auto press = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+
+    // Pressed while a pad is held, it stays when the pad is let go.
+    probe.Hit(2);
+    probe.Press(Button::Events);
+    CHECK(overlay() == Overlay::Step && key(3) == ActionKey::Off, "the pad has to be let go first");
+    probe.Release(2);
+    CHECK(overlay() == Overlay::Step && track.steps[2].active && key(3) == ActionKey::Ready);
+    CHECK(probe.Panel().padMode == PadMode::Pad, "not the steps any more");
+
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 3 && key(0) == ActionKey::Off && key(1) == ActionKey::Off && key(2) == ActionKey::Off);
+    probe.Hit(7);
+    CHECK(track.steps[3].active && track.steps[3].note == 36 + 7 && !track.steps[7].active);
+    probe.Release(7);
+    const PanelLights lights = LightsFor(probe.Panel());
+    for (int pad = 0; pad < 16; ++pad) CHECK(lights.pads[pad].level == (pad == 7 ? Light::Bright : Light::Dim), "pad %d", pad);
+    probe.Turn(0, 2.0f / 127.0f);
+    probe.Turn(3, -0.25f);
+    probe.Turn(4, 1.0f / 6.0f);
+    CHECK(track.steps[3].note == 36 + 9 && track.steps[3].prob == 75 && track.steps[3].condB == 2);
+    probe.Turn(2, 1.0f);
+    CHECK(track.steps[3].gate == kMaxGate);
+    m.padMode.store(uint8_t(PadMode::Chords));
+    probe.Hit(0);
+    CHECK(app.padHeldCount_[0] == 1, "a step has one note");
+    probe.Release(0);
+
+    // Copied to another step, with its locks. UNDO takes it back.
+    SetLock(track.steps[3], kReso, 0.9f);
+    app.PublishPattern();
+    press(0);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 4 && !track.steps[4].active && key(1) == ActionKey::Ready);
+    press(1);
+    CHECK(track.steps[4].active && track.steps[4].prob == 75 && track.steps[4].gate == kMaxGate && FindLock(track.steps[4], kReso));
+    press(2);
+    CHECK(!StepUsed(track.steps[4]) && StepUsed(track.steps[3]) && key(2) == ActionKey::Off);
+    app.Undo(0);
+    CHECK(StepUsed(track.steps[4]));
+
+    // The knobs of the other pages go into the step until DONE.
+    probe.Press(Button::ViewSound);
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(FindLock(track.steps[4], kCutoff));
+    probe.Press(Button::Events);
+    CHECK(overlay() == Overlay::Step && m.eventsMode, "it comes back first");
+    press(3);
+    CHECK(overlay() == Overlay::None && !m.eventsMode);
+    const float cutoff = m.params[0][kCutoff];
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(m.params[0][kCutoff] < cutoff);
+    probe.Press(Button::Events);
+    probe.Press(Button::Events);
+    CHECK(overlay() == Overlay::None && !m.eventsMode);
+}
+
 // Projects with the four keys alone.
 static void TestActionKeys() {
     namespace fs = std::filesystem;
@@ -1960,13 +2164,15 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, 0, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Macro); ++o)
+        for (int o = 1; o <= int(Overlay::Step); ++o)
             for (int focus = 0; focus < (Overlay(o) == Overlay::Pattern ? 2 : 1); ++focus)
                 setups.push_back({View((o + variant) % 4), Overlay(o), uint8_t(focus), PadMode((o + variant + focus) % 4),
                                   variant});
         setups.push_back({View::Seq, Overlay::None, 0, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, 0, PadMode::Step, variant});
     }
+    setups.push_back({View::Seq, Overlay::None, 0, PadMode::Step, 3});
+    setups.push_back({View::Mix, Overlay::None, 0, PadMode::Step, 3});
     size_t every = 1;
 #ifdef __SANITIZE_THREAD__
     every = 12;  // an App takes 50 ms there, and none of these share anything
@@ -1984,6 +2190,8 @@ static void TestLights() {
     for (std::thread& thread : threads) thread.join();
     TestSceneLights(folder.u8string());
     AppProbe::TestMix(folder.u8string());
+    AppProbe::TestStepPads(folder.u8string());
+    AppProbe::TestStepPage(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {

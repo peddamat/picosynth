@@ -37,6 +37,8 @@ uint8_t PadScaleNote(int pad0to15, int octave, uint8_t root, ScaleId scale);
 // Which of the notes PadChordNotes gives the touch strip plays at pos, 0..1.
 inline int StripZone(float pos, int count) { return std::min(count - 1, std::max(0, int(pos * 3.99f))); }
 int PadChordNotes(int pad0to15, int octave, uint8_t root, ScaleId scale, ChordType chord, uint8_t outNotes[4]);
+// What a pad plays, up to 4 notes. In PadMode::Step it plays none.
+int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4]);
 uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale);
 void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, const BrainState& brain, char* out,
                     size_t size, int page = 0);  // the page counts for the steps only

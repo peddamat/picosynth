@@ -208,7 +208,8 @@ changed, and the owner approved the plan with them on 20 December 2026.
 - **`AUTO` writes while a knob is held**, not only while it moves, so an old recording can be flattened. Knobs that
   do not report touch count as let go 300 ms after the last movement.
 - **With `EVENTS` on, knobs edit the selected step** and `AUTO` does not record.
-- **`ERASE` + a knob does not turn it.** Clearing a pattern or a step with `ERASE` also clears its locks.
+- **`ERASE` + a knob does not turn it.** It clears that knob in the whole pattern, or while knobs are locked to one
+  step, only there. Clearing a pattern or a step with `ERASE` also clears its locks.
 - **Version 1 projects keep one lock in the `step` line** and all of them in an extra `locks` line if there are more.
   The oldest ones can contain locks on steps without a note. They did nothing then, so
   they are dropped when loading.
@@ -282,6 +283,28 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **`MIX` left `SHIFT` + `DUPLICATE`**, which becomes `DOUBLE` in 11d. That one replaced a pattern without asking, and
   did nothing if the target was the current pattern. Now that works, and `SHIFT` + `VARIATION` undoes it.
 - **`DUPLICATE` no longer makes a bundle.** On the `FILE` page it now does the same as everywhere else.
+
+## Step page (Milestone 11c, 24 December 2026)
+
+- **A hit on an empty step adds it at once**, so that it is heard in time. Only a hit on an existing step has to wait for
+  the release, because until then it could be the start of holding it.
+- **Short means less than 250 ms with no knob touched or turned.** Then the step is removed. Holding longer opens the page and
+  keeps the step, also if nothing was turned, because looking at a step must not delete it. Without this delay the
+  page would flash at every hit.
+- **The first turn is already about the step.** A turn or touch opens the page without waiting.
+- **In `SOUND`, `SAMPLER` and `MIX / FX` the page stays closed.** Their knobs are the ones to lock, and they show the
+  value of the held step. In `SEQ` or on top of another page, the Step page opens and goes away with the pad.
+- **With several pads down, the page is about the last one.** After its release it is about the one before. Another
+  track, pattern or project ends the hold, and nothing is removed.
+- **`EVENTS` has two parts, the page and the locking.** Another page covers the first but not the second, because locking
+  a filter means going to `SOUND`. `EVENTS` then brings the page back, and pressed on the page or with `DONE` it ends both.
+  `STEP` also ends it, because the pads are for the steps again.
+- **On the page that stays open, step pads turn into note pads**, in the mode used before `STEP`. The pad with the step's
+  note is bright. Its lights follow, so `STEP` is not lit then. In `CHORDS` the step gets the first note.
+- **`PASTE` and `CLEAR` do not ask**, because `SHIFT` + `VARIATION` undoes them.
+- **Repeats are drawn inside one step**, unlike in the drawing. That is how they sound: the note length can only make
+  them shorter.
+- **A click on a step on the screen still switches it at once.** A mouse has no second hand to turn a knob with.
 
 ## Long notes (Milestone 9a)
 

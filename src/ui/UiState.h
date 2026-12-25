@@ -13,9 +13,13 @@
 namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
-enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6 };
+enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7 };
 // Of the keys above the right screen, see ui/Actions.h.
-enum class Action : uint8_t { None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns };
+enum class Action : uint8_t {
+    None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
+    CopyStep, PasteStep, ClearStep, CloseStep,
+    Count
+};
 
 // Everything the screens depend on. The same state always gives the same pixels.
 struct UiState {
@@ -31,7 +35,7 @@ struct UiState {
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
-    PadMode padMode = PadMode::Pad;
+    PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP
     Overlay overlay = Overlay::None;
     bool fixedVel = false;
     float fixedVelocity = 110.0f / 127.0f;
@@ -55,7 +59,9 @@ struct UiState {
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
     bool lockActive = false;
-    bool eventsMode = false;
+    bool eventsMode = false;  // knobs lock to the selected step, and its page stays open
+    bool stepHeld = false;    // a step pad is held, which does the same until it is let go
+    bool stepCopied = false;
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob found no room in a step
     bool dupHeld = false;
@@ -68,6 +74,10 @@ struct UiState {
     const SamplerState* sampler = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
+
+inline bool LocksKnobs(const UiState& s) { return s.eventsMode || s.stepHeld; }
+// The Step page that stays open: a pad gives the step its note.
+inline bool PadsChoose(const UiState& s) { return s.eventsMode && s.overlay == Overlay::Step; }
 
 // Some step of the selected track locks this knob. slot: a ParamSlot or LockSlot.
 inline bool Automated(const UiState& s, int slot) {

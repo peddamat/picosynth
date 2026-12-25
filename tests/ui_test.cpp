@@ -68,12 +68,14 @@ static UiState Default(int track) {
     return s;
 }
 
-static void TestRandom(unsigned seed) {
+// stay: always this page. Otherwise each page is there too rarely to find everything.
+static void TestRandom(unsigned seed, Overlay stay) {
     const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
     auto ui = std::make_unique<Ui>();
     auto panel = std::make_unique<FakePanel>();
     UiState s = Default(0);
+    s.overlay = stay;
     for (int i = 0; i < 1500; ++i) {
         for (int changes = random(4); changes > 0; --changes) {
             switch (random(48)) {
@@ -99,8 +101,10 @@ static void TestRandom(unsigned seed) {
                     s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
-                    SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
-                    SeqStep& st = trk.steps[random(kSeqSteps)];
+                    const bool shown = random(2) == 1;  // the one that the Step page is about
+                    SeqTrackPattern& trk = g_pattern.tracks[shown ? s.track : random(kNumTracks)];
+                    SeqStep& st = trk.steps[shown ? s.selectedStep : random(kSeqSteps)];
+                    const SeqStep before = st;
                     st.active = !st.active;
                     st.velocity = uint8_t(1 + random(127));
                     st.prob = uint8_t(random(3) ? 100 : random(101));
@@ -112,6 +116,20 @@ static void TestRandom(unsigned seed) {
                     ClearLocks(st);
                     for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
                         SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
+                    if (random(4) == 0) break;
+                    // Only one of these, because the others would hide that a key lacks it.
+                    const SeqStep all = st;
+                    st = before;
+                    switch (random(8)) {
+                        case 0: st.active = all.active; break;
+                        case 1: st.velocity = all.velocity; break;
+                        case 2: st.prob = all.prob; break;
+                        case 3: st.gate = all.gate; break;
+                        case 4: st.note = all.note; break;
+                        case 5: st.condA = all.condA, st.condB = all.condB; break;
+                        case 6: st.ratchet = all.ratchet; break;
+                        default: std::copy(all.locks, all.locks + kStepLocks, st.locks); break;
+                    }
                     break;
                 }
                 case 11: {
@@ -128,7 +146,7 @@ static void TestRandom(unsigned seed) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0) s.overlay = Overlay(random(7));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(8));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -165,9 +183,11 @@ static void TestRandom(unsigned seed) {
                 case 21:
                     s.lockActive = !s.lockActive;
                     s.eventsMode = !s.eventsMode;
+                    s.stepHeld = random(3) == 0;
+                    s.stepCopied = random(2) == 1;
                     s.dupHeld = !s.dupHeld;
                     s.shiftHeld = random(3) == 0;
-                    s.asked = random(2) ? Action::None : Action(random(int(Action::MixPatterns) + 1));
+                    s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
                     break;
@@ -289,7 +309,7 @@ static void TestRandom(unsigned seed) {
                 case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
                 case 40:
                 case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
-                case 42: if (random(3) == 0) s.perform = !s.perform; break;
+                case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
                 case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
@@ -595,8 +615,9 @@ int main(int argc, char** argv) {
     TestStepAt();
     TestTouchedTitle();
     TestCost();
-    std::thread random[4];  // on one core this takes minutes with ThreadSanitizer
-    for (unsigned i = 0; i < 4; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i);
+    std::thread random[5];  // on one core this takes minutes with ThreadSanitizer
+    for (unsigned i = 0; i < 5; ++i)
+        random[i] = std::thread(TestRandom, 7u + 1000u * i, i == 4 ? Overlay::Step : Overlay::None);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

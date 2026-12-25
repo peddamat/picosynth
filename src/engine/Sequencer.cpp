@@ -89,6 +89,29 @@ uint16_t LockedSlots(const SeqTrackPattern& track) {
     return slots;
 }
 
+void ClearStep(SeqStep& step) {
+    step.active = false;
+    step.condA = step.condB = 1;
+    step.ratchet = 1;
+    ClearLocks(step);
+}
+
+namespace {
+constexpr uint8_t kConditions[kNumConditions][2] = {{1, 1}, {1, 2}, {2, 2}, {1, 4}, {2, 4}, {3, 4}, {4, 4}};
+}
+
+int ConditionOf(const SeqStep& step) {
+    for (int i = 0; i < kNumConditions; ++i)
+        if (step.condA == kConditions[i][0] && step.condB == kConditions[i][1]) return i;
+    return 0;
+}
+
+void SetCondition(SeqStep& step, int condition) {
+    condition = std::max(0, std::min(kNumConditions - 1, condition));
+    step.condA = kConditions[condition][0];
+    step.condB = kConditions[condition][1];
+}
+
 const char* LockName(EngineId engine, int slot) {
     static constexpr const char* const kMixer[] = {"LEVEL", "PAN", "SEND B"};
     if (slot < kNumParams) return ParamName(engine, slot);
