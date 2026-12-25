@@ -22,12 +22,16 @@ constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep,
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 
+constexpr Page kAutomation = {
+    {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
+
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Song) return kSong;
     if (overlay == Overlay::Pattern) return kPattern;
+    if (overlay == Overlay::Automation) return kAutomation;
     return kDefault;
 }
 
@@ -53,6 +57,10 @@ const char* NameOf(Action action) {
         case Action::CopyScene: return "COPY";
         case Action::ClearScene: return "CLEAR";
         case Action::PlaySong: return "SONG";
+        case Action::ClearKnob: return "CLEAR KNOB";
+        case Action::ClearKnobs: return "CLEAR ALL";
+        case Action::UndoChange: return "UNDO";
+        case Action::CloseAutomation: return "DONE";
         case Action::None:
         case Action::Count: break;
     }
@@ -83,7 +91,11 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::None:
         case Action::Count:
         case Action::BackToFiles:
-        case Action::Engine: break;
+        case Action::Engine:
+        case Action::CloseAutomation: break;
+        case Action::ClearKnob:
+        case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
+        case Action::UndoChange: works = s.bank.undoCount > 0; break;
         case Action::Play: on = theme::Playing(s); break;
         case Action::Mute:
             on = s.muted;

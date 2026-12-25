@@ -14,13 +14,14 @@ namespace monad {
 
 enum class View : int { Sound, Seq, Sampler, Mix };
 enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Browser = 4, File = 5, Macro = 6, Step = 7, Song = 8,
-                               Versions = 9 };
+                               Versions = 9, Automation = 10 };
 // Of the keys above the right screen, see ui/Actions.h.
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
+    ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
     Count
 };
 
@@ -68,6 +69,7 @@ struct UiState {
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob found no room in a step
     bool dupHeld = false;
+    int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press

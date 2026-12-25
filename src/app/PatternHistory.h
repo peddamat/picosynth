@@ -14,6 +14,7 @@ public:
     static constexpr size_t kDepth = 16;
     // Changes with the same gesture count as one: the turn of a knob, or everything recorded in one go.
     static constexpr uint32_t kNoGesture = 0, kRecording = 1;  // others are knobs, see App::KeepHistory
+    static constexpr uint32_t kTouch = 1u << 30;  // with a number: one touch of the strip, however long it rests
 
     uint8_t slot = 0;  // the pattern slot that this belongs to
 
@@ -29,7 +30,7 @@ public:
     void Add(const SeqTrackPattern& before, uint32_t gesture, Time now) {
         // A knob that rests for a while starts something new.
         const bool same = gesture != kNoGesture && gesture == gesture_ &&
-                          (gesture == kRecording || now - last_ < std::chrono::seconds(1));
+                          (gesture == kRecording || (gesture & kTouch) != 0 || now - last_ < std::chrono::seconds(1));
         gesture_ = gesture;
         last_ = now;
         if (same) return;

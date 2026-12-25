@@ -66,6 +66,8 @@ struct PanelState {
     uint8_t seqPage = 0, seqPages = 1;  // the pads show the steps of one page
     uint16_t seqActiveMask = 0;         // of that page
     uint16_t seqLockMask = 0;           // its steps that lock knobs
+    uint16_t autoMask = 0;              // Automation page: its steps that lock the shown knob
+    float autoStrip = -1.0f;            // there, with a step held: the value of that step, -1 without one
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;

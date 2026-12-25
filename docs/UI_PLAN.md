@@ -71,7 +71,7 @@ table.
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | |
 | 11j | Copy and erase, held | 11a | M | |
-| 11k | Automation page | 11b | M | |
+| 11k | Automation page | 11b | M | Done |
 | 11l | Snapshot page | 11b | S | |
 | 11m | Shift page | 11d | S | |
 
@@ -167,10 +167,11 @@ While `DUPLICATE` or `ERASE` is held, the screen shows the source and what each 
 
 **Done when:** `app_test` copies a pattern, a sound and both, and the targets on the screen match the bank.
 
-### 11k. Automation page (`automation.png`)
+### 11k. Automation page (`automation.png`) (done)
 
 `SHIFT` + `AUTO`. The recorded movement of each knob, one of them large. Hold a step pad and slide on the strip to change
-its value. `ERASE` + touching a knob clears it.
+its value. `ERASE` + touching a knob clears it, here and on the pages with the track's knobs. The reasons are under
+"Automation page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` changes one step and clears one knob, and the other locks stay as they are.
 

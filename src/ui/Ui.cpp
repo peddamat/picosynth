@@ -4,6 +4,7 @@
 #include <initializer_list>
 
 #include "hal/Mk3Backend.h"
+#include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
@@ -293,6 +294,19 @@ Key VersionKey(const UiState& s) {
 uint64_t VersionTracksKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.tracks); }
 uint64_t VersionSongKey(const UiState& s, int) { return VersionKey(s).Add(sampler::StateOf(s).versions.song); }
 
+uint64_t AutomationKey(const UiState& s, int screen) {
+    const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+    const int slot = automation::ShownSlot(track, s.autoSlot);
+    Key k;
+    k.Add(s.track).Add(s.muted).Add(s.engine).Add(s.seqPage).Add(slot).Add(track.length);
+    for (const SeqStep& step : track.steps) k.Add(step.locks);
+    if (screen == 0) {
+        k.Add(s.selectedStep);
+        if (slot >= 0) k.Add(automation::Rest(s, slot));
+    }
+    return k;
+}
+
 uint64_t ChannelKey(const UiState& s, int track) {
     const mix::Channel c = mix::ChannelOf(s, track);
     return Key().Add(c.meter).Add(c.level).Add(c.pan).Add(c.selected).Add(c.silent).Add(c.muted).Add(c.solo);
@@ -424,6 +438,10 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<song::TitleOf, song::KnobOf>(0, {{song::kScenes, song::DrawScenes, SongKey, 0}}),
         MakePage<song::TitleOf, song::KnobOf>(1, {{song::kTracks, song::DrawTracks, SceneTracksKey, 0}}),
     };
+    static const Page automationPages[2] = {
+        MakePage<automation::TitleOf, automation::KnobOf>(0, {{automation::kGraph, automation::DrawGraph, AutomationKey, 0}}),
+        MakePage<automation::TitleOf, NoKnob>(1, {{automation::kList, automation::DrawList, AutomationKey, 1}}),
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
         for (int i = 0; i < kNumThrows; ++i)
@@ -443,6 +461,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Step: return stepPages[screen];
         case Overlay::Song: return songPages[screen];
         case Overlay::Versions: return versionPages[screen];
+        case Overlay::Automation: return automationPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -462,6 +481,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Step: return step::KnobOf;
         case Overlay::Song: return song::KnobOf;
         case Overlay::Versions: return versions::KnobOf;
+        case Overlay::Automation: return automation::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

@@ -368,6 +368,22 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **A line for the song below the tracks**, which is not in the drawing. Without it, a save with other scenes or another
   tempo would say `same` eight times.
 
+## Automation page (Milestone 11k, 24 December 2026)
+
+- **The pads are steps here, whatever the pad mode.** They only choose a step and never add or remove its note, because
+  a knob can be recorded in a step without one, and holding a pad to set it must not change what plays. Bright pads
+  are the steps where the shown knob is recorded.
+- **The strip sets the value where the finger is**, from left to right, while a step pad is held. One touch is one `UNDO`
+  step, also if the finger rests. The finger does not go back to bending the pitch when the pad is let go first.
+- **`VALUE` does the same without the strip**, for the selected step. A step without a value starts from where the knob is.
+- **`ERASE` + a touch clears a knob**, not only a turn, on this page and on the pages with the track's knobs. Here it is
+  `KNOB` or `VALUE`, which are about the shown knob.
+- **`ERASE` + pad removes the value of the shown knob at that step**, because a pad does what the page shows.
+- **No key asks**, because `UNDO` brings back what `CLEAR KNOB` and `CLEAR ALL` remove.
+- **`FOLLOW` waits while a step pad is held**, so that the held step stays in sight.
+- **The label of the dashed line moves out of the way of bars**, to the left or above them.
+- **The list has five rows** and scrolls with the chosen knob. The right screen has no knobs, so it uses their room.
+
 ## Long notes (Milestone 9a)
 
 - **A long note belongs to its step.** It ends when that step is cleared, falls beyond the pattern's length or is
