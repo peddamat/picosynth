@@ -2274,6 +2274,7 @@ static void TestTestTone() {
 int main(int argc, char** argv) {
     EnableFlushToZero();
     if (argc == 3 && std::strcmp(argv[1], "sounds") == 0) return RenderSounds(argv[2]);
+    TestFactorySounds();  // first, as `sounds` renders them: the noise of the physical models starts the same
     TestTestTone();
     TestPitch();
     TestKnobs();
@@ -2304,7 +2305,6 @@ int main(int argc, char** argv) {
     TestClouds();
     TestMixer();
     TestTrim();
-    TestFactorySounds();
     TestStringLoudness();
     TestPump();
     TestMasterThrows();

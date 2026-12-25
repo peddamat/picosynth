@@ -1481,6 +1481,7 @@ ProjectData App::CollectProject() const {
         track.sendB = model_.sendB[t].load(relaxed);
         track.pump = model_.pump[t].load(relaxed);
         track.trim = model_.trim[t].load(relaxed);
+        std::memcpy(track.sound, soundName_[t], sizeof soundName_[t]);
         std::memcpy(track.file, source.file, sizeof track.file);
         track.check = source.check;
         track.downmix = source.downmix;
