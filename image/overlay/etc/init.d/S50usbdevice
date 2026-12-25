@@ -1,0 +1,145 @@
+#!/bin/sh
+# What a computer sees on the USB-C port: network (NCM), a stereo sound card, MIDI and ADB, all called "picosynth".
+# Replaces the SDK's script of the same name, and keeps its gadget folder, because boardtest uses that.
+# The port has to be a device already: S49usbrole, or dr_mode "peripheral".
+# "stop" takes the gadget off the port. That has to come before a change to host.
+# tests/usb_script_test.sh runs this file on ordinary folders.
+
+CONFIGFS="${PICOSYNTH_CONFIGFS:-/sys/kernel/config}"
+SYS="${PICOSYNTH_SYS:-/sys}"
+RUN="${PICOSYNTH_RUN:-/var/run}"
+FFS="${PICOSYNTH_FFS:-/dev/usb-ffs}"
+CPUINFO="${PICOSYNTH_CPUINFO:-/proc/cpuinfo}"
+DHCP_CONF="${PICOSYNTH_DHCP_CONF:-/etc/udhcpd.conf}"
+G="$CONFIGFS/usb_gadget/rockchip"
+C="$G/configs/b.1"
+NAME=picosynth
+ADDRESS=172.32.0.93
+
+put() { echo "$1" > "$2"; }
+# The settings differ between kernels, so one that is not there is no error.
+put_if() { [ ! -e "$2" ] || echo "$1" > "$2"; }
+
+create() {
+    mountpoint -q "$CONFIGFS" 2>/dev/null || mount -t configfs none "$CONFIGFS" 2>/dev/null
+    mkdir -p "$G/strings/0x409" "$C/strings/0x409" || return 1
+
+    serial="$(awk '/^Serial/ {print $3}' "$CPUINFO")"
+    [ -n "$serial" ] || serial=0123456789ABCDEF
+    put 0x2207 "$G/idVendor"
+    # Not the SDK's number, because Windows remembers what it found under it. Another set of functions needs another one.
+    put 0x001b "$G/idProduct"
+    put 0x0310 "$G/bcdDevice"
+    put 0x0200 "$G/bcdUSB"
+    # "Several functions, described by interface associations". Windows needs it for more than one of them.
+    put 0xEF "$G/bDeviceClass"
+    put 0x02 "$G/bDeviceSubClass"
+    put 0x01 "$G/bDeviceProtocol"
+    put "$serial" "$G/strings/0x409/serialnumber"
+    put "$NAME" "$G/strings/0x409/manufacturer"
+    put "$NAME" "$G/strings/0x409/product"
+    put "$NAME" "$C/strings/0x409/configuration"
+    put 500 "$C/MaxPower"
+
+    # The same addresses at every start, or the computer takes it for a new network each time.
+    sum="$(echo "$serial" | md5sum | cut -c1-10 | sed 's/../:&/g')"
+    mkdir -p "$G/functions/ncm.usb0"
+    put "02$sum" "$G/functions/ncm.usb0/host_addr"
+    put "06$sum" "$G/functions/ncm.usb0/dev_addr"
+
+    sound="$G/functions/uac2.gs0"
+    mkdir -p "$sound"
+    put 3 "$sound/p_chmask"
+    put 48000 "$sound/p_srate"
+    put 2 "$sound/p_ssize"
+    put 0 "$sound/c_chmask"
+    put_if "$NAME" "$sound/function_name"
+
+    midi="$G/functions/midi.gs0"
+    mkdir -p "$midi"
+    put "$NAME" "$midi/id"
+    put 1 "$midi/in_ports"
+    put 1 "$midi/out_ports"
+
+    mkdir -p "$G/functions/ffs.adb"
+
+    # Tells Windows which driver the network needs. The kernel has the name (WINNCM) in the function.
+    if [ -d "$G/os_desc" ]; then
+        put 1 "$G/os_desc/b_vendor_code"
+        put MSFT100 "$G/os_desc/qw_sign"
+        ln -s "$C" "$G/os_desc/b.1"
+        put 1 "$G/os_desc/use"
+    fi
+}
+
+adb_ready() {
+    [ -x "${PICOSYNTH_ADBD:-/usr/bin/adbd}" ] || return 1
+    mkdir -p "$FFS/adb"
+    mountpoint -q "$FFS/adb" 2>/dev/null || mount -o uid=2000,gid=2000 -t functionfs adb "$FFS/adb" 2>/dev/null
+    pidof adbd >/dev/null || start-stop-daemon -S -q -b -x "${PICOSYNTH_ADBD:-/usr/bin/adbd}"
+    # The kernel refuses the whole gadget until adbd has described its part.
+    for _ in 1 2 3 4 5; do
+        [ -e "$FFS/adb/ep1" ] && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# In this order, and the last ones are left out first if the controller has too few endpoints.
+bind() {
+    udc="$(ls "$SYS/class/udc" 2>/dev/null | head -n 1)"
+    [ -n "$udc" ] || { echo "S50usbdevice: the port is not a device" >&2; return 1; }
+    functions="ncm.usb0 uac2.gs0 midi.gs0"
+    ! adb_ready || functions="$functions ffs.adb"
+    while [ -n "$functions" ]; do
+        rm -f "$C"/f[0-9]
+        n=1
+        for f in $functions; do
+            ln -s "$G/functions/$f" "$C/f$n"
+            n=$((n + 1))
+        done
+        if put "$udc" "$G/UDC" 2>/dev/null; then
+            echo "S50usbdevice: $functions"
+            return 0
+        fi
+        case "$functions" in
+        *" "*) functions="${functions% *}" ;;
+        *) functions= ;;
+        esac
+    done
+    echo "S50usbdevice: the kernel refuses the gadget" >&2
+    return 1
+}
+
+network() {
+    for _ in 1 2 3 4 5; do
+        ifconfig usb0 "$ADDRESS" netmask 255.255.255.0 up 2>/dev/null && break
+        sleep 1
+    done
+    # An image from before this script has no udhcpd. The computer then needs a fixed address, as before.
+    udhcpd -S "$DHCP_CONF" 2>/dev/null
+}
+
+case "$1" in
+start)
+    ifconfig lo up
+    [ -n "$(ls "$SYS/class/udc" 2>/dev/null)" ] || exit 0  # a host
+    [ -d "$C" ] || create || exit 1
+    [ -z "$(cat "$G/UDC" 2>/dev/null)" ] || exit 0
+    bind || exit 1
+    network
+    ;;
+stop)
+    [ -r "$RUN/udhcpd.pid" ] && kill "$(cat "$RUN/udhcpd.pid")" 2>/dev/null
+    [ -z "$(cat "$G/UDC" 2>/dev/null)" ] || put none "$G/UDC"
+    ;;
+restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+*)
+    echo "Usage: $0 start|stop|restart" >&2
+    exit 1
+    ;;
+esac

@@ -91,8 +91,7 @@ Not verified, and each can change the design:
 - Whether NCM, UAC2, MIDI and ADB fit the controller's endpoints, and whether Windows 11, macOS and Linux accept the mix.
   Windows 11 may need extra descriptors for NCM.
 - **What the sound card does while the computer records nothing.** The audio callback is the sequencer's clock. If the
-  writes to the gadget stall, `AlsaBackend` takes the card as lost and the song may stutter between the card and
-  `LinuxNullAudioBackend`. 6b-7 measures this first.
+  writes to the gadget stall, the song would stop. 6b-7 has an answer to that, to be tried on the board.
 
 ## 4. `SETTINGS` and shutdown
 
@@ -184,7 +183,7 @@ each way, without kernel errors (`HARDWARE.md`). 6b-7 and 6b-8 are no longer gat
 | 6b-4 (written) | `SHUT DOWN` | Desktop, then board and MK3 | `app_test`: order of save, unmount, draw, exit status. Owner: the screens after `poweroff`, and the card on a PC (not dirty) |
 | 6b-5 (written) | Demos in the image, copied to the card | Desktop, then the board | Shell or `sample_test`: missing, present, deleted, cut off. Owner: first start with an empty card |
 | 6b-6 (written) | `Origin` and `Host` checked, port 80 | Desktop | `web_test`: allowed and refused handshakes |
-| 6b-7 | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
+| 6b-7 (written) | Network and sound card to a computer | Board; Windows 11, macOS, Linux | Owner: a table per system of network, name, web page, sound, SSH, ADB, and the song with no recording |
 | 6b-8 | The port finds out by itself | 6b-1, 6b-6, 6b-7; board, MK3, PC | Shell test with stand-in `/sys` files. Owner: MK3, computer, nothing, computer asleep, loose cable |
 | 6b-9 | USB MIDI in, and the channel setting | 6b-3, 6b-7; computer | `app_test`: channel to track. Owner: a DAW |
 | 6b-10 | The card's files in the web page | 6b-6, 6b-7 | `web_test`: list, up, down, paths outside the folders, a full card, a cut connection. Upload goes to `.tmp` and is renamed |
@@ -241,6 +240,17 @@ are done and are not repeated.
   on, and any IP address. A connection for control must come from a page of the same address. Everything else gets 403.
 - Programs that are no browser send no `Origin` and are let in, for `tools/ui.py` and the like.
 - Port 80 is an option as before (`--port 80`). The start script gives it with 6b-8.
+
+**6b-7.** Written without the board. **Nothing of it has run on it**, and the kernel may refuse the mix.
+
+- `S50usbdevice` replaces the SDK's script, `S55uac2` and `S90usb0`: network (NCM), sound, MIDI and ADB, named
+  `picosynth`. If the controller refuses all four, it leaves out ADB, then MIDI, then the sound, and says which are on.
+- `udhcpd` gives the computer an address, and `avahi-daemon` answers `picosynth.local`. Both are new in the image.
+- **A computer that records nothing no longer stops the song.** From the kernel's source: the gadget then takes no sound,
+  and a write waits 10 s. `GadgetPace` notices after about 11 ms, drops the sound and keeps the time with the clock until the
+  computer listens again. Tested with a model of the sound card only.
+- For the owner to try: a table per system of network, name, web page, sound, MIDI, SSH and ADB, and a song while nothing
+  is recorded and while recording starts and stops.
 
 ## 9. Decisions
 

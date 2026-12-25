@@ -11,7 +11,8 @@ has no system yet, flash Luckfox's Buildroot image for the Pico Mini B first. Th
 to full speed during the test and back afterwards.
 
 1. Connect the Luckfox to your PC with USB-C.
-2. Give the PC's "Remote NDIS" network adapter the fixed address `172.32.0.100`, mask `255.255.0.0`.
+2. Give the PC's "Remote NDIS" network adapter the fixed address `172.32.0.100`, mask `255.255.0.0`. Our own images from
+   25 December 2026 on hand out the address themselves.
 3. In a terminal, in the folder with `boardtest` (password `luckfox`):
 
 ```
@@ -188,7 +189,7 @@ The board has to run our image, be connected to the PC and be in `peripheral` mo
 the repository, with `boardtest` copied into it:
 
 ```
-scp -O boardtest image/usb-mode.sh image/overlay/etc/init.d/S49usbrole image/overlay/etc/init.d/S90usb0 root@172.32.0.93:/root/
+scp -O boardtest image/usb-mode.sh image/overlay/etc/init.d/S49usbrole image/overlay/etc/init.d/S50usbdevice root@172.32.0.93:/root/
 ssh root@172.32.0.93 "chmod +x /root/boardtest && bash /root/usb-mode.sh otg"
 ```
 
