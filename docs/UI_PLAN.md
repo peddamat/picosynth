@@ -63,8 +63,8 @@ table.
 |---|---|---|---|---|
 | 11a | One function decides all lights | | L | Done |
 | 11b | Action keys | | M | Done |
-| 11c | Step page | 11b | L | Next |
-| 11d | The printed `SHIFT` words | 11b, 11c | L | |
+| 11c | Step page | 11b | L | Done |
+| 11d | The printed `SHIFT` words | 11b, 11c | L | Next |
 | 11e | Song page | 11b | L | |
 | 11f | Continue the last song, `NEW`, `VERSIONS` | 11b | M | |
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | |
@@ -93,11 +93,12 @@ is free for 11d. The reasons are under "Action keys" in `docs/DECISIONS.md`.
 **Done when:** `app_test` saves, opens and bundles a project with the keys alone, and a key that asks for a second press
 does nothing after one.
 
-### 11c. Step page (`step.png`)
+### 11c. Step page (`step.png`) (done)
 
 Opened by holding a step pad, or with `EVENTS`, which keeps it open. Note, velocity, length, chance, plays, repeats, and
 the knobs locked on the step. While a step is held, the other hand turns knobs for this step only. With `EVENTS`, the
-pads choose the note, which replaces `SHIFT` + pad in `SEQ`. Note length uses the `gate` from Milestone 9.
+pads choose the note, which replaces `SHIFT` + pad in `SEQ`. Note length uses the `gate` from Milestone 9. The reasons
+are under "Step page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` covers these: a hit on an empty step adds it, a short hit on an existing one removes it, and
 holding it while turning a knob keeps it.

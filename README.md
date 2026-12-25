@@ -49,6 +49,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Left / Right | The 16 steps before or after, in longer patterns |
 | `Shift`+Right | Make the pattern twice as long, with its steps repeated (hold `DUPLICATE` and press `>` on the controller and the web page) |
 | Click a step in `SEQ` | Switch it on or off (left screen) |
+| `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
@@ -58,6 +59,11 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+The step page (`I`, on the controller `EVENTS`) has everything about one step: its note, velocity, length and chance, in
+which passes of the pattern it plays, its repeats, and the knobs that are different on it. The pads choose the note, and Up /
+Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX / FX` are locked to this step. `EVENTS`
+again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
+knobs with the other hand. A short hit adds or removes the step.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.

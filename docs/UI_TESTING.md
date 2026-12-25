@@ -20,6 +20,7 @@ tools/ui.py page /tmp/page.png      # whole page: lit buttons, pad labels, knob 
 tools/ui.py press arranger          # MK3 names; `tools/ui.py buttons` lists them
 tools/ui.py press file --with shift
 tools/ui.py hold erase              # until `release erase`; `page` then shows which lights stay on
+tools/ui.py hold pad5               # keeps a pad down, for the Step page. Also `release pad5`
 tools/ui.py turn 2 0.1              # knob 1-8 under the screens, change as a share of the range
 tools/ui.py nav -3                  # 4D encoder; `press nav-push` pushes it
 tools/ui.py pad 1                   # also: step 1-16 (SEQ), strip 0.5

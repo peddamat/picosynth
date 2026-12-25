@@ -214,6 +214,8 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::Mute);
     else if (key == SDL_SCANCODE_R)
         press(Button::Auto);
+    else if (key == SDL_SCANCODE_I)
+        press(Button::Events);
     else if (key == SDL_SCANCODE_N)
         press(Button::Engine);
     else if (key == SDL_SCANCODE_SPACE)
@@ -295,7 +297,7 @@ void SdlMk3::HandleEvent(const SDL_Event& e) {
                 int view = 0;
                 {
                     std::lock_guard<std::mutex> lock(screenMutex_);
-                    view = panel_.view;
+                    view = panel_.overlay == Overlay::None ? panel_.view : -1;
                 }
                 const int lx = e.button.x - kScreenX[0];
                 const int ly = e.button.y - kScreenY;

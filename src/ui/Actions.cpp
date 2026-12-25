@@ -17,10 +17,12 @@ struct Page {
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::None, Action::None},
                         {Action::MakeBundle, Action::SaveAsNew, Action::None, Action::None}};
+constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 
 const Page& PageOf(Overlay overlay, uint8_t patternFocus) {
     if (overlay == Overlay::File) return kFile;
+    if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Pattern && patternFocus == 0) return kPattern;
     return kDefault;
 }
@@ -35,7 +37,12 @@ const char* NameOf(Action action) {
         case Action::MakeBundle: return "BUNDLE";
         case Action::SaveAsNew: return "SAVE AS NEW";
         case Action::MixPatterns: return "MIX";
-        case Action::None: break;
+        case Action::CopyStep: return "COPY";
+        case Action::PasteStep: return "PASTE";
+        case Action::ClearStep: return "CLEAR";
+        case Action::CloseStep: return "DONE";
+        case Action::None:
+        case Action::Count: break;
     }
     return "";
 }
@@ -62,6 +69,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
     bool works = k.action != Action::None, on = false;
     switch (k.action) {
         case Action::None:
+        case Action::Count:
         case Action::Engine: break;
         case Action::Play: on = theme::Playing(s); break;
         case Action::Mute:
@@ -78,6 +86,14 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             if (k.action == Action::OpenProject) works = works && p.count > 0;
             break;
         }
+        case Action::CopyStep:
+        case Action::ClearStep: {
+            const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
+            works = StepUsed(step);
+            break;
+        }
+        case Action::PasteStep: works = s.stepCopied; break;
+        case Action::CloseStep: works = !s.stepHeld; break;  // the pad closes the page
         case Action::MixPatterns: {
             const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
             works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&
