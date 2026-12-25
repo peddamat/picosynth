@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <new>
 #include <sstream>
@@ -370,7 +372,8 @@ static void TestTrim() {
 }
 
 // The loudest 400 ms of a sound in dB, and its highest sample.
-static void Measure(const Sound& sound, double& loudness, float& peak) {
+static void Measure(const Sound& sound, double& loudness, float& peak, std::vector<float>* heard = nullptr,
+                    double* tail = nullptr) {
     Core c = std::make_unique<AudioCore>();
     if (sound.hasPatch)
         CHECK(c->BeginSwap<Dx7Voice>(0, sound.params, sound.patch));
@@ -393,10 +396,52 @@ static void Measure(const Sound& sound, double& loudness, float& peak) {
         out.insert(out.end(), off.begin(), off.end());
     }
     peak = Peak(out);
+    if (tail) {  // seconds until the last note has fallen below -60 dB, 6 if it has not by then
+        const std::vector<float> rest = Render(*c, 6 * kSampleRate);
+        size_t last = 0;
+        for (size_t i = 0; i < rest.size(); ++i)
+            if (std::fabs(rest[i]) > 0.001f) last = i;
+        *tail = double(last) / kSampleRate;
+        out.insert(out.end(), rest.begin(), rest.begin() + std::min(rest.size(), last + 4800));
+    }
+    if (heard) *heard = out;
     double most = 0.0;
     for (size_t at = 0; at + 19200 <= out.size(); at += 2400)
         most = std::max(most, Rms(std::vector<float>(out.begin() + at, out.begin() + at + 19200)));
     loudness = 20.0 * std::log10(most + 1e-12);
+}
+
+// audio_test sounds FOLDER: every factory sound as a WAV file, to listen to, and a line with its level. The
+// levels are what tools/make_sounds.py sets the trims from.
+static int RenderSounds(const std::string& folder) {
+    SoundList list;
+    CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None);
+    std::filesystem::create_directories(std::filesystem::u8path(folder));
+    for (const Sound& s : list.sounds) {
+        double loudness = 0.0, tail = 0.0;
+        float peak = 0.0f;
+        std::vector<float> heard;
+        Measure(s, loudness, peak, &heard, &tail);
+        const char* const engine = s.engine == EngineId::DaisyVa     ? "daisy"
+                                   : s.engine == EngineId::Plaits    ? "plaits"
+                                   : s.engine == EngineId::DaisyDrum ? "drum"
+                                                                     : "dx7";
+        std::printf("level\t%s\t%s\t%.2f\t%.4f\t%g\ttail %.2f s\n", engine, s.name.c_str(), loudness, double(peak),
+                    double(s.trim), tail);
+        std::string wav = "RIFF";
+        const auto put = [&](uint32_t value, int bytes) {
+            for (int i = 0; i < bytes; ++i) wav += char(value >> (8 * i) & 255);
+        };
+        put(uint32_t(36 + heard.size() * 2), 4);
+        wav += "WAVEfmt ";
+        put(16, 4), put(1, 2), put(1, 2), put(kSampleRate, 4), put(kSampleRate * 2, 4), put(2, 2), put(16, 2);
+        wav += "data";
+        put(uint32_t(heard.size() * 2), 4);
+        for (float v : heard) put(uint32_t(int(std::lround(std::max(-1.0f, std::min(1.0f, v)) * 32767.0f))), 2);
+        const auto path = std::filesystem::u8path(folder) / std::filesystem::u8path(std::string(engine) + " " + s.name + ".wav");
+        std::ofstream(path, std::ios::binary) << wav;
+    }
+    return 0;
 }
 
 // Every factory sound is audible, does not clip, and is about as loud as the others, so that auditioning
@@ -2183,8 +2228,9 @@ static void TestMuteAtBar() {
     CHECK(Peak(on) > 0.01f && first(in, on) == in.size(), "differs at %zu", first(in, on));
 }
 
-int main() {
+int main(int argc, char** argv) {
     EnableFlushToZero();
+    if (argc == 3 && std::strcmp(argv[1], "sounds") == 0) return RenderSounds(argv[2]);
     TestPitch();
     TestKnobs();
     TestLevels();
