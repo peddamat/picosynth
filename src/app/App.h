@@ -58,7 +58,10 @@ private:
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
         std::atomic<uint8_t> muted{0}, solo{0};
-        std::atomic<uint8_t> holding{0};  // Overlay::Mute or Solo while the button is down
+        std::atomic<uint8_t> holding{0};  // the page of the held button: Mute, Solo, Copy or Erase
+        std::atomic<uint8_t> copyWhat{0};  // CopyWhat, which stays
+        std::atomic<uint8_t> copyTargets{0};
+        std::atomic<int8_t> copyAsks{-1};
         std::atomic<bool> holdShown{false}, mixAtBar{false};
         std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
@@ -115,6 +118,18 @@ private:
     void SendToAudio(const AudioEvent& event);
     void SetTrim(int track, float db);
     void SyncTrackMutes();
+    // DUPLICATE and ERASE, held: CopyHold.cpp.
+    Overlay HeldPage() const;
+    bool HandleCopyErase(const InputEvent& event);
+    void ServiceCopy();
+    bool AnswersCopy(const InputEvent& event) const;
+    void CopyToTrack(int to);
+    void CopyPatternTo(int from, int to);
+    void CopySoundTo(int from, int to);
+    bool SameSound(int a, int b) const;
+    bool PlainSound(int track) const;
+    const SeqTrackPattern& PatternIn(int track, int slot) const;
+    void KeepOverwritten(int track, int slot, const SeqTrackPattern& old);
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();

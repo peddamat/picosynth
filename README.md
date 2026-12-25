@@ -89,6 +89,12 @@ A short press of `MUTE` or `SOLO` is about the selected track and takes effect w
 them is held, both screens show all eight tracks and pads 1 to 8 change any of them, at once (`NOW`) or all together at
 the next bar (`NEXT BAR`). Changes that wait stay when the button is let go, and a second hit takes one back. `ALL ON`
 ends every mute and solo.
+While `DUPLICATE` is held, the screens show what is copied and what each target holds. Pads 1 to 4 copy the pattern to
+another pattern of the track, as before. A group button copies to another track: the pattern to the pattern of the same
+number (`PATTERN`), the sound (`SOUND`: engine, its knobs, filter, decay, trim, sample, SoundFont or DX7 voice) or
+both (`BOTH`). Level, pan, sends and pump stay with each track. Replacing a sound that was changed wants a second press,
+and `SHIFT` + pad 1 brings a replaced pattern back once it plays. While `ERASE` is held, the screens show which steps
+of the page a pad would empty and which knobs have a recording to clear.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
 octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.

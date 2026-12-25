@@ -438,6 +438,32 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **Bright pads are tracks that are not muted**, on the `SOLO` page the soloed ones. `MUTE` or `SOLO` blinks while such a
   change waits.
 
+## Copy and erase, held (Milestone 11j, 24 December 2026)
+
+- **The pages work like that of `MUTE`**: they show after 250 ms or with the first pad or key, `DUPLICATE` and `ERASE`
+  work from the moment they are down, and nothing has to be restored. `ERASE` goes first if both are held.
+- **Pads are always the patterns of this track**, also with `SOUND` chosen, so that `DUPLICATE` + pad does what it did.
+- **A group button is another track.** `PATTERN` writes the pattern of the same number there. A track that plays
+  another pattern goes on with it. `BOTH` is the sound and that pattern.
+- **A sound is the engine, its knobs, cutoff, resonance, decay, trim and the sample, SoundFont or DX7 voice.** `LEVEL`,
+  `PAN`, both sends and `PUMP` are how the track sits in the mix and stay, as in the factory sounds. Samples are shared,
+  not copied. Macros stay with the knobs they move.
+- **Replacing a sound that was worked on wants the same group button twice**, because sounds have no undo. An engine
+  with its default knobs and no file is replaced at once. The button blinks and its tile says `AGAIN`. Any other key or
+  pad, or letting go, means no. If the engine changes, `ENGINE` on the target brings the old knobs back, not the file.
+- **A copy over a pattern can be undone** once that slot plays, also with the pads, which could not be undone before.
+  There is one history for each track, so it replaces the history of the pattern that was edited last, and the next edit
+  of another pattern of that track drops it.
+- **Step locks are copied as they are.** On a track with another engine, the first four knobs mean something else.
+  `BOTH` brings the engine along.
+- **`ERASE` does what it did.** Its page shows the 16 steps of the page as the pads are lit, and on `SOUND`, `SAMPLER`
+  and `MIX / FX` the knobs that have a recording, which a touch clears as before. Knobs that would not clear anything do
+  nothing while the page shows, touched or turned, because what they change is hidden. A group button clears nothing and
+  still selects its track.
+- **The pages stay away where the buttons are about something else**: the Song page (scenes), the Name page and while
+  `PERFORM` is on. `ERASE` also on the Step, Macro and Automation pages, while a macro waits for a knob and while knobs are locked to a
+  step. `DUPLICATE` shows its page over the Automation and Snapshot pages, because its pads are patterns there too.
+
 ## Last song and older versions (Milestone 11f, 24 December 2026)
 
 - **`.last` in the project folder holds the name of the project** that was last opened or saved. It is with the projects,

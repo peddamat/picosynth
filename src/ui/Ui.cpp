@@ -6,6 +6,8 @@
 #include "hal/Mk3Backend.h"
 #include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
+#include "ui/CopyView.h"
+#include "ui/EraseView.h"
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
 #include "ui/MixView.h"
@@ -384,6 +386,30 @@ uint64_t MuteWaitingKey(const UiState& s, int) {
 }
 uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 
+uint64_t CopyKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.engine).Add(s.copy.what).Add(s.copy.changes).Add(s.copy.asks).Add(s.asked == Action::CopySound);
+    for (int t = 0; t < kNumTracks; ++t) {
+        const ProjectState::Track& track = sampler::StateOf(s).project.tracks[t];
+        k.Add(s.engines[t]).Add(track.file).Add(s.bank.activePat[t]);
+        for (int slot = 0; slot < kPatternSlots; ++slot) k.Add(s.bank.stepMask[t][slot]);
+    }
+    const SeqTrackPattern& pattern = theme::PatternOf(s).tracks[s.track];
+    return k.Add(copy::NotesIn(pattern)).Add(copy::LocksIn(pattern)).Add(pattern.length);
+}
+uint64_t EraseKey(const UiState& s, int) {
+    const SeqTrackPattern& pattern = theme::PatternOf(s).tracks[s.track];
+    Key k;
+    k.Add(s.view).Add(s.under).Add(s.engine).Add(LockedSlots(pattern));
+    k.Add(s.track).Add(s.bank.activePat[s.track]).Add(s.seqPage).Add(pattern.length).Add(copy::NotesIn(pattern))
+        .Add(copy::LocksIn(pattern));
+    for (int i = 0; i < kPageSteps; ++i) {
+        const SeqStep& step = pattern.steps[s.seqPage * kPageSteps + i];
+        k.Add(step.active).Add(step.note).Add(LockCount(step));
+    }
+    return k;
+}
+
 uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
@@ -509,6 +535,16 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<mute::TitleOf, NoKnob>(1, {{mute::kWaiting, mute::DrawWaiting, MuteWaitingKey, 0},
                                             {mute::kHints, mute::DrawHints, MuteHintsKey, 0}}),
     };
+    static const Page copyPages[2] = {
+        MakePage<copy::TitleOf, NoKnob>(0, {{copy::kFrom, copy::DrawFrom, CopyKey, 0}}),
+        MakePage<copy::TitleOf, NoKnob>(1, {{copy::kPads, copy::DrawPads, CopyKey, 0},
+                                            {copy::kGroups, copy::DrawGroups, CopyKey, 0},
+                                            {copy::kHints, copy::DrawHints, CopyKey, 0}}),
+    };
+    static const Page erasePages[2] = {
+        MakePage<erase::TitleOf, erase::KnobOf>(0, {{erase::kPicture, erase::DrawSteps, EraseKey, 0}}),
+        MakePage<erase::TitleOf, erase::KnobOf>(1, {{erase::kPicture, erase::DrawPads, EraseKey, 0}}),
+    };
     static const Page automationPages[2] = {
         MakePage<automation::TitleOf, automation::KnobOf>(0, {{automation::kGraph, automation::DrawGraph, AutomationKey, 0}}),
         MakePage<automation::TitleOf, NoKnob>(1, {{automation::kList, automation::DrawList, AutomationKey, 1}}),
@@ -520,7 +556,9 @@ const Page& PageFor(const UiState& state, int screen) {
         return page;
     }();
 
-    // While MUTE or SOLO is held, its page is over everything.
+    // While a button is held, its page is over everything.
+    if (state.overlay == Overlay::Copy) return copyPages[screen];
+    if (state.overlay == Overlay::Erase) return erasePages[screen];
     if (state.overlay == Overlay::Mute || state.overlay == Overlay::Solo) return mutePages[screen];
     if (state.perform && screen == 1) return performPage;
     switch (state.overlay) {
@@ -536,7 +574,9 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Versions: return versionPages[screen];
         case Overlay::Name: return namePages[screen];
         case Overlay::Mute:
-        case Overlay::Solo: break;  // above
+        case Overlay::Solo:
+        case Overlay::Copy:
+        case Overlay::Erase: break;  // above
         case Overlay::Snapshot: return snapshotPages[screen];
         case Overlay::Automation: return automationPages[screen];
     }
@@ -560,7 +600,9 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Versions: return versions::KnobOf;
         case Overlay::Name: return naming::KnobOf;
         case Overlay::Mute:
-        case Overlay::Solo: return NoKnob;
+        case Overlay::Solo:
+        case Overlay::Copy: return NoKnob;
+        case Overlay::Erase: return erase::KnobOf;
         case Overlay::Snapshot: return snapshot::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
     }

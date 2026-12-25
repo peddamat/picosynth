@@ -1,7 +1,7 @@
 # Milestone 11: the subscreens, made for the MK3
 
-Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g,
-11i, 11k and 11l are done, 11h is next.
+Status: approved by the owner on 24 December 2026, with all eight decisions in section 2. 11a to 11g and
+11i to 11l are done, 11h is next.
 
 The screens designed so far cover 6 of 30 common workflows completely. The rest need 11 new pages, three pages that show
 while a button is held, and two messages. This file turns them into tasks, one PR each. The drawings in
@@ -71,7 +71,7 @@ table.
 | 11g | Name page, `RENAME`, `DELETE` | 11b | M | Done |
 | 11h | Missing files | 11b | M | |
 | 11i | Mute and solo, held | 11a | M | Done |
-| 11j | Copy and erase, held | 11a | M | |
+| 11j | Copy and erase, held | 11a | M | Done |
 | 11k | Automation page | 11b | M | Done |
 | 11l | Snapshot page | 11b | S | Done |
 | 11m | Shift page | 11d | S | |
@@ -164,9 +164,11 @@ Milestone 9. The reasons are under "Mute and solo, held" in `docs/DECISIONS.md`.
 **Done when:** `audio_test` finds three mutes on the first sample of the bar, and `app_test` tells a short press from a
 long one.
 
-### 11j. Copy and erase, held (`copy.png`)
+### 11j. Copy and erase, held (`copy.png`) (done)
 
 While `DUPLICATE` or `ERASE` is held, the screen shows the source and what each target contains. New: copying a sound.
+Pads 1 to 4 copy the pattern as before, the group buttons copy the pattern, the sound or both to another track. The
+reasons are under "Copy and erase, held" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` copies a pattern, a sound and both, and the targets on the screen match the bank.
 

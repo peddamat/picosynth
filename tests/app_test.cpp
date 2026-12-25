@@ -19,6 +19,8 @@
 #include "check.h"
 #include "hal/AudioFallback.h"
 #include "hal/Lights.h"
+#include "ui/CopyView.h"
+#include "ui/EraseView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
 
@@ -976,9 +978,11 @@ static void TestUndo() {
     pad(2);
     shows("pattern 3", 0x8, 1, false);
     held(Button::Duplicate, [&] { pad(0); });
-    shows("a copy of pattern 3", 0x8, 1, false);
+    shows("a copy of pattern 3", 0x8, 1, true);
     undo();
-    shows("which stays", 0x8, 1, false);
+    shows("what the copy replaced", 0x1, 2, false);
+    held(Button::Shift, [&] { pad(1); });  // redo
+    shows("the copy again", 0x8, 1, true);
 
     // Track 2 has nothing to undo, also right after track 1 had.
     twice();
@@ -1720,9 +1724,10 @@ struct AppProbe {
         const auto relaxed = std::memory_order_relaxed;
         App::Model& m = app->model_;
         m.view.store(int(s.view), relaxed);
-        const bool holds = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;
+        const bool mixes = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;
+        const bool holds = mixes || s.overlay == Overlay::Copy || s.overlay == Overlay::Erase;
         m.overlay.store(uint8_t(holds ? Overlay::None : s.overlay), relaxed);
-        m.mixAtBar.store(holds && s.variant == 1, relaxed);  // that variant plays
+        m.mixAtBar.store(mixes && s.variant == 1, relaxed);  // that variant plays
         m.padMode.store(uint8_t(s.padMode), relaxed);
         m.eventsMode.store(s.overlay == Overlay::Step, relaxed);  // otherwise a pad would have to be held
         if (s.variant == 1) {  // plays the second of four pages, at the ends of what the octave buttons do
@@ -1804,9 +1809,19 @@ struct AppProbe {
             Hit(5);
             Wait(5, 1000);
         }
-        if (holds) Press(s.overlay == Overlay::Solo ? Button::Solo : Button::Mute);
+        if (holds) m.copyWhat.store(uint8_t(s.variant % 3), relaxed);
+        if (holds) Press(HeldFor(s.overlay));
     }
 
+    static Button HeldFor(Overlay page) {
+        return page == Overlay::Mute    ? Button::Mute
+               : page == Overlay::Solo  ? Button::Solo
+               : page == Overlay::Copy  ? Button::Duplicate
+               : page == Overlay::Erase ? Button::Erase
+                                        : Button(255);
+    }
+    static void TestCopyHold(const std::string& folder);
+    static void TestEraseHold(const std::string& folder);
     static void TestMix(const std::string& folder);
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
@@ -1827,15 +1842,16 @@ struct AppProbe {
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
+    static constexpr size_t kHolding = 1;
     std::vector<int> State() const {
         const App& a = *app;
         const App::Model& m = a.model_;
         std::vector<int> s = {
-            m.dupHeld, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
+            m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
             m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
-            m.holding, m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask,
+            m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.type,
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
@@ -1853,7 +1869,10 @@ struct AppProbe {
         s.push_back(int(knobs * 100.0f));
         for (int t = 0; t < kNumTracks; ++t) {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
-            s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
+            float sound = m.trim[t];
+            for (int p = 0; p < kNumParams; ++p) sound = sound * 31.0f + m.params[t][p];
+            s.insert(s.end(), {int(std::hash<float>{}(sound)), int(std::hash<std::string>{}(a.sources_[t].file)),
+                               m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
                                a.history_[t].UndoCount(), a.history_[t].RedoCount(), pattern.length});
             for (const SeqStep& step : pattern.steps) s.push_back((step.active ? step.note : -1) * 8 + LockCount(step));
         }
@@ -1978,6 +1997,245 @@ void monad::AppProbe::TestMuteHold(const std::string& folder) {
     CHECK(m.muted == 0x80, "the scene, and then all on");
 }
 
+// While DUPLICATE is held, pads 1 to 4 copy the pattern as before, and the group buttons copy the pattern, the sound or
+// both to another track.
+void monad::AppProbe::TestCopyHold(const std::string& folder) {
+    const std::filesystem::path dir = std::filesystem::u8path(folder);
+    WriteLevelWav(dir / "copied.wav", 12000, 4800);
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto relaxed = std::memory_order_relaxed;
+    std::string error;
+    CHECK(app.LoadFile(0, (dir / "copied.wav").u8string(), false, error), "%s", error.c_str());
+    const auto state = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return s;
+    };
+    const auto group = [](int t) { return Button(int(Button::Track1) + t); };
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    // The tiles say what the bank holds.
+    const auto matches = [&] {
+        const UiState s = state();
+        const int slot = app.bank_.activePat[s.track] & 3;
+        for (int i = 0; i < kPatternSlots; ++i) {
+            const std::string word = i == slot ? "THIS ONE"
+                                     : TrackPatternHasSteps(app.PatternIn(s.track, i)) ? "REPLACES"
+                                                                                       : "EMPTY";
+            CHECK(word == copy::PadWord(s, i), "pad %d: %s", i, copy::PadWord(s, i));
+        }
+        for (int t = 0; t < kNumTracks && s.copy.what != CopyWhat::Sound; ++t)
+            CHECK(copy::GroupHolds(s, t) == TrackPatternHasSteps(app.PatternIn(t, slot)), "group %d", t);
+    };
+    const auto mix = [&](int t) {
+        return std::vector<float>{m.level[t], m.pan[t], m.params[t][kFxSend], m.sendB[t], m.pump[t]};
+    };
+
+    // Letting go without a target copies nothing.
+    const std::vector<int> before = probe.State();
+    probe.Press(Button::Duplicate);
+    CHECK(state().overlay == Overlay::None, "the page does not flash");
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::Copy);
+    matches();
+    probe.Press(Button::Duplicate, false);
+    CHECK(state().overlay == Overlay::None && probe.State() == before);
+
+    // A pattern to a track that plays another slot: it stays where it is, and UNDO there gives the old one back.
+    app.patternBank_[4][0] = {};
+    app.pattern_.tracks[4].steps[1].active = true;
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    const SeqTrackPattern old = app.pattern_.tracks[4];
+    probe.Press(Button::Duplicate);
+    matches();
+    CHECK(state().copy.what == CopyWhat::Pattern && probe.Panel().keys[0].state == ActionKey::On);
+    CHECK(LightsFor(probe.Panel())[group(4)].level == Light::Bright);
+    probe.Press(group(4));
+    CHECK(SamePattern(app.pattern_.tracks[4], app.pattern_.tracks[0]) && m.track == 0);
+    CHECK(m.engine[4] != m.engine[0] && app.trackFile_[4].sample == nullptr, "the sound stays");
+    CHECK(LightsFor(probe.Panel())[group(4)].level == Light::Off, "nothing left to copy");
+    matches();
+    probe.Press(Button::Duplicate, false);
+    probe.Press(group(4));
+    probe.Shifted(0);
+    CHECK(SamePattern(app.pattern_.tracks[4], old), "undone");
+    probe.Press(group(0));
+
+    // Pads are the patterns of this track, as before, and what they replace can be had back too.
+    app.patternBank_[0][1] = old;
+    app.PublishBank();
+    probe.Press(Button::Duplicate);
+    probe.Hit(1);
+    probe.Release(1);
+    CHECK(app.bank_.activePat[0] == 1 && SamePattern(app.pattern_.tracks[0], app.patternBank_[0][0]));
+    probe.Press(Button::Duplicate, false);
+    probe.Shifted(0);
+    CHECK(SamePattern(app.pattern_.tracks[0], old), "undone");
+    app.ApplyPatternSlot(0, 0);
+
+    // The sound, with its sample, and the choice stays. An untouched target is replaced at once.
+    app.pattern_.playing = true;
+    app.PublishPattern();
+    float out[kAudioFrames * 2];
+    const auto audio = [&] {
+        for (int i = 0; i < 40; ++i) App::AudioCallback(&app, out, kAudioFrames);
+        app.ServiceEngineSwaps();
+    };
+    audio();
+    m.params[0][kCutoff] = 0.3f;
+    app.SetTrim(0, -3.0f);
+    CHECK(app.PlainSound(1) && !app.PlainSound(0));
+    const SeqTrackPattern notes = app.pattern_.tracks[1];
+    const std::vector<float> mixer = mix(1);
+    probe.Send(InputEvent::Type::NoteOn, 60, 0.9f);
+    probe.Press(Button::Duplicate);
+    key(1);
+    CHECK(state().copy.what == CopyWhat::Sound);
+    m.track.store(0, relaxed);
+    probe.Press(group(1));
+    audio();
+    CHECK(app.pendingEngine_[1] < 0 && !app.core_.SwapInFlight(1), "swapped while playing");
+    CHECK(m.engine[1] == m.engine[0] && m.params[1][kCutoff] == 0.3f && m.trim[1] == -3.0f);
+    CHECK(app.trackFile_[1] == app.trackFile_[0] && app.trackFile_[1].sample != nullptr, "shared, not copied");
+    CHECK(mix(1) == mixer, "LEVEL, PAN, the sends and PUMP stay");
+    CHECK(SamePattern(app.pattern_.tracks[1], notes), "the notes stay");
+    probe.Press(Button::Duplicate, false);
+
+    // A sound that was worked on wants the same button twice.
+    m.params[2][kReso] = 0.9f;
+    const uint8_t engine = m.engine[2];
+    probe.Press(Button::Duplicate);
+    CHECK(state().copy.what == CopyWhat::Sound, "the choice stays");
+    probe.Press(group(2));
+    CHECK(m.engine[2] == engine && m.params[2][kReso] == 0.9f && state().asked == Action::CopySound);
+    CHECK(probe.Panel().copyAsks == 2);
+    probe.Hit(9);  // anything else means no
+    probe.Press(group(2));
+    CHECK(m.engine[2] == engine, "asks again");
+    probe.Press(Button::Duplicate, false);
+    CHECK(state().asked == Action::None);
+    probe.Press(Button::Duplicate);
+    probe.Press(group(2));
+    CHECK(m.engine[2] == engine, "letting go is a no as well");
+    probe.Press(group(2));
+    CHECK(m.engine[2] == m.engine[0] && m.params[2][kReso] == m.params[0][kReso] && app.trackFile_[2] == app.trackFile_[0]);
+
+    // Both. The project keeps it.
+    key(2);
+    probe.Press(group(3));
+    if (state().asked == Action::CopySound) probe.Press(group(3));
+    probe.Press(Button::Duplicate, false);
+    CHECK(SamePattern(app.pattern_.tracks[3], app.pattern_.tracks[0]) && app.trackFile_[3] == app.trackFile_[0]);
+    CHECK(app.SameSound(0, 3));
+    ProjectData loaded;
+    CHECK(ReadProject(WriteProject(app.CollectProject()), loaded) == LoadError::None);
+    CHECK(loaded.tracks[3].engine == loaded.tracks[0].engine && loaded.tracks[3].trim == -3.0f);
+    CHECK(std::string(loaded.tracks[3].file) == "copied.wav" && SamePattern(loaded.tracks[3].patterns[0], app.pattern_.tracks[0]));
+
+    // SHIFT + DUPLICATE doubles, without a page. On the Song page DUPLICATE is about scenes.
+    probe.Press(Button::Shift);
+    probe.Press(Button::Duplicate);
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::None && app.pattern_.tracks[0].length == 32);
+    probe.Press(Button::Duplicate, false);
+    probe.Press(Button::Shift, false);
+    probe.Press(Button::Scene);
+    probe.Press(Button::Duplicate);
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::Song);
+    probe.Press(group(5));
+    CHECK(m.track == 5, "a group button selects its track there");
+    probe.Press(Button::Duplicate, false);
+}
+
+// While ERASE is held: what a pad or a knob would clear. ERASE itself does what it did.
+void monad::AppProbe::TestEraseHold(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto state = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return s;
+    };
+    SetLock(app.pattern_.tracks[0].steps[2], kCutoff, 0.5f);
+    app.PublishPattern();
+
+    probe.Press(Button::Erase);
+    CHECK(state().overlay == Overlay::None);
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::Erase);
+    const UiState s = state();
+    for (int i = 0; i < kPageSteps; ++i) {
+        const SeqStep& step = app.pattern_.tracks[0].steps[i];
+        CHECK(erase::PadClears(s, i) == (step.active || LockCount(step) > 0), "pad %d", i);
+    }
+    CHECK(std::string(erase::KnobOf(s, 4).text) == "1 step" && !erase::KnobOf(s, 5).name[0]);
+    const float reso = m.params[0][kReso];
+    probe.Turn(kReso, 0.2f);
+    CHECK(m.params[0][kReso] == reso, "ERASE + a knob does not turn it");
+    probe.Turn(kCutoff, 0.2f);
+    CHECK(!FindLock(app.pattern_.tracks[0].steps[2], kCutoff) && !erase::KnobOf(state(), 4).name[0]);
+    probe.Hit(0);
+    CHECK(!app.pattern_.tracks[0].steps[0].active && !erase::PadClears(state(), 0));
+    probe.Press(Button::Erase, false);
+    CHECK(state().overlay == Overlay::None);
+
+    // A touch clears like a turn, also with the page showing. A mouse that only passes does not.
+    const auto locked = [&](int slot) { return FindLock(app.pattern_.tracks[0].steps[2], slot) != nullptr; };
+    const auto touch = [&](int knob, float value) {
+        probe.Send(InputEvent::Type::EncoderTouch, knob, value);
+        probe.Send(InputEvent::Type::EncoderTouch, knob, 0.0f);
+    };
+    SetLock(app.pattern_.tracks[0].steps[2], kCutoff, 0.5f);
+    app.PublishPattern();
+    probe.Press(Button::Erase);
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::Erase && erase::KnobOf(state(), kCutoff).name[0]);
+    touch(kCutoff, kHoverTouch);
+    CHECK(locked(kCutoff));
+    touch(kCutoff, 1.0f);
+    CHECK(!locked(kCutoff) && state().overlay == Overlay::Erase && !erase::KnobOf(state(), kCutoff).name[0]);
+    probe.Press(Button::Erase, false);
+
+    // In SEQ the knobs clear nothing, so they must not change a step behind the page.
+    SetLock(app.pattern_.tracks[0].steps[2], kCutoff, 0.5f);
+    app.PublishPattern();
+    probe.Press(Button::ViewSeq);
+    probe.Press(Button::Erase);
+    const uint32_t revision = app.pattern_.revision;
+    probe.Turn(1, 0.3f);
+    touch(kCutoff, 1.0f);
+    CHECK(app.pattern_.revision == revision && state().overlay == Overlay::Erase && locked(kCutoff));
+    probe.Press(Button::Erase, false);
+
+    // On the Automation page ERASE is about the shown knob, so its own page stays away and the strip still works on a
+    // held step. DUPLICATE shows its page there, and nothing under it changes unseen.
+    probe.Press(Button::Shift);
+    probe.Press(Button::Auto);
+    probe.Press(Button::Shift, false);
+    CHECK(state().overlay == Overlay::Automation);
+    probe.Hit(3);
+    probe.Press(Button::Erase);
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::Automation);
+    probe.Send(InputEvent::Type::StripTouch, 0, 0.8f);
+    CHECK(FindLock(app.pattern_.tracks[0].steps[3], kCutoff) != nullptr);
+    probe.Send(InputEvent::Type::StripTouch, 0, -1.0f);
+    probe.Press(Button::Erase, false);
+    probe.Press(Button::Duplicate);
+    probe.WaitHeld(300);
+    CHECK(state().overlay == Overlay::Copy);
+    const uint32_t under = app.pattern_.revision;
+    probe.Send(InputEvent::Type::StripTouch, 0, 0.2f);
+    probe.Send(InputEvent::Type::StripTouch, 0, -1.0f);
+    CHECK(app.pattern_.revision == under);
+    probe.Press(Button::Duplicate, false);
+    probe.Release(3);
+}
+
 // The lights promise what a button does, so ask the buttons. Dim: a press changes something. Off: it does not.
 // Bright is also what is on already. While a button is held: lit is what does something else than without it.
 static std::atomic<int> g_presses{0};
@@ -2032,6 +2290,7 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
     };
 
     const auto alone = pressAll(kNone, false);
+    const bool pageHeld = AppProbe::HeldFor(setup.overlay) != kNone;
     for (int input = 0; input < kButtons + 16; ++input) {
         if (input == int(Button::NavPush) || input == int(Button::Shift)) continue;  // no light, no effect of its own
         const bool changes = alone->after[input] != alone->before;
@@ -2040,13 +2299,14 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
         const bool autoPad = input >= kButtons && setup.overlay == Overlay::Automation;  // the pads are steps there
         const int level = lightOf(*alone, input).level;
         if (level == Light::Dim) CHECK(changes, "%s", where("dim, but does nothing", input));
-        // While MUTE or SOLO is held, the other buttons still work, as with ERASE.
-        const bool mixHeld = setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo;
-        if (level == Light::Off && !isGroup(input) && !stepPad && !autoPad && !(mixHeld && input < kButtons))
+        // While a button with a page is held, the other buttons still work, as with ERASE.
+        // ERASE + an empty step publishes the pattern again, which changes nothing that is seen.
+        const bool emptied = setup.overlay == Overlay::Erase && input >= kButtons;
+        if (level == Light::Off && !isGroup(input) && !stepPad && !emptied && !autoPad && !(pageHeld && input < kButtons))
             CHECK(!changes, "%s", where("off, but does something", input));
         if (input < kButtons) seen.lit[input] |= level != Light::Off, seen.works[input] |= changes;
     }
-    if (setup.overlay == Overlay::Mute || setup.overlay == Overlay::Solo) return;  // a button is held already
+    if (pageHeld) return;  // a button is held already
     for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
         const auto together = pressAll(held, held == Button::Erase);
         for (int input = 0; input < kButtons + 16; ++input) {
@@ -2054,6 +2314,9 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
             const Light light = lightOf(*together, input);
             const bool on = light.level != Light::Off, selected = isGroup(input) && light.level == Light::Bright;
             const bool changes = together->after[input] != together->before;
+            // The key of what is copied is bright because it is chosen, so it is still lit with nothing left to do.
+            const int chosen = int(Button::Action1);  // PATTERN, as at the start
+            if (held == Button::Duplicate && light.level == Light::Bright && input == chosen && !changes) continue;
             if (on && !selected) CHECK(changes, "%s, held %d", where("lit, but does nothing", input), int(held));
             // SAVE and SAVE AS NEW only differ in the name of the file. TestActionKeys looks at that.
             if (held == Button::Shift && setup.overlay == Overlay::File && input == int(Button::Action1) + 1) continue;
@@ -2061,6 +2324,7 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
             if (held == Button::Erase || isGroup(input)) continue;
             std::vector<int> without = alone->after[input];
             without[AppProbe::kDupHeld] = together->after[input][AppProbe::kDupHeld];
+            without[AppProbe::kHolding] = together->after[input][AppProbe::kHolding];
             CHECK(on == (changes && together->after[input] != without), "%s, held %d",
                   where(on ? "lit, but nothing special" : "special, but off", input), int(held));
         }
@@ -3667,7 +3931,7 @@ static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Automation); ++o)
+        for (int o = 1; o <= int(Overlay::Erase); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -3698,6 +3962,8 @@ static void TestLights() {
     AppProbe::TestHistory(folder.u8string());
     AppProbe::TestSong(folder.u8string());
     AppProbe::TestMuteHold(folder.u8string());
+    AppProbe::TestCopyHold(folder.u8string());
+    AppProbe::TestEraseHold(folder.u8string());
     AppProbe::TestNamePage(folder.u8string());
     AppProbe::TestLock(folder.u8string());
     AppProbe::TestArrows(folder.u8string());

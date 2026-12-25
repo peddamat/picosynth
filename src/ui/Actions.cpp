@@ -27,10 +27,15 @@ constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearSce
 constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
+constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
+constexpr Page kHeldErase = {};
+
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
 
 const Page& PageOf(Overlay overlay) {
+    if (overlay == Overlay::Copy) return kHeldCopy;
+    if (overlay == Overlay::Erase) return kHeldErase;
     if (overlay == Overlay::File) return kFile;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
@@ -82,6 +87,10 @@ const char* NameOf(Action action) {
         case Action::ClearKnobs: return "CLEAR ALL";
         case Action::UndoChange: return "UNDO";
         case Action::CloseAutomation: return "DONE";
+        case Action::CopyPatternOnly: return "PATTERN";
+        case Action::CopySoundOnly: return "SOUND";
+        case Action::CopyBoth: return "BOTH";
+        case Action::CopySound:
         case Action::None:
         case Action::Count: break;
     }
@@ -111,6 +120,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
     switch (k.action) {
         case Action::None:
         case Action::Count:
+        case Action::CopySound:
         case Action::BackToFiles:
         case Action::Engine:
         case Action::CloseAutomation: break;
@@ -181,6 +191,9 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::AllOn: works = (s.mutedTracks | s.soloTracks) != 0 || s.waiting.Any(); break;
         case Action::ChangeNow: on = !s.mixAtBar; break;
         case Action::ChangeNextBar: on = s.mixAtBar; break;
+        case Action::CopyPatternOnly: on = s.copy.what == CopyWhat::Pattern; break;
+        case Action::CopySoundOnly: on = s.copy.what == CopyWhat::Sound; break;
+        case Action::CopyBoth: on = s.copy.what == CopyWhat::Both; break;
         case Action::MixPatterns: {
             const int active = s.bank.activePat[s.track] & 3, other = MixSource(active);
             works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]) &&
