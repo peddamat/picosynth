@@ -3920,6 +3920,7 @@ static void TestActionKeys() {
     key(1);
     waitFor("saved again", [&] { return written() != first; });
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    waitFor("SAVE", keyIs(1, ActionKey::Ready));  // a slow disk is still busy after the file has its name
     shifted(1);
     waitFor("the second project", [&] { return count("projects") == 2 && mk3.key[1] == ActionKey::Ready; });
     waitFor("the bundle", [&] {
