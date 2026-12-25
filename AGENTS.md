@@ -73,8 +73,8 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test`, and on Linux `mk3_test` and `web_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
-| `demos` | Demo songs, each a bundle. Made by `tools/make_demos.py`, do not edit them by hand |
-| `tools/make_demos.py` | Composes the demo songs and computes their samples. `demo_test FOLDER` renders them as WAV files |
+| `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
+| `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 
 ## Rules

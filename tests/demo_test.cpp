@@ -1,7 +1,8 @@
-// Loads every song in demos/ through the whole program and plays it from the first to the last scene.
+// Checks the songs in demos/: every one is read and its files loaded. Playing a song through the whole program, from
+// the first to the last scene, takes long, so without a FOLDER only the songs in kPlayed are played.
 //
-//   demo_test                 checks them
-//   demo_test FOLDER          also writes each one as a WAV file, for listening
+//   demo_test                 checks them, as CI does
+//   demo_test FOLDER          plays every song and writes it as a WAV file, for listening
 //   demo_test FOLDER tracks   writes every track by itself too, with its level
 //   demo_test FOLDER tracks "SONG"   only this song
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <random>
 #include <sstream>
@@ -37,8 +39,9 @@ std::string TextOf(const fs::path& path) {
 struct DemoMk3 final : Mk3Backend {
     SpscRing<InputEvent, 64> events;
     std::atomic<uint32_t> rounds{0};
-    std::atomic<int> engine{-1}, scene{-1};
+    std::atomic<int> scene{-1};
     std::atomic<uint32_t> shown{0};
+    std::atomic<bool> chain{false};
 
     void Press(Button b) { CHECK(events.Push({InputEvent::Type::Button, uint8_t(b), 1.0f})); }
     bool ReadInput(InputEvent& e, int) override {
@@ -49,7 +52,7 @@ struct DemoMk3 final : Mk3Backend {
     }
     bool Blit(int, const Rect&, const uint16_t*, int) override { return true; }
     void ShowPanel(const PanelState& p) override {
-        engine = int(p.engine), scene = int(p.activeScene);
+        scene = int(p.activeScene), chain = p.songChain;
         ++shown;
     }
 };
@@ -106,11 +109,11 @@ std::vector<float> Render(const fs::path& bundles, int steps, double stepFrames,
         while (std::chrono::steady_clock::now() < end) play();
     };
     mk3.Press(Button::File);
-    for (int i = 0; i < 200 && mk3.engine != int(EngineId::DaisyDrum); ++i) {  // every demo has its drums on track 1
+    for (int i = 0; i < 200 && !mk3.chain; ++i) {  // every demo has the song chain on, a new project has not
         mk3.Press(Button::NavPush);
         playFor(50);
     }
-    CHECK(mk3.engine == int(EngineId::DaisyDrum), "the demo did not load");
+    CHECK(mk3.chain, "the demo did not load");
     playFor(1500);  // its samples
 
     mk3.Press(Button::Play);
@@ -145,21 +148,31 @@ void WriteWav(const fs::path& path, const std::vector<float>& samples) {
     std::ofstream(path, std::ios::binary).write(s.data(), std::streamsize(s.size()));
 }
 
+// Together they use every engine and most of the sequencer and effects.
+const char* const kPlayed[] = {"Paper Weather", "Solder and Salt", "Tidal Shelf"};
+
 // One bit for each thing that docs/PROJECT_FORMAT.md wants to hear in the demos.
 const char* const kFeatures[] = {"slices", "locks", "conditions", "ratchets", "swing", "GRANULAR", "STRETCH", "LOOP DLY",
-                                 "delay", "pump", "macros", "polymeter", "probability"};
+                                 "delay", "pump", "macros", "polymeter", "probability", "Euclidean", "a DX7 voice",
+                                 "mono loading", "trim", "scenes outside the chain", "64 steps"};
 unsigned FeaturesOf(const ProjectData& p) {
     unsigned found = 0;
     const auto add = [&](int bit, bool on) { found |= on ? 1u << bit : 0u; };
     add(4, p.swing > 0.0f);
     add(5 + FxModeIndex(p.fx[kFxMode]), true);
     for (const Macro& macro : p.macros) add(10, macro.count > 0);
+    for (const SceneSlot& scene : p.scenes) add(17, SceneUsed(scene) && !scene.inChain);
     for (const ProjectTrack& track : p.tracks) {
         add(0, track.engine == EngineId::Sampler && SampleSlices(track.params[2]) > 1);
         add(8, track.sendB > 0.0f);
         add(9, track.pump > 0.0f);
+        add(14, track.hasPatch);
+        add(15, track.downmix);
+        add(16, track.trim != 0.0f);
         for (const SeqTrackPattern& pattern : track.patterns) {
             if (TrackPatternHasSteps(pattern)) add(11, pattern.length != 16);
+            add(13, pattern.euclidK > 0);
+            add(18, TrackPatternHasSteps(pattern) && pattern.length == kSeqSteps);
             for (const SeqStep& step : pattern.steps) {
                 if (!step.active) continue;
                 add(1, LockCount(step) > 0);
@@ -168,6 +181,20 @@ unsigned FeaturesOf(const ProjectData& p) {
                 add(12, step.prob < 100);
             }
         }
+    }
+    return found;
+}
+
+// One bit for each Plaits model that a track starts with or a step switches to.
+unsigned ModelsOf(const ProjectData& p) {
+    unsigned found = 0;
+    for (const ProjectTrack& track : p.tracks) {
+        if (track.engine != EngineId::Plaits) continue;
+        found |= 1u << PlaitsModelIndex(track.params[0]);
+        for (const SeqTrackPattern& pattern : track.patterns)
+            for (const SeqStep& step : pattern.steps)
+                if (const StepLock* lock = step.active ? FindLock(step, 0) : nullptr)
+                    found |= 1u << PlaitsModelIndex(lock->Value01());
     }
     return found;
 }
@@ -186,7 +213,7 @@ int main(int argc, char** argv) {
     if (one) bundles = {fs::u8path(MONAD_DEMOS) / fs::u8path(argv[3])};
 
     const fs::path card = fs::temp_directory_path() / ("monad_demo_test_" + std::to_string(std::random_device()()));
-    unsigned features = 0, engines = 0;
+    unsigned features = 0, engines = 0, models = 0, delayTimes = 0;
     for (const fs::path& bundle : bundles) {
         const auto songMemory = std::make_unique<Song>();  // too large for the stack on Windows
         Song& song = *songMemory;
@@ -195,14 +222,21 @@ int main(int argc, char** argv) {
         song.text = TextOf(bundle / fs::u8path(song.name + ".monad"));
         CHECK(ReadProject(song.text, song.project) == LoadError::None && !song.project.fromNewer, "%s", song.name.c_str());
         CHECK(song.project.songChain && song.project.activeScene == 0);
+        for (int t = 0; t < kNumTracks; ++t)  // a project starts on the patterns of its tracks, not of its scene
+            CHECK(song.project.tracks[t].activePattern == song.project.scenes[0].patternIdx[t], "%s, track %d",
+                  song.name.c_str(), t + 1);
         int chained = 0;
         for (int i = 0; i < kNumScenes; ++i)
             if (song.project.scenes[i].inChain) song.steps += song.project.scenes[i].bars * 16, chained |= 1 << i;
         CheckFiles(song);
         features |= FeaturesOf(song.project);
+        models |= ModelsOf(song.project);
+        delayTimes |= 1u << DelayTimeIndex(song.project.fx[kDelayTime]);
         for (const ProjectTrack& track : song.project.tracks)
             for (const SeqTrackPattern& pattern : track.patterns)
                 if (TrackPatternHasSteps(pattern)) engines |= 1u << int(track.engine);
+
+        if (folder.empty() && std::find(std::begin(kPlayed), std::end(kPlayed), song.name) == std::end(kPlayed)) continue;
 
         const double stepFrames = 48000.0 * 60.0 / double(song.project.bpm) / 4.0;
         const auto render = [&](const std::string& text, int* scenes) {
@@ -259,6 +293,8 @@ int main(int argc, char** argv) {
     fs::remove_all(card);
     if (one) return 0;
     CHECK(engines == (1u << kNumEngines) - 1u, "engines %x", engines);
+    CHECK(models == (1u << kNumPlaitsModels) - 1u, "Plaits models %x", models);
+    CHECK(delayTimes == (1u << kNumDelayTimes) - 1u, "delay times %x", delayTimes);
     for (size_t i = 0; i < sizeof kFeatures / sizeof kFeatures[0]; ++i) CHECK(features >> i & 1u, "no demo uses %s", kFeatures[i]);
     std::printf("demo_test: OK\n");
     return 0;

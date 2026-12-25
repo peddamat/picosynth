@@ -250,9 +250,10 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    Not yet timed on the board: `boardtest files`.
 3. **8c. Bundles:** **Done.** A project and its files in one folder, made with `BUNDLE` in the `FILE` screen and
    opened from the project list. Not yet tried on the board.
-4. **8d. Demo songs:** **To be heard by the owner.** Three bundles in `demos/` that together use every engine and
-   feature, and `demo_test`, which loads and renders them. They showed that a song chain skipped scenes 5 to 8, which
-   is fixed. Copying them to the card is part of 6b.
+4. **8d. Demo songs:** **To be heard by the owner.** 18 bundles in `demos/` that together use every engine, Plaits model
+   and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
+   The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
+   found and is not fixed yet. Copying them to the card is part of 6b.
 5. **8e. Later:** single sound and pattern files, MIDI and WAV stem export.
 
 ## Milestone 9: Longer patterns and notes (in progress, one PR per task)
