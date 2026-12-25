@@ -476,6 +476,11 @@ void App::HandlePadHit(int pad, float velocity) {
         return;
     }
 
+    if (Overlay(model_.overlay.load(relaxed)) == Overlay::Name) {  // the pads are letters, and nothing else
+        if (!shiftHeld_ && !eraseHeld_ && !dupHeld_) NamePad(pad);
+        return;
+    }
+
     if (shiftHeld_ && !eraseHeld_ && !dupHeld_) {
         ShiftPadHit(pad);
         return;
@@ -1561,6 +1566,10 @@ void App::ServiceProjects() {
         const std::unique_ptr<ProjectData> project(result.project);
         projectBusy_ = false;
         changed = true;
+        if (result.change != ProjectResult::Change::None) {
+            HandleNameResult(result);
+            continue;
+        }
         if (result.atStart && result.name[0] == 0) {
             state.status = ProjectState::Status::Idle;
             continue;
@@ -2156,6 +2165,12 @@ void App::RunAction(Action action) {
         case Action::OpenVersion: OpenVersion(); break;
         case Action::BackToFiles: model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed); break;
         case Action::MixPatterns: MixPatterns(); break;
+        case Action::RenameProject: ShowNamePage(); break;
+        case Action::DeleteProject: DeleteProject(); break;
+        case Action::NameOk:
+        case Action::NameSpace:
+        case Action::NameDelete:
+        case Action::NameCancel: NameAction(action); break;
         case Action::CopyStep:
         case Action::PasteStep:
         case Action::ClearStep: {
@@ -2227,6 +2242,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (overlay == Overlay::Macro) {
                 TurnMacroKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Name) {
+                NameKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Browser) {
@@ -2490,6 +2509,8 @@ void App::Handle(const InputEvent& e) {
                 if (model_.stepHeld.load(relaxed)) break;  // the held step stays
                 const int steps = SelectableSteps(pattern_.tracks[track]);
                 SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+            } else if (overlay == Overlay::Name) {
+                NameKnob(0, float(dir) * kBrowserStep);
             } else if (overlay == Overlay::Song) {
                 SelectScene(std::min(kNumScenes - 1, std::max(0, int(bank_.editScene) + dir)));
             } else if (overlay == Overlay::Pad) {
@@ -2764,7 +2785,9 @@ void App::Handle(const InputEvent& e) {
                 RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), e.index - int(Button::Action1), shiftHeld_));
             } else if (e.index == uint8_t(Button::NavPush)) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-                if (overlay == Overlay::Macro) {
+                if (overlay == Overlay::Name) {
+                    NameAction(Action::NameOk);
+                } else if (overlay == Overlay::Macro) {
                     // Nothing. What is under this page must not change unseen.
                 } else if (overlay == Overlay::Song) {
                     model_.asked.store(uint8_t(Action::None), relaxed);
@@ -2943,6 +2966,7 @@ PanelState App::PanelFor(const UiState& s) {
     for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
     panel.performHeld = model_.performHeld.load(relaxed);
     panel.padsHeld = model_.padsHeld.load(relaxed);
+    if (s.overlay == Overlay::Name) panel.namePad = int8_t(NamePadOf(s.sampler->naming));
     if (s.shiftHeld) panel.shiftPads = WorkingShiftPads(s);
     panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count[s.sampler->browser.type] > 0;
     panel.activePat = s.bank.activePat[s.track];

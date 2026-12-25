@@ -80,7 +80,16 @@ struct ProjectResult {
     ProjectData* project;  // after loading. Owned by whoever pops it, null on error
     bool bundled;          // a bundle was made, and name is that of the bundle
     bool atStart = false;  // the answer to RequestLastProject. The name is empty if there was no last one
+    // The answer to RequestRename or RequestDelete. from is the old name in the list, name the new one.
+    enum class Change : uint8_t { None, Renamed, Deleted };
+    Change change = Change::None;
+    char from[kMaxFileName] = {};
+    const char* why = nullptr;  // what went wrong. The change was made if done is true
+    bool done = false;
 };
+
+// Why a name cannot be given to a file, null if it can. The rules are those of Windows, so that a card can go to a PC.
+const char* NameProblem(const std::string& name);
 
 // A bundle is a folder with a project and all of its files. In the list of projects its name ends with "/".
 bool IsBundleName(const std::string& name);
@@ -125,6 +134,9 @@ public:
     bool RequestSaveProject(const char* name, std::string text);
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
     bool RequestBundle(const char* name, std::string text);
+    // name is that in the list: a project file, or a bundle with "/". to is the new name without either.
+    bool RequestRename(const char* name, std::string to) { return RequestText(Kind::Rename, name, std::move(to)); }
+    bool RequestDelete(const char* name) { return requests_.Push(Make(Kind::Delete, name)); }
     bool PopProject(ProjectResult& result) { return projectsDone_.Pop(result); }
     bool PopResult(LoadResult& result) { return results_.Pop(result); }
     const FileList& Files() { return files_.Read(); }     // WAV and SF2
@@ -133,14 +145,15 @@ public:
     int Percent() const { return percent_.load(std::memory_order_relaxed); }  // of the current file
 
 private:
-    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions };
+    enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
+                               Rename, Delete };
     struct Request {
         Kind kind;
         bool downmix;
         uint8_t track;
         uint32_t serial;
         char name[kMaxFileName];
-        std::string* text;  // SaveProject and Bundle: owned by the request
+        std::string* text;  // SaveProject, Bundle and Rename: owned by the request
         FileCheck check;    // Load: what the file should be
     };
     static Request Make(Kind kind, const char* name = "");
@@ -169,6 +182,12 @@ private:
     LoadError CopyFile(const std::string& name, const FileCheck& check, const std::string& to);
     bool RequestText(Kind kind, const char* name, std::string text);
     void KeepVersion(const std::string& name, const std::string& next);
+    void Rename(const Request& request);
+    void Delete(const Request& request);
+    const char* RenameProject(const std::string& from, const std::string& to);
+    const char* RenameBundle(const std::string& from, const std::string& to);
+    bool Exists(const std::string& name) const;  // a project or bundle of the list
+    bool Taken(const std::string& name, const std::string& to) const;
     bool WriteWhole(const std::string& folder, const std::string& name, const std::string& text);
     std::string NextProjectName() const;
     // Waits for room. False when the program ends, and then the caller still owns what is in the result.

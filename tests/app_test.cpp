@@ -1758,6 +1758,12 @@ struct AppProbe {
         app->sampler_.project.count = s.variant == 1;
         app->uiSampler_.Back() = app->sampler_;
         app->uiSampler_.Publish();
+        if (s.overlay == Overlay::Name && s.variant == 1) {  // a name that OK and DELETE can do something with
+            std::strcpy(app->renameFrom_, "Night Bus.monad");
+            StartName(app->sampler_.naming, "Night Bu", "Night Bus");
+            app->uiSampler_.Back() = app->sampler_;
+            app->uiSampler_.Publish();
+        }
         if (s.variant == 3) {
             Hit(5);
             Wait(5, 1000);
@@ -1770,6 +1776,7 @@ struct AppProbe {
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
     static void TestSong(const std::string& folder);
+    static void TestNamePage(const std::string& folder);
 
     // Everything a button or a pad can change, except which button is held.
     static constexpr size_t kDupHeld = 0;  // its place in State
@@ -1782,7 +1789,8 @@ struct AppProbe {
             m.perform, m.throwHeld, m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
-            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted};
+            int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted,
+            a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text))};
         for (int t = 0; t < kNumTracks; ++t) {
             const SeqTrackPattern& pattern = a.pattern_.tracks[t];
             s.insert(s.end(), {m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
@@ -2792,11 +2800,191 @@ static void TestContinue() {
     fs::remove_all(folder);
 }
 
+// Letters from the pads as on an old phone, and from the knobs. No pad plays a note or changes a step.
+void monad::AppProbe::TestNamePage(const std::string& folder) {
+    AppProbe probe({View::Sound, Overlay::Name, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const NameState& name = app.sampler_.naming;
+    const auto is = [&](const char* text, int place) {
+        CHECK(std::strcmp(name.text, text) == 0 && name.place == place, "'%s' %d, not '%s' %d", name.text, name.place,
+              text, place);
+    };
+    const auto tap = [&](int pad) {
+        probe.Hit(pad);
+        CHECK(app.model_.padsHeld == 0 && app.padHeldCount_[pad] == 0, "no note");
+        probe.Release(pad);
+    };
+    const auto wait = [&] { app.nameTapped_ -= std::chrono::seconds(2); };
+    const std::vector<int> pattern = [&] {
+        std::vector<int> steps;
+        for (const SeqStep& step : app.pattern_.tracks[0].steps) steps.push_back(step.active);
+        return steps;
+    }();
+    tap(12);
+    is("A", 1);
+    tap(12);
+    tap(12);
+    is("C", 1);
+    tap(12);
+    is("A", 1);  // round again
+    wait();
+    tap(12);
+    is("AA", 2);
+    tap(9);  // PQRS
+    for (int i = 0; i < 3; ++i) tap(9);
+    is("AAS", 3);
+    probe.Turn(2, 0.1f);  // CASE: the chosen letter and those to come
+    is("AAs", 3);
+    tap(7);
+    tap(7);  // a pad with one character adds it again
+    is("AAs99", 5);
+    probe.Turn(2, -0.1f);
+    probe.Press(Button(int(Button::Action1) + 2 - 1));  // SPACE
+    tap(2);
+    tap(2);
+    is("AAs99 )", 7);
+    probe.Press(Button(int(Button::Action1) + 3 - 1));  // DELETE
+    probe.Turn(1, -0.075f);        // PLACE: three to the left
+    is("AAs99 ", 3);
+    probe.Press(Button(int(Button::Action1) + 3 - 1));
+    is("AA99 ", 2);
+    probe.Turn(0, 0.05f);  // LETTER
+    is("AC99 ", 2);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    is("AB99 ", 2);
+    probe.Turn(1, -1.0f);
+    is("AB99 ", 0);
+    probe.Press(Button(int(Button::Action1) + 3 - 1));
+    is("AB99 ", 0);
+    probe.Turn(0, 0.025f);  // with nothing chosen it adds one
+    is("AAB99 ", 1);
+
+    // The pads do nothing else here, also with a button held.
+    for (const Button held : {Button::Shift, Button::Erase, Button::Duplicate}) {
+        probe.Press(held);
+        tap(12);
+        probe.Press(held, false);
+    }
+    is("AAB99 ", 1);
+    for (int i = 0; i < 40; ++i) wait(), tap(3);
+    CHECK(NameLength(name) == kNameChars);
+    for (size_t i = 0; i < pattern.size(); ++i) CHECK(app.pattern_.tracks[0].steps[i].active == (pattern[i] != 0));
+
+    probe.Press(Button(int(Button::Action1) + 4 - 1));  // CANCEL
+    CHECK(app.model_.overlay == uint8_t(Overlay::File) && !app.projectBusy_);
+}
+
+// RENAME and DELETE with the keys, on the open project and on another one.
+static void TestNames() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_names_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    const auto textOf = [&](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3);
+    app->SetSampleFolder((folder / "samples").u8string());
+    app->SetProjectFolder(folder.u8string());
+    app->SetBundleFolder((folder / "bundles").u8string());
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); };
+    const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
+    const auto shift = [&](bool down) { mk3.Push(InputEvent::Type::Button, int(Button::Shift), down ? 1.0f : 0.0f); };
+    const auto page = [&](Overlay overlay) { waitFor("the page", [&] { return mk3.overlay == int(overlay); }); };
+    const auto hit = [&](int pad) {
+        mk3.Push(InputEvent::Type::PadHit, pad, 0.9f);
+        mk3.Push(InputEvent::Type::PadHit, pad, 0.0f);
+    };
+    // RENAME the chosen project, and type B and D.
+    const auto renameToBd = [&] {
+        shift(true);
+        key(2);
+        shift(false);
+        page(Overlay::Name);
+        for (int i = 0; i < 16; ++i) key(2);  // DELETE
+        hit(12);
+        hit(12);
+        hit(13);
+        waitFor("a name", [&] { return mk3.key[0] == ActionKey::On; });
+        key(0);
+    };
+
+    mk3.Press(Button::File);
+    page(Overlay::File);
+    waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    key(1);
+    waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_001.monad" && mk3.key[0] == ActionKey::Ready; });
+    mk3.Press(Button::Mute);
+    waitFor("muted", [&] { return mk3.muted == 1; });
+    key(1);
+    waitFor("a save before it",
+            [&] { return fs::exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; });
+    settle();
+    const std::string first = textOf(folder / "PROJECT_001.monad");
+
+    renameToBd();  // the open one
+    page(Overlay::File);
+    CHECK(textOf(folder / "BD.monad") == first && !fs::exists(folder / "PROJECT_001.monad"));
+    CHECK(fs::exists(folder / ".history" / "BD.1.monad") && textOf(folder / ".last") == "BD.monad");
+    mk3.Press(Button::Mute);
+    waitFor("unmuted", [&] { return mk3.muted == 0; });
+    waitFor("SAVE", [&] { return mk3.key[1] == ActionKey::Ready; });
+    key(1);
+    waitFor("saved under its new name", [&] { return textOf(folder / "BD.monad") != first; });
+    CHECK(!fs::exists(folder / "PROJECT_001.monad"));
+
+    waitFor("SAVE AS NEW", [&] { return mk3.key[1] == ActionKey::Ready; });
+    settle();
+    shift(true);
+    key(1);
+    shift(false);
+    waitFor("a second one", [&] { return textOf(folder / ".last") == "PROJECT_001.monad"; });
+    waitFor("done", [&] { return mk3.key[0] == ActionKey::Ready; });
+    settle();
+
+    renameToBd();  // a name that exists: the page stays, and nothing changes
+    settle();
+    CHECK(mk3.overlay == int(Overlay::Name) && fs::exists(folder / "PROJECT_001.monad"));
+    key(3);  // CANCEL
+    page(Overlay::File);
+
+    // DELETE the open one. One press only asks, and turning a knob means no.
+    shift(true);
+    for (int round = 0; round < 2; ++round) {
+        key(3);
+        waitFor("the question", [&] { return mk3.key[3] == ActionKey::Asks; });
+        settle();
+        CHECK(fs::exists(folder / "PROJECT_001.monad"));
+        if (round == 0) {
+            mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.01f);
+            waitFor("no question", [&] { return mk3.key[3] == ActionKey::Ready; });
+        }
+    }
+    key(3);
+    waitFor("deleted", [&] { return !fs::exists(folder / "PROJECT_001.monad") && !fs::exists(folder / ".last"); });
+    shift(false);
+    CHECK(fs::exists(folder / "BD.monad") && fs::exists(folder / ".history" / "BD.1.monad"));
+    // What was open is in no file now, so OPEN asks.
+    waitFor("OPEN", [&] { return mk3.key[0] == ActionKey::Ready; });
+    settle();
+    key(0);
+    waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
+    app->Stop();
+    app.reset();
+    fs::remove_all(folder);
+}
+
 static void TestLights() {
     std::vector<AppProbe::Setup> setups;
     for (int variant = 0; variant < 3; ++variant) {
         for (int v = 0; v < 4; ++v) setups.push_back({View(v), Overlay::None, PadMode((v + variant) % 4), variant});
-        for (int o = 1; o <= int(Overlay::Versions); ++o)
+        for (int o = 1; o <= int(Overlay::Name); ++o)
             setups.push_back({View((o + variant) % 4), Overlay(o), PadMode((o + variant) % 4), variant});
         setups.push_back({View::Seq, Overlay::None, PadMode::Step, variant});
         setups.push_back({View::Sound, Overlay::Pattern, PadMode::Step, variant});
@@ -2825,6 +3013,7 @@ static void TestLights() {
     AppProbe::TestShiftPads(folder.u8string());
     AppProbe::TestHistory(folder.u8string());
     AppProbe::TestSong(folder.u8string());
+    AppProbe::TestNamePage(folder.u8string());
     std::filesystem::remove_all(folder);
     // What is bright because it is on does not have to change anything, but has to do so somewhere.
     for (int b = 0; b < kButtons && every == 1; ++b) {
@@ -2839,7 +3028,7 @@ static void TestLights() {
 int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},

@@ -111,7 +111,10 @@ tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the samp
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. In the
 project list, the keys `OPEN` and `SAVE` above the right screen do that, and with `SHIFT` `SAVE AS NEW`, which gets the
 next free number. If something is not saved, `OPEN` wants a second press. Projects are text files in `--projects FOLDER` (default: `projects`, on the Luckfox
-`/mnt/sd/PROJECTS`). To give one another name, rename its file.
+`/mnt/sd/PROJECTS`). `SHIFT` + `RENAME` and `SHIFT` + `DELETE` are about the chosen project or bundle. `DELETE` wants a second press and
+takes the older saves with it, or all of a bundle with its samples. On the Name page, hit a pad again within a second
+for its next letter. The knobs are `LETTER`, `PLACE` and `CASE`, and the keys `OK`, `SPACE`, `DELETE` (a letter) and
+`CANCEL`.
 The project that was last opened or saved opens by itself at the start, unless `--new` or `--wav` is given. `NEW` in the
 project list starts an empty one.
 The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
