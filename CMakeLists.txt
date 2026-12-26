@@ -43,7 +43,8 @@ monad_embed_sounds(${CMAKE_CURRENT_SOURCE_DIR}/presets/factory.sounds ${FACTORY_
 # Everything that also runs on the Luckfox.
 set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/DaisyDrumVoice.cpp
                 src/engine/DaisyVoice.cpp
-                src/engine/Dx7Voice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
+                src/engine/Dx7Voice.cpp src/engine/KitVoice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
+                src/engine/gpl/KitCircuits.cpp
                 src/engine/PlaitsVoice.cpp
                 src/engine/Recorder.cpp src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
                 src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
@@ -58,7 +59,7 @@ add_library(monad_core STATIC
     src/app/Arpeggio.cpp src/ui/ArpView.cpp
     src/app/Sampling.cpp src/ui/SamplingView.cpp
     ${FACTORY_SOUNDS_CPP}
-    src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
+    src/engine/Dx7Bank.cpp src/engine/EnginePatch.cpp src/engine/Harmony.cpp src/engine/Kit.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
     src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/CopyView.cpp src/ui/EraseView.cpp src/ui/MuteView.cpp src/ui/PadView.cpp

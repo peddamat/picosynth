@@ -55,8 +55,7 @@ bool Load(AudioCore& core, const StemJob& job, int track) {
     const LoadedFile& file = job.files[track];
     if (t.engine == EngineId::Sampler) return core.BeginSwap<SampleVoice>(track, t.params, file.sample);
     if (t.engine == EngineId::SoundFont) return core.BeginSwap<SoundFontVoice>(track, t.params, file.font);
-    if (t.engine == EngineId::MsfaDx7 && t.hasPatch) return core.BeginSwap<Dx7Voice>(track, t.params, t.patch);
-    return core.SwapEngine(track, t.engine, t.params);
+    return core.SwapEngine(track, t.engine, t.params, t.hasPatch ? &t.patch : nullptr);
 }
 
 void Put(std::string& out, uint32_t value, int bytes) {

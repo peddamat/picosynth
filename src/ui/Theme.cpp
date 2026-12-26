@@ -100,7 +100,7 @@ Color Shade(Color color, int percent) {
 }
 
 const char* EngineTitle(EngineId engine) {
-    static const char* const names[kNumEngines] = {"ANALOG", "PLAITS", "DRUM", "DX7", "SAMPLER", "SOUNDFONT"};
+    static const char* const names[kNumEngines] = {"ANALOG", "PLAITS", "DRUM", "DX7", "SAMPLER", "SOUNDFONT", "KIT"};
     return names[engine < EngineId::Count ? int(engine) : 0];
 }
 

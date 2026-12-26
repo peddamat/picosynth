@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "core/Config.h"
+#include "engine/Kit.h"
 #include "engine/Sequencer.h"
 
 namespace monad {
@@ -229,7 +230,11 @@ uint8_t FollowNote(uint8_t note, const BrainKey& key) {
     return uint8_t(out);
 }
 
-int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4]) {
+int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4], EngineId engine) {
+    if (mode == PadMode::Pad && engine == EngineId::Kit) {  // each pad is a drum, whatever the octave is
+        outNotes[0] = uint8_t(kKitFirstNote + (pad0to15 & 15));
+        return 1;
+    }
     switch (mode) {
         case PadMode::Pad: outNotes[0] = uint8_t(ClampInt((octave + 1) * 12 + pad0to15, 0, 127)); return 1;
         case PadMode::Keyboard: outNotes[0] = PadScaleNote(pad0to15, octave, brain.root, brain.scale); return 1;
@@ -250,7 +255,9 @@ void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, con
             return;
         case PadMode::Pad: {
             const uint8_t note = PadScaleNote(pad, octave, 0, ScaleId::Chromatic);
-            if (engine == EngineId::DaisyDrum) {
+            if (engine == EngineId::Kit) {
+                std::snprintf(out, size, "%s", KitPadName(pad));
+            } else if (engine == EngineId::DaisyDrum) {
                 static const char* const drumNames[12] = {
                     "KICK", "KICK+", "SNARE", "SNARE+", "SNR2", "CH1", "CH2", "CH3", "CH4", "OH1", "OH2", "OH3",
                 };

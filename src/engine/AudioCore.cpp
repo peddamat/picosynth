@@ -292,12 +292,17 @@ bool AudioCore::TrackActive(const Track& tr) {
     return engine->HasOwnEnvelope() ? engine->IsActive() : tr.strip.Active();
 }
 
-bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumParams]) {
+bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumParams], const EnginePatch* patch) {
+    if (patch && patch->engine == engine) {
+        if (engine == EngineId::MsfaDx7) return BeginSwap<Dx7Voice>(track, params, *patch);
+        if (engine == EngineId::Kit) return BeginSwap<KitVoice>(track, params, *patch);
+    }
     switch (engine) {
         case EngineId::DaisyVa: return BeginSwap<DaisyVoice>(track, params);
         case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
         case EngineId::DaisyDrum: return BeginSwap<DaisyDrumVoice>(track, params);
         case EngineId::MsfaDx7: return BeginSwap<Dx7Voice>(track, params);
+        case EngineId::Kit: return BeginSwap<KitVoice>(track, params);
         default: return false;  // Sampler and SoundFont need their file, so App calls BeginSwap
     }
 }

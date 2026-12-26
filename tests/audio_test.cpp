@@ -24,8 +24,10 @@
 #include "stmlib/utils/random.h"
 #include "engine/AudioCore.h"
 #include "engine/Harmony.h"
+#include "engine/Kit.h"
 #include "engine/Params.h"
 #include "engine/SoundFont.h"
+#include "engine/gpl/KitCircuits.h"
 
 using namespace monad;
 
@@ -381,17 +383,14 @@ static void TestTrim() {
 static void Measure(const Sound& sound, double& loudness, float& peak, std::vector<float>* heard = nullptr,
                     double* tail = nullptr) {
     Core c = std::make_unique<AudioCore>();
-    if (sound.hasPatch)
-        CHECK(c->BeginSwap<Dx7Voice>(0, sound.params, sound.patch));
-    else
-        CHECK(c->SwapEngine(0, sound.engine, sound.params));
+    CHECK(c->SwapEngine(0, sound.engine, sound.params, sound.hasPatch ? &sound.patch : nullptr));
     for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, sound.params[i]);
     CHECK(c->Send({AudioEvent::Type::TrackTrim, 0, 0, sound.trim}));
     Render(*c, 4800);  // the swap
     c->DrainRetired();
 
     // A kit plays its kick, snare and hi-hat one after another. Everything else holds C3.
-    const bool kit = sound.engine == EngineId::DaisyDrum;
+    const bool kit = IsKit(sound.engine);
     std::vector<float> out;
     for (int note : {kit ? 36 : 48, kit ? 38 : 48, kit ? 42 : 48}) {
         Note(*c, 0, note, true);
@@ -430,7 +429,7 @@ static int RenderSounds(const std::string& folder) {
         Measure(s, loudness, peak, &heard, &tail);
         const char* const engine = s.engine == EngineId::DaisyVa     ? "daisy"
                                    : s.engine == EngineId::Plaits    ? "plaits"
-                                   : s.engine == EngineId::DaisyDrum ? "drum"
+                                   : s.engine == EngineId::Kit       ? "kit"
                                                                      : "dx7";
         std::printf("level\t%s\t%s\t%.2f\t%.4f\t%g\ttail %.2f s\n", engine, s.name.c_str(), loudness, double(peak),
                     double(s.trim), tail);
@@ -470,7 +469,7 @@ static void TestFactorySounds() {
         CHECK(loudness > kQuietest - (peak > 0.8f ? 3.0 : 0.0) && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
         CHECK(peak < 0.89f, "%s peaks at %.2f", what.c_str(), double(peak));
     }
-    for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::DaisyDrum, EngineId::MsfaDx7})
+    for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::Kit, EngineId::MsfaDx7})
         CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));
 }
 
@@ -534,7 +533,7 @@ static void TestNoHeap() {
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
-                const int kind = (i / 16) % 7;
+                const int kind = (i / 16) % 9;
                 if (kind == 0)
                     c->BeginSwap<TestToneVoice>(t, params);
                 else if (kind == 1)
@@ -547,6 +546,8 @@ static void TestNoHeap() {
                     c->BeginSwap<SoundFontVoice>(t, params, font);
                 else if (kind == 3)
                     c->SwapEngine(t, EngineId::MsfaDx7, params);
+                else if (kind == 7)
+                    c->SwapEngine(t, EngineId::Kit, params);
                 else
                     c->SwapEngine(t, EngineId::DaisyVa, params);
             }
@@ -738,6 +739,111 @@ static void TestChiptuneEnds() {
             CHECK(Rms(Render(*c, 4800)) < 0.001, "decay %.1f timbre %.1f still sounds", double(decay), double(timbre));
         }
     }
+}
+
+// Every drum on its own: heard, never wild and over in the end, as designed and with everything turned either way.
+static void TestDrumModels() {
+    for (int model = 1; model < kNumDrumModels; ++model) {
+        for (int turned = 0; turned < 3; ++turned) {  // noise peaks a little differently with every hit
+            const float v = turned == 0 ? 0.5f : turned == 1 ? 0.0f : 1.0f;
+            DrumShape shape;
+            shape.semitones = (v - 0.5f) * 88.0f;  // a pad and TUNE at their ends
+            shape.decay = shape.tone = shape.punch = v;
+            shape.drive = turned == 2 ? 1.0f : 0.0f;
+            const auto hit = std::make_unique<DrumHit>();
+            hit->Start(model, shape, 1.0f, 77u);
+            float peak = 0.0f;
+            size_t frames = 0;
+            bool finite = true;
+            for (; hit->Sounding() && frames < size_t(turned == 2 ? 1 : 13) * kSampleRate; frames += kControlFrames) {
+                float out[kControlFrames] = {};
+                hit->Add(out, kControlFrames);
+                for (float x : out) {
+                    finite &= x > -8.0f && x < 8.0f;
+                    peak = std::max(peak, std::fabs(x));
+                }
+            }
+            CHECK(finite && peak < 2.5f, "%s turned %d peaks at %.2f", DrumModelName(model), turned, double(peak));
+            if (turned == 0) CHECK(peak > 0.45f && peak < 1.0f, "%s peaks at %.2f", DrumModelName(model), double(peak));
+            if (turned == 1) CHECK(peak > 0.003f, "%s turned down peaks at %.4f", DrumModelName(model), double(peak));
+            if (turned != 2) CHECK(!hit->Sounding(), "%s must end", DrumModelName(model));
+        }
+    }
+}
+
+static void TestKit() {
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::Kit, 0, p);
+    const auto kit = [&](const EnginePatch* patch = nullptr) {
+        Core c = std::make_unique<AudioCore>();
+        CHECK(c->SwapEngine(0, EngineId::Kit, params, patch));
+        for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+        Render(*c, 4800);
+        CHECK(c->DrainRetired() == 1);
+        return c;
+    };
+    const auto heard = [](AudioCore& c, int note, size_t frames = 9600) {
+        Note(c, 0, note, true, 0.9f);
+        return Render(c, frames);
+    };
+
+    // All 16 pads sound, every octave repeats them, and the track is idle once they are over.
+    for (int pad = 0; pad < kKitPads; ++pad) {
+        Core c = kit();
+        CHECK(Peak(Render(*c, 2400)) == 0.0f);
+        const float peak = Peak(heard(*c, kKitFirstNote + pad, 960));
+        CHECK(peak > 0.03f && peak < 1.0f, "%s peaks at %f", KitPadName(pad), double(peak));
+        CHECK((c->ReadSnapshot().activeVoices & 1) != 0);
+        Render(*c, 6 * kSampleRate);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f && (c->ReadSnapshot().activeVoices & 1) == 0, "%s", KitPadName(pad));
+        CHECK(KitPadOf(kKitFirstNote + pad) == pad && KitPadOf(kKitFirstNote + pad - 16) == pad);
+        CHECK(Peak(heard(*c, kKitFirstNote + pad + 16)) > 0.03f);
+    }
+
+    // The closed hat ends the open one, and nothing else does.
+    const auto ringing = [&](int then) {
+        Core c = kit();
+        heard(*c, 46, 2400);
+        if (then >= 0) Note(*c, 0, then, true, 0.02f);
+        Render(*c, 2400);
+        return Rms(Render(*c, 2400));
+    };
+    CHECK(ringing(42) < 0.1 * ringing(-1) && ringing(37) > 0.8 * ringing(-1));
+
+    // Hits right after each other start without a click: the output never jumps more than a single hit does.
+    const auto jump = [](const std::vector<float>& x) {
+        float most = 0.0f;
+        for (size_t i = 1; i < x.size(); ++i) most = std::max(most, std::fabs(x[i] - x[i - 1]));
+        return most;
+    };
+    {
+        Core c = kit();
+        std::vector<float> once = heard(*c, 36, 2400), again;
+        for (int i = 0; i < 8; ++i) {
+            const std::vector<float> more = heard(*c, 36, size_t(700 + 90 * i));
+            again.insert(again.end(), more.begin(), more.end());
+        }
+        CHECK(jump(again) < 1.6f * jump(once), "%f after %f", double(jump(again)), double(jump(once)));
+    }
+
+    // The levels on the second page, and silence for a pad that is off.
+    const float full = Peak(heard(*kit(), 38));
+    params[kEnvAmt + 1] = 0.0f;
+    CHECK(Peak(heard(*kit(), 38)) == 0.0f && Peak(heard(*kit(), 36)) > 0.1f);
+    params[kEnvAmt + 1] = 1.0f;
+    const float raised = Peak(heard(*kit(), 38));
+    CHECK(raised > 1.8f * full && raised < 2.2f * full, "%f from %f", double(raised), double(full));
+    params[kEnvAmt + 1] = 0.5f;
+    EnginePatch patch = DefaultKit();
+    patch.bytes[2 * sizeof(KitPad)] = kDrumOff;
+    CHECK(Peak(heard(*kit(&patch), 38)) == 0.0f && Peak(heard(*kit(&patch), 36)) > 0.1f);
+
+    // A damaged patch becomes one that can be played. A patch of another engine is not used.
+    for (uint8_t& b : patch.bytes) b = 255;
+    LimitPatch(patch);
+    for (int pad = 0; pad < kKitPads; ++pad) CHECK(PadOf(patch, pad).model < kNumDrumModels);
+    Dx7Patch voice;
+    CHECK(voice.engine == EngineId::MsfaDx7 && Peak(heard(*kit(&voice), 36)) > 0.1f);
 }
 
 static void TestDaisyDrum() {
@@ -1545,6 +1651,11 @@ static void TestHarmony() {
     CHECK(std::strcmp(label, "S1") == 0);
     FormatPadLabel(PadMode::Pad, 0, 2, EngineId::DaisyDrum, brain, label, sizeof(label));
     CHECK(std::strcmp(label, "KICK") == 0);
+    FormatPadLabel(PadMode::Pad, 2, 5, EngineId::Kit, brain, label, sizeof(label));
+    CHECK(std::strcmp(label, "SNARE") == 0, "the octave does not move the drums of a kit");
+    uint8_t drum[4] = {};
+    CHECK(PadNotes(PadMode::Pad, 2, 5, brain, drum, EngineId::Kit) == 1 && drum[0] == kKitFirstNote + 2);
+    CHECK(PadNotes(PadMode::Pad, 2, 5, brain, drum, EngineId::Plaits) == 1 && drum[0] == 74);
     FormatPadLabel(PadMode::Chords, 0, 2, EngineId::MsfaDx7, brain, label, sizeof(label));
     CHECK(label[0] == 'C');
 }
@@ -2673,6 +2784,8 @@ int main(int argc, char** argv) {
     TestSixOpNames();
     TestChiptuneEnds();
     TestDaisyDrum();
+    TestDrumModels();
+    TestKit();
     TestDx7();
     TestSequencer();
     TestPatternSwitch();

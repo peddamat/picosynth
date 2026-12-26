@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "engine/Kit.h"
+
 namespace monad {
 namespace seq {
 
@@ -21,6 +23,8 @@ void FormatShortNote(uint8_t note, EngineId engine, char* text, size_t size) {
     static const char* const drums[12] = {"BD", "BD+", "SD", "SD+", "SD+", "CH", "CH", "CH", "CH", "OH", "OH", "OH"};
     if (engine == EngineId::DaisyDrum)
         std::snprintf(text, size, "%s", drums[(note & 127) % 12]);
+    else if (engine == EngineId::Kit)
+        std::snprintf(text, size, "%s", KitPadShortName(KitPadOf(note)));
     else
         FormatNoteName(note, engine, text, size);
 }

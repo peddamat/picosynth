@@ -58,9 +58,8 @@ void App::ApplySound(int track, const TrackSound& s) {
     const auto relaxed = std::memory_order_relaxed;
     TrackSource& source = sources_[track];
     const bool swap = s.engine != EngineId(model_.engine[track].load(relaxed)) ||
-                      (s.engine == EngineId::MsfaDx7 &&
-                       (s.hasPatch != source.hasPatch ||
-                        (s.hasPatch && std::memcmp(s.patch.bytes, source.patch.bytes, sizeof s.patch.bytes) != 0)));
+                      (TakesPatch(s.engine) &&
+                       (s.hasPatch != source.hasPatch || (s.hasPatch && s.patch != source.patch)));
     source.hasPatch = s.hasPatch;
     source.patch = s.patch;
     model_.engine[track].store(uint8_t(s.engine), relaxed);
@@ -93,9 +92,9 @@ App::TrackSound App::WithSound(const TrackSound& base, const Sound& sound) const
         }
     }
     t.trim = sound.trim;
-    if (sound.engine == EngineId::MsfaDx7) {
+    if (TakesPatch(sound.engine)) {
         t.hasPatch = sound.hasPatch;
-        t.patch = sound.hasPatch ? sound.patch : Dx7Patch{};
+        t.patch = sound.hasPatch ? sound.patch : EnginePatch{};
     }
     Copy(t.name, sound.name.c_str());
     return t;
@@ -230,7 +229,7 @@ void App::SaveSound() {
     for (int p = 0; p < kNumParams; ++p)
         if (p != kFxSend) saveDraft_.params[p] = now.params[p];
     saveDraft_.trim = now.trim;
-    saveDraft_.hasPatch = now.engine == EngineId::MsfaDx7 && now.hasPatch;
+    saveDraft_.hasPatch = now.hasPatch && now.patch.engine == now.engine;
     if (saveDraft_.hasPatch) saveDraft_.patch = now.patch;
     const Sound* from = FindSound(now.engine, now.name);
     saveDraft_.category = from && from->category != "bank" ? from->category : "mine";
@@ -423,7 +422,7 @@ void App::ServiceSounds() {
         const EngineId engine = EngineId(model_.engine[track].load(std::memory_order_relaxed));
         // A kit is heard with its kick. A bass is heard low.
         const Sound* def = FindSound(engine, soundName_[track]);
-        audition_.note = engine == EngineId::DaisyDrum || (def && def->category == "bass") ? 36 : 60;
+        audition_.note = IsKit(engine) || (def && def->category == "bass") ? 36 : 60;
         audition_.hear = false;
         audition_.noteOn = true;
         audition_.noteOff = now + kHearTime;
@@ -624,7 +623,7 @@ void App::FillSoundState(SamplerState& s) {
 
 bool App::SameSounds(const TrackSound& a, const TrackSound& b) {
     if (a.engine != b.engine || a.trim != b.trim || a.hasPatch != b.hasPatch ||
-        (a.hasPatch && std::memcmp(a.patch.bytes, b.patch.bytes, sizeof a.patch.bytes) != 0))
+        (a.hasPatch && a.patch != b.patch))
         return false;
     for (int p = 0; p < kNumParams; ++p)
         if (p != kFxSend && std::fabs(a.params[p] - b.params[p]) > kRounding) return false;

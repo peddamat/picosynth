@@ -100,7 +100,7 @@ bool App::SameSound(int a, int b) const {
     for (int p = 0; p < kNumParams; ++p)
         if (p != kFxSend && model_.params[a][p].load(relaxed) != model_.params[b][p].load(relaxed)) return false;
     return std::strcmp(x.file, y.file) == 0 && x.downmix == y.downmix && x.hasPatch == y.hasPatch &&
-           (!x.hasPatch || std::memcmp(x.patch.bytes, y.patch.bytes, sizeof x.patch.bytes) == 0) &&
+           (!x.hasPatch || x.patch == y.patch) &&
            trackFile_[a] == trackFile_[b] && !loads_[b].wanted && loadingTrack_ != b;
 }
 
@@ -163,7 +163,7 @@ void App::CopySoundTo(int from, int to) {
     const EngineId engine = EngineId(model_.engine[from].load(relaxed));
     const TrackSource &a = sources_[from], &b = sources_[to];
     const bool swap = engine != before || !(trackFile_[from] == trackFile_[to]) || a.hasPatch != b.hasPatch ||
-                      std::memcmp(a.patch.bytes, b.patch.bytes, sizeof a.patch.bytes) != 0;
+                      a.patch != b.patch;
     if (recordingTrack_ == to) StopAutomation();
     if (engine != before) {  // ENGINE brings the old one back, as it was
         for (int i = 0; i < kNumEngineKnobs; ++i)

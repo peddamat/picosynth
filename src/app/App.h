@@ -31,7 +31,7 @@ namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
-    // The knobs that belong to an engine and not to the track: 0-3, and the second page of DAISY VA.
+    // The knobs that belong to an engine and not to the track: 0-3, and those of the second page.
     static constexpr int kNumEngineKnobs = 8;
     static constexpr int EngineKnob(int i) { return i < 4 ? i : kEnvAmt + i - 4; }
 
@@ -614,6 +614,7 @@ private:
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;
     bool patternCopied_ = false;
+    uint8_t drumNote_[kNumTracks] = {36, 36, 36, 36, 36, 36, 36, 36};  // what a pad played last, for new steps of a kit
     float engineKnobs_[kNumTracks][kNumEngines][kNumEngineKnobs] = {};
     bool engineKept_[kNumTracks][kNumEngines] = {};
     SceneSlot scenes_[kNumScenes];

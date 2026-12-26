@@ -564,7 +564,8 @@ void App::HandlePadHit(int pad, float velocity) {
     const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
                                                      : PadVelocity(velocity, model_.padSensitivity.load(relaxed));
     uint8_t notes[4] = {};
-    int count = PadNotes(mode, pad, octave, brain_, notes);
+    int count = PadNotes(mode, pad, octave, brain_, notes, EngineId(model_.engine[track].load(relaxed)));
+    drumNote_[track] = notes[0];
 
     if (model_.rec.load(relaxed)) {
         SeqTrackPattern& trk = pattern_.tracks[track];
@@ -1089,9 +1090,7 @@ bool App::StartEngineSwap(int track, EngineId engine) {
     if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackFile_[track].sample);
     if (engine == EngineId::SoundFont)
         return core_.BeginSwap<SoundFontVoice>(track, params, trackFile_[track].font);
-    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch)
-        return core_.BeginSwap<Dx7Voice>(track, params, sources_[track].patch);
-    return core_.SwapEngine(track, engine, params);
+    return core_.SwapEngine(track, engine, params, sources_[track].hasPatch ? &sources_[track].patch : nullptr);
 }
 
 EngineId App::NextEngine(int track, EngineId current) const {
@@ -1132,8 +1131,8 @@ bool App::LoadFile(int track, const std::string& path, bool downmix, std::string
 
 // Loading a DX7 voice puts ALGO and FEEDBACK where the voice has them.
 float App::EngineDefault(int track, EngineId engine, int slot) const {
-    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch && slot < 4)
-        return Dx7PatchParam(sources_[track].patch, slot);
+    if (sources_[track].hasPatch && sources_[track].patch.engine == engine && slot < 4)
+        return PatchParam(sources_[track].patch, slot);
     return DefaultParam(engine, track, slot);
 }
 
@@ -1462,7 +1461,7 @@ void App::PublishSampler() {
         s.overview = {};
     }
 
-    if (sources_[track].hasPatch)
+    if (sources_[track].hasPatch && sources_[track].patch.engine == EngineId::MsfaDx7)
         Dx7PatchName(sources_[track].patch, s.patch);
     else
         s.patch[0] = 0;
@@ -1898,7 +1897,7 @@ void App::PublishProject() {
         ProjectState::Track& track = p.tracks[t];
         track = {};
         track.engine = EngineId(model_.engine[t].load(std::memory_order_relaxed));
-        if (track.engine == EngineId::MsfaDx7 && sources_[t].hasPatch) {
+        if (track.engine == EngineId::MsfaDx7 && sources_[t].hasPatch && sources_[t].patch.engine == track.engine) {
             char voice[11];
             Dx7PatchName(sources_[t].patch, voice);
             std::snprintf(track.file, sizeof track.file, "%s", voice);
@@ -1952,6 +1951,9 @@ void App::SelectStep(int track, int step) {
 void App::ToggleStep(int track, int step) {
     SeqStep& st = pattern_.tracks[track].steps[step];
     st.active = !st.active;
+    // A step of a kit that never had a note gets the drum that was hit last.
+    const bool kit = EngineId(model_.engine[track].load(std::memory_order_relaxed)) == EngineId::Kit;
+    if (kit && st.active && st.note == SeqStep{}.note) st.note = drumNote_[track];
     SelectStep(track, step);
     PublishPattern();
 }
@@ -3000,10 +3002,10 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
-                // SOUND once more turns to the other knobs of DAISY VA.
+                // SOUND once more turns to the other knobs, if the engine has more.
                 if (e.index == uint8_t(Button::ViewSound) && model_.view.load(relaxed) == int(View::Sound) &&
                     Overlay(model_.overlay.load(relaxed)) == Overlay::None &&
-                    EngineId(model_.engine[track].load(relaxed)) == EngineId::DaisyVa)
+                    HasSecondPage(EngineId(model_.engine[track].load(relaxed))))
                     model_.soundPage.store(model_.soundPage.load(relaxed) ^ 1, relaxed);
                 model_.view.store(e.index, relaxed);
                 const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);

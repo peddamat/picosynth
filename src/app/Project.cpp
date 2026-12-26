@@ -27,13 +27,15 @@ constexpr int CountOf(const char* const (&)[N]) {
     return int(N);
 }
 
-constexpr const char* kEngines[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont"};
+constexpr const char* kEngines[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont", "kit"};
 constexpr const char* kEngineParams[][4] = {
     {"shape", "detune", "fold", "sub"},        {"model", "harmonics", "timbre", "morph"},
     {"tune", "length", "punch", "noise"},      {"algo", "ratio", "index", "feedback"},
-    {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"}};
+    {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"},
+    {"tune", "length", "tone", "punch"}};
 constexpr const char* kTrackParams[] = {"cutoff", "reso", "decay", "fxsend"};
 constexpr const char* kSecondParams[] = {"envamt", "envdecay", "glide", "vel"};
+constexpr const char* kKitLevels[] = {"kick", "snare", "hats", "perc"};
 constexpr const char* kMixerLocks[] = {"level", "pan", "sendb"};
 constexpr const char* kFx[] = {
     "clouds.position", "clouds.size", "clouds.density", "clouds.texture", "clouds.mode", "clouds.pitch",
@@ -74,9 +76,25 @@ static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof 
                   CountOf(kScales) == int(ScaleId::Count) && CountOf(kChords) == int(ChordType::Count),
               "name the new one here");
 
+// A patch is saved under the name of its engine. Count if that is not the name of an engine that has patches.
+EngineId PatchEngine(const std::string& name) {
+    for (int i = 0; i < kNumEngines; ++i)
+        if (TakesPatch(EngineId(i)) && name == kEngines[i]) return EngineId(i);
+    return EngineId::Count;
+}
+
+std::string PatchHex(const EnginePatch& patch) {
+    std::string hex;
+    for (uint8_t b : patch.bytes) {
+        hex += "0123456789abcdef"[b >> 4];
+        hex += "0123456789abcdef"[b & 15];
+    }
+    return hex;
+}
+
 const char* SlotName(EngineId engine, int slot) {
     if (slot >= kNumParams) return kMixerLocks[slot - kNumParams];
-    if (slot >= kEnvAmt) return kSecondParams[slot - kEnvAmt];
+    if (slot >= kEnvAmt) return (engine == EngineId::Kit ? kKitLevels : kSecondParams)[slot - kEnvAmt];
     return slot >= 4 ? kTrackParams[slot - 4] : kEngineParams[int(engine)][slot];
 }
 
@@ -676,8 +694,10 @@ void Reader::ReadLine(const std::string& line) {
             } else if (key == "file") {
                 File(f, track);
             } else if (key == "patch") {
-                if (f.name != "dx7") Newer();
-                else if (!ReadPatchHex(f.value, track)) Damaged();
+                const EngineId engine = PatchEngine(f.name);
+                if (engine == EngineId::Count) Newer();
+                else if (!ReadPatchHex(f.value, engine, track.patch)) Damaged();
+                else track.hasPatch = true;
             } else {
                 int slot = 0;
                 while (slot < kNumParams && f.name != SlotName(track.engine, slot)) ++slot;
@@ -699,29 +719,27 @@ bool ReadSound(const std::string& line, SoundList& list) {
 
     Sound sound;
     const char* const* engine = nullptr;
-    const std::string* patch = nullptr;
+    const Field* patch = nullptr;
     for (const Field& f : r.fields) {
         if (f.name == "engine") {
             engine = std::find_if(std::begin(kEngines), std::end(kEngines), [&](const char* e) { return f.value == e; });
             if (engine == std::end(kEngines)) return list.fromNewer = true;
             sound.engine = EngineId(engine - std::begin(kEngines));
-        } else if (f.name == "dx7") {
-            patch = &f.value;
+        } else if (PatchEngine(f.name) != EngineId::Count) {
+            patch = &f;
         }
     }
     if (!engine) return false;
     if (patch) {
-        ProjectTrack track;
-        if (!ReadPatchHex(*patch, track)) return false;
-        sound.patch = track.patch;
+        if (PatchEngine(patch->name) != sound.engine || !ReadPatchHex(patch->value, sound.engine, sound.patch)) return false;
         sound.hasPatch = true;
     }
     for (int i = 0; i < kNumParams; ++i)
-        sound.params[i] = patch && i < 4 ? Dx7PatchParam(sound.patch, i) : DefaultParam(sound.engine, 0, i);
+        sound.params[i] = patch && i < 4 ? PatchParam(sound.patch, i) : DefaultParam(sound.engine, 0, i);
 
     bool good = true;
     for (const Field& f : r.fields) {
-        if (f.name == "engine" || f.name == "dx7") continue;
+        if (f.name == "engine" || &f == patch) continue;
         if (f.name == "name" || f.name == "category" || f.name == "about") {
             for (char c : f.value) good &= uint8_t(c) >= 32;
             if (f.name == "name") sound.name = f.value;
@@ -773,15 +791,15 @@ bool ForEachLine(const std::string& text, Use&& use) {
 }
 }  // namespace
 
-bool ReadPatchHex(const std::string& hex, ProjectTrack& track) {
-    if (hex.size() != size_t(kDx7PatchBytes) * 2) return false;
-    for (size_t i = 0; i < size_t(kDx7PatchBytes); ++i) {
+bool ReadPatchHex(const std::string& hex, EngineId engine, EnginePatch& patch) {
+    if (hex.size() != size_t(kPatchBytes) * 2) return false;
+    for (size_t i = 0; i < size_t(kPatchBytes); ++i) {
         const int high = HexDigit(hex[2 * i]), low = HexDigit(hex[2 * i + 1]);
         if (high < 0 || low < 0) return false;
-        track.patch.bytes[i] = uint8_t(high << 4 | low);
+        patch.bytes[i] = uint8_t(high << 4 | low);
     }
-    LimitDx7Patch(track.patch);
-    track.hasPatch = true;
+    patch.engine = engine;
+    LimitPatch(patch);
     return true;
 }
 
@@ -924,12 +942,7 @@ std::string WriteProject(const ProjectData& p) {
             }
         }
         if (track.hasPatch) {
-            std::string hex;
-            for (uint8_t b : track.patch.bytes) {
-                hex += "0123456789abcdef"[b >> 4];
-                hex += "0123456789abcdef"[b & 15];
-            }
-            LineWriter(out, "patch", {t + 1}).Add("dx7", hex);
+            LineWriter(out, "patch", {t + 1}).Add(kEngines[int(track.patch.engine)], PatchHex(track.patch));
         }
         for (int slot = 0; slot < kPatternSlots; ++slot) {
             const SeqTrackPattern& pattern = track.patterns[slot];
@@ -978,12 +991,7 @@ std::string WriteSounds(const SoundList& list) {
         }
         if (sound.trim != 0.0f) line.Float("trim", sound.trim);
         if (sound.hasPatch) {
-            std::string hex;
-            for (uint8_t b : sound.patch.bytes) {
-                hex += "0123456789abcdef"[b >> 4];
-                hex += "0123456789abcdef"[b & 15];
-            }
-            line.Add("dx7", hex);
+            line.Add(kEngines[int(sound.engine)], PatchHex(sound.patch));
         }
         if (!sound.about.empty()) line.Text("about", sound.about.c_str());
     }

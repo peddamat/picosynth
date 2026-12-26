@@ -899,7 +899,7 @@ static void TestNoteLength() {
     };
     mk3.Press(Button::File);
     waitFor("the project", [&] {
-        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        if (mk3.engine == int(EngineId::Kit)) return true;
         mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
@@ -963,7 +963,7 @@ static void TestPages() {
     const auto step = [&](int column) { mk3.Push(InputEvent::Type::StepToggle, column, 1.0f); };
     mk3.Press(Button::File);
     waitFor("the project", [&] {
-        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        if (mk3.engine == int(EngineId::Kit)) return true;
         mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
@@ -1092,7 +1092,7 @@ static void TestRecordAndDouble() {
     };
     mk3.Press(Button::File);
     waitFor("the project", [&] {
-        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        if (mk3.engine == int(EngineId::Kit)) return true;
         mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
@@ -1190,7 +1190,7 @@ static void TestUndo() {
     };
     mk3.Press(Button::File);
     waitFor("the project", [&] {
-        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        if (mk3.engine == int(EngineId::Kit)) return true;
         mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
@@ -1272,7 +1272,7 @@ static void TestSceneChain() {
     };
     mk3.Press(Button::File);
     waitFor("the project", [&] {
-        if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+        if (mk3.engine == int(EngineId::Kit)) return true;
         mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return false;
@@ -1324,7 +1324,7 @@ static void TestStoreScenes() {
         };
         mk3.Press(Button::File);
         waitFor("the project", [&] {
-            if (mk3.engine == int(EngineId::DaisyDrum)) return true;
+            if (mk3.engine == int(EngineId::Kit)) return true;
             mk3.Press(Button::NavPush);  // again, because the list may not have been read yet
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             return false;
@@ -1711,10 +1711,14 @@ static void TestLockAfterEngine() {
     };
     waitFor("sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
     mk3.Press(kEngineKey);
-    waitFor("another engine", [&] { return mk3.engine == int(EngineId::DaisyVa); });
+    waitFor("another engine", [&] { return mk3.engine != int(EngineId::Sampler); });
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.2f);
-    for (int i = 0; i < 4; ++i) mk3.Press(kEngineKey);
-    waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
+    waitFor("sampler again", [&] {
+        if (mk3.engine == int(EngineId::Sampler)) return mk3.knob[0] == 0.0f;
+        mk3.Press(kEngineKey);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return false;
+    });
     mk3.Tap(Button::Solo);    // the other tracks would hide it
     mk3.Press(Button::Events);  // START of the first step
     mk3.Press(Button::ViewSound);

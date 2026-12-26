@@ -86,7 +86,8 @@ public:
     }
 
     // Input thread only. Constructs the selected shipping engine and queues a swap.
-    bool SwapEngine(int track, EngineId engine, const float params[kNumParams]);
+    // patch: the voice or kit it plays, if there is one and it is of this engine.
+    bool SwapEngine(int track, EngineId engine, const float params[kNumParams], const EnginePatch* patch = nullptr);
 
     // Input thread only. The preview is one extra voice for the browser, outside the 8 tracks: it has no
     // filter and does not show on the scope. EngineT needs its own envelope. Returns false until the

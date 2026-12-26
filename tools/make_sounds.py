@@ -9,6 +9,8 @@ import os
 import re
 import sys
 
+from factory_sounds import kits
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = -21.5  # loudest 400 ms, dB, the middle of the window of the test
 
@@ -75,25 +77,6 @@ MODEL_TEXTS = [
     ("bassdrum", "BASS DRM", "A kick drum."),
     ("snare", "SNARE", "A snare drum."),
     ("hihat", "HI-HAT", "A hi-hat."),
-]
-
-# ---- DAISY DRUM kits: tune length punch noise | cutoff reso decay
-KITS = [
-    ("Tight Kit", (.50, .20, .70, .45), (.95, .10), "Short and dry."),
-    ("Boom Kit", (.38, .85, .45, .40), (.90, .10), "A long low kick."),
-    ("Hard Kit", (.52, .45, 1.0, .65), (1.0, .15), "All attack."),
-    ("Soft Kit", (.46, .40, .25, .25), (.72, .05), "Muted, for quiet songs."),
-    ("High Kit", (.72, .30, .65, .55), (1.0, .10), "Tuned up, small and quick."),
-    ("Low Kit", (.22, .60, .60, .40), (.82, .10), "Tuned far down."),
-    ("Dust Kit", (.45, .35, .55, .90), (.75, .20), "Noisy snare and hats."),
-    ("Clean Kit", (.50, .50, .35, .15), (.95, .05), "Little noise, clear tones."),
-    ("Club Kit", (.44, .60, .85, .60), (.96, .10), "For a steady four on the floor."),
-    ("Lo-fi Kit", (.55, .30, .60, .70), (.55, .30), "Dull and crunchy on top."),
-    ("Snap Kit", (.60, .12, .90, .80), (1.0, .10), "Clicks and snaps."),
-    ("Deep Kit", (.30, .75, .30, .30), (.70, .15), "Warm and slow."),
-    ("Long Hats", (.50, .90, .55, .75), (.95, .10), "Everything rings on."),
-    ("Ring Kit", (.58, .55, .70, .35), (.60, .75), "A filter that whistles with each hit."),
-    ("Toy Kit", (.88, .25, .50, .50), (.95, .15), "Very high, like a toy."),
 ]
 
 # ---- MSFA DX7. An operator: (coarse, fine, detune -7..7, level, rates, levels, velocity 0..7, rate scaling 0..7).
@@ -230,11 +213,9 @@ def main():
     for model, name, about in MODEL_TEXTS:
         add("plaits", "model", name, f" model={model}", about)
 
-    add("drum", "start", "Init", knobs(("tune", "length", "punch", "noise", "cutoff", "reso", "decay"),
-                                       (.5, .45, .6, .55, .92, .1, .55)), "An 808 kit: kick on C, snare on D, hats on F and A.")
-    for name, engine_knobs, filter_knobs, about in KITS:
-        add("drum", "kit", name, knobs(("tune", "length", "punch", "noise"), engine_knobs) +
-            knobs(("cutoff", "reso"), filter_knobs) + " decay=0.55", about)
+    add("kit", "start", "Init", "", "An 808: kick on pad 1, snare on 3, hats on 7 and 11.")
+    for name, about, pads in kits.KITS:
+        add("kit", "kits", name, "", about, " kit=" + kits.pack(name, pads))
 
     add("dx7", "start", "Init", " algo=5 ratio=0.5 index=0.5 feedback=6 cutoff=0.9 reso=0.1 decay=0.55",
         "The built-in electric piano.")

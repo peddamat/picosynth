@@ -7,22 +7,24 @@ namespace monad {
 
 const char* EngineName(EngineId engine) {
     static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM",
-                                                    "MSFA DX7", "SAMPLER", "SOUNDFONT"};
+                                                    "MSFA DX7", "SAMPLER", "SOUNDFONT", "KIT"};
     const int i = int(engine);
     return i >= 0 && i < kNumEngines ? names[i] : names[0];
 }
 
-// Sampler and SoundFont are left out: they need a track with a loaded file (see App::NextEngine).
+// Sampler and SoundFont are left out: they need a track with a loaded file (see App::NextEngine). DAISY DRUM plays
+// in older songs, but KIT does everything it does.
 bool EngineAvailable(EngineId engine) {
-    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::DaisyDrum ||
-           engine == EngineId::MsfaDx7;
+    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::MsfaDx7 ||
+           engine == EngineId::Kit;
 }
 
 const char* ParamName(EngineId engine, int slot) {
     static const char* const common[4] = {"CUTOFF", "RESO", "DECAY", "FX SEND"};
     if (slot >= 4 && slot <= kFxSend) return common[slot - 4];
     static const char* const second[4] = {"ENV AMT", "ENV DECAY", "GLIDE", "VEL"};
-    if (slot >= kEnvAmt && slot < kNumParams) return second[slot - kEnvAmt];
+    static const char* const kit[4] = {"KICK", "SNARE", "HATS", "PERC"};
+    if (slot >= kEnvAmt && slot < kNumParams) return (engine == EngineId::Kit ? kit : second)[slot - kEnvAmt];
     static const char* const engineNames[kNumEngines][4] = {
         {"SHAPE", "DETUNE", "FOLD", "SUB"},
         {"MODEL", "HARMONICS", "TIMBRE", "MORPH"},
@@ -30,6 +32,7 @@ const char* ParamName(EngineId engine, int slot) {
         {"ALGO", "RATIO", "INDEX", "FEEDBACK"},
         {"START", "END", "SLICES", "PITCH"},
         {"BANK", "PRESET", "DETUNE", "STEREO"},
+        {"TUNE", "LENGTH", "TONE", "PUNCH"},
     };
     const int e = int(engine);
     return engineNames[e >= 0 && e < kNumEngines ? e : 0][slot & 3];
@@ -42,6 +45,10 @@ bool DecayHolds(float v) { return v >= 0.999f; }
 float DetuneCents(float v) { return 50.0f * v * v; }
 float GlideSeconds(float v) { return 0.5f * v * v; }
 float DrumTuneSemitones(float v) { return (v - 0.5f) * 24.0f; }
+float KitGroupGain(float v) {
+    if (std::fabs(v - 0.5f) < 0.005f) return 1.0f;
+    return v < 0.5f ? 4.0f * v * v : 2.0f * v;
+}
 
 int Dx7AlgoIndex(float v) {
     const int i = int(v * 31.0f + 0.5f);
@@ -179,7 +186,7 @@ float PumpCurve(float phase) {
 }
 bool IsDrumSound(EngineId engine, const float params[kNumParams]) {
     // The last three Plaits models are a bass drum, a snare and a hi-hat.
-    return engine == EngineId::DaisyDrum ||
+    return IsKit(engine) ||
            (engine == EngineId::Plaits && PlaitsModelIndex(params[0]) >= kNumPlaitsModels - 3);
 }
 
@@ -227,6 +234,18 @@ const char* PlaitsModelName(int model) {
 }
 
 void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
+    if (engine == EngineId::Kit && IsEngineKnob(slot)) {
+        const float gain = slot >= kEnvAmt ? KitGroupGain(v) : 1.0f;
+        if (slot == 0)
+            std::snprintf(text, size, "%+.1fst", double(DrumTuneSemitones(v)));
+        else if (slot < 4)
+            std::snprintf(text, size, "%+d%%", int(std::floor((v - 0.5f) * 200.0f + 0.5f)));
+        else if (gain < 1e-3f)
+            std::snprintf(text, size, "OFF");
+        else
+            std::snprintf(text, size, "%.1fdB", double(gain == 1.0f ? 0.0f : 20.0f * std::log10(gain)));
+        return;
+    }
     if (slot == kCutoff) {
         const float hz = CutoffHz(v);
         if (hz >= 1000.0f)
@@ -299,6 +318,10 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
 }
 
 float DefaultParam(EngineId engine, int track, int slot) {
+    if (engine == EngineId::Kit) {  // the middle leaves the kit as it was designed
+        const float values[kNumParams] = {0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 0.0f, 0.55f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f};
+        return values[slot];
+    }
     if (slot >= kEnvAmt) return slot == kEnvDecay ? kDefaultEnvDecay : 0.0f;
     if (engine == EngineId::Plaits) {
         const float values[kNumParams] = {8.0f / 23.0f, 0.35f, 0.50f, 0.35f, 0.85f, 0.15f, 0.55f, 0.0f};
