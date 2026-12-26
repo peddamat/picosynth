@@ -885,3 +885,21 @@ The presses in `WORKFLOWS.md` that left one somewhere else than expected. The ow
   wrote steps, and still do not.
 - **`COPY` of a scene says `shares its patterns with scene 1`** for 6 seconds. L6 will give a scene its own patterns.
 - **`NEW` chooses track 1.** It still leaves the File page open, until L7 has a page for it.
+
+## New steps take the last note (L2 of the workflow plan, 25 December 2026)
+
+Every new step was a kick, or `C3`. The owner approved that it takes the note that was played last, on all tracks.
+
+- **Each track has its own**, from its pads and the keys of the simulator and the web page. Of a chord it is the first
+  note, as with `REC`. Before anything was played, a new step keeps what it held, as before. A new or another project
+  starts afresh, and nothing of this is saved. Notes over the USB MIDI port of the board do not count: they go straight
+  to the audio thread.
+- **The title of `SEQ` says it**: `new steps: SNARE` on an empty step. On a step that is on, its own note comes first,
+  and the new one only if it is another.
+- **A step that was removed is a new step too.** `Undo` brings its old note back.
+- **On the Step page an empty step shows the note it would get.** Turning `NOTE` there chooses it, also for the next ones.
+  On a step that is on, `NOTE` corrects this step and nothing else.
+- **`EUCLID`, `ROTATE` and `VARIATION` do the same for the steps they add.** What was there keeps its notes. Turning
+  `EUCLID` up and back gives the old pattern again, as long as nothing else was played or changed in between.
+- **A drum is no note, and a note is no drum.** After changing between `DRUM` and another engine, the last note does not
+  count until something is played, or the engine comes back.

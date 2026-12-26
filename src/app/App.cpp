@@ -17,6 +17,7 @@
 #include "ui/ShiftButtons.h"
 #include "ui/BrowserView.h"
 #include "ui/SamplingView.h"
+#include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
 
@@ -45,6 +46,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     for (int t = 0; t < kNumTracks; ++t) {
         model_.engine[t] = uint8_t(EngineId::DaisyVa);
         model_.selectedStep[t] = 0;
+        model_.newNote[t] = kNoNewNote;
         model_.level[t] = kDefaultLevel;
         model_.pan[t] = kDefaultPan;
         model_.sendB[t] = 0.0f;
@@ -567,6 +569,7 @@ void App::HandlePadHit(int pad, float velocity) {
                                                      : PadVelocity(velocity, model_.padSensitivity.load(relaxed));
     uint8_t notes[4] = {};
     int count = PadNotes(mode, pad, octave, brain_, notes);
+    SetNewNote(track, notes[0]);
 
     if (model_.rec.load(relaxed)) {
         SeqTrackPattern& trk = pattern_.tracks[track];
@@ -1029,6 +1032,7 @@ void App::Start() {
     if (continueLast_ && !filesGiven) {  // before the lists, which can take long
         projectBusy_ = opening_ = keepUnsaved_ ? loader_.RequestRecovered() : loader_.RequestLastProject();
         if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
+        PublishSampler();  // before the threads start, or SAVE looks ready for a moment
     }
     loader_.RequestList();
     loader_.RequestProjectList();
@@ -1615,6 +1619,7 @@ void App::ApplyProject(const ProjectData& p) {
         ++pattern_.source[t];
         history_[t].Clear();
         model_.selectedStep[t].store(0, relaxed);
+        model_.newNote[t].store(kNoNewNote, relaxed);
 
         TrackSource& source = sources_[t];
         std::memcpy(source.file, track.file, sizeof source.file);
@@ -1964,9 +1969,34 @@ void App::SelectStep(int track, int step) {
 
 void App::ToggleStep(int track, int step) {
     SeqStep& st = pattern_.tracks[track].steps[step];
+    if (const int note = NewNote(track); !st.active && note >= 0) st.note = uint8_t(note);
     st.active = !st.active;
     SelectStep(track, step);
     PublishPattern();
+}
+
+// A note says nothing about drums, and a drum nothing about notes. So one from before the engine changed may not count.
+int App::NewNote(int track) const {
+    const uint16_t note = model_.newNote[track].load(std::memory_order_relaxed);
+    if (note == kNoNewNote) return -1;
+    const bool drums = model_.engine[track].load(std::memory_order_relaxed) == uint8_t(EngineId::DaisyDrum);
+    return ((note & kOnDrums) != 0) == drums ? note & 127 : -1;
+}
+
+void App::SetNewNote(int track, int note) {
+    const bool drums = model_.engine[track].load(std::memory_order_relaxed) == uint8_t(EngineId::DaisyDrum);
+    model_.newNote[track].store(uint16_t((note & 127) | (drums ? kOnDrums : 0)), std::memory_order_relaxed);
+    euclidTrack_ = -1;  // the steps that EUCLID has made keep the note from before
+}
+
+// After EUCLID or VARIATION. Steps that were there keep their notes.
+void App::NewStepsTakeNote(int track, const SeqTrackPattern& before) {
+    const int note = NewNote(track);
+    for (int i = 0; i < kSeqSteps; ++i) {
+        SeqStep& st = pattern_.tracks[track].steps[i];
+        const SeqStep& old = before.steps[i];
+        st.note = st.active && !old.active && note >= 0 ? uint8_t(note) : old.note;
+    }
 }
 
 SeqStep& App::SelectedStep(int track) {
@@ -2302,16 +2332,20 @@ void App::TurnStepKnob(int slot, float change) {
     if (eraseHeld_ || slot >= 7) return;
     const int track = model_.track.load(std::memory_order_relaxed);
     SeqStep& st = SelectedStep(track);
+    const int note = st.active || NewNote(track) < 0 ? int(st.note) : NewNote(track);  // as the page shows it
     static constexpr int kPositions[7] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1,
                                          int(StepTrick::Count) - 1};
-    const int now[7] = {st.note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1,
+    const int now[7] = {note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1,
                         int(st.trick)};
     const float steps = float(kPositions[slot]);
     const float knob = TurnStepped(stepKnobs_[slot], float(now[slot]) / steps, kPositions[slot], change);
     const int next = int(knob * steps + 0.5f);
     if (next == now[slot]) return;
     switch (slot) {
-        case 0: st.note = uint8_t(next); break;
+        case 0:
+            st.note = uint8_t(next);
+            if (!st.active) SetNewNote(track, next);  // chosen for the step that a push now adds
+            break;
         case 1: st.velocity = uint8_t(std::max(1, next)); break;
         case 2: st.gate = uint16_t(GateAt(next)); break;
         case 3: st.prob = uint8_t(next); break;
@@ -2877,6 +2911,10 @@ void App::Handle(const InputEvent& e) {
                     }
                 } else {
                     const int g = slot - 4;
+                    if (g >= 2 && (euclidTrack_ != track || euclidRevision_ != pattern_.revision)) {
+                        beforeEuclid_ = trk;
+                        euclidTrack_ = track;
+                    }
                     if (g == 0) {
                         const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
                                                     kGatePositions - 1, e.value);
@@ -2893,15 +2931,20 @@ void App::Handle(const InputEvent& e) {
                         const float v = TurnStepped(noteKnobs_[1], now, trk.length, e.value * 1.5f);
                         trk.euclidK = uint8_t(v * float(trk.length) + 0.5f);
                         ApplyEuclidean(trk);
+                        NewStepsTakeNote(track, beforeEuclid_);
                     } else {
                         const int most = std::max(1, int(trk.length) - 1);
                         const float v = TurnStepped(noteKnobs_[2], SeqEncoderValue(7, pattern_, track, sel), most,
                                                     e.value * 1.5f);
                         trk.euclidRotate = uint8_t(v * float(most) + 0.5f);
-                        if (trk.euclidK > 0) ApplyEuclidean(trk);
+                        if (trk.euclidK > 0) {
+                            ApplyEuclidean(trk);
+                            NewStepsTakeNote(track, beforeEuclid_);
+                        }
                     }
                 }
                 PublishPattern();
+                if (slot >= 6) euclidRevision_ = pattern_.revision;
             }
             break;
         }
@@ -2925,6 +2968,7 @@ void App::Handle(const InputEvent& e) {
                 st.active = true;
                 PublishPattern();
             }
+            SetNewNote(track, e.index);
             noteTrack_[e.index & 127] = uint8_t(track);
             SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), uint8_t(e.index & 127), e.value});
             break;
@@ -3139,7 +3183,9 @@ void App::Handle(const InputEvent& e) {
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
                 } else if (!shiftHeld_) {  // with SHIFT it is Navigate, which does not exist yet
+                    const SeqTrackPattern before = pattern_.tracks[track];
                     MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
+                    NewStepsTakeNote(track, before);
                     PublishPattern();
                 }
             } else if (e.index == uint8_t(Button::Select)) {
@@ -3377,6 +3423,7 @@ void App::ReadUi(UiState& s) {
     const PatternState& pat = uiPattern_.Read();
     s.pattern = &pat;
     s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+    s.newNote = NewNote(s.track);
     s.seqPage = model_.seqPage.load(relaxed);
     s.sampler = &uiSampler_.Read();
     s.sampling = &uiSampling_.Read();
@@ -3529,7 +3576,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.seqShift = s.audio->trackShift[s.track];
     panel.seqLength = pat.tracks[s.track].length;
     panel.seqSelectedStep = uint8_t(s.selectedStep);
-    panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+    panel.seqStepNote = uint8_t(seq::NoteOf(s, pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)]));
     panel.seqPage = uint8_t(s.seqPage);
     panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
     for (int i = 0; i < kPageSteps; ++i) {

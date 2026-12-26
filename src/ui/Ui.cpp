@@ -178,7 +178,7 @@ uint64_t StepStripKey(const UiState& s, int) {
 }
 uint64_t StepNoteKey(const UiState& s, int) {
     const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
-    return Key().Add(s.engine).Add(step.note).Add(step.active).Add(PadsChoose(s));
+    return Key().Add(s.engine).Add(seq::NoteOf(s, step)).Add(step.active).Add(PadsChoose(s));
 }
 uint64_t StepLengthKey(const UiState& s, int) {
     Key k;

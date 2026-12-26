@@ -85,7 +85,7 @@ lit then do something.
 
    ![A beat, step 2](manual/02-02.png)
 
-3. Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 6 a closed hi-hat and 10 an open one.
+3. Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 6 a closed hi-hat and 10 an open one. Try them, and hit the kick last: **new steps get what you hit last.**
 
    ![A beat, step 3](manual/02-03.png)
 
@@ -93,7 +93,7 @@ lit then do something.
 
    ![A beat, step 4](manual/02-04.png)
 
-5. A new step is always a kick. To write another drum, press **EVENTS**: the pads now choose the note of *one* step, and the 4D encoder chooses the step. Turn it back to step 5 and hit pad 3, the snare. Turn it on to step 13 and hit pad 3 again. Press **EVENTS** to finish.
+5. Now the snare. Press **PAD MODE**, hit pad 3, and press **STEP** again. The top of the left screen says `new steps: SNARE`. Hit 5 and 13.
 
    ![A beat, step 5](manual/02-05.png)
 
@@ -131,7 +131,7 @@ lit then do something.
 
    ![A bass line that is always in tune, step 4](manual/03-04.png)
 
-5. One note wrong? Press **EVENTS**, turn the 4D encoder to that step, and hit the pad of the right note. Press **EVENTS** to finish.
+5. One note wrong? Press **EVENTS**: the pads now choose the note of *one* step. Turn the 4D encoder to that step, and hit the pad of the right note. Press **EVENTS** to finish.
 
    ![A bass line that is always in tune, step 5](manual/03-05.png)
 
@@ -310,6 +310,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
 | The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on. It stays on when you change the view | Press **EVENTS** until its light is no longer bright |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
+| New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
 | The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs and filter were kept. The sound page (**BROWSER**) is the better way to change sounds |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
@@ -323,7 +324,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, 4D encoder, push, **BROWSER** |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
-| write steps | **STEP**, then the pads. Hold a pad for its details |
+| write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
 | give a step another note | **EVENTS**, 4D encoder, pad |
 | record | **REC** while it plays |
 | undo, redo | **SHIFT** + pad 1, **SHIFT** + pad 2 |

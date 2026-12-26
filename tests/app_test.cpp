@@ -27,9 +27,11 @@
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
 #include "ui/SamplingView.h"
+#include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
 #include "ui/ShiftView.h"
 #include "ui/SnapshotView.h"
+#include "ui/StepView.h"
 
 using namespace monad;
 
@@ -2128,6 +2130,7 @@ struct AppProbe {
     static Goodbye GoodbyeOf(const App& app) { return app.goodbye_; }
     static ProjectState::Status StatusOf(App& app) { return app.sampler_.project.status; }  // after Stop
     static void TestTraps();
+    static void TestNewSteps();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -4884,7 +4887,10 @@ static void TestRecovery() {
     CHECK(nothingKept());
 
     // A new project that was never saved, and a normal end that comes before the copy.
+    // Not before the start has looked for a project: until then there is only the greeting, which Stop does not keep.
     session([&](QueueMk3& mk3, auto& waitFor) {
+        openFiles(mk3, waitFor);
+        mk3.Press(Button::File);
         mk3.Tap(Button::Mute);
         waitFor("muted", [&] { return mk3.muted == 1; });
     });
@@ -5494,6 +5500,139 @@ static void TestAudioFallback() {
     CHECK(!audio.Start(callback, nullptr) && running == 0);
 }
 
+// A new step gets the note that was played last on its track.
+void AppProbe::TestNewSteps() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_steps_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    app.NewProject();
+    if (m.asked != uint8_t(Action::None)) app.NewProject();
+    probe.Press(Button::ViewSeq);
+    probe.Press(Button::StepMode);
+    while (m.engine[0] != uint8_t(EngineId::DaisyDrum)) app.CycleEngine();
+    app.KeepHistory(nullptr);
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    const auto tap = [&](int step) {
+        probe.Hit(step);
+        probe.Release(step);
+    };
+    const auto play = [&](int pad) {  // PAD MODE, a pad, and STEP again
+        probe.Press(Button::PadMode);
+        tap(pad);
+        probe.Press(Button::StepMode);
+    };
+    const auto title = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return std::string(seq::TitleOf(s, 0).detail);
+    };
+    enum { kKick = 36, kSnare = 38, kHat = 41 };
+
+    // Before anything was played: as the step is. That is a kick.
+    CHECK(title() == "new steps: KICK", "%s", title().c_str());
+    tap(0);
+    CHECK(track.steps[0].active && track.steps[0].note == 48);
+    CHECK(title() == "KICK", "%s", title().c_str());
+    play(0);
+    CHECK(app.NewNote(0) == kKick && title() == "KICK", "the same drum in another octave: %s", title().c_str());
+
+    play(2);
+    CHECK(title() == "KICK   new steps: SNARE", "the chosen step, and what comes: %s", title().c_str());
+    tap(4);
+    tap(12);
+    CHECK(track.steps[4].note == kSnare && track.steps[12].note == kSnare && track.steps[0].note == 48);
+    CHECK(title() == "SNARE", "%s", title().c_str());
+    play(5);
+    tap(4);  // removes it
+    CHECK(!track.steps[4].active && title() == "new steps: CH HAT", "%s", title().c_str());
+    tap(4);
+    CHECK(track.steps[4].active && track.steps[4].note == kHat, "a removed step is a new one too");
+    app.Undo(0);
+    app.Undo(0);
+    CHECK(track.steps[4].active && track.steps[4].note == kSnare, "undo knows the note from before");
+
+    // The push of the 4D encoder and the keys of a computer follow the same rule.
+    app.SelectStep(0, 6);
+    probe.Press(Button::NavPush);
+    CHECK(track.steps[6].active && track.steps[6].note == kHat);
+    probe.Send(InputEvent::Type::NoteOn, 60, 0.8f);
+    app.SelectStep(0, 7);
+    probe.Press(Button::NavPush);
+    CHECK(track.steps[7].note == 60);
+
+    // On the Step page an empty step shows the note it would get, and the NOTE knob chooses another one for it.
+    app.SelectStep(0, 9);
+    probe.Press(Button::Events);
+    UiState s;
+    app.ReadUi(s);
+    CHECK(s.overlay == Overlay::Step && std::string(step::KnobOf(s, 0).text) == "KICK", "%s", step::KnobOf(s, 0).text);
+    CHECK(probe.Panel().seqStepNote == 60, "and so does the light of its pad");
+    probe.Turn(0, 0.05f);
+    const int chosen = track.steps[9].note;
+    CHECK(chosen > 60 && !track.steps[9].active, "from what was shown, not from the old note: %d", chosen);
+    probe.Press(Button::NavPush);
+    CHECK(track.steps[9].active && track.steps[9].note == chosen);
+    probe.Turn(0, 0.05f);
+    CHECK(track.steps[9].note > chosen && app.NewNote(0) == chosen, "a step that exists is only corrected");
+    probe.Press(Button::Events);
+
+    // Every track has its own, and a drum is no note for another engine.
+    probe.Press(Button(int(Button::Track1) + 1));
+    CHECK(app.NewNote(1) == -1);
+    tap(3);
+    CHECK(app.pattern_.tracks[1].steps[3].note == 48);
+    probe.Press(Button::Track1);
+    play(2);
+    CHECK(app.NewNote(0) == kSnare);
+    while (m.engine[0] != uint8_t(EngineId::DaisyVa)) app.CycleEngine();
+    CHECK(app.NewNote(0) == -1);
+    while (m.engine[0] != uint8_t(EngineId::DaisyDrum)) app.CycleEngine();
+    CHECK(app.NewNote(0) == kSnare, "it comes back with the drums");
+
+    // EUCLID: what was there keeps its notes, also after turning up and back.
+    for (SeqStep& step : track.steps) step = {};
+    for (const int i : {0, 4, 8, 12}) track.steps[i].active = true, track.steps[i].note = uint8_t(60 + i);
+    track.length = 16;
+    track.euclidK = 4;
+    track.euclidRotate = 0;
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    probe.Press(Button::ViewSeq);
+    play(5);
+    const SeqTrackPattern melody = track;
+    while (track.euclidK < 8) probe.Turn(6, 0.03f);
+    for (int i = 0; i < 16; ++i) {
+        const SeqStep& step = track.steps[i];
+        CHECK(step.active == (i % 2 == 0), "step %d", i);
+        CHECK(!step.active || step.note == (melody.steps[i].active ? 60 + i : kHat), "step %d: %d", i, step.note);
+    }
+    while (track.euclidK > 3) probe.Turn(6, -0.03f);
+    while (track.euclidK < 4) probe.Turn(6, 0.03f);
+    CHECK(SamePattern(track, melody), "nothing is lost on the way");
+    while (track.euclidK < 8) probe.Turn(6, 0.03f);
+    play(2);  // another drum: what EUCLID has made with the hi-hat stays
+    while (track.euclidK < 16) probe.Turn(6, 0.03f);
+    CHECK(track.steps[2].note == kHat && track.steps[4].note == 64 && track.steps[1].note == kSnare);
+
+    // VARIATION
+    int added = 0;
+    for (int i = 0; i < 40; ++i) {
+        const SeqTrackPattern before = track;
+        probe.Press(Button::Variation);
+        for (int n = 0; n < 16; ++n) {
+            const bool isNew = track.steps[n].active && !before.steps[n].active;
+            added += isNew;
+            CHECK(track.steps[n].note == (isNew ? int(kSnare) : int(before.steps[n].note)), "step %d", n);
+        }
+    }
+    CHECK(added > 0);
+
+    app.ApplyProject(app.CollectProject());
+    CHECK(app.NewNote(0) == -1, "another song starts afresh");
+}
+
 // Presses that once left a beginner somewhere else than expected, see docs/WORKFLOWS.md.
 void AppProbe::TestTraps() {
     const std::filesystem::path folder =
@@ -5790,7 +5929,7 @@ int main(int argc, char** argv) {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"traps", AppProbe::TestTraps},
+        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};

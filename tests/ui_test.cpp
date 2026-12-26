@@ -243,6 +243,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     break;
                 case 9:
                     s.selectedStep = random(kSeqSteps);
+                    s.newNote = random(4) - 1 + random(2) * 36;
                     s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
