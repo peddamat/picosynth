@@ -7,9 +7,10 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# In the order of the pads: note 36 is the first.
-#            KICK RIM SNARE CLAP SNARE2 LOTOM HAT MIDTOM SHAKER HITOM OPEN PERC1 PERC2 CRASH PERC3 RIDE
-LEVELS = (0, -6, -1, -3, -3, -3, -7, -3, -10, -3, -8, -6, -6, -9, -8, -10)
+# In the order of the pads: note 36 is the first. LEVELS is how loud a drum is to the ear, in dB against the kick. What it
+# takes for that was measured (audio_test sounds) and is in presets/factory.sounds. v= is the difference from it.
+#          KICK RIM SNARE CLAP SNARE2 LOTOM HAT MIDTOM SHAKER HITOM OPEN PERC1 PERC2 CRASH PERC3 RIDE
+LEVELS = (0, -13, -4, -6, -7, -6, -13, -6, -16, -7, -10, -10, -10, -9, -11, -12)
 PLACES = (0, -.15, 0, .1, .1, -.45, .2, 0, -.35, .45, .2, -.5, .5, -.25, .3, .35)
 CHOKES = {6: 1, 10: 1}  # a closed hat ends the open one
 
@@ -200,7 +201,12 @@ def byte(x):
     return max(0, min(255, int(round(x))))
 
 
-def pack(name, text):
+LEVEL_BYTE = 5  # of a pad, see KitPad in src/engine/Kit.h
+
+
+def pack(name, text, before=None, measured=None):
+    """before: the kit as it was written last, which has the levels. measured: for each pad how loud it was then, and its
+    peak, both in dB against the kick."""
     numbers = models()
     pads = [p.strip() for line in text.strip().splitlines() for p in line.split("|")]
     if len(pads) != 16:
@@ -220,4 +226,14 @@ def pack(name, text):
         out += bytes((numbers[model], byte(128 + 4 * v["t"]), byte(128 + 256 * math.log2(v["d"]) / 6),
                       byte(128 + 127 * v["o"]), byte(128 + 127 * v["p"]), byte(192 + 4 * (LEVELS[i] + v["v"])),
                       byte(128 + 127 * v["l"]), int(v["x"]) << 4 | CHOKES.get(i, 0)))
+        old = bytes.fromhex(before)[8 * i:] if before else b""
+        if not old or i == 0:
+            continue
+        # The level that was found stays as long as the drum does
+        same = all(old[b] == out[8 * i + b] for b in range(8) if b not in (LEVEL_BYTE, 6))
+        level = old[LEVEL_BYTE] if same or measured else out[8 * i + LEVEL_BYTE]
+        if measured:
+            loudness, peak = measured[i]
+            level = byte(level + 4 * min(LEVELS[i] + v["v"] - loudness, -peak))  # no peak above that of the kick
+        out[8 * i + LEVEL_BYTE] = level
     return out.hex()

@@ -25,6 +25,23 @@ def read_levels(path):
     return levels
 
 
+def read_pads(path):
+    pads = {}
+    with open(path) as f:
+        for line in f:
+            if line.startswith("pad\t"):
+                _, name, pad, loudness, peak = line.rstrip("\n").split("\t")
+                pads.setdefault(name, {})[int(pad)] = (float(loudness), float(peak))
+    return pads
+
+
+def current_kits(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return dict(re.findall(r'^sound engine=kit .*?name="([^"]*)".*? kit=(\w+)', f.read(), re.M))
+
+
 def current_trims(path):
     trims = {}
     if os.path.exists(path):
@@ -39,8 +56,9 @@ def current_trims(path):
 
 def main():
     path = os.path.join(ROOT, "presets", "factory.sounds")
-    trims = current_trims(path)
+    trims, before, pads = current_trims(path), current_kits(path), {}
     if len(sys.argv) == 3 and sys.argv[1] == "--levels":
+        pads = read_pads(sys.argv[2])
         for key, (loudness, peak, trim) in read_levels(sys.argv[2]).items():
             wanted = trim + (TARGET - loudness)
             headroom = trim - 20 * math.log10(max(peak, 1e-6)) - 1.5  # peaks stay below -1 dB
@@ -69,8 +87,8 @@ def main():
         add("plaits", category, name, f" model={model}" + plaits.knobs(name, turned), about, " plaits=" + plaits.pack(name, text))
 
     add("kit", "start", "Init", "", "An 808: kick on pad 1, snare on 3, hats on 7 and 11.")
-    for name, about, pads in kits.KITS:
-        add("kit", "kits", name, "", about, " kit=" + kits.pack(name, pads))
+    for name, about, drums in kits.KITS:
+        add("kit", "kits", name, "", about, " kit=" + kits.pack(name, drums, before.get(name), pads.get(name)))
 
     add("poly", "start", "Init", "", "Two saws and a chorus to start from.")
     for name, category, about, turned, text in poly.SOUNDS:

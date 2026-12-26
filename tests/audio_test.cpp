@@ -1,5 +1,6 @@
 // Offline checks of the sound engine: pitch, knobs, levels, clicks and memory use.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -437,9 +438,50 @@ static void WriteWav(const std::filesystem::path& path, const std::vector<float>
     std::ofstream(path, std::ios::binary) << wav;
 }
 
+struct PadLevel {
+    double loudness = 0.0, peak = 0.0;  // dB
+};
+
+// How loud the ear finds each pad of a kit: K-weighted as in ITU-R BS.1770, the loudest 100 ms.
+static std::array<PadLevel, kKitPads> MeasurePads(const Sound& kit) {
+    struct Biquad {
+        double b0, b1, b2, a1, a2, x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+        double Run(double x) {
+            const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1, x1 = x, y2 = y1, y1 = y;
+            return y;
+        }
+    };
+    Core c = std::make_unique<AudioCore>();
+    CHECK(c->SwapEngine(0, kit.engine, kit.params, kit.hasPatch ? &kit.patch : nullptr));
+    for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, kit.params[i]);
+    RenderStereo(*c, 4800);
+    std::array<PadLevel, kKitPads> levels;
+    for (int pad = 0; pad < kKitPads; ++pad) {
+        CHECK(c->Send({AudioEvent::Type::NoteOn, 0, uint8_t(kKitFirstNote + pad), 0.8f}));
+        const std::vector<float> heard = RenderStereo(*c, 19200);
+        Biquad shelf{1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585};
+        Biquad low{1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621};
+        std::vector<double> power;
+        double sum = 0.0, most = 1e-12, peak = 1e-6;
+        constexpr size_t kWindow = 4800;
+        for (size_t i = 0; i < heard.size() / 2; ++i) {
+            const double x = 0.7071 * (double(heard[2 * i]) + double(heard[2 * i + 1])), y = low.Run(shelf.Run(x));
+            peak = std::max(peak, std::fabs(x));
+            power.push_back(y * y);
+            sum += power[i] - (i >= kWindow ? power[i - kWindow] : 0.0);
+            most = std::max(most, sum / double(kWindow));
+        }
+        levels[size_t(pad)] = {10.0 * std::log10(most), 20.0 * std::log10(peak)};
+        CHECK(c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f}));
+        RenderStereo(*c, 4800);
+    }
+    return levels;
+}
+
 // audio_test sounds FOLDER [ENGINE]: every factory sound as a WAV file, to listen to, and a line with its level. The
-// levels are what tools/make_sounds.py sets the trims from. FOLDER/held has one long note of each sound that is not a
-// kit, for comparing them.
+// levels are what tools/make_sounds.py sets the trims from, and those of the pads what it balances the kits with.
+// FOLDER/held has one long note of each sound that is not a kit, for comparing them.
 static int RenderSounds(const std::string& folder, const std::string& only) {
     SoundList list;
     CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None);
@@ -459,7 +501,13 @@ static int RenderSounds(const std::string& folder, const std::string& only) {
                     double(s.trim), tail);
         const auto file = std::filesystem::u8path(std::string(engine) + " " + s.name + ".wav");
         WriteWav(std::filesystem::u8path(folder) / file, heard, 1);
-        if (IsKit(s.engine)) continue;
+        if (IsKit(s.engine)) {
+            const std::array<PadLevel, kKitPads> pads = MeasurePads(s);
+            for (size_t i = 0; i < pads.size(); ++i)
+                std::printf("pad\t%s\t%d\t%.2f\t%.2f\n", s.name.c_str(), int(i), pads[i].loudness - pads[0].loudness,
+                            pads[i].peak - pads[0].peak);
+            continue;
+        }
         Core c = std::make_unique<AudioCore>();
         CHECK(c->SwapEngine(0, s.engine, s.params, s.hasPatch ? &s.patch : nullptr));
         for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, s.params[i]);
@@ -494,6 +542,13 @@ static void TestFactorySounds() {
         // A short knock cannot be turned up further once its peak is near full scale.
         CHECK(loudness > kQuietest - (peak > 0.8f ? 3.0 : 0.0) && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
         CHECK(peak < 0.89f, "%s peaks at %.2f", what.c_str(), double(peak));
+        if (s.engine != EngineId::Kit) continue;
+        // The kit is balanced: no drum gets lost behind the kick, and none is louder.
+        const std::array<PadLevel, kKitPads> pads = MeasurePads(s);
+        for (int pad = 1; pad < kKitPads; ++pad) {
+            const double level = pads[size_t(pad)].loudness - pads[0].loudness;
+            CHECK(level > -22.0 && level < 0.5, "%s, %s is at %.1f dB of the kick", what.c_str(), KitPadName(pad), level);
+        }
     }
     for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::Kit, EngineId::Poly, EngineId::MsfaDx7})
         CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));

@@ -46,14 +46,14 @@ void LimitKit(EnginePatch& kit) {
 
 const EnginePatch& DefaultKit() {
     static const EnginePatch kit = [] {
-        // The 808 as it left the factory
+        // The 808 as it left the factory, with the levels of 808 Classic in presets/factory.sounds
         constexpr struct { uint8_t model, level, pan, mode; } kPads[kKitPads] = {
-            {kDrum808Kick, 196, 128, 0},      {kDrum808Rim, 172, 116, 0},    {kDrum808Snare, 188, 128, 0},
-            {kDrum808Clap, 184, 136, 0},      {kDrum808Clave, 164, 150, 0},  {kDrum808TomLow, 184, 96, 0},
-            {kDrum808Closed, 172, 140, 1},    {kDrum808TomMid, 184, 128, 0}, {kDrum808Maraca, 164, 104, 0},
-            {kDrum808TomHigh, 184, 160, 0},   {kDrum808Open, 172, 140, 1},   {kDrum808CongaLow, 180, 90, 0},
-            {kDrum808CongaHigh, 180, 166, 0}, {kDrum808Cymbal, 172, 112, 0}, {kDrum808Bell, 168, 148, 0},
-            {kDrum808CongaMid, 180, 128, 0}};
+            {kDrum808Kick, 192, 128, 0},      {kDrum808Rim, 184, 116, 0},    {kDrum808Snare, 200, 128, 0},
+            {kDrum808Clap, 181, 136, 0},      {kDrum808Clave, 175, 150, 0},  {kDrum808TomLow, 175, 96, 0},
+            {kDrum808Closed, 169, 140, 1},    {kDrum808TomMid, 172, 128, 0}, {kDrum808Maraca, 172, 104, 0},
+            {kDrum808TomHigh, 180, 160, 0},   {kDrum808Open, 161, 140, 1},   {kDrum808CongaLow, 161, 90, 0},
+            {kDrum808CongaHigh, 173, 166, 0}, {kDrum808Cymbal, 159, 112, 0}, {kDrum808Bell, 152, 148, 0},
+            {kDrum808CongaMid, 158, 128, 0}};
         EnginePatch made;
         made.engine = EngineId::Kit;
         for (int i = 0; i < kKitPads; ++i) {
