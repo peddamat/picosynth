@@ -19,25 +19,31 @@ struct FileRow {
     uint32_t bytes = 0;
 };
 
-constexpr int kSoundRows = 5;  // on the sound page, below the tabs
+constexpr int kSoundRows = 6;  // on the sound page, below the tabs
 
 // The sound page (BROWSER and PLUG-IN): sounds by engine, files of the sample folder, and saved sounds.
 struct BrowserState {
     enum class Preview : uint8_t { Idle, Loading, Error };
 
-    // The first four are the synth engines, in the order of EngineId.
-    enum Tab : uint8_t { Analog, Plaits, Drum, Dx7, Files, Mine, kTabs };
+    // Everything, then the kinds of sound, then what is not from the factory. See kTabNames in BrowserView.cpp.
+    enum Tab : uint8_t {
+        All, Kits, Perc, Bass, Sub, Keys, Organ, Bells, Pluck, Strings, Brass, Voice, Pad, Lead, Stab, Chip, Fx, Start,
+        Mine, Banks, Files, kTabs
+    };
+    static constexpr int kFilters = 6;  // ENGINE: all of them, or one
 
     struct Row : FileRow {
-        char note[12] = {};  // the category of a sound
+        char note[24] = {};  // the kind or the engine of a sound
         bool mark = false;   // the track has it
     };
 
-    uint8_t tab = Files;
+    uint8_t tab = All;
+    uint8_t filter = 0;     // of kFilters
+    uint32_t filled = (1u << kTabs) - 1;  // tabs that have something, a bit for each
     int count = 0;     // entries of the tab
     int selected = 0;  // entry of the tab
     Row rows[kSoundRows];
-    char bank[40] = {};  // the DX7 bank of the rows, empty for the factory sounds
+    char bank[40] = {};  // the DX7 bank of the rows, on BANKS
     int rowCount = 0;
     int selectedRow = 0;
     bool autoPreview = true;  // HEAR IT

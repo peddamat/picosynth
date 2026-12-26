@@ -942,7 +942,7 @@ bool App::MoveInList(Button direction) {
     }
     if (overlay == Overlay::Browser) {
         if (sideways)
-            SetSoundTab(sampler_.browser.tab + step);
+            StepSoundTab(step);
         else
             SelectSound(step);
         return true;
@@ -1241,7 +1241,7 @@ bool App::BankReady() const {
 
 void App::ServiceBank() {
     BankResult result{};
-    const bool onBanks = sampler_.browser.tab == BrowserState::Dx7;
+    const bool onBanks = sampler_.browser.tab == BrowserState::Banks;
     while (loader_.PopBank(result)) {
         bankPending_ = false;
         dx7Bank_.reset(result.bank);
@@ -3368,8 +3368,8 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = b.selected > 0;
         panel.listDown = b.selected + 1 < b.count;
-        panel.listLeft = b.tab > 0;
-        panel.listRight = b.tab + 1 < BrowserState::kTabs;
+        panel.listLeft = (b.filled & ((1u << b.tab) - 1)) != 0;
+        panel.listRight = b.filled >> b.tab >> 1 != 0;
     } else if (s.overlay == Overlay::Snapshot) {
         const int first = snapshot::FirstRow(s);
         panel.listOpen = true;

@@ -430,6 +430,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 28: {
                     BrowserState& b = g_sampler.browser;
                     b.tab = uint8_t(random(BrowserState::kTabs));
+                    b.filter = uint8_t(random(BrowserState::kFilters));
+                    b.filled = uint32_t(random(1 << 16));
                     b.count = random(3) * random(100);
                     std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
                     std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
@@ -449,7 +451,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     b.loadKnobs = random(2) == 1;
                     std::snprintf(b.name, sizeof b.name, random(5) ? "SOUND %d" : "", random(100));
                     std::snprintf(b.about, sizeof b.about, "About sound %d.", random(100));
-                    b.engine = uint8_t(random(4));
+                    b.engine = uint8_t(random(kNumEngines));
                     for (auto& knob : b.knobs) std::snprintf(knob, sizeof knob, random(3) ? "K%d" : "", random(10));
                     for (auto& value : b.values) std::snprintf(value, sizeof value, "%d%%", random(100));
                     b.pending = random(2) == 1;
@@ -767,6 +769,31 @@ static void WritePictures(const std::string& folder) {
 
     s.overlay = Overlay::Browser;
     BrowserState& b = g_sampler.browser;
+    b = {};
+    b.tab = BrowserState::Bass, b.filled &= ~(1u << BrowserState::Organ);
+    b.count = 28, b.selected = 4, b.rowCount = kSoundRows, b.selectedRow = 3;
+    constexpr const char* kNames[] = {"Rubber Line", "Tape Bass", "Tar Fifth", "Night Drive", "Phase Bass", "Slap Chrome"};
+    constexpr EngineId kEngines[] = {EngineId::DaisyVa, EngineId::DaisyVa, EngineId::DaisyVa,
+                                     EngineId::Poly,    EngineId::Plaits,  EngineId::MsfaDx7};
+    static_assert(sizeof kNames / sizeof kNames[0] == kSoundRows && sizeof kEngines / sizeof kEngines[0] == kSoundRows, "");
+    for (int i = 0; i < kSoundRows; ++i) {
+        std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "%s", kNames[i]);
+        std::snprintf(b.rows[i].note, sizeof b.rows[i].note, "%s", theme::EngineTitle(kEngines[i]));
+    }
+    b.rows[1].mark = true;
+    std::snprintf(b.name, sizeof b.name, "%s", kNames[3]);
+    std::snprintf(b.about, sizeof b.about, "Two saws an octave apart, filtered dark, for long roads.");
+    b.engine = uint8_t(EngineId::Poly);
+    for (int i = 0; i < 4; ++i) {
+        std::snprintf(b.knobs[i], sizeof b.knobs[i], "%s", ParamName(EngineId::Poly, i));
+        FormatParam(EngineId::Poly, i, 0.4f, b.values[i], sizeof b.values[i]);
+    }
+    b.pending = b.canUndo = b.canSave = b.canFavourite = true;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssounds_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/ssounds_right.ppm", panel.screens[1]);
+    b = {};
+    b.tab = BrowserState::Files;
     b.count = 14, b.selected = 5, b.rowCount = kSoundRows, b.selectedRow = 3;
     for (int i = 0; i < kSoundRows; ++i) {
         std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);

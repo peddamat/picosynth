@@ -319,6 +319,9 @@ private:
     static bool SameSounds(const TrackSound& a, const TrackSound& b);
     std::vector<const Sound*> SoundsOfTab(int tab) const;
     int SoundCount(int tab) const;
+    uint32_t FilledTabs() const;
+    bool IsMine(const Sound* sound) const;
+    bool HighlightSound(EngineId engine, const char* name);
     int SelectedEntry() const;
     bool SoundAt(int tab, int index, Sound& out) const;
     const Sound* FindSound(EngineId engine, const char* name) const;
@@ -332,6 +335,8 @@ private:
     void HearAgain();
     void ServiceSounds();
     void SetSoundTab(int tab);
+    void StepSoundTab(int direction);
+    void SetSoundFilter(int filter);
     void SelectSound(int direction);
     void UseSound();
     void UndoSound();

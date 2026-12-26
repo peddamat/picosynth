@@ -24,6 +24,7 @@
 #include "check.h"
 #include "hal/AudioFallback.h"
 #include "hal/Lights.h"
+#include "ui/BrowserView.h"
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
 #include "ui/SamplingView.h"
@@ -290,8 +291,8 @@ static void TestBrowser() {
     };
     mk3.Press(Button::Browser);
     waitFor("browser", browserIs(true));
-    for (int i = 0; i < BrowserState::Files; ++i) mk3.Press(Button::NextTrack);  // from ANALOG to SAMPLER
-    waitFor("the files", [&] { return std::fabs(mk3.knob[0] - 0.8f) < 0.01f; });
+    for (int i = 0; i < BrowserState::Files; ++i) mk3.Press(Button::NextTrack);  // from ALL to FILES, the last one
+    waitFor("the files", [&] { return std::fabs(mk3.knob[0] - 1.0f) < 0.01f; });
     waitFor("second WAV file", [&] {
         if (mk3.knob[1] > 0.99f) return true;
         mk3.Press(Button::OctaveDown);  // the 4D encoder pushed down
@@ -392,14 +393,10 @@ static void TestProjects() {
         if (round == 0) {
             // Track 1: a DX7 voice from the bank. Track 2: the second WAV file.
             mk3.Press(Button::Browser);
-            for (int i = 0; i < 3; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // from ANALOG to DX7
-            waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - 0.6f) < 0.01f; });
-            // The eighth voice of the bank, which comes after the factory sounds.
-            SoundList factory;
-            ReadSounds(FactorySoundsText(), factory);
-            int builtIn = 0;
-            for (const Sound& sound : factory.sounds) builtIn += sound.engine == EngineId::MsfaDx7;
-            const float voice8 = float(builtIn + 7) / float(builtIn + kDx7BankVoices - 1);
+            for (int i = 0; i < BrowserState::Banks; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // from ALL
+            const float banks = float(BrowserState::Banks) / float(BrowserState::kTabs - 1);
+            waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - banks) < 0.01f; });
+            const float voice8 = 7.0f / float(kDx7BankVoices - 1);
             // One step, then wait until the screen shows it. A second turn sent before that is still on its way
             // when the knob reads voice 8, and goes on to voice 9 (ThreadSanitizer is slow enough for this).
             waitFor("voice 8", [&] {
@@ -418,7 +415,7 @@ static void TestProjects() {
             track(1);
             waitFor("track 2", engineIs(EngineId::DaisyVa));
             mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // and on to the files
-            waitFor("WAV list", [&] { return std::fabs(mk3.knob[0] - 0.8f) < 0.01f; });
+            waitFor("WAV list", [&] { return std::fabs(mk3.knob[0] - 1.0f) < 0.01f; });
             mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
             mk3.Press(Button::NavPush);
             waitFor("sampler", engineIs(EngineId::Sampler));
@@ -2090,10 +2087,12 @@ struct AppProbe {
             app->sampler_.versions.selected = 1;
             app->CompareVersion();
         }
+        if (s.variant == 1 || s.variant == 2) app->sampler_.browser.tab = BrowserState::Files;  // with and without one
         app->PublishSampler();
         // As if the loader had looked, and in one variant found a file.
         app->sampler_.listRead = true;
-        app->browserLists_[0].count = app->sampler_.browser.count = s.variant == 1;
+        app->browserLists_[0].count = s.variant == 1;
+        if (app->sampler_.browser.tab == BrowserState::Files) app->sampler_.browser.count = s.variant == 1;
         app->sampler_.project.count = s.variant == 1;
         app->uiSampler_.Back() = app->sampler_;
         app->uiSampler_.Publish();
@@ -2147,6 +2146,7 @@ struct AppProbe {
     static void TestAutomationPage(const std::string& folder);
     static void TestShiftPage(const std::string& folder);
     static void TestSoundPage();
+    static void TestSoundKinds();
     static void TestFiles();
     static void TestBrain(const std::string& folder);
     static void TestArp(const std::string& folder);
@@ -2175,10 +2175,10 @@ struct AppProbe {
             a.brain_.on, a.brain_.leading, a.brain_.degree, a.brain_.cue,
             a.bank_.queuedScene, a.bank_.activeScene, a.bank_.editScene, int(a.scenesRevision_), a.bank_.dupTarget, a.macros_.assigning, a.macros_.selected,
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.tab,
-            a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
+            a.browserLists_[0].selected, a.SelectedEntry(), a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
             m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
-            int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, int(a.favourites_.size())};
+            int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, a.audition_.hear, int(a.favourites_.size())};
         // What LOCK has kept.
         float kept = 0.0f;
         for (int t = 0; t < kNumTracks; ++t)
@@ -4266,6 +4266,7 @@ void monad::AppProbe::TestArrows(const std::string& folder) {
     CHECK(m.octave == octave + 1 && m.track == 1, "without a list");
     m.overlay.store(uint8_t(Overlay::Browser));
     BrowserState& browser = app.sampler_.browser;
+    app.SetSoundTab(BrowserState::Keys);
     const int tab = browser.tab;
     probe.Press(Button::PrevTrack);
     CHECK(browser.tab == tab - 1 && m.track == 1);
@@ -5500,7 +5501,7 @@ void AppProbe::TestSoundPage() {
     const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
     const std::vector<float> before = knobs();
     probe.Press(Button::Browser);
-    CHECK(app.sampler_.browser.tab == BrowserState::Analog, "the tab of the engine");
+    CHECK(app.sampler_.browser.tab == BrowserState::All, "the track has none of the sounds");
     turn(1.0f);
     const std::vector<float> first = knobs();
     CHECK(app.audition_.pending && first != before, "tried out");
@@ -5555,7 +5556,7 @@ void AppProbe::TestSoundPage() {
         CHECK(WriteSounds(other.app->mine_) == WriteSounds(app.mine_));
     }
     probe.Press(Button::PrevTrack);
-    while (app.sampler_.browser.tab != BrowserState::Analog) probe.Press(Button::PrevTrack);
+    while (app.sampler_.browser.tab != BrowserState::Kits) probe.Press(Button::PrevTrack);
     turn(-1.0f);
     probe.Press(Button::Shift);
     key(0);  // FAVOURITE
@@ -5575,6 +5576,59 @@ void AppProbe::TestSoundPage() {
     }
     app.loader_.Stop();
     std::filesystem::remove_all(folder);
+}
+
+// KIND and ENGINE choose together, and the page opens on what the track has.
+void AppProbe::TestSoundKinds() {
+    AppProbe probe;
+    App& app = *probe.app;
+    BrowserState& b = app.sampler_.browser;
+    size_t inKinds = 0;
+    for (int tab = BrowserState::Kits; tab <= BrowserState::Start; ++tab) {
+        CHECK(browser::TabOfCategory(browser::TabName(tab)) < 0, "a category is in small letters");
+        inKinds += app.SoundsOfTab(tab).size();
+        CHECK(app.SoundCount(tab) > 0, "%s is empty", browser::TabName(tab));
+    }
+    CHECK(inKinds == app.factory_.sounds.size() && app.SoundsOfTab(BrowserState::All).size() == inKinds);
+    CHECK(browser::TabOfCategory("bass") == BrowserState::Bass && browser::TabOfCategory("bas") < 0 &&
+          browser::TabOfCategory("basses") < 0 && browser::TabOfCategory("") < 0);
+
+    probe.Press(Button::Browser);
+    app.SetSoundTab(BrowserState::Bass);
+    const auto isOf = [&](EngineId engine) {
+        for (const Sound* s : app.SoundsOfTab(b.tab))
+            if (s->engine != engine || s->category != "bass") return false;
+        return app.SoundCount(b.tab) > 0;
+    };
+    CHECK(!isOf(EngineId::Poly));
+    const auto turn = [&](int slot, float change) { probe.Send(InputEvent::Type::EncoderTurn, uint8_t(slot), change); };
+    while (browser::FilterEngine(b.filter) != EngineId::Poly) turn(browser::kEngine, 0.026f);
+    CHECK(b.tab == BrowserState::Bass && isOf(EngineId::Poly) && b.count == app.SoundCount(b.tab));
+    // A sound of this engine stays highlighted when the others come back.
+    app.SelectSound(2);
+    const Sound* const chosen = app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())];
+    app.SetSoundFilter(0);
+    CHECK(app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())] == chosen);
+    // Only the kinds that the engine has.
+    while (browser::FilterEngine(b.filter) != EngineId::Kit) app.SetSoundFilter(b.filter + 1);
+    CHECK(app.SoundCount(b.tab) == 0 && b.rowCount == 0 && b.name[0] == 0 && !(b.filled >> BrowserState::Bass & 1));
+    probe.Press(Button::PrevTrack);
+    CHECK(b.tab == BrowserState::Kits && app.SoundCount(b.tab) > 30);
+    probe.Press(Button::NextTrack);
+    CHECK(b.tab == BrowserState::Start);
+    probe.Press(Button::Browser);
+
+    // Another list was open: the page goes to the one of the sound.
+    app.ApplySound(0, app.WithSound(app.CaptureSound(0), *chosen));
+    probe.Press(Button::Browser);
+    CHECK(b.tab == BrowserState::Bass && b.filter == 0 && b.name == chosen->name && b.rows[b.selectedRow].mark);
+    probe.Press(Button::Browser);
+    // This list has it, so it stays open.
+    probe.Press(Button::Browser);
+    app.SetSoundTab(BrowserState::All);
+    probe.Press(Button::Browser);
+    probe.Press(Button::Browser);
+    CHECK(b.tab == BrowserState::All && b.name == chosen->name);
 }
 
 // MIDI export, and a pattern to a file and back into another track.
@@ -5657,7 +5711,8 @@ int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"sound kinds", AppProbe::TestSoundKinds},
+        {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},

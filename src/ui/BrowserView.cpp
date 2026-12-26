@@ -1,5 +1,6 @@
 #include "ui/BrowserView.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "ui/SamplerView.h"
@@ -11,12 +12,29 @@ using namespace theme;
 using sampler::StateOf;
 
 namespace {
-constexpr const char* kTabNames[BrowserState::kTabs] = {"ANALOG", "PLAITS", "DRUM", "DX7", "SAMPLER", "MINE"};
-constexpr int kTabH = 20, kRowsTop = kTop + 40;
+constexpr const char* kTabNames[] = {"ALL",   "KITS",    "PERC",  "BASS",  "SUB", "KEYS", "ORGAN",
+                                     "BELLS", "PLUCK",   "STRINGS", "BRASS", "VOICE", "PAD", "LEAD",
+                                     "STAB",  "CHIP",    "FX",    "START", "MINE", "BANKS", "FILES"};
+static_assert(sizeof kTabNames / sizeof kTabNames[0] == BrowserState::kTabs, "a name for each tab");
+constexpr EngineId kFilterEngines[BrowserState::kFilters] = {EngineId::Count, EngineId::Kit,    EngineId::Poly,
+                                                             EngineId::DaisyVa, EngineId::Plaits, EngineId::MsfaDx7};
+constexpr int kTabH = 19, kRowsTop = kTop + 22;
+constexpr int kTabsShown = 8, kTabsEdge = 12;  // the strip moves along, and its ends say that there is more
 static_assert(kRowsTop + kSoundRows * kRowH <= kBottom, "the list must end above the knobs");
 
 const BrowserState::Row* SelectedRow(const BrowserState& b) {
     return b.selectedRow >= 0 && b.selectedRow < b.rowCount ? &b.rows[b.selectedRow] : nullptr;
+}
+
+void DrawTabs(Framebuffer& fb, const BrowserState& b, Color accent) {
+    const int first = std::max(0, std::min(b.tab - kTabsShown / 2, BrowserState::kTabs - kTabsShown));
+    Segments(fb, {kList.x + kTabsEdge, kList.y, kList.w - 2 * kTabsEdge, kTabH}, kTabNames + first, kTabsShown, b.tab - first,
+             accent, b.filled >> first);
+    for (int row = 0; row < 7; ++row) {
+        const int w = row < 4 ? row + 1 : 7 - row, y = kList.y + kTabH / 2 - 3 + row;
+        if (first > 0) fb.Fill({kList.x + 6 - w, y, w, 1}, kDim);
+        if (first + kTabsShown < BrowserState::kTabs) fb.Fill({kList.x + kList.w - 6, y, w, 1}, kDim);
+    }
 }
 
 void DrawFile(Framebuffer& fb, const UiState& s) {
@@ -62,7 +80,8 @@ void DrawSound(Framebuffer& fb, const UiState& s) {
     fb.TextFit(kFontBody, kDetails.x, kDetails.y + 30, kDetails.w, b.about, kDim);
     for (int i = 0; i < 4; ++i) {
         if (!b.knobs[i][0]) continue;
-        const Rect card{i * kColumnW + 4, kDetails.y + 42, kColumnW - 8, 42};
+        constexpr int kStep = (kDetails.w + 8) / 4;
+        const Rect card{kDetails.x + i * kStep, kDetails.y + 42, kStep - 8, 42};
         fb.RoundFill(card, kRadius, kPanel);
         fb.TextFit(kFontSmall, card.x + 8, card.y + 16, card.w - 12, b.knobs[i], kDim);
         fb.TextFit(kFontBody, card.x + 8, card.y + 34, card.w - 12, b.values[i], kText);
@@ -78,6 +97,19 @@ void DrawSound(Framebuffer& fb, const UiState& s) {
 }
 }  // namespace
 
+const char* TabName(int tab) { return tab >= 0 && tab < BrowserState::kTabs ? kTabNames[tab] : ""; }
+
+int TabOfCategory(const char* category) {
+    for (int tab = BrowserState::Kits; tab <= BrowserState::Start; ++tab) {
+        const char *name = kTabNames[tab], *c = category;
+        while (*name && *c == *name - 'A' + 'a') ++name, ++c;
+        if (!*name && !*c) return tab;
+    }
+    return -1;
+}
+
+EngineId FilterEngine(int filter) { return kFilterEngines[filter > 0 && filter < BrowserState::kFilters ? filter : 0]; }
+
 Title TitleOf(const UiState& s, int screen) {
     const BrowserState& b = StateOf(s).browser;
     Title t;
@@ -89,7 +121,7 @@ Title TitleOf(const UiState& s, int screen) {
         return t;
     }
     std::snprintf(t.text, sizeof t.text, "CHOOSE A SOUND");
-    if (b.tab == BrowserState::Dx7 && b.bank[0])
+    if (b.tab == BrowserState::Banks)
         std::snprintf(t.detail, sizeof t.detail, "%s", b.bank);
     else if (b.tab == BrowserState::Files)
         std::snprintf(t.detail, sizeof t.detail, "%s", StateOf(s).folder);
@@ -102,8 +134,13 @@ Knob KnobOf(const UiState& s, int slot) {
     Knob k;
     switch (slot) {
         case kTab:
-            k = MakeKnob("ENGINE", float(b.tab) / float(BrowserState::kTabs - 1), BrowserState::kTabs);
-            std::snprintf(k.text, sizeof k.text, "%s", kTabNames[b.tab]);
+            k = MakeKnob("KIND", float(b.tab) / float(BrowserState::kTabs - 1), BrowserState::kTabs);
+            std::snprintf(k.text, sizeof k.text, "%s", TabName(b.tab));
+            break;
+        case kEngine:
+            if (!HasFilter(b.tab)) break;
+            k = MakeKnob("ENGINE", float(b.filter) / float(BrowserState::kFilters - 1), BrowserState::kFilters);
+            std::snprintf(k.text, sizeof k.text, "%s", b.filter ? EngineTitle(FilterEngine(b.filter)) : "ALL");
             break;
         case kEntry:
             k = MakeKnob(files ? "FILE" : "SOUND", b.count > 1 ? float(b.selected) / float(b.count - 1) : 0.0f);
@@ -135,9 +172,8 @@ void DrawList(Framebuffer& fb, const UiState& s, int) {
     const SamplerState& state = StateOf(s);
     const BrowserState& b = state.browser;
     fb.Fill(kList, kBlack);
-    Segments(fb, {kList.x, kList.y, kList.w, kTabH}, kTabNames, BrowserState::kTabs, b.tab, Accent(s));
+    DrawTabs(fb, b, Accent(s));
     const bool files = b.tab == BrowserState::Files;
-    Caption(fb, kList.x + 8, kList.y + 34, files ? "FILES" : "SOUNDS");
     if (b.rowCount > 0) {
         for (int i = 0; i < b.rowCount; ++i) {
             const BrowserState::Row& row = b.rows[i];
@@ -157,10 +193,16 @@ void DrawList(Framebuffer& fb, const UiState& s, int) {
         sampler::Empty(fb, area, "FOLDER NOT FOUND", state.folder);
     else if (files)
         sampler::Empty(fb, area, "NO WAV OR SF2 FILES", "Copy some into this folder.");
-    else if (b.tab == BrowserState::Mine)
-        sampler::Empty(fb, area, "NOTHING SAVED YET", "SAVE MINE keeps a sound here.");
-    else
+    else if (b.tab == BrowserState::Banks && b.count == 0)
+        sampler::Empty(fb, area, "NO DX7 BANKS", "Copy SYX files into the sample folder.");
+    else if (b.tab == BrowserState::Banks)
         sampler::Empty(fb, area, b.preview == BrowserState::Preview::Error ? b.message : "READING THE BANK");
+    else if (b.filter) {
+        char title[32];
+        std::snprintf(title, sizeof title, "%s HAS NONE HERE", EngineTitle(FilterEngine(b.filter)));
+        sampler::Empty(fb, area, title, "Turn KIND for the kinds it has.");
+    } else
+        sampler::Empty(fb, area, "NOTHING SAVED YET", "SAVE MINE keeps a sound here.");
 }
 
 void DrawDetails(Framebuffer& fb, const UiState& s, int) {

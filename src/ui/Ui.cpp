@@ -292,8 +292,9 @@ uint64_t BrowserListKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow);
-    if (b.rowCount == 0) k.Add(b.preview).Add(b.message);
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow)
+        .Add(b.filled);
+    if (b.rowCount == 0) k.Add(b.preview).Add(b.message).Add(b.filter).Add(b.count == 0);
     for (int i = 0; i < b.rowCount; ++i)
         k.Add(b.rows[i].name).Add(b.rows[i].bytes).Add(b.rows[i].note).Add(b.rows[i].mark);
     return k;
