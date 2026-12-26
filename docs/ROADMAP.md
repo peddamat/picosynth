@@ -15,25 +15,27 @@ Each task should keep all tests passing and add tests of its own.
 | 3b. Core MK3 ergonomics & full Web UI | Pad modes (`PAD`/`KEY`/`CHORD`/`STEP`), `FIXED VEL`, `SOLO`, left-column shortcuts, 4D encoder, LED report `0x80`, offline full-MK3 `WebUiHtml.h` | 3a | **Done** |
 | 3c. Live transport & Smart Strip | `RESTART`, `STOP`, `REC`, `ERASE`, `TAP`, `FOLLOW`, `TEMPO`/`SWING`/`VOLUME`, `NOTE REPEAT`, Smart Strip (`PITCH`/`MOD`/`PERFORM`/`NOTES`) | 3b | **Done** |
 | 3d. Pattern management & edit workflow | 4 pattern slots/track, 8 scenes, `SCENE`, `PATTERN`, `DUPLICATE`, `VARIATION`, `LOCK`, `EVENTS` (p-locks) | 3c | **Done** |
-| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Done.** `SAMPLING` not yet tried on the MK3 |
-| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done.** `MACRO` not yet tried on the board |
+| 4. Sampler | WAV slicing, 16-bit TinySoundFont, loader thread, `SAMPLER` view, `BROWSER`/`SAMPLING`/`FILE` | 3a | **Done**, tried by the owner |
+| 5. Mix and FX | Clouds, delay, limiter, `MIX / FX` view, `AUTO`, `MACRO`, `PERFORM` FX strip | 6a verified | **Done**, tried by the owner |
 | 6a. Minimal image (SPI NAND) | Stripped Buildroot + PREEMPT/UAC2/HIDRAW kernel, ~36-39 MB free RAM | Luckfox + RKDevTool | **Done** |
-| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **Written**, state in `IMAGE_PLAN.md`. To be flashed and tried by the owner |
+| 6b. Auto-boot groovebox image | Boots straight into `monad-pico`, `SETTINGS` (audio/MIDI/brightness/shutdown), final flash layout | 2b, 3a-3d, 4, 5 | **Written** and tried by the owner, state in `IMAGE_PLAN.md`. Results of "Before a release" (`image/README.md`) not recorded |
 | 7. Tracker synth engines | Tables and new engines (`TRACKER_ENGINES_PLAN.md`) | The owner's answer | Not started, plan proposed |
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
-| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
+| 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written and tried by the owner. CPU use still to be measured |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a to 10g and 10i done |
-| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done**, 11a to 11m of `UI_PLAN.md`, all merged. To be tried on the MK3 (section 5 there) |
+| 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done**, 11a to 11m of `UI_PLAN.md`, all merged and tried by the owner. Answers to section 5 there not recorded |
 
 ## What is next
 
+The owner has tried all current features (25 December 2026). What is left are measurements and answers that nobody has
+written down yet.
+
 1. **8d.** The songs are written. The owner has to listen and say what to change. The checksums of 8b still have to be timed on the Luckfox.
-2. **9**: the owner tries long notes and 64 steps on the Luckfox.
-3. **11 on the real MK3**: the owner tries the pages, buttons and lights, with the questions in section 5 of `docs/UI_PLAN.md`.
-   All tasks of that milestone are merged.
-4. **6b**: the owner reviews the decisions in section 9 of `docs/IMAGE_PLAN.md`, flashes an image and tries what section 8
-   lists as written.
-5. `SAMPLING` on the MK3: the owner records from the line input. What to look for is in `docs/HARDWARE.md`.
+2. **9**: measure the CPU use of 8 tracks of 64 steps on the Luckfox while turning knobs with `AUTO`.
+3. **11**: write down the owner's answers to the questions in section 5 of `docs/UI_PLAN.md`.
+4. **6b**: the owner reviews the decisions in section 9 of `docs/IMAGE_PLAN.md`. Record the results of "Before a release"
+   in `image/README.md`.
+5. `SAMPLING`: write down what the owner found with the line input. The questions are in `docs/HARDWARE.md`.
 
 ## Proposed next (25 December 2026, not yet approved)
 
@@ -95,7 +97,7 @@ The owner ran the guided test, `boardtest mk3` (PR #52), on his MK3. Its report 
 
 **Open:** short USB drops when the MK3 is moved, cause unknown (`docs/HARDWARE.md`; PR #62 takes it back by itself).
 Two pops were heard while playing, with no dropout counted. The questions in section 5 of `docs/UI_PLAN.md` that need
-the groovebox itself are still to be answered.
+the groovebox itself have no recorded answers yet.
 
 ## Milestone 3: Engines, sequencer and controls
 
@@ -155,8 +157,8 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 - **`Brain` / Conductor base state (OP-XY / LOOM-8):** global `root`, `scale`, and opt-in
   `followBrain` flag per track (drums opt out) plus chord strum / basic arpeggiator pairing with
   `KEYBOARD` and `CHORDS` modes. With `BRAIN` on, tracks that follow play their
-  patterns in the key, and `LEAD` moves them through its chords from the pads (`DECISIONS.md`). To be tried on the
-  board. The arpeggiator belongs to `NOTE REPEAT` and the strum to `CHORDS`, on the page of `SHIFT` + `NOTE REPEAT`.
+  patterns in the key, and `LEAD` moves them through its chords from the pads (`DECISIONS.md`). Tried by the
+  owner. The arpeggiator belongs to `NOTE REPEAT` and the strum to `CHORDS`, on the page of `SHIFT` + `NOTE REPEAT`.
 
 ### 3c. Live transport & Smart Strip (done)
 
@@ -241,7 +243,7 @@ Subscreen mockups live in `docs/design/mk3_subscreens.html`.
 5. **5e. `MACRO`:** **Done.** An overlay with 4 macro knobs. Each moves up to 4 knobs on any tracks, by a depth of
    -100 % to +100 %: the 8 knobs of the `SOUND` page, `LEVEL`, `PAN` and `SEND B`. `SHIFT` + `MACRO`, then turning
    knobs, adds them to the selected macro. `ERASE` + a knob in the overlay removes them. Projects store all of it.
-   Not yet tried on the board.
+   Tried by the owner.
 
 - **MK3 buttons (Mix & FX):** `MIXER`, `PERFORM` smart strip FX, `AUTO` (per-step automation), `MACRO`,
   Punch-in `Throws` (OP-XY / LOOM-8 momentary FX on pads/strip: beat stutter, filter sweep, octave
@@ -264,7 +266,7 @@ It was built before Milestone 3:
 Boots straight into `monad-pico`, with the final flash layout. What is on the USB-C port decides the mode: an MK3, or a
 computer that sees a network device and a sound card. See "What is on the USB-C port decides the mode" in `DECISIONS.md`.
 The tasks 6b-1 to 6b-11, their order and the open decisions are in `docs/IMAGE_PLAN.md`. **All of it is
-written and tested as far as that goes without the board. Nothing has run on it yet.** What to try is in "What is written"
+written, and the owner has tried it.** Results of the single checks are not recorded yet: they are in "What is written"
 there, and the whole list is "Before a release" in `image/README.md`.
 
 1. Try on the board whether the USB port changes its role while running. Done, it works with the MK3 and with a computer.
@@ -292,14 +294,14 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    project. Moved samples are found again, and replaced ones are reported. The lists include subfolders.
    Not yet timed on the board: `boardtest files`.
 3. **8c. Bundles:** **Done.** A project and its files in one folder, made with `BUNDLE` in the `FILE` screen and
-   opened from the project list. Not yet tried on the board.
+   opened from the project list. Tried by the owner.
 4. **8d. Demo songs:** **To be heard by the owner.** 18 bundles in `demos/` that together use every engine, Plaits model
    and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
    The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
    found and is not fixed yet. 6b-5 copies them to the card.
 5. **8e. Done** (25 December 2026): saved sounds (10i), pattern files with `SAVE FILE` and `LOAD FILE` on the
    `PATTERN` page, and `EXPORT` on the `FILE` page: `BUNDLE`, `MIDI` and `STEMS` (`PROJECT_FORMAT.md`, "Export").
-   **To be tried on the board:** how long stems take, and that the sound does not drop out meanwhile.
+   Tried by the owner. **To be recorded:** how long stems take, and whether the sound drops out meanwhile.
 
 ## Milestone 9: Longer patterns and notes (in progress, one PR per task)
 
@@ -308,7 +310,7 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
 1. **9a. Long notes:** **Done.** `NOTE`, knob 5 of the `SEQ` view, sets the length of the selected step's note from a
    sixteenth of a step to 64 steps. It took the place of `BPM`, which is on `TEMPO`. A line under the steps shows how
    long each note sounds. A note ends early when the track plays its next one, when its step is cleared or cut off,
-   and with a change of pattern. Not yet tried on the board.
+   and with a change of pattern. Tried by the owner.
 2. **9b. Pages:** **Done.** The screen and the pads show 16 steps at a time. The arrow buttons choose them, and so
    does selecting a step on another page. `FOLLOW` turns the page with the playhead until a page is chosen by hand.
    Tracks stay on the 4D encoder and the group buttons.
@@ -322,7 +324,7 @@ Planned in `docs/LONG_PATTERNS_PLAN.md`, approved on 24 December 2026.
 
 Plan, decisions, tasks 10a to 10i and mockups are in `docs/PRESETS.md`.
 
-## Milestone 11: Subscreens for the MK3 (done, to be tried on the MK3)
+## Milestone 11: Subscreens for the MK3 (done)
 
 Rules, decisions, tasks 11a to 11m and drawings are in `docs/UI_PLAN.md`.
 
