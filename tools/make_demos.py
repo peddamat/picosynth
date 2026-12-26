@@ -9,7 +9,7 @@ the demos into WAV files for listening.
 More songs are modules in tools/demo_songs: each imports what it needs from make_demos and has a function
 `song()` that returns a Song. NAME is the name of such a module, and then only those are written.
 """
-import importlib, math, os, pkgutil, random, shutil, struct, sys, zlib
+import importlib, math, os, pkgutil, random, re, shutil, struct, sys, zlib
 
 RATE = 48000
 
@@ -150,6 +150,25 @@ class Song:
         if file:
             self.files[file] = data
             self.body.append(f'file {number} path="{file}" mono=off bytes={len(data)} crc32={zlib.crc32(data):08x}')
+
+    def sound(self, number, name, mixer, engine=None, **params):
+        """A track with a factory sound. params change its knobs, and fxsend is 0 unless it is one of them."""
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "presets", "factory.sounds")) as f:
+            found = [m for m in (re.match(r'sound engine=(\w+) category=\w+ name="([^"]*)" ?(.*) about=', line) for line in f)
+                     if m and m[2] == name and engine in (None, m[1])]
+        assert len(found) == 1, f"{len(found)} sounds are called {name}"
+        engine, _, rest = found[0].groups()
+        fields = {k: v.strip('"') for k, v in re.findall(r'(\S+?)=("[^"]*"|\S+)', rest)}
+        path = fields.pop("file", None)
+        patch, trim = fields.pop(engine, None), fields.pop("trim", None)
+        mixer = {**mixer, **({"trim": trim} if trim else {}), "sound": f'"{name}"'}
+        self.track(number, engine, mixer, {**fields, "fxsend": 0, **params})
+        if patch:
+            self.body.append(f"patch {number} {engine}={patch}")
+        if path:  # the program has it, so the song only names it
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "presets", "samples", path.split("/", 1)[1]), "rb") as f:
+                data = f.read()
+            self.body.append(f'file {number} path="{path}" mono=off bytes={len(data)} crc32={zlib.crc32(data):08x}')
 
     def pattern(self, track, slot, steps, length=16):
         """steps: {step from 1: (note, velocity, more fields)}"""

@@ -49,7 +49,7 @@ All are declared in `cmake/deps.cmake`, pinned, and downloaded on the first conf
 
 A patch replaces text and then checks that the result is there. If not, configuring stops with `FATAL_ERROR`. Keep it
 that way for new patches, because one that silently does nothing is hard to find. Only MIT, BSD, zlib and
-Apache 2.0 code may be added.
+Apache 2.0 dependencies may be added. GPL code has a place of its own, see rule 6 in `AGENTS.md`.
 
 ## Tests
 

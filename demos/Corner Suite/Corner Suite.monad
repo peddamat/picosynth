@@ -1,0 +1,322 @@
+monad-project 2
+meta title="Corner Suite" author="picosynth"
+tempo bpm=140 swing=0
+key root=c scale=harmonic-minor
+fx clouds.mode=granular clouds.position=0.4 clouds.size=0.75 clouds.density=0.6 clouds.texture=0.8 clouds.pitch=0 clouds.feedback=0.3 clouds.reverb=0.75 clouds.level=0.6
+fx delay.time=1/8d delay.feedback=0.42 delay.tone=0.35 delay.width=1 delay.level=0.55 delay.toclouds=0.2
+fx pump.source=1 pump.release=0.4
+macro 1 value=0 cutoff=4:0.3 fxsend=6:0.3
+macro 2 value=0 sendb=6:0.4 level=3:-0.5
+song scene=1 quantize=bar chain=on muted=1,2,3,5,7
+scene 1 muted=1,2,3,5,7 bars=4 chain=on patterns=1,1,1,1,1,1,1,1
+scene 2 muted=1,2,5,7 bars=4 chain=on patterns=1,1,2,2,1,2,1,2
+scene 3 muted=5,7 bars=4 chain=on patterns=1,1,1,1,1,1,1,1
+scene 4 muted=5 bars=4 chain=on patterns=2,2,2,2,2,2,2,2
+scene 5 muted=none bars=4 chain=on patterns=1,2,3,1,1,1,1,1
+scene 6 muted=none bars=4 chain=on patterns=2,2,2,2,2,2,2,2
+scene 7 muted=1,2,6 bars=4 chain=on patterns=1,1,1,1,1,1,1,1
+scene 8 muted=none bars=4 chain=off patterns=1,1,1,1,1,1,1,1
+track 1 engine=kit pattern=1 level=0.95 trim=-6 sound="Trap Machine"
+param 1 fxsend=0
+patch 1 kit=358c6180ccc080800994808080bf6d003c8c7280b3b780000b8080b380c18d403ca0558080c28d000374a48080bb47504c906ab380e099010480a48080b580504e80618080d454000580a48080bdb9504d8061b380da99014a9c558080c9400031b0488080a7c0001b808b8080b560005590808080c1a6005a806a8080a2ac00
+pattern 1 1 length=32
+step 1 1 1 note=36 vel=120
+step 1 1 4 note=36 vel=84 cond=2:2
+step 1 1 9 note=39 vel=112
+step 1 1 11 note=36 vel=112
+step 1 1 14 note=36 vel=96
+step 1 1 20 note=36 vel=110
+step 1 1 25 note=39 vel=116
+step 1 1 27 note=36 vel=114
+pattern 1 2 length=32
+step 1 2 1 note=36 vel=122
+step 1 2 7 note=36 vel=100
+step 1 2 9 note=39 vel=112
+step 1 2 11 note=36 vel=112
+step 1 2 17 note=36 vel=118
+step 1 2 20 note=36 vel=96
+step 1 2 23 note=36 vel=104
+step 1 2 25 note=39 vel=116
+step 1 2 30 note=38 vel=84 ratchet=2
+step 1 2 32 note=38 vel=104 ratchet=3 cond=2:2
+track 2 engine=kit pattern=1 level=0.86 pan=0.56 sendb=0.06 trim=-6 sound="Trap Machine"
+param 2 fxsend=0
+patch 2 kit=358c6180ccc080800994808080bf6d003c8c7280b3b780000b8080b380c18d403ca0558080c28d000374a48080bb47504c906ab380e099010480a48080b580504e80618080d454000580a48080bdb9504d8061b380da99014a9c558080c9400031b0488080a7c0001b808b8080b560005590808080c1a6005a806a8080a2ac00
+pattern 2 1 length=32
+step 2 1 1 note=42 vel=92
+step 2 1 3 note=42 vel=60
+step 2 1 5 note=42 vel=74
+step 2 1 7 note=42 vel=76 ratchet=3
+step 2 1 9 note=42 vel=92
+step 2 1 11 note=42 vel=60
+step 2 1 13 note=42 vel=74
+step 2 1 15 note=42 vel=60
+step 2 1 17 note=42 vel=92
+step 2 1 19 note=42 vel=60
+step 2 1 21 note=42 vel=74
+step 2 1 23 note=42 vel=80 ratchet=2
+step 2 1 24 note=42 vel=66
+step 2 1 25 note=42 vel=92
+step 2 1 27 note=42 vel=60
+step 2 1 29 note=46 vel=70
+step 2 1 31 note=42 vel=86 ratchet=4 cond=2:2
+pattern 2 2 length=32
+step 2 2 1 note=42 vel=92
+step 2 2 3 note=42 vel=60
+step 2 2 4 note=42 vel=58
+step 2 2 5 note=42 vel=74
+step 2 2 6 note=42 vel=70 ratchet=2
+step 2 2 7 note=42 vel=60
+step 2 2 9 note=42 vel=92
+step 2 2 11 note=42 vel=60
+step 2 2 13 note=46 vel=72
+step 2 2 15 note=42 vel=84 ratchet=4
+step 2 2 17 note=42 vel=92
+step 2 2 19 note=42 vel=60
+step 2 2 21 note=42 vel=74
+step 2 2 22 note=42 vel=58
+step 2 2 23 note=42 vel=60
+step 2 2 25 note=42 vel=92
+step 2 2 27 note=42 vel=78 ratchet=3
+step 2 2 28 note=42 vel=70 ratchet=3
+step 2 2 29 note=42 vel=74
+step 2 2 31 note=42 vel=60
+step 2 2 32 note=46 vel=66 prob=60
+track 3 engine=poly pattern=1 level=0.96 sound="Long 808"
+param 3 blend=0 spread=0 attack=0 release=0.44 cutoff=0.56 reso=0 decay=0.76 envamt=0.3 envdecay=0.16 glide=0.44 vel=0.15 fxsend=0
+patch 3 poly=02030080800000000000000000000000662400007a00000000a857000000000000008080808059000000000000800042000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
+pattern 3 1 length=32
+step 3 1 1 note=36 vel=118 gate=9
+step 3 1 11 note=36 vel=104 gate=3
+step 3 1 14 note=39 vel=96 gate=3
+step 3 1 17 note=32 vel=116 gate=9
+step 3 1 27 note=32 vel=108 gate=4
+step 3 1 31 note=31 vel=100 gate=2
+pattern 3 2 length=32
+step 3 2 1 note=29 vel=118 gate=9
+step 3 2 11 note=29 vel=106 gate=4
+step 3 2 15 note=32 vel=98 gate=2
+step 3 2 17 note=31 vel=118 gate=10
+step 3 2 27 note=31 vel=104 gate=2
+step 3 2 29 note=35 vel=100 gate=2
+step 3 2 31 note=38 vel=104 gate=2
+pattern 3 3 length=32
+step 3 3 1 note=36 vel=118 gate=6
+step 3 3 7 note=48 vel=92 gate=4
+step 3 3 11 note=36 vel=108 gate=3
+step 3 3 14 note=39 vel=96 gate=3
+step 3 3 17 note=32 vel=116 gate=6
+step 3 3 23 note=44 vel=92 gate=4
+step 3 3 27 note=32 vel=108 gate=4
+step 3 3 31 note=31 vel=100 gate=2
+track 4 engine=poly pattern=1 level=0.62 pan=0.46 pump=0.35 trim=-0.5 sound="Black Car Strings"
+param 4 blend=0.5 spread=0.34 attack=0.66 release=0.66 cutoff=0.58 reso=0.04 decay=1 envamt=0.1 envdecay=0.8 glide=0 vel=0.12 fxsend=0.3
+patch 4 poly=0004048c8000000000000000002e0000cc000000008c000040800000bd4c2b000033808080807fcc03bf4c0000803800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
+pattern 4 1 length=32
+step 4 1 1 note=48 vel=96 gate=15
+step 4 1 2 note=55 vel=92 gate=14
+step 4 1 3 note=63 vel=88 gate=13
+step 4 1 17 note=44 vel=94 gate=15
+step 4 1 18 note=56 vel=90 gate=14
+step 4 1 19 note=60 vel=86 gate=13
+pattern 4 2 length=32
+step 4 2 1 note=41 vel=96 gate=15
+step 4 2 2 note=56 vel=92 gate=14
+step 4 2 3 note=60 vel=88 gate=13
+step 4 2 17 note=43 vel=98 gate=15
+step 4 2 18 note=55 vel=94 gate=14
+step 4 2 19 note=59 vel=90 gate=13
+track 5 engine=poly pattern=1 level=0.6 pan=0.54 sendb=0.12 trim=-3.5 sound="Boss Horns"
+param 5 blend=0.5 spread=0.3 attack=0.26 release=0.4 cutoff=0.44 reso=0.08 decay=0.74 envamt=0.4 envdecay=0.5 glide=0 vel=0.32 fxsend=0.22
+patch 5 poly=00040074800000000000000000000000cc0000006b66a66b7a7e730000000000003387808080a699015900df4c800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
+pattern 5 1 length=32
+step 5 1 1 note=48 vel=112 gate=3
+step 5 1 5 note=48 vel=84 gate=1
+step 5 1 7 note=51 vel=104 gate=3
+step 5 1 11 note=50 vel=100 gate=5
+step 5 1 17 note=44 vel=110 gate=3
+step 5 1 21 note=44 vel=84 gate=1
+step 5 1 23 note=48 vel=104 gate=3
+step 5 1 27 note=47 vel=102 gate=5
+pattern 5 2 length=32
+step 5 2 1 note=53 vel=112 gate=6
+step 5 2 9 note=51 vel=98 gate=3
+step 5 2 13 note=50 vel=96 gate=3
+step 5 2 17 note=43 vel=114 gate=9
+step 5 2 29 note=47 vel=96 gate=2
+step 5 2 31 note=50 vel=104 gate=2
+track 6 engine=poly pattern=1 level=0.56 pan=0.62 sendb=0.35 trim=-2 sound="Midnight Bells"
+param 6 blend=0 spread=0 attack=0 release=0.7 cutoff=0.66 reso=0.04 decay=0.8 envamt=0.24 envdecay=0.5 glide=0 vel=0.2 fxsend=0.2
+patch 6 poly=00030393d4000000000066384c000000cc000000006600001a8000000000000000338c8080808ccc0173330000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
+pattern 6 1 length=32
+step 6 1 1 note=67 vel=92 gate=3
+step 6 1 4 note=63 vel=72 gate=2
+step 6 1 7 note=60 vel=80 gate=3
+step 6 1 11 note=62 vel=76 gate=3
+step 6 1 15 note=63 vel=70 gate=2
+step 6 1 17 note=72 vel=94 gate=3
+step 6 1 20 note=68 vel=72 gate=2
+step 6 1 23 note=63 vel=80 gate=4
+step 6 1 29 note=67 vel=74 gate=3 cond=2:2
+pattern 6 2 length=32
+step 6 2 1 note=68 vel=92 gate=3
+step 6 2 4 note=65 vel=72 gate=2
+step 6 2 7 note=60 vel=80 gate=3
+step 6 2 13 note=72 vel=76 gate=2
+step 6 2 17 note=71 vel=94 gate=3
+step 6 2 20 note=67 vel=72 gate=2
+step 6 2 23 note=62 vel=82 gate=4
+step 6 2 27 note=65 vel=70 gate=2
+step 6 2 29 note=63 vel=72 gate=2
+step 6 2 31 note=62 vel=78 gate=2
+track 7 engine=poly pattern=1 level=0.42 pan=0.4 pump=0.3 trim=3 sound="Choir Aah"
+param 7 blend=0.5 spread=0.44 attack=0.58 release=0.6 cutoff=0.76 reso=0.02 decay=1 envamt=0 envdecay=0.5 glide=0 vel=0.1 fxsend=0.4
+patch 7 poly=0004018070004c000000000000000024d90000000066000040800000c259330000b28080808073e503993300eb803300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
+pattern 7 1 length=32
+step 7 1 1 note=67 vel=80 gate=15
+step 7 1 2 note=72 vel=76 gate=14
+step 7 1 17 note=68 vel=84 gate=15
+step 7 1 18 note=75 vel=80 gate=14
+pattern 7 2 length=32
+step 7 2 1 note=68 vel=82 gate=15
+step 7 2 2 note=77 vel=78 gate=14
+step 7 2 17 note=67 vel=88 gate=15
+step 7 2 18 note=74 vel=84 gate=14
+track 8 engine=poly pattern=1 level=0.52 pan=0.7 sendb=0.3 trim=5.5 sound="Penthouse Harp"
+param 8 blend=0.38 spread=0.06 attack=0 release=0.62 cutoff=0.52 reso=0.04 decay=0.7 envamt=0.3 envdecay=0.38 glide=0 vel=0.3 fxsend=0.3
+patch 8 poly=000206808000000000000000570000006638000000b200000080000000000000003380808080a6ff012e000000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f9b780504000000000000000000000000000000000000000
+pattern 8 1 length=32
+step 8 1 25 note=60 vel=70 gate=4
+step 8 1 26 note=63 vel=72 gate=4
+step 8 1 27 note=67 vel=76 gate=4
+step 8 1 28 note=72 vel=80 gate=4
+step 8 1 29 note=75 vel=84 gate=4
+step 8 1 30 note=79 vel=88 gate=3
+pattern 8 2 length=32
+step 8 2 25 note=83 vel=86 gate=3
+step 8 2 26 note=79 vel=82 gate=4
+step 8 2 27 note=74 vel=78 gate=4
+step 8 2 28 note=71 vel=74 gate=4
+step 8 2 29 note=67 vel=70 gate=4
+step 8 2 30 note=62 vel=66 gate=3
+step 3 1 2 active=off note=36 vel=92
+step 3 1 3 active=off note=36 vel=92
+step 3 1 4 active=off note=36 vel=92
+step 3 1 5 active=off note=36 vel=92
+step 3 1 6 active=off note=36 vel=92
+step 3 1 7 active=off note=36 vel=92
+step 3 1 8 active=off note=36 vel=92
+step 3 1 9 active=off note=36 vel=92
+step 3 1 10 active=off note=36 vel=92
+step 3 1 12 active=off note=36 vel=92
+step 3 1 13 active=off note=36 vel=92
+step 3 1 15 active=off note=39 vel=92
+step 3 1 16 active=off note=39 vel=92
+step 3 1 18 active=off note=32 vel=92
+step 3 1 19 active=off note=32 vel=92
+step 3 1 20 active=off note=32 vel=92
+step 3 1 21 active=off note=32 vel=92
+step 3 1 22 active=off note=32 vel=92
+step 3 1 23 active=off note=32 vel=92
+step 3 1 24 active=off note=32 vel=92
+step 3 1 25 active=off note=32 vel=92
+step 3 1 26 active=off note=32 vel=92
+step 3 1 28 active=off note=32 vel=92
+step 3 1 29 active=off note=32 vel=92
+step 3 1 30 active=off note=32 vel=92
+step 3 1 32 active=off note=31 vel=92
+step 3 2 2 active=off note=29 vel=92
+step 3 2 3 active=off note=29 vel=92
+step 3 2 4 active=off note=29 vel=92
+step 3 2 5 active=off note=29 vel=92
+step 3 2 6 active=off note=29 vel=92
+step 3 2 7 active=off note=29 vel=92
+step 3 2 8 active=off note=29 vel=92
+step 3 2 9 active=off note=29 vel=92
+step 3 2 10 active=off note=29 vel=92
+step 3 2 12 active=off note=29 vel=92
+step 3 2 13 active=off note=29 vel=92
+step 3 2 14 active=off note=29 vel=92
+step 3 2 16 active=off note=32 vel=92
+step 3 2 18 active=off note=31 vel=92
+step 3 2 19 active=off note=31 vel=92
+step 3 2 20 active=off note=31 vel=92
+step 3 2 21 active=off note=31 vel=92
+step 3 2 22 active=off note=31 vel=92
+step 3 2 23 active=off note=31 vel=92
+step 3 2 24 active=off note=31 vel=92
+step 3 2 25 active=off note=31 vel=92
+step 3 2 26 active=off note=31 vel=92
+step 3 2 28 active=off note=31 vel=92
+step 3 2 30 active=off note=35 vel=92
+step 3 2 32 active=off note=38 vel=92
+step 3 3 2 active=off note=36 vel=92
+step 3 3 3 active=off note=36 vel=92
+step 3 3 4 active=off note=36 vel=92
+step 3 3 5 active=off note=36 vel=92
+step 3 3 6 active=off note=36 vel=92
+step 3 3 8 active=off note=48 vel=92
+step 3 3 9 active=off note=48 vel=92
+step 3 3 10 active=off note=48 vel=92
+step 3 3 12 active=off note=36 vel=92
+step 3 3 13 active=off note=36 vel=92
+step 3 3 15 active=off note=39 vel=92
+step 3 3 16 active=off note=39 vel=92
+step 3 3 18 active=off note=32 vel=92
+step 3 3 19 active=off note=32 vel=92
+step 3 3 20 active=off note=32 vel=92
+step 3 3 21 active=off note=32 vel=92
+step 3 3 22 active=off note=32 vel=92
+step 3 3 24 active=off note=44 vel=92
+step 3 3 25 active=off note=44 vel=92
+step 3 3 26 active=off note=44 vel=92
+step 3 3 28 active=off note=32 vel=92
+step 3 3 29 active=off note=32 vel=92
+step 3 3 30 active=off note=32 vel=92
+step 3 3 32 active=off note=31 vel=92
+step 6 1 2 active=off note=67 vel=92
+step 6 1 3 active=off note=67 vel=92
+step 6 1 5 active=off note=63 vel=92
+step 6 1 6 active=off note=63 vel=92
+step 6 1 8 active=off note=60 vel=92
+step 6 1 9 active=off note=60 vel=92
+step 6 1 10 active=off note=60 vel=92
+step 6 1 12 active=off note=62 vel=92
+step 6 1 13 active=off note=62 vel=92
+step 6 1 14 active=off note=62 vel=92
+step 6 1 16 active=off note=63 vel=92
+step 6 1 18 active=off note=72 vel=92
+step 6 1 19 active=off note=72 vel=92
+step 6 1 21 active=off note=68 vel=92
+step 6 1 22 active=off note=68 vel=92
+step 6 1 24 active=off note=63 vel=92
+step 6 1 25 active=off note=63 vel=92
+step 6 1 26 active=off note=63 vel=92
+step 6 1 27 active=off note=63 vel=92
+step 6 1 28 active=off note=63 vel=92
+step 6 1 30 active=off note=67 vel=92
+step 6 1 31 active=off note=67 vel=92
+step 6 1 32 active=off note=67 vel=92
+step 6 2 2 active=off note=68 vel=92
+step 6 2 3 active=off note=68 vel=92
+step 6 2 5 active=off note=65 vel=92
+step 6 2 6 active=off note=65 vel=92
+step 6 2 8 active=off note=60 vel=92
+step 6 2 9 active=off note=60 vel=92
+step 6 2 10 active=off note=60 vel=92
+step 6 2 11 active=off note=60 vel=92
+step 6 2 12 active=off note=60 vel=92
+step 6 2 14 active=off note=72 vel=92
+step 6 2 15 active=off note=72 vel=92
+step 6 2 16 active=off note=72 vel=92
+step 6 2 18 active=off note=71 vel=92
+step 6 2 19 active=off note=71 vel=92
+step 6 2 21 active=off note=67 vel=92
+step 6 2 22 active=off note=67 vel=92
+step 6 2 24 active=off note=62 vel=92
+step 6 2 25 active=off note=62 vel=92
+step 6 2 26 active=off note=62 vel=92
+step 6 2 28 active=off note=65 vel=92
+step 6 2 30 active=off note=63 vel=92
+step 6 2 32 active=off note=62 vel=92
+end

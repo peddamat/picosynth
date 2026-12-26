@@ -58,7 +58,8 @@ uint8_t PadScaleNote(int pad0to15, int octave, uint8_t root, ScaleId scale);
 inline int StripZone(float pos, int count) { return std::min(count - 1, std::max(0, int(pos * 3.99f))); }
 int PadChordNotes(int pad0to15, int octave, uint8_t root, ScaleId scale, ChordType chord, uint8_t outNotes[4]);
 // What a pad plays, up to 4 notes. In PadMode::Step it plays none.
-int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4]);
+int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4],
+             EngineId engine = EngineId::DaisyVa);
 uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale);
 int ScaleSize(ScaleId scale);
 // Puts a note into the key and moves it by scale steps: up for the lower half of the degrees, down for the others, so

@@ -41,6 +41,14 @@ public:
     // envelope while keeping the SVF filter, mute, and FX send.
     virtual bool HasOwnEnvelope() const { return false; }
 
+    // True when the engine has a filter of its own, which follows the slots kCutoff and kReso and SetModOffset (what the
+    // Smart Strip adds to the cutoff, -1..1). TrackStrip then leaves the sound alone but for the mute.
+    virtual bool HasOwnFilter() const { return false; }
+    virtual void SetModOffset(float /*offset01*/) {}
+
+    // True when TrackStrip shall open its filter at each note, as the slots kEnvAmt, kEnvDecay and kVel say.
+    virtual bool WantsFilterEnvelope() const { return !HasOwnEnvelope(); }
+
     // Queried only when HasOwnEnvelope() is true. False lets AudioCore skip idle processing and
     // clear the active-voice indicator once the engine has fallen silent.
     virtual bool IsActive() const { return true; }
@@ -48,6 +56,15 @@ public:
     // True when the engine manages multiple simultaneous voices internally (skips mono NoteOff
     // fallback re-triggering in AudioCore).
     virtual bool IsPolyphonic() const { return false; }
+
+    // What the notes that sound now cost, as a part of the audio time on the board. AudioCore adds up all tracks, and
+    // ends the quietest notes that fade out already when it is too much. An estimate: it must not come from a clock, or
+    // a song would sound different each time.
+    virtual float Load() const { return 0.05f; }
+    // How loud the quietest note is that was let go and still sounds, 0..1. -1 if there is none, or if the engine cannot
+    // end it on its own.
+    virtual float QuietestTail() const { return -1.0f; }
+    virtual void EndQuietestTail() {}  // within 20 ms. From now on Load is without it
 };
 
 }  // namespace monad

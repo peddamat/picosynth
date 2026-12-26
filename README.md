@@ -83,6 +83,9 @@ On the controller and the web page, `SHIFT` + a pad does what is printed on the 
 functions. Lit pads do something now. Hold `SHIFT` for half a second on the controller or the web page, and the screens
 list what it does with the buttons and pads. What does nothing now is dim. The page goes when `SHIFT` is let go, or as
 soon as you use one of the functions.
+The factory sounds of `SAMPLER` and `SF2` have files, which are in `presets/samples`. Start the simulator from the main folder of
+the source, or say where they are with `--factory FOLDER`.
+
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
@@ -90,10 +93,9 @@ playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRE
 the mixer. `REC` starts at once, with the next sound, or at the next bar, and ends by itself after a number of bars if one
 is set. `KEEP` writes the take to `TAKES` in the sample folder and loads it on the chosen track, cut into slices if you
 like. `DISCARD` drops it. The simulator uses the default input of the computer.
-The sound page (`B`, on the controller `BROWSER` or `PLUG-IN`) works in every view. It has a tab for each of the
-four synth engines, with factory sounds, and a `SAMPLER` tab with WAV files and SoundFonts. DX7 voices from 32-voice
-`.syx` banks in the sample folder are on the `DX7` tab, below the factory voices. Turning to a sound puts it on the
-track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
+The sound page (`B`, on the controller `BROWSER` or `PLUG-IN`) works in every view. It has a tab for each kind of sound,
+such as `KITS`, `BASS`, `STRINGS` or `BELLS`, and `ENGINE` narrows them to one engine. `BANKS` has the voices of 32-voice DX7
+`.syx` banks in the sample folder, `FILES` the WAV files and SoundFonts. Turning to a sound puts it on the track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
 and so does leaving the page without keeping it. Files are played as a preview and loaded by `USE IT`. Left / Right
 changes the tab. `docs/PRESETS.md` has the rest.
 The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` does
@@ -257,7 +259,14 @@ and the Cortex-A7 does not have them. `docs/BUILD_AND_TEST.md` lists the patches
 
 ## Licences
 
-This project is MIT. DaisySP, Mutable Instruments' Plaits, Clouds and stmlib, TinySoundFont and PortAudio are MIT,
+The program as a whole is under the GNU General Public License, version 3 only (`LICENSE`), because the drums in
+`src/engine/gpl` are derived from Melodee by Ellic Studio and from 9W9 by athousanddetails, which are. The header of
+`src/engine/gpl/KitCircuits.h` says what comes from where. Every other file of this project is also available under the MIT
+licence (`LICENSE-MIT`): without that folder and the `KIT` engine, the program could be MIT again.
+
+The files in `presets/samples` are made from VSCO 2 Community Edition (CC0) and FluidR3 (MIT), as its `README.md` says.
+
+DaisySP, Mutable Instruments' Plaits, Clouds and stmlib, TinySoundFont and PortAudio are MIT,
 MSFA is Apache 2.0, TinyALSA is BSD and SDL2 is zlib. Barlow Semi Condensed (baked in as bitmaps) is under the SIL Open
 Font License in `third_party/`. DaisySP's separate LGPL part is not
 used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as

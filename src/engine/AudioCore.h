@@ -86,7 +86,8 @@ public:
     }
 
     // Input thread only. Constructs the selected shipping engine and queues a swap.
-    bool SwapEngine(int track, EngineId engine, const float params[kNumParams]);
+    // patch: the voice or kit it plays, if there is one and it is of this engine.
+    bool SwapEngine(int track, EngineId engine, const float params[kNumParams], const EnginePatch* patch = nullptr);
 
     // Input thread only. The preview is one extra voice for the browser, outside the 8 tracks: it has no
     // filter and does not show on the scope. EngineT needs its own envelope. Returns false until the
@@ -122,6 +123,9 @@ public:
 
     // Audio thread only. Interleaved stereo, any number of frames.
     void Process(float* stereo, size_t frames);
+
+    // Audio thread only, and for tests: what all notes together cost, after the limit. See VoiceEngine::Load.
+    float NotesLoad() const { return notesLoad_; }
 
     // Input thread safe: latest sequencer step index published by the audio thread.
     uint32_t SeqStep() const { return seqStep_.load(std::memory_order_acquire); }
@@ -177,6 +181,7 @@ private:
         uint8_t note = 45;
     };
 
+    float notesLoad_ = 0.0f;
     float vibratoPhase_ = 0.0f, vibratoNow_ = 0.0f;  // the same for all tracks. Now: in semitones
 
     static bool TrackActive(const Track& tr);
@@ -192,6 +197,7 @@ private:
     void ApplyLocks(int track, const StepLock* locks);
     void RestoreSlots(int track, uint16_t slots);
     void StepDucking();
+    void LimitNotes();
     void RenderEffects(float samplesPerStep);
 
     struct Preview {
