@@ -792,7 +792,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
         t.hasPatch = pick(2) != 0;
         if (t.hasPatch) {
             for (uint8_t& b : t.patch.bytes) b = uint8_t(pick(256));
-            if (pick(2)) t.patch.engine = EngineId::Kit;
+            if (const int other = pick(3)) t.patch.engine = other == 1 ? EngineId::Kit : EngineId::Poly;
         }
         LimitPatch(t.patch);
         t.activePattern = uint8_t(pick(kPatternSlots));

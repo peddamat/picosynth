@@ -41,6 +41,11 @@ public:
     // envelope while keeping the SVF filter, mute, and FX send.
     virtual bool HasOwnEnvelope() const { return false; }
 
+    // True when the engine has a filter of its own, which follows the slots kCutoff and kReso and SetModOffset (what the
+    // Smart Strip adds to the cutoff, -1..1). TrackStrip then leaves the sound alone but for the mute.
+    virtual bool HasOwnFilter() const { return false; }
+    virtual void SetModOffset(float /*offset01*/) {}
+
     // Queried only when HasOwnEnvelope() is true. False lets AudioCore skip idle processing and
     // clear the active-voice indicator once the engine has fallen silent.
     virtual bool IsActive() const { return true; }

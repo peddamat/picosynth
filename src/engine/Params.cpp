@@ -3,11 +3,13 @@
 #include <cmath>
 #include <cstdio>
 
+#include "engine/Poly.h"
+
 namespace monad {
 
 const char* EngineName(EngineId engine) {
     static const char* const names[kNumEngines] = {"DAISY VA", "PLAITS", "DAISY DRUM",
-                                                    "MSFA DX7", "SAMPLER", "SOUNDFONT", "KIT"};
+                                                    "MSFA DX7", "SAMPLER", "SOUNDFONT", "KIT", "POLY"};
     const int i = int(engine);
     return i >= 0 && i < kNumEngines ? names[i] : names[0];
 }
@@ -16,7 +18,7 @@ const char* EngineName(EngineId engine) {
 // in older songs, but KIT does everything it does.
 bool EngineAvailable(EngineId engine) {
     return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::MsfaDx7 ||
-           engine == EngineId::Kit;
+           engine == EngineId::Kit || engine == EngineId::Poly;
 }
 
 const char* ParamName(EngineId engine, int slot) {
@@ -33,6 +35,7 @@ const char* ParamName(EngineId engine, int slot) {
         {"START", "END", "SLICES", "PITCH"},
         {"BANK", "PRESET", "DETUNE", "STEREO"},
         {"TUNE", "LENGTH", "TONE", "PUNCH"},
+        {"BLEND", "SPREAD", "ATTACK", "RELEASE"},
     };
     const int e = int(engine);
     return engineNames[e >= 0 && e < kNumEngines ? e : 0][slot & 3];
@@ -246,6 +249,16 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
             std::snprintf(text, size, "%.1fdB", double(gain == 1.0f ? 0.0f : 20.0f * std::log10(gain)));
         return;
     }
+    if (engine == EngineId::Poly && (slot == 2 || slot == 3 || slot == kDecay || slot == kEnvDecay)) {
+        const float seconds = slot == 2 ? PolyAttackSeconds(v) : slot == 3 ? PolyReleaseSeconds(v) : PolyDecaySeconds(v);
+        if (slot == kDecay && DecayHolds(v))
+            std::snprintf(text, size, "HOLD");
+        else if (seconds < 1.0f)
+            std::snprintf(text, size, "%dms", int(seconds * 1000.0f + 0.5f));
+        else
+            std::snprintf(text, size, "%.1fs", double(seconds));
+        return;
+    }
     if (slot == kCutoff) {
         const float hz = CutoffHz(v);
         if (hz >= 1000.0f)
@@ -320,6 +333,10 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
 float DefaultParam(EngineId engine, int track, int slot) {
     if (engine == EngineId::Kit) {  // the middle leaves the kit as it was designed
         const float values[kNumParams] = {0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 0.0f, 0.55f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f};
+        return values[slot];
+    }
+    if (engine == EngineId::Poly) {
+        const float values[kNumParams] = {0.5f, 0.30f, 0.10f, 0.35f, 0.62f, 0.12f, 0.60f, 0.0f, 0.22f, 0.55f, 0.0f, 0.15f};
         return values[slot];
     }
     if (slot >= kEnvAmt) return slot == kEnvDecay ? kDefaultEnvDecay : 0.0f;

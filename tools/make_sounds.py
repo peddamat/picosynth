@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-from factory_sounds import kits
+from factory_sounds import kits, poly
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = -21.5  # loudest 400 ms, dB, the middle of the window of the test
@@ -216,6 +216,10 @@ def main():
     add("kit", "start", "Init", "", "An 808: kick on pad 1, snare on 3, hats on 7 and 11.")
     for name, about, pads in kits.KITS:
         add("kit", "kits", name, "", about, " kit=" + kits.pack(name, pads))
+
+    add("poly", "start", "Init", "", "Two saws and a chorus to start from.")
+    for name, category, about, turned, text in poly.SOUNDS:
+        add("poly", category, name, poly.knobs(name, turned), about, " poly=" + poly.pack(name, text))
 
     add("dx7", "start", "Init", " algo=5 ratio=0.5 index=0.5 feedback=6 cutoff=0.9 reso=0.1 decay=0.55",
         "The built-in electric piano.")

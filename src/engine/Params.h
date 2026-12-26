@@ -6,7 +6,7 @@
 
 namespace monad {
 
-enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Kit, Count };
+enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Kit, Poly, Count };
 constexpr int kNumEngines = int(EngineId::Count);
 
 // The last four are on the second knob page, of the engines that have one. They have no effect on the others.
@@ -18,7 +18,9 @@ constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && s
 
 const char* EngineName(EngineId engine);
 bool EngineAvailable(EngineId engine);
-constexpr bool HasSecondPage(EngineId engine) { return engine == EngineId::DaisyVa || engine == EngineId::Kit; }
+constexpr bool HasSecondPage(EngineId engine) {
+    return engine == EngineId::DaisyVa || engine == EngineId::Kit || engine == EngineId::Poly;
+}
 
 const char* ParamName(EngineId engine, int slot);
 void FormatParam(EngineId engine, int slot, float value01, char* text, size_t size);

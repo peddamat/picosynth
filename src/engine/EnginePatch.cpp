@@ -4,6 +4,7 @@
 
 #include "engine/Dx7Bank.h"
 #include "engine/Kit.h"
+#include "engine/Poly.h"
 
 namespace monad {
 
@@ -13,6 +14,7 @@ bool operator==(const EnginePatch& a, const EnginePatch& b) {
 
 void LimitPatch(EnginePatch& patch) {
     if (patch.engine == EngineId::Kit) LimitKit(patch);
+    else if (patch.engine == EngineId::Poly) LimitPoly(patch);
     else LimitDx7Patch(patch);
 }
 

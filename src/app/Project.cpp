@@ -27,12 +27,12 @@ constexpr int CountOf(const char* const (&)[N]) {
     return int(N);
 }
 
-constexpr const char* kEngines[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont", "kit"};
+constexpr const char* kEngines[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont", "kit", "poly"};
 constexpr const char* kEngineParams[][4] = {
     {"shape", "detune", "fold", "sub"},        {"model", "harmonics", "timbre", "morph"},
     {"tune", "length", "punch", "noise"},      {"algo", "ratio", "index", "feedback"},
     {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"},
-    {"tune", "length", "tone", "punch"}};
+    {"tune", "length", "tone", "punch"},       {"blend", "spread", "attack", "release"}};
 constexpr const char* kTrackParams[] = {"cutoff", "reso", "decay", "fxsend"};
 constexpr const char* kSecondParams[] = {"envamt", "envdecay", "glide", "vel"};
 constexpr const char* kKitLevels[] = {"kick", "snare", "hats", "perc"};

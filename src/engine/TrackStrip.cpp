@@ -93,6 +93,17 @@ void TrackStrip::JumpToTargets() {
 }
 
 void TrackStrip::Process(float* left, float* right, size_t frames) {
+    if (bypassFilter_) {  // such engines have their own envelope as well
+        const float to = muteGain_.Step(), step = (to - gain_) / float(frames);
+        cutoff_.Snap();
+        reso_.Snap();
+        for (size_t i = 0; i < frames; ++i) {
+            gain_ += step;
+            left[i] *= gain_;
+            if (right) right[i] *= gain_;
+        }
+        return;
+    }
     // The order matters: the SVF derives its damping limit from both values.
     const float reso = reso_.Step();
     filter_.SetRes(Resonance(reso));
