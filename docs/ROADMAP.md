@@ -49,7 +49,7 @@ Each task should keep all tests passing and add tests of its own.
 | 8 | Chords and melody in the sequencer | More than one note per step, writing the arpeggio into steps, recording chord changes for `BRAIN` | Desktop, needs a plan (project format) |
 | 9 | Computer round trip | MIDI import, whole bundles as one download, delete and rename in the files page | Desktop |
 | 10 | Updates without a PC | Update the program from a file on the card, keeping the previous one to fall back to | Board |
-| 11 | Fewer steps, no way to get lost | Engine popup, keys that fit the view, tap or hold, a start that sounds. L1 to L10 in `WORKFLOW_PLAN.md`, with ten questions | The owner's answers |
+| 11 | Fewer steps, no way to get lost | Engine popup, keys that fit the view, tap or hold, a start that sounds. L1 to L10 in `WORKFLOW_PLAN.md` | **Approved.** L1 comes first |
 
 ## Milestone 1: Desktop scaffold (done)
 

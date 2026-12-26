@@ -1,6 +1,6 @@
 # LEAN: fewer steps, no way to get lost
 
-Status: **proposed on 25 December 2026, waiting for the owner.** No code of the program is changed. Written against
+Status: **approved by the owner on 25 December 2026, with all ten recommendations of section 4.** Written against
 `c6fffb1`. The reasons are in [`WORKFLOWS.md`](WORKFLOWS.md): the 20 things people do, played on the program.
 
 **Proposal:** one rule for all buttons (*tap goes there, hold borrows*), one meaning for the 4D encoder (*turn moves,
@@ -129,11 +129,11 @@ Actions as counted in `WORKFLOWS.md`. The right column is a count on paper, not 
 | Save and go on | 3 | 2 |
 | Play the slices after `KEEP` | 4 | 1 |
 
-## 4. For the owner to decide
+## 4. Decided by the owner (25 December 2026)
 
-Every task assumes the recommendation. An answer like "all yes, but 7 no" is enough.
+He said yes to all ten.
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 |---|---|---|
 | 1 | Engine popup on the held 4D encoder, 0.35 s, and no more stepping through engines? | Yes |
 | 2 | `PLUG-IN` opens the popup, `BROWSER` the sounds by kind? This replaces decision 8 of `UI_PLAN.md` (one page for both) | Yes. They answer two different questions |

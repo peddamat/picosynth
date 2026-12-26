@@ -18,7 +18,7 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |
 | `docs/UI_PLAN.md` | Before any UI work. Rules for pages, buttons and lights, and the tasks of Milestone 11 |
-| `docs/WORKFLOWS.md` | Before changing what a button or page does. The 20 things users do, step by step, and what is in their way. The plan for it, `docs/WORKFLOW_PLAN.md`, waits for the owner |
+| `docs/WORKFLOWS.md` | Before changing what a button or page does. The 20 things users do, step by step, and what is in their way. The plan for it, `docs/WORKFLOW_PLAN.md`, is approved |
 | `boardtest/README.md` | Before changing the board test. The owner runs it himself |
 | `docs/UI_TESTING.md` | Before reviewing or testing the UI. How to see and drive it on the board |
 | `docs/PARALLEL_AGENTS.md` | Before starting agents, or when you are one of several |
