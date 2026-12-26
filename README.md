@@ -57,7 +57,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Ctrl`+`C`, `Ctrl`+`V` | Copy the pattern, and paste it into any track. On the step page: the step |
 | `Ctrl`+arrow keys | Left / Right: move the pattern by a step. Up / Down: move its notes by a semitone, with `Shift` by an octave |
 | `Ctrl`+`Delete` | Clear the notes of the pattern, with `Shift` the knobs locked to its steps |
-| Click a step in `SEQ` | Switch it on or off (left screen) |
+| Click a step in `SEQ` | Switch it on or off (left screen). A new one gets the note that was played last on the track |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |

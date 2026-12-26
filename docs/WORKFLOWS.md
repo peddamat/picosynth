@@ -15,7 +15,8 @@ The parts are there. All 20 goals can be reached, and the pages that show *while
 `DUPLICATE`, `ERASE`) are the best of the interface: they explain themselves and cannot get you lost. Five things stand in
 the way of the rest:
 
-1. **The first beat is the longest path of all**, because every new step is a kick.
+1. **The first beat is the longest path of all**, because every new step was a kick. L2 has ended that, but one still
+   goes from the steps to the pads and back for each drum (L5).
 2. **Buttons that should only change the pads also open a page.** `KEYBOARD` has to be pressed twice, every time.
 3. **The same control does unlike things.** A push of the 4D encoder takes a sound, writes a step, loads a file or
    replaces the engine, depending on the page. The last one surprises and cannot be undone.
@@ -31,7 +32,7 @@ the way of the rest:
 |---|---|---|---|
 | 1 | Start a new song, or go on with one | **FILE**, `NEW`, **FILE**, then a sound for every track. The last song is open again after switching on | 3, and 4 to 5 per track |
 | 2 | Find a sound | **BROWSER**, 4D encoder, push, **BROWSER**. Knob 1 for another engine | 4 or 5 |
-| 3 | Make a drum beat | **STEP** and pads for kicks. **EVENTS**, 4D encoder, pad for each other drum. Or **REC** and play | 17 for 3 kicks, 2 snares, 3 hats |
+| 3 | Make a drum beat | **STEP** and pads for kicks. For each other drum **PAD MODE**, its pad, **STEP**, pads. Or **REC** and play | 15 for 3 kicks, 2 snares, 3 hats (17 before L2) |
 | 4 | Play a part in key and record it | **KEYBOARD** twice, **REC**, play, **REC** | 4 and the notes |
 | 5 | Chords and a progression | **CHORDS** twice and play. Recorded only with a sound that is a chord itself, such as `Wide Chord` | 2 and the pads |
 | 6 | Tempo and swing | **TEMPO**, 4D encoder, **SWING**, 4D encoder, **SWING** | 5 |
@@ -42,9 +43,9 @@ the way of the rest:
    that basses are in three of them (L8). "I want the DX7" is the other: a popup with six tiles, as the owner proposed (L4).
    Hearing sounds before taking them works very well. `SAMPLER` and `SF2` cannot be chosen before a file is loaded, and
    nothing says so.
-3. **Beat.** Three ways are right, since people differ: writing steps, playing, and `EUCLID`. Writing is the weak one. The
-   last pad you hit should be what new steps get (L2). Then a beat is: hit the snare, hold **STEP**, hit 5 and 13. Several
-   drums on one step need task 2 of `FEEL_PLAN.md`.
+3. **Beat.** Three ways are right, since people differ: writing steps, playing, and `EUCLID`. Since L2, new
+   steps get what you hit last. With L5 a beat is: hit the snare, hold **STEP**, hit 5 and 13. Several drums on one step
+   need task 2 of `FEEL_PLAN.md`.
 4. **Part in key.** One way, and good. The second press of **KEYBOARD** goes (L5). On `SOUND`, nothing shows what was
    recorded. The page for that is task 6 of `FEEL_PLAN.md`.
 5. **Chords.** Good by hand. `REC` keeps only the first note of a chord, silently. Task 4 of `FEEL_PLAN.md` fixes it.
@@ -130,7 +131,7 @@ What people do after each other, and what is in the way:
 | Screen | Choices offered | Verdict |
 |---|---|---|
 | `SOUND` | 8 knobs, `PLAY` `ENGINE` `MUTE` | The tabs look as if one could choose them. Keys to be replaced (L3) |
-| `SEQ` | 8 knobs, all tracks, the circle | Good overview. It should say what a new step will be (L2) |
+| `SEQ` | 8 knobs, all tracks, the circle | Good overview. Since L2 the title says what a new step will be |
 | `SAMPLER` | Sample, file list | The list is also in the sound page. Keep both: here one sees the wave. Key `RECORD` instead of `ENGINE` (L3) |
 | `MIX / FX` | Track strip, five effect pages | Good. Pages on keys (L3) |
 | Sounds (**BROWSER**, **PLUG-IN**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right fit since L1 |

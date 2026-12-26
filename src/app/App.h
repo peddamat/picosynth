@@ -112,6 +112,7 @@ private:
         std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<uint16_t> newNote[kNumTracks];  // see SetNewNote
         std::atomic<int> seqPage{0};
         std::atomic<uint8_t> padMode{0};
         std::atomic<uint8_t> overlay{0};
@@ -276,6 +277,11 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    // The note that new steps of a track get: the last one played there. -1: none yet, so steps get what they held.
+    static constexpr uint16_t kNoNewNote = 0xFFFF, kOnDrums = 0x80;
+    int NewNote(int track) const;
+    void SetNewNote(int track, int note);
+    void NewStepsTakeNote(int track, const SeqTrackPattern& before);
     SeqStep& SelectedStep(int track);
     void StepPadDown(int pad);
     void StepPadUp(int pad);
@@ -669,6 +675,10 @@ private:
     int pageTrack_ = 0;  // the track that seqPage was last shown for
     float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
+    // What the track had when EUCLID or ROTATE began to turn, so that turning back brings all of its notes back.
+    SeqTrackPattern beforeEuclid_;
+    int euclidTrack_ = -1;
+    uint32_t euclidRevision_ = 0;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad

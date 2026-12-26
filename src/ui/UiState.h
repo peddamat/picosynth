@@ -125,6 +125,7 @@ struct UiState {
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;
+    int newNote = -1;  // that a new step of the track gets. -1: the one it holds
     int seqPage = 0;  // the 16 steps that the step grid, the matrix and the pads show
     bool rec = false;
     bool follow = true;
