@@ -149,7 +149,7 @@ message stays on its screens after `poweroff`.
 ## 6. Demo songs and presets
 
 - **Presets need nothing.** The factory sounds are built into the program (`cmake/embed_text.cmake`).
-- **Demos** (18 bundles, 11 MB) go to `/usr/share/picosynth/demos` in the image.
+- **Demos** (20 bundles, 11 MB) go to `/usr/share/picosynth/demos` in the image.
 - At the start, bundles that are missing are copied to `BUNDLES` on the card, into a hidden folder that is renamed when
   complete. A marker file on the card lists what was copied once, so a deleted demo stays deleted and a new image adds
   only new ones. A folder that exists is never touched.

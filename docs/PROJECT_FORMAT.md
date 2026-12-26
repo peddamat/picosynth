@@ -85,7 +85,7 @@ end
 ```
 
 `pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64. `patch 1 dx7=...` holds the 128
-bytes of a DX7 voice. `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
+bytes of a DX7 voice, and with `daisy=`, `plaits=`, `kit=` or `poly=` those of a patch of that engine (`AUDIO_ENGINE.md`). `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
 off. `order=`, `octaves=`, `hold=`, `strum=` (ms) and `strumorder=` on the `repeat` record are the arpeggio and
 the strum, each written only if it is not the default. `trick=` on a `step` is `octave`, `inkey`, `loudness`, `skipnext`,
 `tostart` or `turnback`. `lane length=16 solo=1 drums=1,2` and
@@ -145,8 +145,8 @@ end
 ```
 
 The knobs have the names and choices of `param`. `engine` and `name` are required, a name has up to 23 bytes, and a
-knob that is absent has its default (of track 1). `dx7=` holds a voice as in `patch`, and `algo` and `feedback` then
-follow the voice unless they are given. `fxsend` is not part of a sound. The rules above hold here too: a sound of an
+knob that is absent has its default (of track 1). `dx7=`, `daisy=`, `plaits=`, `kit=` and `poly=` hold what `patch` holds. With `dx7=`, `algo` and `feedback`
+follow the voice unless they are given. `category` is the tab of the sound page, in small letters. `fxsend` is not part of a sound. The rules above hold here too: a sound of an
 unknown engine is left out, unknown fields are reported, and damage refuses the file.
 
 ### Files on the card

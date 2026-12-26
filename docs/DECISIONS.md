@@ -859,3 +859,24 @@ Decided overnight on 25 December 2026, approved by the owner the same day.
 - **No list to load patterns from:** `LOAD FILE` steps through them, which needed no new page.
 - **Stems are rendered on the device,** by a second `AudioCore` on a thread of its own with the loader's low priority.
   It is written to the card while it renders, so a long song needs no more RAM than a short one.
+
+## Sound library (Milestone 12)
+
+26 December 2026. The owner asked for world-class sounds for every engine, found by kind and by engine, for drum kits that
+are not five sounds in many copies, and allowed GPL code. The rest was decided while building and waits for him.
+
+- **The program becomes GPL-3.0-only, its own files stay MIT.** The 808 is derived from Melodee, the 909 from 9W9, and both
+  are GPL-3.0-only. All of that is in `src/engine/gpl`, so the step can be taken back by leaving out one folder and `KIT`.
+- **The hats and cymbals of the 909 are computed.** ER-99, 9W9 and LOOM-8 play recordings of a real machine there. Nobody
+  could say who owns them.
+- **No banks of Yamaha, Casio or Sequential,** although Melodee ships some: there is no licence for them.
+- **`KIT` replaces `DAISY DRUM`,** which one kick, one snare and one hat could not make forty kits of. The old engine stays
+  for songs that use it.
+- **A patch instead of more knobs.** Eight knobs and a second page are what a hand can use while playing. The other 128 bytes
+  are the business of whoever designs a sound.
+- **`DAISY VA` and `PLAITS` without a patch sound exactly as before,** so no song changes.
+- **The kits are balanced by ear-weighted loudness** (ITU-R BS.1770, loudest 100 ms). Set by peak level, some hats were 30 dB
+  behind the kick.
+- **Kinds first, engine second.** Sixteen kinds, as the controller has sixteen pads. The tabs scroll, because 21 names do
+  not fit.
+- **The 24 bare models of `PLAITS` are no longer in the list.** The `MODEL` knob has them, and `START` has a plain sound.

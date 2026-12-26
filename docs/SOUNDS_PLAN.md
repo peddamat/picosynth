@@ -1,6 +1,6 @@
 # Sound library: 40 sounds per engine, found by kind
 
-Status: **in progress**, 25 December 2026. The owner asked for it: *think big, we can pull things back later*. Everything
+Status: **in progress**, 26 December 2026. The owner asked for it: *think big, we can pull things back later*. Everything
 is on the branch `sound-library`. It replaces task 10h of [`PRESETS.md`](PRESETS.md) and does L8 of `WORKFLOW_PLAN.md`
 ([PR 107](https://github.com/peddamat/picosynth/pull/107)).
 
@@ -21,18 +21,30 @@ found that they "all sound somewhat the same". So the engines come first.
 
 ## What gets built
 
-| Task | What |
-|---|---|
-| **S1. Format** | A sound can carry 128 bytes of its own on every engine that needs it, as DX7 voices do. A **shape** for all engines: attack, filter type, drive, crush, width, and an LFO. All off by default, so existing songs do not change |
-| **S2. `KIT`** | A new drum engine: 16 pads, each with its own model, tuning, decay, tone, level, pan and choke group. 808 and 909 kicks and snares, claps, rims, cowbells, toms, congas, shakers, cymbals, snaps, FM and modelled percussion. The same drum is on the same pad in every kit |
-| **S3. `POLY`** | A new six-note analog synth: two oscillators with interval, sync and cross modulation, up to seven saws, noise, four filters, full envelopes, pitch envelope, LFO and drift. For strings, brass, pads and long 808s that drop |
-| **S4. `PLAITS`** | A second page of knobs: the second output, and the note's envelope on `TIMBRE` and `MORPH` |
-| **S5. Sounds** | 40 for each of `DAISY VA`, `POLY`, `PLAITS`, `DX7` and `KIT`. `DX7` gets eight voices |
-| **S6. Browser** | Kinds first, the engine as a filter |
-| **S7. Checks** | A test that no two sounds of an engine are alike. A page to listen to all of them and to say keep or drop |
-| **S8. `SAMPLER` and `SF2`** | 40 each. Needs sample files, see the questions |
+| Task | What | State |
+|---|---|---|
+| **S1. Format** | A sound carries 128 bytes of its own on every engine that needs it, as DX7 voices do | **Done** |
+| **S2. `KIT`** | A new drum engine: 16 pads, each with its own model, tuning, length, tone, punch, level, pan, drive and choke group. The same drum is on the same pad in every kit | **Done**, 41 kits |
+| **S3. `POLY`** | A new analog and wavetable synth with eight notes: two oscillators with interval, sync, FM and ring, up to eight saws each, noise, full envelopes, LFO, bodies and vowels, an effect | **Done**, 52 sounds |
+| **S4. Patches** | `DAISY VA` and `PLAITS` get an envelope, filter types, an LFO, pitch and knob envelopes and an effect. `PLAITS` gets its second output and `GLIDE` | **Done** |
+| **S5. Sounds** | 40 for each of `DAISY VA`, `PLAITS` and `DX7`. `DX7` gets eight notes | **Done**, 42, 41 and 41 |
+| **S6. Browser** | Kinds first, the engine as a filter | **Done** |
+| **S7. Checks** | A test that no two sounds of an engine are alike. A page to listen to all of them and to say keep or drop | Page done, test open |
+| **S8. `SAMPLER` and `SF2`** | 40 each. Needs sample files | Waits for the owner |
 
 `DAISY DRUM` stays for songs that use it, but is no longer offered.
+
+### Really different, by the same measure
+
+| Engine | Before | Now |
+|---|---|---|
+| Drums | 10 of 16 | 38 of 42 |
+| `POLY` | - | 45 of 53 |
+| `DAISY VA` | 11 of 16 | 36 of 43 |
+| `PLAITS` | 29 of 40 | 40 of 42 |
+| `DX7` | 10 of 16 | 40 of 42 |
+
+The synths are compared by one held C3 and the kits by a kick, a snare and a hat. The count includes the plain `Init`.
 
 ## The kinds
 
@@ -56,8 +68,9 @@ sounds are in the kinds above with everything else, and together they are a read
 - **Each one has a gesture of its own**, which its `about` line names. If the line could belong to two sounds, one goes.
 - **Bread and butter first.** Each kind starts with the ones that people look for by habit.
 - **No loudness tricks.** Trims come from measurement, as before.
-- **Nothing copied.** Melodee is GPL-3 and LOOM-8 is MPL-2.0. Only their documentation was read, for how they sort and check
-  sounds. No code and no preset data comes from either. Factory banks of Yamaha, Casio or Sequential are left out too.
+- **Say where things come from.** The owner allowed GPL code. `src/engine/gpl/KitCircuits.h` names the source of every
+  drum circuit. No sample or preset data was taken from anywhere. Factory banks of Yamaha, Casio or Sequential are left
+  out, because we have no licence for them.
 
 ## Limits
 

@@ -31,7 +31,7 @@ trying sounds does not upset them.
 
 ## The sound page
 
-One page, opened by `BROWSER` and by `PLUG-IN`, on the tab of the track's engine. The left hand is on the 4D encoder and
+One page, opened by `BROWSER` and by `PLUG-IN`, on the sound that the track has. The left hand is on the 4D encoder and
 the right hand stays on the pads.
 
 ```mermaid
@@ -54,16 +54,17 @@ flowchart LR
 | `UNDO` | The sound the track had when the page opened, also after `USE IT` |
 | `DONE`, or leaving in any other way | Closes. A sound that was not kept goes back: engine, knobs, DX7 voice and macro rest positions |
 | `SHIFT` + `FILE` while auditioning | The old sound comes back first, so a project never stores an audition |
-| Knob `ENGINE` | The tabs: `ANALOG`, `PLAITS`, `DRUM`, `DX7`, `SAMPLER`, `MINE` |
+| Knob `KIND`, or 4D encoder to the sides | The tabs: `ALL`, sixteen kinds from `KITS` to `FX`, `START` (a plain sound of each engine), `MINE`, `BANKS`, `FILES` |
+| Knob `ENGINE` | `ALL`, or only the sounds of one engine. Kinds that it does not have are dim, and `KIND` skips them |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
 | Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |
 | `SAVE MINE` | Keeps the sound of the track (also what was only tried out) and asks for its name. It is then on `MINE` |
 | `SHIFT` + `FAVOURITE` | Puts a factory sound on `MINE` too, or takes it off |
 | `SHIFT` + `DELETE`, twice | On `MINE`, deletes a saved sound. Tracks that have it keep their knobs |
 
-- **The lists.** Each synth tab lists its sounds. `PLAITS` lists our sounds first and the 24 models below them, each
-  model a sound with default knobs. `DX7` lists our voices, then the voices of the `.syx` banks under the bank's name.
-- **Files.** The `SAMPLER` tab lists WAV and SF2 files and behaves as `BROWSER` does today: the preview does not touch
+- **The lists.** A kind lists the factory sounds of all engines and the saved ones that were made from such a sound, with
+  the engine on the right. `BANKS` lists the voices of the `.syx` banks, with the name of the bank in the title.
+- **Files.** The `FILES` tab lists WAV and SF2 files and behaves as `BROWSER` does today: the preview does not touch
   the track, and `USE IT` loads. There the right-hand knobs are `LOAD AS` (stereo or mono) and the preview `LEVEL`.
 - **The right screen** says what the highlighted entry is, in words, and what its four knobs are or do.
 - **Lights.** `USE IT` blinks on the beat while a sound is not kept, as the rule for "waits for a second press" says.

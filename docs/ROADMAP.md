@@ -23,6 +23,7 @@ Each task should keep all tests passing and add tests of its own.
 | 8. Project format 2 and demo songs | Named-field project files, checksummed samples, save history, bundles, demo songs | Desktop; Luckfox for checksum time | **In progress.** 8a to 8c done, 8d waits for the owner to listen |
 | 9. Longer patterns and notes | More than 16 steps per pattern, notes longer than one step | 8a | **In progress.** All parts written, to be tried on the board |
 | 10. Sound presets | Factory sounds for the four synth engines, chosen and auditioned in `BROWSER` | 8a; the owner's ears | Approved, tasks in `PRESETS.md`. 10a to 10g and 10i done |
+| 12. Sound library | `KIT` and `POLY`, patches for all synths, 40 sounds and more for each engine, chosen by kind | The owner's ears; CPU on the board | **In progress**, `SOUNDS_PLAN.md` |
 | 11. Subscreens for the MK3 | Pages, buttons and lights for all common workflows | Redesign PR | **Done**, 11a to 11m of `UI_PLAN.md`, all merged. To be tried on the MK3 (section 5 there) |
 
 ## What is next
@@ -45,7 +46,7 @@ Each task should keep all tests passing and add tests of its own.
 | 4 | Loudness matching | The same level across engines, Plaits models and factory sounds, checked by a test | The owner's ears |
 | 5 | Recording workflow | Input monitoring, count-in and click, names for takes, resampling a track with its effects | 4 tried on the MK3 first |
 | 6 | CPU meter and overload guard | Audio load on the screen, and a defined behaviour (voice or effect limit) before the output drops out | Board |
-| 7 | Sound library | Search or categories, rename and reorder saved sounds, browsing a whole DX7 bank | Desktop |
+| 7 | Sound library | Rename and reorder saved sounds. The categories are Milestone 12 | Desktop |
 | 8 | Chords and melody in the sequencer | More than one note per step, writing the arpeggio into steps, recording chord changes for `BRAIN` | Desktop, needs a plan (project format) |
 | 9 | Computer round trip | MIDI import, whole bundles as one download, delete and rename in the files page | Desktop |
 | 10 | Updates without a PC | Update the program from a file on the card, keeping the previous one to fall back to | Board |
@@ -293,7 +294,7 @@ Planned in `docs/PROJECT_FORMAT.md`, approved on 23 December 2026.
    Not yet timed on the board: `boardtest files`.
 3. **8c. Bundles:** **Done.** A project and its files in one folder, made with `BUNDLE` in the `FILE` screen and
    opened from the project list. Not yet tried on the board.
-4. **8d. Demo songs:** **To be heard by the owner.** 18 bundles in `demos/` that together use every engine, Plaits model
+4. **8d. Demo songs:** **To be heard by the owner.** 20 bundles in `demos/` that together use every engine, Plaits model
    and most of what a project holds (`DEMOS.md`), and `demo_test`, which checks all of them and renders three in CI.
    The first ones showed that a song chain skipped scenes 5 to 8, which is fixed. `DEMOS.md` lists what the later ones
    found and is not fixed yet. 6b-5 copies them to the card.

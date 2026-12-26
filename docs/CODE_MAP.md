@@ -29,6 +29,8 @@ Never read these from top to bottom.
 | A new control on the controller | Also `src/hal/linux/Mk3Protocol.cpp`, `WebUiHtml.h`, `WebMk3.cpp`, `src/hal/desktop/SdlMk3.cpp` |
 | A knob or its range | `src/engine/Params.cpp` (rule 3), then the engine |
 | An engine | `src/engine/VoiceEngine.h`, `Params.cpp`, `AudioCore.h` (engine storage), `DSP_SOURCES` in `CMakeLists.txt` |
+| A factory sound | `tools/factory_sounds`, then `python3 tools/make_sounds.py`, build, and level it: `audio_test sounds FOLDER ENGINE > FILE` and `make_sounds.py --levels FILE`, twice. Test: `TestFactorySounds` in `audio_test` |
+| A kind of sound | `BrowserState::Tab`, `kTabNames` in `src/ui/BrowserView.cpp` |
 | Something saved with a project | `ProjectData` in `src/app/Project.h`, `Project.cpp`, `App::CollectProject` and `ApplyProject`, a file in `tests/projects`, `docs/PROJECT_FORMAT.md` |
 | Input to audio | `AudioEvent` in `src/core/Events.h`, `AudioCore`. Send it in `TestNoHeap` in `audio_test` |
 
