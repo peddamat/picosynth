@@ -66,6 +66,9 @@ struct Knob {
 Knob MakeKnob(const char* name, float value, int steps = 0, bool bipolar = false);
 void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob);
 
+bool AboutProjects(Overlay page);  // these pages are not about a track, and say themselves how saving went
+bool ShowsNotice(const UiState& s);  // in the left title
+
 // What a title says. Everything else in the title bar comes from the state and is the same on every page.
 struct Title {
     char text[64] = {};

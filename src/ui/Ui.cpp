@@ -1,5 +1,6 @@
 #include "ui/Ui.h"
 
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 
@@ -66,13 +67,28 @@ struct Widget {
 using TitleFn = theme::Title (*)(const UiState&, int screen);
 using KnobFn = theme::Knob (*)(const UiState&, int slot);
 
+theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
+    if (screen != 0 || !theme::ShowsNotice(s)) return t;
+    t.color = s.notice == Notice::Saved ? theme::kPlay : theme::kNotice;
+    if (s.notice == Notice::Saving) {
+        std::snprintf(t.detail, sizeof t.detail, "Saving");
+    } else if (s.notice == Notice::Saved) {
+        const char* const name = sampler::StateOf(s).project.name;
+        const char* const end = std::strrchr(name, '.');
+        std::snprintf(t.detail, sizeof t.detail, "Saved: %.*s", end ? int(end - name) : int(std::strlen(name)), name);
+    } else {
+        std::snprintf(t.detail, sizeof t.detail, "shares its patterns with scene %d", s.noticeScene + 1);
+    }
+    return t;
+}
+
 template <TitleFn Of>
 void DrawTitle(Framebuffer& fb, const UiState& s, int screen) {
-    theme::DrawTitle(fb, s, screen, Of(s, screen));
+    theme::DrawTitle(fb, s, screen, WithNotice(s, screen, Of(s, screen)));
 }
 template <TitleFn Of>
 uint64_t TitleKey(const UiState& s, int screen) {
-    const theme::Title t = Of(s, screen);
+    const theme::Title t = WithNotice(s, screen, Of(s, screen));
     return Key().Add(t.text).Add(t.detail).Add(t.color).Add(theme::TitleState(s, screen));
 }
 template <KnobFn Of>

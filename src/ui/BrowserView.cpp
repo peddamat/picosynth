@@ -62,7 +62,8 @@ void DrawSound(Framebuffer& fb, const UiState& s) {
     fb.TextFit(kFontBody, kDetails.x, kDetails.y + 30, kDetails.w, b.about, kDim);
     for (int i = 0; i < 4; ++i) {
         if (!b.knobs[i][0]) continue;
-        const Rect card{i * kColumnW + 4, kDetails.y + 42, kColumnW - 8, 42};
+        constexpr int kGap = 8, kCardW = (kDetails.w - 3 * kGap) / 4;
+        const Rect card{kDetails.x + i * (kCardW + kGap), kDetails.y + 42, kCardW, 42};
         fb.RoundFill(card, kRadius, kPanel);
         fb.TextFit(kFontSmall, card.x + 8, card.y + 16, card.w - 12, b.knobs[i], kDim);
         fb.TextFit(kFontBody, card.x + 8, card.y + 34, card.w - 12, b.values[i], kText);

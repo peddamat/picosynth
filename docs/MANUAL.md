@@ -77,7 +77,7 @@ lit then do something.
 
 *10 minutes.* From an empty song to drums that run in a loop.
 
-1. Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. Press **FILE** to close the page and **A** for the first track.
+1. Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. Press **FILE** to close the page. You are on the first track, **A**.
 
    ![A beat, step 1](manual/02-01.png)
 
@@ -221,7 +221,7 @@ lit then do something.
 
    ![From loop to song, step 3](manual/07-03.png)
 
-**More sections:** pads 1 to 8 choose a scene, `COPY` makes another one from it, and `MOVE TO` (knob 8) changes the order. Take care with `COPY`: both scenes use the *same* patterns. Before you change notes in the new one, give the track its own pattern with **DUPLICATE** as in lesson 6, and store the scene again.
+**More sections:** pads 1 to 8 choose a scene, `COPY` makes another one from it, and `MOVE TO` (knob 8) changes the order. Take care with `COPY`: both scenes use the *same* patterns, and the top of the screen says so. Before you change notes in the new one, give the track its own pattern with **DUPLICATE** as in lesson 6, and store the scene again.
 
 ## 8. Mix
 
@@ -239,8 +239,6 @@ lit then do something.
 
    ![Mix, step 3](manual/08-03.png)
 
-**Take care:** in this view a *push* of the 4D encoder mutes the track.
-
 ## 9. Perform
 
 *7 minutes.* All of this happens while the music plays.
@@ -249,7 +247,7 @@ lit then do something.
 
    ![Perform, step 1](manual/09-01.png)
 
-2. A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 6. Press **NOTE REPEAT** again to switch it off. Its page stays open: **CHANNEL** closes it.
+2. A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 6. Press **NOTE REPEAT** again to switch it off. That also closes its page.
 
    ![Perform, step 2](manual/09-02.png)
 
@@ -267,11 +265,11 @@ And **PERFORM** from lesson 1 works on your own song too. Turn the pages of its 
 
 *4 minutes.* Do this more often than you think you need to.
 
-1. Hold **SHIFT** and press **FILE**. That is save, from anywhere. A new song gets a name, which `RENAME` changes. Press **FILE** to close the page.
+1. Hold **SHIFT** and press **FILE**. That is save, from anywhere, and you stay where you are. The top of the left screen says when it is done, and the name that a new song got.
 
    ![Keep it, step 1](manual/10-01.png)
 
-2. Earlier saves are kept. On the page of **FILE**, the key `VERSIONS` lists them and says what is different. `OPEN COPY` opens one as a new song and replaces nothing. `BACK` returns.
+2. Earlier saves are kept. Press **FILE**: the key `VERSIONS` lists them and says what is different. `OPEN COPY` opens one as a new song and replaces nothing. `BACK` returns. With **SHIFT**, the third key is `RENAME`.
 
    ![Keep it, step 2](manual/10-02.png)
 
@@ -293,11 +291,11 @@ And **PERFORM** from lesson 1 works on your own song too. Turn the pages of its 
 
    ![One more: sample yourself, step 2](manual/11-02.png)
 
-3. Press `KEEP`, and `DONE` to leave. The recording is on track 8.
+3. Press `KEEP`, and `DONE` to leave.
 
    ![One more: sample yourself, step 3](manual/11-03.png)
 
-4. Press **H**, the key `SAMPLER`, and **PAD MODE** twice. Pads 1 to 8 are the eight pieces of the bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.
+4. `DONE` took you to the recording: track 8, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.
 
    ![One more: sample yourself, step 4](manual/11-04.png)
 
@@ -312,9 +310,8 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
 | The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on. It stays on when you change the view | Press **EVENTS** until its light is no longer bright |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
-| Mutes and patterns change by themselves | The song is running | **SCENE**, then the key `SONG` |
-| A page came up after **NOTE REPEAT**, and no button is bright for it | It belongs to the tempo | **CHANNEL** |
-| The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs were kept. The sound page (**BROWSER**) is the better way to change sounds |
+| Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
+| The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs and filter were kept. The sound page (**BROWSER**) is the better way to change sounds |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
 | While stopped, every hit replaces the last one | **REC** is on and writes to the chosen step | **REC** off, or **PLAY** |
 

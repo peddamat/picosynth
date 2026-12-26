@@ -357,6 +357,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.dupHeld = !s.dupHeld;
                     s.shiftHeld = random(3) == 0;
                     s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
+                    s.notice = Notice(random(4));
+                    s.noticeScene = random(kNumScenes);
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
                     break;

@@ -119,7 +119,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Events, s.eventsMode);
     light(Button::Variation);
     light(Button::Duplicate);
-    light(Button::Select, s.songChain);
+    light(Button::Select, s.overlay == Overlay::Song);
     light(Button::Shift);
     light(Button::Engine, s.overlay == Overlay::Browser);
     light(Button::Mute, (s.mutedTracks & track) != 0);

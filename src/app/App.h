@@ -31,9 +31,14 @@ namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
-    // The knobs that belong to an engine and not to the track: 0-3, and the second page of DAISY VA.
-    static constexpr int kNumEngineKnobs = 8;
-    static constexpr int EngineKnob(int i) { return i < 4 ? i : kEnvAmt + i - 4; }
+    // The knobs that each engine keeps while another one is on the track, see GoesWithEngine: 0-3, the second page of
+    // DAISY VA, and the filter with its decay.
+    static constexpr int kNumEngineKnobs = 11;
+    static constexpr int EngineKnob(int i) { return i < 4 ? i : i < 8 ? kEnvAmt + i - 4 : kCutoff + i - 8; }
+    static constexpr int EngineKnobIndex(int slot) {
+        return slot < 4 ? slot : slot >= kEnvAmt ? 4 + slot - kEnvAmt : 8 + slot - kCutoff;
+    }
+    static constexpr uint8_t kRepeatFocus = 3;  // of transportFocus: NOTE REPEAT opened the page
 
 public:
     explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
@@ -126,7 +131,7 @@ private:
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
-        std::atomic<uint8_t> transportFocus{0};
+        std::atomic<uint8_t> transportFocus{0};  // TEMPO, SWING, VOLUME or kRepeatFocus: who opened the page
         std::atomic<bool> lockActive{false};
         std::atomic<int> snapshotRow{0}, snapshotRowTrack{0};  // the list of another track starts at its top
         std::atomic<bool> eventsMode{false};
@@ -137,6 +142,8 @@ private:
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> asked{0};  // Action
+        std::atomic<uint8_t> notice{0};  // Notice
+        std::atomic<uint8_t> noticeScene{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -408,6 +415,11 @@ private:
     void MissingAction(Action action);
     const char* PreviewFile() const;
     bool Confirmed(Action action);
+    void ShowNotice(Notice notice, std::chrono::milliseconds time);
+    void ServiceNotice();
+    void SaveFromAnywhere();
+    void SelectTrack(int track);
+    void CloseSampling();
     void MixPatterns();
     void ServiceProjects();
     void PublishProject();
@@ -592,6 +604,9 @@ private:
     Snapshot<SamplingState> uiSampling_;
     std::shared_ptr<Sample> takeRam_;  // while the page is open or there is a take
     bool takeSaving_ = false, takeDropped_ = false;
+    int takeKept_ = -1;  // the track of the last one since the page was opened
+    bool quietSave_ = false;  // SHIFT + FILE: the title says how it went
+    std::chrono::steady_clock::time_point noticeEnds_{};
     int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
     uint32_t takeSerial_ = 0;
     uint8_t takeSlices_ = 1;
