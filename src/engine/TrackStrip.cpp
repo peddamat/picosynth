@@ -45,14 +45,16 @@ void TrackStrip::Reset() {
 }
 
 void TrackStrip::NoteOn(float velocity) {
+    if (filterEnvelope_) {
+        velocity_ = velocity;
+        filterEnv_ = 1.0f;
+    }
     if (bypassEnvelope_) return;
     // Rises from the current level, so a retrigger does not click.
     peak_ = 0.15f + 0.85f * velocity;
     attackStep_ = std::fabs(peak_ - envelope_) / (kAttackSeconds * sampleRate_) + 1e-6f;
     released_ = false;
     stage_ = Stage::Attack;
-    velocity_ = velocity;
-    filterEnv_ = 1.0f;
 }
 
 void TrackStrip::NoteOff() {

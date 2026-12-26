@@ -46,6 +46,9 @@ public:
     virtual bool HasOwnFilter() const { return false; }
     virtual void SetModOffset(float /*offset01*/) {}
 
+    // True when TrackStrip shall open its filter at each note, as the slots kEnvAmt, kEnvDecay and kVel say.
+    virtual bool WantsFilterEnvelope() const { return !HasOwnEnvelope(); }
+
     // Queried only when HasOwnEnvelope() is true. False lets AudioCore skip idle processing and
     // clear the active-voice indicator once the engine has fallen silent.
     virtual bool IsActive() const { return true; }

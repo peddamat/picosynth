@@ -47,7 +47,7 @@ set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Colo
                 src/engine/gpl/KitCircuits.cpp
                 src/engine/PlaitsVoice.cpp src/engine/PolyVoice.cpp
                 src/engine/Recorder.cpp src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
-                src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
+                src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/Tone.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp

@@ -26,7 +26,9 @@
 #include "engine/Harmony.h"
 #include "engine/Kit.h"
 #include "engine/Params.h"
+#include "engine/Poly.h"
 #include "engine/SoundFont.h"
+#include "engine/Tone.h"
 #include "engine/gpl/KitCircuits.h"
 
 using namespace monad;
@@ -965,25 +967,88 @@ static void TestPoly() {
         defaults();
     }
 
-    // Whatever a file says, it plays: no patch may crash, run away or stay loud for ever.
+}
+
+// Whatever a file says, it plays: no patch may crash, run away or stay loud for ever.
+static void TestRandomPatches() {
     uint32_t seed = 7;
     const auto random = [&seed] { return uint8_t((seed = seed * 1664525u + 1013904223u) >> 24); };
-    for (int i = 0; i < 120; ++i) {
+    for (int i = 0; i < 240; ++i) {
         EnginePatch patch;
-        patch.engine = EngineId::Poly;
-        for (uint8_t& b : patch.bytes) b = i == 0 ? 255 : i % 2 ? random() : uint8_t(random() < 80 ? random() : 0);
-        for (int field : {kPolyMode, kPolyWave1, kPolyWave2, kPolyFilter, kPolySubWave, kPolyLfoWave, kPolyEffect}) patch.bytes[field] &= i ? 7 : 255;
+        patch.engine = i % 4 < 2 ? EngineId::Poly : i % 4 == 2 ? EngineId::DaisyVa : EngineId::Plaits;
+        for (uint8_t& b : patch.bytes) b = i < 4 ? 255 : i % 8 < 4 ? random() : uint8_t(random() < 80 ? random() : 0);
+        if (patch.engine == EngineId::Poly) {
+            for (int field : {kPolyMode, kPolyWave1, kPolyWave2, kPolyFilter, kPolySubWave, kPolyLfoWave, kPolyEffect})
+                patch.bytes[field] &= i > 3 ? 7 : 255;
+        } else {
+            for (int field : {kToneFilter, kToneLfoWave, kToneEffect}) patch.bytes[field] &= i > 3 ? 7 : 255;
+            patch.bytes[kToneRelease] /= 2;
+        }
         LimitPatch(patch);
+        float params[kNumParams];
         for (float& p : params) p = float(random()) / 255.0f;
-        params[3] *= 0.5f;
+        if (patch.engine == EngineId::Poly) params[3] *= 0.5f;
         params[kFxSend] = 0.0f;  // the effect has a tail of its own
-        Core c = poly(&patch);
+        Core c = std::make_unique<AudioCore>();
+        CHECK(c->SwapEngine(0, patch.engine, params, &patch));
+        for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+        Render(*c, 2400);
         for (int note : {30, 60, 90, 110}) Note(*c, 0, note, true);
         Render(*c, 7200);
         for (float x : Render(*c, 7200)) CHECK(x >= -1.0f && x <= 1.0f, "patch %d", i);
         for (int note : {30, 60, 90, 110}) Note(*c, 0, note, false);
         Render(*c, 48000);
         CHECK(Peak(Render(*c, 4800)) < 0.001f, "patch %d is still at %f", i, double(Peak(Render(*c, 480))));
+    }
+}
+
+// DAISY VA and PLAITS with a patch: in tune, ending with the key, and moved by each part of the patch.
+static void TestTone() {
+    for (EngineId engine : {EngineId::DaisyVa, EngineId::Plaits}) {
+        const auto play = [&](const EnginePatch* patch, float decay = 1.0f, float envAmt = 0.0f, float glide = 0.0f) {
+            float params[kNumParams];
+            for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(engine, 0, p);
+            params[kShape] = engine == EngineId::Plaits ? 8.0f / float(kNumPlaitsModels - 1) : params[kShape];
+            if (engine == EngineId::DaisyVa) params[kDetune] = 0.0f;
+            params[kDecay] = decay, params[kEnvAmt] = envAmt, params[kGlide] = glide;
+            Core c = std::make_unique<AudioCore>();
+            CHECK(c->SwapEngine(0, engine, params, patch));
+            for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+            Render(*c, 4800);
+            CHECK(c->DrainRetired() == 1 && Peak(Render(*c, 2400)) == 0.0f);
+            Note(*c, 0, 57, true);
+            return c;
+        };
+        const char* const name = EngineName(engine);
+        EnginePatch patch = DefaultTone(engine);
+        Core c = play(&patch);
+        std::vector<float> plain = Render(*c, 48000);
+        const double hz = engine == EngineId::DaisyVa ? MeasureHz(plain, 220.0) : 220.0;  // both of its waves differ
+        CHECK(std::fabs(hz - 220.0) < 1.0 && Peak(plain) > 0.05f && Peak(plain) < 1.0f, "%s %.2f Hz, %f", name, hz, double(Peak(plain)));
+        Note(*c, 0, 57, false);
+        Render(*c, 48000);
+        CHECK(Peak(Render(*c, 4800)) == 0.0f && (c->ReadSnapshot().activeVoices & 1) == 0, "%s ends", name);
+
+        const auto with = [&](int field, int value, int field2 = kNumToneFields, int value2 = 0) {
+            EnginePatch other = DefaultTone(engine);
+            other.bytes[field] = uint8_t(value);
+            other.bytes[field2] = uint8_t(value2);
+            Core core = play(&other);
+            return Render(*core, 48000);
+        };
+        const std::vector<float> slow = with(kToneAttack, 200);
+        CHECK(Rms({slow.begin(), slow.begin() + 2400}) < 0.1 * Rms({plain.begin(), plain.begin() + 2400}), "%s attack", name);
+        for (int field : {kToneTranspose, kToneLfo1, kToneLfo2, kToneLfo3, kToneEnv1, kToneEnv2, kToneEnv3, kTonePitch})
+            CHECK(with(field, 180, field < kToneEnv1 && field >= kToneLfo1 ? int(kToneLfoRate) : int(kToneModDecay), 150) != plain, "%s field %d", name, field);
+        for (int field : {kToneLfoPitch, kToneLfoCutoff, kToneLfoAmp}) CHECK(with(field, 200, kToneLfoRate, 180) != plain, "%s field %d", name, field);
+        for (int field : {kToneFilter, kToneDrive, kToneHeat, kToneCrush, kToneHighPass})
+            CHECK(with(field, field == kToneFilter ? 3 : 150) != plain, "%s field %d", name, field);
+        CHECK(with(kToneEffect, int(PolyEffect::Ensemble), kToneEffectMix, 200) != plain, "%s effect", name);
+        // The knobs of the second page work with a patch and without one.
+        for (const EnginePatch* p : {(const EnginePatch*)&patch, (const EnginePatch*)nullptr}) {
+            const std::vector<float> closed = Render(*play(p, 0.9f), 9600);
+            CHECK(Render(*play(p, 0.9f, 0.9f), 9600) != closed, "%s ENV AMT", name);
+        }
     }
 }
 
@@ -2928,6 +2993,8 @@ int main(int argc, char** argv) {
     TestDrumModels();
     TestKit();
     TestPoly();
+    TestTone();
+    TestRandomPatches();
     TestDx7();
     TestSequencer();
     TestPatternSwitch();

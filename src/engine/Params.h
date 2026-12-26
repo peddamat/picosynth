@@ -19,7 +19,7 @@ constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && s
 const char* EngineName(EngineId engine);
 bool EngineAvailable(EngineId engine);
 constexpr bool HasSecondPage(EngineId engine) {
-    return engine == EngineId::DaisyVa || engine == EngineId::Kit || engine == EngineId::Poly;
+    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::Kit || engine == EngineId::Poly;
 }
 
 const char* ParamName(EngineId engine, int slot);

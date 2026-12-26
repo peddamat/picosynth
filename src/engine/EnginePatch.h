@@ -1,4 +1,4 @@
-// What a sound holds beside its knobs: a voice of the DX7 or of POLY, or a kit. 128 bytes for each of them, so that tracks, sounds,
+// What a sound holds beside its knobs: a voice of the DX7 or of POLY, a kit, or what follows the oscillators of DAISY VA and PLAITS (Tone.h). 128 bytes for each of them, so that tracks, sounds,
 // projects and copies handle one thing.
 #pragma once
 #include <cstdint>
@@ -16,9 +16,10 @@ struct EnginePatch {
 bool operator==(const EnginePatch& a, const EnginePatch& b);
 inline bool operator!=(const EnginePatch& a, const EnginePatch& b) { return !(a == b); }
 
-// Without a patch such an engine plays the one that is built into it.
+// Without a patch such an engine plays the one that is built into it. DAISY VA and PLAITS then play plainly.
 constexpr bool TakesPatch(EngineId engine) {
-    return engine == EngineId::MsfaDx7 || engine == EngineId::Kit || engine == EngineId::Poly;
+    return engine != EngineId::DaisyDrum && engine != EngineId::Sampler && engine != EngineId::SoundFont &&
+           engine != EngineId::Count;
 }
 
 // Never call this from the audio thread. Forces every value into the range that its engine expects.
