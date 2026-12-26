@@ -96,6 +96,9 @@ inline int EraseSlotOf(View view, Overlay under, EngineId engine, int soundPage,
 constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ? uint8_t(~solo) : muted; }
 
 // Everything the screens depend on. The same state always gives the same pixels.
+// Something that was done and has no page of its own to say so. Stands in the title for a moment.
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns };
+
 struct UiState {
     View view = View::Sound;
     int track = 0;
@@ -156,6 +159,8 @@ struct UiState {
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
+    Notice notice = Notice::None;
+    int noticeScene = 0;  // of SamePatterns: the scene that was copied
     DeviceState device{};
     Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};

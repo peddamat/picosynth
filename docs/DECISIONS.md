@@ -469,7 +469,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **The 4D encoder chooses a scene without playing it, and a push plays it.** Before, it changed the view underneath.
 - **A song also moves on with `CHANGE AT` = `OFF`**, at a bar line. Before, it stayed in its scene for ever. `OFF` is about
   what one changes by hand.
-- **`SELECT` opens the Song page**, and on it and the `PATTERN` page it is the same switch as `SONG`.
+- **`SELECT` opens the Song page**, and closes it. Until 25 December 2026 it was also the switch `SONG` there, see "Traps".
 
 ## Mute and solo, held (Milestone 11i, 24 December 2026)
 
@@ -859,3 +859,29 @@ Decided overnight on 25 December 2026, approved by the owner the same day.
 - **No list to load patterns from:** `LOAD FILE` steps through them, which needed no new page.
 - **Stems are rendered on the device,** by a second `AudioCore` on a thread of its own with the loader's low priority.
   It is written to the card while it renders, so a long song needs no more RAM than a short one.
+
+## Traps (L1 of the workflow plan, 25 December 2026)
+
+The presses in `WORKFLOWS.md` that left one somewhere else than expected. The owner approved the list with the plan.
+
+- **Each engine keeps its own cutoff, resonance and decay**, like its other knobs (`GoesWithEngine`). A track that goes to
+  `DRUM` starts at 10.2 kHz and not with the filter of the bass before it. Level, pan, sends and macros stay with the
+  track. So `RESTORE` of `LOCK` no longer moves the filter of another engine: the locked one waits for its own engine.
+- **`SHIFT` + `FILE` saves and stays.** The title of the left screen says `Saving` and then the name, in green, for 2.5
+  seconds. The File page opens only if saving failed, because it says why. A sound that is only being tried stays on the
+  track, and is not saved.
+- **`Notice` in `UiState` is for such short messages**: something was done, and no page of its own says so. It takes the
+  place of the detail in the left title, and of the chips. There is one at a time, and the pages about projects do not show it.
+- **A button closes the page that it opened.** `NOTE REPEAT` off closes `TEMPO & LEVEL`, but not if `TEMPO`, `SWING` or
+  `VOLUME` opened it. `SELECT` closes the Song page and no longer switches the song.
+- **A chip `SONG` in the title** says that the scenes follow each other. Before, only the light of `SELECT` did.
+- **A push of the 4D encoder does nothing in `MIX / FX`**, also with `SHIFT`. Turning it only looks through the effect
+  pages. `MUTE` and `SOLO` have buttons of their own.
+- **`DONE` on the Sampling page goes to the last take** that was kept since the page was opened: its track, the view
+  `SAMPLER`, and the slices on the pads if there are any. `SAMPLING` closes the page and changes nothing.
+- **Keys write a step only where one was chosen on purpose**: with `EVENTS`, a held step, or `REC` while stopped, in any
+  view. These are the piano keys of the simulator and a MIDI keyboard on the web page. Playing along in `SEQ` changed the
+  chosen step before. They are still not recorded while the pattern plays. Notes over the USB MIDI port of the board never
+  wrote steps, and still do not.
+- **`COPY` of a scene says `shares its patterns with scene 1`** for 6 seconds. L6 will give a scene its own patterns.
+- **`NEW` chooses track 1.** It still leaves the File page open, until L7 has a page for it.

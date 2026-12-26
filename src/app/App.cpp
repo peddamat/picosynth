@@ -344,6 +344,8 @@ void App::CopyScene() {
     scenes_[to] = scenes_[to - 1];
     bank_.editScene = uint8_t(to);
     ScenesChanged();
+    model_.noticeScene.store(uint8_t(to - 1), std::memory_order_relaxed);
+    ShowNotice(Notice::SamePatterns, std::chrono::seconds(6));
 }
 
 void App::ToggleSong() {
@@ -904,8 +906,8 @@ void App::RestoreKnobs(int only) {
         if (only >= 0 && t != only) continue;
         const bool sameEngine = lock_.engine[t] == EngineId(model_.engine[t].load(relaxed));
         for (int slot = 0; slot < kNumLockSlots; ++slot) {
-            if (IsEngineKnob(slot) && !sameEngine) {  // means something else to this engine. ENGINE brings it back
-                engineKnobs_[t][int(lock_.engine[t])][slot < 4 ? slot : 4 + slot - kEnvAmt] = lock_.knobs[t][slot];
+            if (GoesWithEngine(slot) && !sameEngine) {  // belongs to the other engine. ENGINE brings it back
+                engineKnobs_[t][int(lock_.engine[t])][EngineKnobIndex(slot)] = lock_.knobs[t][slot];
                 engineKept_[t][int(lock_.engine[t])] = true;
                 continue;
             }
@@ -1722,6 +1724,12 @@ void App::NewProject() {
         for (int i = 0; i < kNumParams; ++i) project->tracks[t].params[i] = DefaultParam(project->tracks[t].engine, t, i);
     std::fill(project->scenes, project->scenes + kNumScenes, EmptyScene());
     StartUnnamed(*project, ProjectState::Status::New);
+    SelectTrack(0);
+}
+
+void App::SelectTrack(int track) {
+    model_.track.store(track, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(track), 0, 0.0f});
 }
 
 // The open project, or the chosen one of the list if the open one has no file. That also helps with a project whose
@@ -1801,6 +1809,9 @@ void App::ServiceProjects() {
         const std::unique_ptr<ProjectData> project(result.project);
         projectBusy_ = false;
         changed = true;
+        const bool quiet = quietSave_;
+        quietSave_ = false;
+        if (quiet) ShowNotice(Notice::None, {});
         if (result.change != ProjectResult::Change::None) {
             HandleNameResult(result);
             continue;
@@ -1832,6 +1843,7 @@ void App::ServiceProjects() {
         if (result.error != LoadError::None) {
             state.status = ProjectState::Status::Error;
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
+            if (quiet) model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // says why
             continue;
         }
         if (result.bundled) {
@@ -1841,6 +1853,7 @@ void App::ServiceProjects() {
         if (result.saved) {
             savedProject_ = savingProject_;
             projectFromNewer_ = false;  // that went into a file of its own
+            if (quiet) ShowNotice(Notice::Saved, std::chrono::milliseconds(2500));
         } else {
             ApplyProject(*project);
             savedProject_ = WriteProject(CollectProject());
@@ -2116,6 +2129,7 @@ void App::InputLoop() {
         ServiceFiles();
         ServiceRecovery();
         ServiceSettings();
+        ServiceNotice();
     }
 }
 
@@ -2454,6 +2468,29 @@ void App::PublishMacros() {
 }
 
 // For what cannot be undone: false the first time, and then the screen and the key ask for a second press.
+void App::ShowNotice(Notice notice, std::chrono::milliseconds time) {
+    model_.notice.store(uint8_t(notice), std::memory_order_relaxed);
+    noticeEnds_ = Clock::now() + time;
+}
+
+void App::ServiceNotice() {
+    if (Notice(model_.notice.load(std::memory_order_relaxed)) != Notice::None && Clock::now() >= noticeEnds_)
+        model_.notice.store(uint8_t(Notice::None), std::memory_order_relaxed);
+}
+
+// SHIFT + FILE. The page only opens if something is wrong, or if one is among the projects anyway.
+void App::SaveFromAnywhere() {
+    const auto relaxed = std::memory_order_relaxed;
+    const bool busy = projectBusy_;
+    SaveProject(false);
+    if (busy || !projectBusy_ || theme::AboutProjects(Overlay(model_.overlay.load(relaxed)))) {
+        model_.overlay.store(uint8_t(Overlay::File), relaxed);
+        return;
+    }
+    quietSave_ = true;
+    ShowNotice(Notice::Saving, std::chrono::seconds(60));  // until it is done
+}
+
 bool App::Confirmed(Action action) {
     const bool again = Action(model_.asked.load(std::memory_order_relaxed)) == action;
     model_.asked.store(uint8_t(again ? Action::None : action), std::memory_order_relaxed);
@@ -2492,7 +2529,7 @@ void App::RunAction(Action action) {
         case Action::MixPatterns: MixPatterns(); break;
         case Action::KeepTake: KeepTake(); break;
         case Action::DiscardTake: DiscardTake(); break;
-        case Action::CloseSampling: model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed); break;
+        case Action::CloseSampling: CloseSampling(); break;
         case Action::UseFile:
         case Action::SkipFile:
         case Action::SkipAllFiles: MissingAction(action); break;
@@ -2879,10 +2916,13 @@ void App::Handle(const InputEvent& e) {
             }
             break;
         case InputEvent::Type::NoteOn:
-            if (PadsChoose() || model_.view.load(relaxed) == int(View::Seq)) {
+            // From the keys of the simulator or the web page. Playing along must not change the pattern, and they are not
+            // recorded while it plays.
+            if (const bool records = model_.rec.load(relaxed) && !pattern_.playing;
+                PadsChoose() || model_.stepHeld.load(relaxed) || records) {
                 SeqStep& st = SelectedStep(track);
                 st.note = uint8_t(e.index & 127);
-                if (PadsChoose()) st.active = true;
+                st.active = true;
                 PublishPattern();
             }
             noteTrack_[e.index & 127] = uint8_t(track);
@@ -3064,8 +3104,7 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::File)) {
                 const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::File;
                 if (shiftHeld_) {
-                    SaveProject(false);
-                    model_.overlay.store(uint8_t(Overlay::File), relaxed);  // shows how it went
+                    SaveFromAnywhere();
                 } else {
                     model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::File), relaxed);
                     if (!open) {
@@ -3104,11 +3143,8 @@ void App::Handle(const InputEvent& e) {
                     PublishPattern();
                 }
             } else if (e.index == uint8_t(Button::Select)) {
-                const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-                if (overlay == Overlay::Song || overlay == Overlay::Pattern)
-                    ToggleSong();
-                else
-                    model_.overlay.store(uint8_t(Overlay::Song), relaxed);
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Song;
+                model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Song), relaxed);
             } else if (e.index == uint8_t(Button::Tap)) {
                 HandleTapTempo();
             } else if (e.index == uint8_t(Button::Tempo) || e.index == uint8_t(Button::Swing) ||
@@ -3212,16 +3248,14 @@ void App::Handle(const InputEvent& e) {
                 } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                     if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
                 } else if (model_.view.load(relaxed) == int(View::Mix)) {
-                    ToggleNow(track, shiftHeld_);
+                    // Nothing. Turning it only looks through the effects, so a push must not mute.
                 } else {
                     CycleEngine();
                 }
             } else if (e.index == uint8_t(Button::Engine)) {
                 ToggleSoundPage();
             } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
-                const int selected = e.index - int(Button::Track1);
-                model_.track.store(selected, relaxed);
-                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(selected), 0, 0.0f});
+                SelectTrack(e.index - int(Button::Track1));
             }
             // Anything else on the screens ends the assigning, and buttons such as ENGINE move knobs.
             if (Overlay(model_.overlay.load(relaxed)) != Overlay::None || model_.view.load(relaxed) == int(View::Seq))
@@ -3232,7 +3266,7 @@ void App::Handle(const InputEvent& e) {
     SyncSoundPage();  // that may have left the page
 }
 
-// ENGINE: the next engine, each with the knobs it had before.
+// ENGINE: the next engine, each with the knobs and the filter it had before, or its own at the first time.
 void App::CycleEngine() {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
@@ -3323,6 +3357,8 @@ void App::ReadUi(UiState& s) {
     s.stepFull = model_.stepFull.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
+    s.notice = Notice(model_.notice.load(relaxed));
+    s.noticeScene = model_.noticeScene.load(relaxed);
     s.macros = uiMacros_.Read();
     if (s.lockActive) FillSnapshot(s);
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));

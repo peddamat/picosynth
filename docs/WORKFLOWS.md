@@ -17,8 +17,8 @@ the way of the rest:
 
 1. **The first beat is the longest path of all**, because every new step is a kick.
 2. **Buttons that should only change the pads also open a page.** `KEYBOARD` has to be pressed twice, every time.
-3. **The same control does unlike things.** A push of the 4D encoder takes a sound, writes a step, loads a file, mutes a
-   track or replaces the engine, depending on the page. Two of these surprise, and one cannot be undone.
+3. **The same control does unlike things.** A push of the 4D encoder takes a sound, writes a step, loads a file or
+   replaces the engine, depending on the page. The last one surprises and cannot be undone.
 4. **The keys above the right screen are wasted in the four views.** `PLAY` and `MUTE` have buttons of their own, `ENGINE`
    changes the sound without asking, and the fourth is empty. Undo, needed most, is on no key.
 5. **Starting is empty.** `NEW` gives eight times the same synth, so a beginner has nine actions before the first drum.
@@ -37,7 +37,7 @@ the way of the rest:
 | 6 | Tempo and swing | **TEMPO**, 4D encoder, **SWING**, 4D encoder, **SWING** | 5 |
 
 1. **New song.** One way is right, but it should lead somewhere: `NEW` with a choice of *bands*, eight tracks with fitting
-   sounds, one of them empty (L7). `NEW` also stays on the track that was chosen before, and on the `FILE` page (L1).
+   sounds, one of them empty (L7). `NEW` also stays on the `FILE` page (L7).
 2. **Sound.** Two ways for two questions. "I want a bass" is the common one, but the tabs are engines, so one has to know
    that basses are in three of them (L8). "I want the DX7" is the other: a popup with six tiles, as the owner proposed (L4).
    Hearing sounds before taking them works very well. `SAMPLER` and `SF2` cannot be chosen before a file is loaded, and
@@ -59,8 +59,8 @@ the way of the rest:
 | 9 | Change one step | **STEP**, hold the pad, turn | 3 |
 | 10 | Record a knob movement | **AUTO**, turn, **AUTO** | 3 |
 | 11 | Longer pattern, second version | **SHIFT** + **DUPLICATE**. Hold **DUPLICATE**, pad 2 | 2 |
-| 12 | Rolls and arpeggios | **NOTE REPEAT**, hold a pad, **NOTE REPEAT**, **CHANNEL** | 4 |
-| 13 | Record a sample and chop it | **SAMPLING**, **REC**, `KEEP`, `DONE`, its group, **PAD MODE** twice | 7 and the settings |
+| 12 | Rolls and arpeggios | **NOTE REPEAT**, hold a pad, **NOTE REPEAT** | 3 |
+| 13 | Record a sample and chop it | **SAMPLING**, **REC**, `KEEP`, `DONE` | 4 and the settings |
 
 7. **Undo.** Covers notes, patterns and copies. It does not cover the engine, and a sound only inside the sound page. A
    key `UNDO` in the views that covers sounds too makes trying things safe (L3).
@@ -69,9 +69,9 @@ the way of the rest:
    leave its page. That is on purpose, and the title says `LOCK STEP 5`. Both ways stay.
 10. **Automation.** Good. The white dot is the only sign, and the manual explains it.
 11. **Variation.** Good. `DOUBLE` deserves a key in `SEQ` (L3).
-12. **Rolls.** Switching off leaves the `TEMPO & LEVEL` page open, and no bright button tells how to close it (L1).
-13. **Sampling.** Without a line input, "no line input found" takes the place of the hint, **REC** is dark, and nothing says
-    that `FROM` can be `OUTPUT`. After `KEEP`, one has to find the track (L1).
+12. **Rolls.** Good since L1: switching off also closes the page.
+13. **Sampling.** Good since L1: without a line input the title says to turn `FROM` to `OUTPUT`, and `DONE` goes to the
+    recording.
 
 ### Arrange
 
@@ -82,10 +82,9 @@ the way of the rest:
 
 14. **Sections.** Two ways that contradict each other. The one above is safe, but one must understand patterns *and* scenes.
     The obvious one, `COPY` on the Song page, is a trap: both scenes then use the same patterns, so a change in the new one
-    also changes the old one, and nothing says so. Be opinionated here: `COPY`, then change what you like, and the
+    also changes the old one. Since L1 the title says so. Be opinionated here: `COPY`, then change what you like, and the
     program gives the scene its own pattern (L6).
-15. **Song.** Good, once there. But **ARRANGER**, the button with that name, opens `SEQ`. And a second press of **SELECT**
-    switches the song on or off instead of closing the page it opened (L1).
+15. **Song.** Good, once there. But **ARRANGER**, the button with that name, opens `SEQ` (L6).
 
 ### Perform
 
@@ -103,11 +102,11 @@ the way of the rest:
 |---|---|---|---|
 | 18 | Levels and pan | **MIXER**, group, knobs 1 and 2 | 3 |
 | 19 | Space and movement | Knobs 3 and 4, the 4D encoder for the effect's page, knobs 5 to 8 | 3 |
-| 20 | Save, go back, take it with you | **SHIFT** + **FILE**, **FILE**. `VERSIONS`. **SHIFT** + `EXPORT` | 3 |
+| 20 | Save, go back, take it with you | **SHIFT** + **FILE**. **FILE**, `VERSIONS`. **SHIFT** + `EXPORT` | 2 |
 
-18. **Levels.** Good. But a push of the 4D encoder mutes the track, while one is only looking through the effects (L1).
+18. **Levels.** Good. Since L1 a push of the 4D encoder no longer mutes the track.
 19. **Effects.** Five pages behind a turn, while four keys above them are free for exactly this (L3).
-20. **Save.** Saving from anywhere is right. It should not leave you on the `FILE` page (L1). `VERSIONS` is very good.
+20. **Save.** Good since L1: saving no longer opens the `FILE` page. `VERSIONS` is very good.
 
 ## 3. From one workflow to the next
 
@@ -134,7 +133,7 @@ What people do after each other, and what is in the way:
 | `SEQ` | 8 knobs, all tracks, the circle | Good overview. It should say what a new step will be (L2) |
 | `SAMPLER` | Sample, file list | The list is also in the sound page. Keep both: here one sees the wave. Key `RECORD` instead of `ENGINE` (L3) |
 | `MIX / FX` | Track strip, five effect pages | Good. Pages on keys (L3) |
-| Sounds (**BROWSER**, **PLUG-IN**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right are cut off by 8 px on both sides (L1) |
+| Sounds (**BROWSER**, **PLUG-IN**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right fit since L1 |
 | Pads (**PAD MODE** …) | Key, scale, chord, octave, `LEAD` | Good page, opened too often (L5). `LEAD` is found nowhere else and ends with the page. That is right for a mode this strange |
 | Step (**EVENTS**, held pad) | All of one step, four locks | Good. `HIT A PAD` is the kind of hint every page should have |
 | Tempo and level | Tempo, swing, repeat, strip | Fine as a page for settings, not for one turn (L5) |
@@ -145,20 +144,23 @@ What people do after each other, and what is in the way:
 | Snapshot (**LOCK**) | What moved, `RESTORE` `KEEP` | Excellent |
 | Mute, Solo, Copy, Erase, Perform, Shift | While held | Excellent |
 | Macros, Automation | | Good, empty places say what to do |
-| Sampling | Source, start, length, target | Good once `FROM` is right (L1) |
+| Sampling | Source, start, length, target | Good |
 | Settings | | Good. Opened from its own button, closes with it |
 
 ## 5. Where one gets lost today
 
-Ordered by how much harm it does. All seen in the program, except number 7.
+Ordered by how much harm it does. All seen in the program, except number 7. **L1 of the plan has removed 3, 6 and 7, and
+parts of 2, 5 and 8.** They stay in the list, so that nobody builds them again.
 
 1. The key `ENGINE`, and a push of the 4D encoder on `SOUND`, replace the engine at once. The name of the sound is gone.
    Going round once more brings the knobs back, but neither undo nor the screen says so.
-2. A change in a scene made with `COPY` changes the other scene too.
+2. A change in a scene made with `COPY` changes the other scene too. *Since L1 the title says so. L6 will end it.*
 3. `DRUM` chosen with `ENGINE` keeps the filter of a synth (`CUTOFF` 2.7 kHz instead of 10.2). That is far too low for
    hi-hats.
 4. While stopped, **REC** writes every hit to the same step, and on `SOUND` nothing shows it.
-5. **NOTE REPEAT** off, **SHIFT** + **FILE** and `NEW` leave a page open that nobody asked for.
+5. **NOTE REPEAT** off, **SHIFT** + **FILE** and `NEW` leave a page open that nobody asked for. *Now only `NEW` does,
+   until L7.*
 6. A push of the 4D encoder in `MIX / FX` mutes the track.
-7. *From the code:* a note from a MIDI keyboard changes the chosen step in `SEQ`, also without **REC**.
-8. A second press of **SELECT** starts the song, a second press of **CHANNEL** changes the knobs.
+7. *From the code:* in `SEQ`, a key of a MIDI keyboard on the web page, or of the simulator, changes the note of the
+   chosen step, also without **REC**.
+8. A second press of **SELECT** starts the song (*until L1*), a second press of **CHANNEL** changes the knobs (L3).

@@ -53,7 +53,7 @@ flowchart LR
 | `USE IT`, or push the 4D encoder | Keeps it. The page stays open. The key is lit while there is something to keep |
 | `UNDO` | The sound the track had when the page opened, also after `USE IT` |
 | `DONE`, or leaving in any other way | Closes. A sound that was not kept goes back: engine, knobs, DX7 voice and macro rest positions |
-| `SHIFT` + `FILE` while auditioning | The old sound comes back first, so a project never stores an audition |
+| `SHIFT` + `FILE` while auditioning | Saves the old sound and stays on the page, so a project never stores an audition |
 | Knob `ENGINE` | The tabs: `ANALOG`, `PLAITS`, `DRUM`, `DX7`, `SAMPLER`, `MINE` |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
 | Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |

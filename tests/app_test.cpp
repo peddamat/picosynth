@@ -437,7 +437,9 @@ static void TestProjects() {
             mk3.Press(Button::ViewSound);
             shifted(Button::File);
             saved("PROJECT_001.monad");
-            waitFor("FILE after saving", [&] { return mk3.overlay == int(Overlay::File); });
+            CHECK(mk3.overlay == int(Overlay::None), "saving opens no page");
+            mk3.Press(Button::File);
+            waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
 
             // Now spoil it. The first push only warns.
             PressEngine(mk3);  // from the FILE page
@@ -1404,8 +1406,8 @@ static void TestStoreScenes() {
         store(1);
         mute(2);
         store(2);
-        mk3.Press(Button::Select);  // the song
-        mk3.Press(Button::Scene);
+        mk3.Press(Button::Select);  // the Song page
+        mk3.Press(Button(int(Button::Action1) + 3));  // SONG
         pad(mk3, 0);
         waitFor("back in scene 1", [&] { return mk3.scene == 0 && mk3.pattern == 0 && mk3.muted == 0x02; });
         playSong(mk3, waitFor);
@@ -2125,6 +2127,7 @@ struct AppProbe {
     }
     static Goodbye GoodbyeOf(const App& app) { return app.goodbye_; }
     static ProjectState::Status StatusOf(App& app) { return app.sampler_.project.status; }  // after Stop
+    static void TestTraps();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -2735,11 +2738,10 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
         // A function before the page shows works at once, and the page does not come late.
         shift(true);
         probe.Press(Button::File);
-        CHECK(state(probe).overlay == Overlay::File);
+        CHECK(probe.app->projectBusy_ && state(probe).overlay == Overlay::None, "it saves");
         probe.WaitShift(2000);
         CHECK(!shown(probe));
         shift(false);
-        probe.Press(Button::File);
 
         // Using one while it shows puts it away until the next press.
         probe.app->pattern_.tracks[0].steps[0].active = true;
@@ -2834,7 +2836,9 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
     AppProbe probe({View::Mix, Overlay::None, PadMode::Pad, 0}, folder);
     probe.Press(Button::Shift);
     probe.Press(Button::NavPush);
-    CHECK(probe.app->model_.solo.load() == 0x01 && probe.app->model_.muted.load() == 0);
+    probe.Press(Button::Shift, false);
+    probe.Press(Button::NavPush);
+    CHECK(probe.app->model_.solo.load() == 0 && probe.app->model_.muted.load() == 0, "a push does not mute");
 }
 
 // Records what the groovebox plays, keeps it as a file and gets it onto a track.
@@ -2980,9 +2984,17 @@ void monad::AppProbe::TestSampling(const std::string& folder) {
     probe.Press(Button(int(Button::Action1) + 1));
     play(2);
     CHECK(r.take == SamplingState::Take::None && r.frames == 0);
+    app.model_.padMode = uint8_t(PadMode::Step);
     probe.Press(Button::Action4);
     play(2);
     CHECK(app.model_.overlay == int(Overlay::None) && !app.takeRam_);
+    CHECK(app.model_.track == 5 && app.model_.view == int(View::Sampler) && app.model_.padMode == uint8_t(PadMode::Pad),
+          "DONE goes to the take, with its slices on the pads");
+    probe.Press(Button::ViewMix);
+    probe.Press(Button::Track1);
+    probe.Press(Button::Sampling);
+    probe.Press(Button::Action4);
+    CHECK(app.model_.track == 0 && app.model_.view == int(View::Mix), "without a take it only closes");
     CHECK(app.samplePool_.Used() == usedBefore + sample.bytes, "%d", int(app.samplePool_.Used()));
 
     // The line input, with a card that is pulled out.
@@ -3487,6 +3499,7 @@ void monad::AppProbe::TestMix(const std::string& folder) {
 
     // Into the pattern that plays: it can be undone, so there is no question.
     app.ApplyPatternSlot(0, 0);
+    app.KeepHistory(nullptr);  // as after every input
     app.bank_.dupTarget = 0;
     const uint8_t note = app.pattern_.tracks[0].steps[0].note;
     probe.Press(key);
@@ -4038,12 +4051,14 @@ void monad::AppProbe::TestSong(const std::string& folder) {
         CHECK(app.bank_.editScene == 1 && key(probe, 2) == ActionKey::Ready);
         probe.Press(kClear);
         CHECK(SceneUsed(app.scenes_[0]) && SceneUsed(app.scenes_[1]));
-        // SELECT is the same switch, and from elsewhere it opens the page.
+        // SELECT opens and closes the page, and never touches the song.
         probe.Press(Button::Select);
-        CHECK(!app.bank_.songChain);
+        CHECK(app.bank_.songChain && Overlay(app.model_.overlay.load()) == Overlay::None);
         probe.Press(Button::ViewMix);
         probe.Press(Button::Select);
-        CHECK(!app.bank_.songChain && Overlay(app.model_.overlay.load()) == Overlay::Song);
+        CHECK(app.bank_.songChain && Overlay(app.model_.overlay.load()) == Overlay::Song);
+        probe.Press(Button(int(Button::Action1) + 3));  // SONG
+        CHECK(!app.bank_.songChain);
         probe.Press(Button::Pattern);
         CHECK(Overlay(app.model_.overlay.load()) == Overlay::Pattern);
         probe.Press(Button::Scene);
@@ -4125,7 +4140,7 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     key(0);  // RESTORE
     CHECK(!m.lockActive && page() == Overlay::None && same(values(), before), "RESTORE must bring every knob back");
 
-    // Another engine keeps its own four knobs. The locked ones wait for the first engine.
+    // Another engine keeps its own knobs and filter. The locked ones wait for the first engine.
     probe.Press(Button::Track1);
     probe.Press(Button::ViewSound);
     const float knob = app.Knob(0, 0);
@@ -4134,12 +4149,13 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     probe.Turn(0, knob > 0.5f ? -0.2f : 0.2f);
     probe.Turn(kCutoff, -0.2f);
     app.CycleEngine();
-    const float other = app.Knob(0, 0), cutoff = before[kCutoff];
+    const float other = app.Knob(0, 0), otherCutoff = app.Knob(0, kCutoff), cutoff = before[kCutoff];
     UiState seen = app.SnapshotNow();
-    CHECK(snapshot::MovedOnTrack(seen, 0) == 1 && snapshot::Differs(seen), "only the cutoff means the same");
+    CHECK(snapshot::MovedOnTrack(seen, 0) == 0 && snapshot::Differs(seen), "no knob means the same");
     shiftLock();
-    CHECK(app.Knob(0, 0) == other && app.Knob(0, kCutoff) == cutoff);
+    CHECK(app.Knob(0, 0) == other && app.Knob(0, kCutoff) == otherCutoff);
     CHECK(app.engineKnobs_[0][int(engine)][0] == knob);
+    CHECK(app.engineKnobs_[0][int(engine)][App::EngineKnobIndex(kCutoff)] == cutoff);
 
     // SOUND once more shows the second knobs of DAISY VA, and ENGINE keeps them like the first ones.
     probe.Press(Button::Track1);
@@ -5478,6 +5494,124 @@ static void TestAudioFallback() {
     CHECK(!audio.Start(callback, nullptr) && running == 0);
 }
 
+// Presses that once left a beginner somewhere else than expected, see docs/WORKFLOWS.md.
+void AppProbe::TestTraps() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_traps_" + std::to_string(std::random_device()()));
+    const auto relaxed = std::memory_order_relaxed;
+    const auto shown = [](AppProbe& probe) {
+        UiState s;
+        probe.app->ReadUi(s);
+        return s;
+    };
+    {
+        AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder.u8string());
+        App& app = *probe.app;
+        App::Model& m = app.model_;
+        const auto page = [&] { return Overlay(m.overlay.load(relaxed)); };
+
+        // Each engine has its own filter. DRUM starts with an open one, whatever the bass before it had.
+        app.SetKnob(0, kCutoff, 0.2f);
+        const int first = m.engine[0];
+        while (m.engine[0] != uint8_t(EngineId::DaisyDrum)) app.CycleEngine();
+        for (const int slot : {int(kCutoff), int(kReso), int(kDecay)})
+            CHECK(app.Knob(0, slot) == app.EngineDefault(0, EngineId::DaisyDrum, slot), "knob %d", slot);
+        const float send = app.Knob(0, kFxSend);
+        app.SetKnob(0, kCutoff, 0.7f);
+        while (m.engine[0] != first) app.CycleEngine();
+        CHECK(app.Knob(0, kCutoff) == 0.2f && app.Knob(0, kFxSend) == send);
+        while (m.engine[0] != uint8_t(EngineId::DaisyDrum)) app.CycleEngine();
+        CHECK(app.Knob(0, kCutoff) == 0.7f);
+
+        // NOTE REPEAT closes the page that it opened, and no other.
+        probe.Press(Button::NoteRepeat);
+        CHECK(page() == Overlay::Transport && app.pattern_.repeat.enabled);
+        probe.Press(Button::NoteRepeat);
+        CHECK(page() == Overlay::None && !app.pattern_.repeat.enabled);
+        probe.Press(Button::NoteRepeat);
+        probe.Press(Button::Tempo);
+        probe.Press(Button::NoteRepeat);
+        CHECK(page() == Overlay::Transport && !app.pattern_.repeat.enabled, "TEMPO was opened by its own button");
+        probe.Press(Button::Tempo);
+
+        // Keys play. They write only where a step was chosen on purpose.
+        const auto note = [&](int n) { probe.Send(InputEvent::Type::NoteOn, n, 0.8f); };
+        probe.Press(Button::ViewSeq);
+        app.SelectStep(0, 5);
+        const uint32_t revision = app.pattern_.revision;
+        note(70);
+        CHECK(app.pattern_.revision == revision, "playing along changes nothing");
+        probe.Press(Button::Rec);
+        note(71);
+        CHECK(app.SelectedStep(0).note == 71 && app.SelectedStep(0).active);
+        app.pattern_.playing = true;
+        note(72);
+        CHECK(app.SelectedStep(0).note == 71, "nor while it plays");
+        app.pattern_.playing = false;
+        probe.Press(Button::Rec);
+
+        // COPY of a scene copies no patterns, and says so until the time is over.
+        probe.Press(Button::Select);
+        for (int i = 1; i < kNumScenes; ++i) app.ClearScene(i);  // so that there is room
+        app.StoreScene(0);
+        app.CopyScene();
+        const UiState s = shown(probe);
+        CHECK(s.notice == Notice::SamePatterns && s.noticeScene == 0);
+        app.noticeEnds_ = {};
+        app.ServiceNotice();
+        CHECK(shown(probe).notice == Notice::None);
+        probe.Press(Button::Select);
+        CHECK(page() == Overlay::None);
+
+        // SHIFT + FILE saves and stays. The title says how it went.
+        app.loader_.Start();
+        const auto save = [&] {
+            probe.Press(Button::Shift);
+            probe.Press(Button::File);
+            probe.Press(Button::Shift, false);
+        };
+        const auto wait = [&] {
+            for (int i = 0; i < 4000 && app.projectBusy_; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                app.ServiceProjects();
+            }
+            CHECK(!app.projectBusy_, "timed out: saving");
+        };
+        save();
+        CHECK(page() == Overlay::None && shown(probe).notice == Notice::Saving);
+        wait();
+        CHECK(page() == Overlay::None && shown(probe).notice == Notice::Saved && app.projectName_[0]);
+        probe.Press(Button::File);
+        save();
+        CHECK(page() == Overlay::File && shown(probe).notice != Notice::Saving, "that page says it itself");
+        wait();
+
+        // NEW starts where its first notes go.
+        probe.Press(Button(int(Button::Track1) + 6));
+        app.NewProject();
+        if (m.asked != uint8_t(Action::None)) app.NewProject();
+        CHECK(m.track == 0 && !TrackPatternHasSteps(app.pattern_.tracks[6]));
+        app.loader_.Stop();
+    }
+    {  // A card that cannot be written: only then the page opens, because it says why.
+        std::ofstream(folder / "file") << "not a folder";
+        AppProbe probe({View::Mix, Overlay::None, PadMode::Pad, 0}, (folder / "file").u8string());
+        App& app = *probe.app;
+        app.loader_.Start();
+        probe.Press(Button::Shift);
+        probe.Press(Button::File);
+        CHECK(app.model_.overlay == uint8_t(Overlay::None));
+        for (int i = 0; i < 4000 && app.projectBusy_; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            app.ServiceProjects();
+        }
+        CHECK(app.model_.overlay == uint8_t(Overlay::File) && app.sampler_.project.status == ProjectState::Status::Error);
+        CHECK(shown(probe).notice == Notice::None);
+        app.loader_.Stop();
+    }
+    std::filesystem::remove_all(folder);
+}
+
 // With names of tests, only those run.
 // The sound page: a sound is put on the track to be heard, and only USE IT keeps it.
 void AppProbe::TestSoundPage() {
@@ -5656,6 +5790,7 @@ int main(int argc, char** argv) {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
+        {"traps", AppProbe::TestTraps},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};

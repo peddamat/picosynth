@@ -129,8 +129,8 @@ LESSONS = [
 
     Lesson("A beat", 10, "From an empty song to drums that run in a loop.", [
         Step("""Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. Press
-             **FILE** to close the page and **A** for the first track.""",
-             tap("File"), new_song, tap("File"), tap("Track1"), expect(page="none", track=1, playing=False)),
+             **FILE** to close the page. You are on the first track, **A**.""",
+             tap("Track4"), tap("File"), new_song, tap("File"), expect(page="none", track=1, playing=False)),
         Step("""Give the track drums. Press **BROWSER** and turn knob 1 until `DRUM` is marked. Turn the 4D encoder to
              `Club Kit`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it, and
              press **BROWSER** to close.""", *sound("drum", "Club Kit"), pad(1), after=[*TAKE, expect(engine="DRUM", track=1)]),
@@ -249,7 +249,7 @@ LESSONS = [
         Step("""Knob 2, `BARS`, is how long a scene lasts in the song. Press the key `SONG`: now the scenes play one after the
              other, and the light under them shows where you are.""", clicks(2, -1), tap("Action4"), expect(song=True)),
     ], """**More sections:** pads 1 to 8 choose a scene, `COPY` makes another one from it, and `MOVE TO` (knob 8) changes the
-       order. Take care with `COPY`: both scenes use the *same* patterns. Before you change notes in the new one, give the
+       order. Take care with `COPY`: both scenes use the *same* patterns, and the top of the screen says so. Before you change notes in the new one, give the
        track its own pattern with **DUPLICATE** as in lesson 6, and store the scene again."""),
 
     Lesson("Mix", 6, "Loudness first, then space, then movement.", [
@@ -263,7 +263,7 @@ LESSONS = [
              screen: stop at `DELAY`.""", turn(3, 0.35), turn(4, 0.25), nav(2)),
         Step("""Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track 1 plays.
              That is the breathing of dance music, and it makes room for the kick.""", nav(2), turn(5, 0.5)),
-    ], """**Take care:** in this view a *push* of the 4D encoder mutes the track."""),
+    ]),
 
     Lesson("Perform", 7, "All of this happens while the music plays.", [
         Step("""Stay in one scene first: press **SCENE**, switch the key `SONG` off, hit pad 2, and press **SCENE** to close.
@@ -273,10 +273,9 @@ LESSONS = [
              hold("Mute"), tap("Action3"), pad(1, 2),
              after=[wait(2.1), expect(muted=3), pad(1, 2), wait(2.1), tap("Action2"), let_go("Mute"), expect(muted=0)]),
         Step("""A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 6. Press **NOTE REPEAT** again to switch
-             it off. Its page stays open: **CHANNEL** closes it.""",
+             it off. That also closes its page.""",
              tap("Track1"), tap("PadMode", 2), expect(pads="pad", page="none"), tap("NoteRepeat"), expect(repeat=True),
-             pad_hold(6), after=[pad_let_go(6), tap("NoteRepeat"), expect(repeat=False), tap("ViewSound"),
-                                 expect(page="none")]),
+             pad_hold(6), after=[pad_let_go(6), tap("NoteRepeat"), expect(repeat=False, page="none")]),
         Step("""Lead the band: press **CHORDS**, turn `BRAIN` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a
              chord for *all* tracks. The bass line you wrote follows to the new chord at the next bar. Press **CHORDS** to
              stop leading.""", tap("Track3"), tap("Chords"), expect(page="pad"), clicks(6, 1), tap("Action4"), pad(4),
@@ -284,18 +283,19 @@ LESSONS = [
         Step("""One knob for many: hold **SHIFT**, press **MACRO**, let go, and turn the knobs you want to move together, here
              `CUTOFF`. Then press **MACRO** and turn knob 1. Press **MACRO** to close.""",
              hold("Shift"), tap("Macro"), let_go("Shift"), turn(5, 0.1), tap("Macro"), expect(page="macro"),
-             turn(1, 0.3), after=[turn(1, -0.3), tap("Macro"), expect(page="none")]),
+             turn(1, 0.3), after=[turn(1, -0.3), tap("Macro"), expect(page="none"), tap("Stop")]),
     ], """And **PERFORM** from lesson 1 works on your own song too. Turn the pages of its effects with **>** while you hold
        it."""),
 
     Lesson("Keep it", 4, "Do this more often than you think you need to.", [
-        Step("""Hold **SHIFT** and press **FILE**. That is save, from anywhere. A new song gets a name, which `RENAME`
-             changes. Press **FILE** to close the page.""",
-             tap("Stop"), hold("Shift"), tap("File"), let_go("Shift"), expect(page="file"), wait(0.6),
-             after=[tap("File"), expect(page="none"), hold("Shift"), tap("File"), let_go("Shift"), wait(0.6)]),
-        Step("""Earlier saves are kept. On the page of **FILE**, the key `VERSIONS` lists them and says what is different.
-             `OPEN COPY` opens one as a new song and replaces nothing. `BACK` returns.""",
-             tap("Action4"), expect(page="versions"), after=[tap("Action4"), expect(page="file")]),
+        Step("""Hold **SHIFT** and press **FILE**. That is save, from anywhere, and you stay where you are. The top of the
+             left screen says when it is done, and the name that a new song got.""",
+             hold("Shift"), tap("File"), let_go("Shift"), expect(page="none"), wait(0.6),
+             after=[hold("Shift"), tap("File"), let_go("Shift"), wait(0.6)]),
+        Step("""Earlier saves are kept. Press **FILE**: the key `VERSIONS` lists them and says what is different.
+             `OPEN COPY` opens one as a new song and replaces nothing. `BACK` returns. With **SHIFT**, the third key is
+             `RENAME`.""",
+             tap("File"), expect(page="file"), tap("Action4"), expect(page="versions"), after=[tap("Action4"), expect(page="file")]),
         Step("""To take the song to a computer, hold **SHIFT** and press the first key, `EXPORT`. `BUNDLE` is the whole song
              with its samples, `MIDI` the notes, `STEMS` one audio file per track.""",
              hold("Shift"), tap("Action1"), let_go("Shift"), expect(page="export"),
@@ -310,12 +310,10 @@ LESSONS = [
              turn(5, 0.2), turn(6, 1), turn(7, 0.47)),
         Step("""Press **REC**. It waits for the bar, records it and stops by itself. The right screen shows the take.""",
              tap("Rec"), wait(5), expect(rec=False)),
-        Step("""Press `KEEP`, and `DONE` to leave. The recording is on track 8.""", tap("Action1"), wait(1),
-             after=[tap("Action4"), expect(page="none"), tap("Stop")]),
-        Step("""Press **H**, the key `SAMPLER`, and **PAD MODE** twice. Pads 1 to 8 are the eight pieces of the bar. Play them
-             in a new order, record them with **REC**, or write them with **STEP**, like drums.""",
-             tap("Track8"), expect(engine="SAMPLER"), tap("SoftSampler"), tap("PadMode", 2), expect(page="none"),
-             pad(3)),
+        Step("""Press `KEEP`, and `DONE` to leave.""", tap("Action1"), wait(1), after=[tap("Action4"), tap("Stop")]),
+        Step("""`DONE` took you to the recording: track 8, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the
+             bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.""",
+             expect(page="none", track=8, engine="SAMPLER", view="sampler", pads="pad"), pad(3)),
     ], "To sample something else, connect it to the line input and leave `FROM` at `LINE IN`.", fresh=True),
 ]
 
@@ -329,9 +327,8 @@ AFTER = """
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
 | The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on. It stays on when you change the view | Press **EVENTS** until its light is no longer bright |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
-| Mutes and patterns change by themselves | The song is running | **SCENE**, then the key `SONG` |
-| A page came up after **NOTE REPEAT**, and no button is bright for it | It belongs to the tempo | **CHANNEL** |
-| The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs were kept. The sound page (**BROWSER**) is the better way to change sounds |
+| Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
+| The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs and filter were kept. The sound page (**BROWSER**) is the better way to change sounds |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
 | While stopped, every hit replaces the last one | **REC** is on and writes to the chosen step | **REC** off, or **PLAY** |
 

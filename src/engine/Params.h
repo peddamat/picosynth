@@ -15,6 +15,8 @@ enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, 
 
 // Knobs that mean something else on another engine.
 constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && slot < kNumParams); }
+// Knobs that are part of a sound, and so are kept for each engine. A hi-hat needs another filter than a bass.
+constexpr bool GoesWithEngine(int slot) { return IsEngineKnob(slot) || (slot >= kCutoff && slot <= kDecay); }
 
 const char* EngineName(EngineId engine);
 bool EngineAvailable(EngineId engine);
