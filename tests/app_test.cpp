@@ -5591,7 +5591,7 @@ void AppProbe::TestViewKeys() {
     probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
     probe.Press(Button::NavPush);
     const int next = m.engine[0];
-    CHECK(next != int(EngineId::DaisyVa) && names() == "SOUNDS|ENGINE||UNDO|", "%s", names().c_str());
+    CHECK(next != int(EngineId::DaisyVa) && names() == "SOUNDS|ENGINE|MORE KNOBS|UNDO|", "%s", names().c_str());
     probe.Turn(0, 0.3f);
     const float knob = app.Knob(0, 0);
     key(3);
@@ -5765,7 +5765,6 @@ void AppProbe::TestEnginePopup() {
     // Back to the one from before is no change. The encoder also moves to the sides.
     key(1);
     turn(1.0f);
-    turn(-1.0f);
     turn(-1.0f);
     probe.Press(Button::NavPush);
     CHECK(page() == Overlay::None && same());
@@ -6401,6 +6400,27 @@ void AppProbe::TestSoundFiles() {
     app.UseSound();
     CHECK(settle() && engine() == EngineId::SoundFont && app.trackFile_[0].font);
     probe.Press(Button::Browser);
+
+    // UNDO goes back to the synth from before, and REDO loads the file again. The steps do not hold it in RAM.
+    app.KeepSounds(nullptr);
+    const std::string last = app.sources_[0].file;
+    CHECK(app.soundHistory_[0].UndoCount() > 0 && !app.seenSound_[0].loaded);
+    while (app.soundHistory_[0].UndoCount() > 0) app.UndoTrackSound(false);
+    CHECK(settle() && engine() == before && !app.trackFile_[0] && !app.sources_[0].file[0]);
+    while (app.soundHistory_[0].RedoCount() > 0) app.UndoTrackSound(true);
+    CHECK(settle() && engine() == EngineId::SoundFont && app.trackFile_[0].font && app.sources_[0].file == last);
+    // The file comes while another sound is tried: that is no step, and nothing of it is saved.
+    app.UndoTrackSound(false);
+    app.UndoTrackSound(true);
+    const int steps = app.soundHistory_[0].UndoCount();
+    probe.Press(Button::Browser);
+    app.SelectSound(1);
+    CHECK(settle() && app.audition_.pending && app.sources_[0].file != last);
+    app.KeepSounds(nullptr);
+    CHECK(app.CollectProject().tracks[0].file == last, "%s", app.CollectProject().tracks[0].file);
+    probe.Press(Button::Browser);
+    app.KeepSounds(nullptr);
+    CHECK(settle() && app.sources_[0].file == last && app.soundHistory_[0].UndoCount() == steps);
 
     // A project has the name and the checksum, and finds the file again.
     ProjectData project = app.CollectProject();

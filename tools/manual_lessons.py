@@ -5,6 +5,7 @@ Names printed on the controller are **bold**, words on the screens are `like thi
 """
 import os
 import re
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -45,9 +46,18 @@ def sound(kind, name, engine):
     """On a track without a sound: the tab of the kind, down to the sound, and hear it."""
     text = open(os.path.join(ROOT, "presets/factory.sounds"), encoding="utf-8").read()
     names = re.findall(rf'^sound engine=\w+ category={kind} name="([^"]*)"', text, re.M)
-    # The page opens on the tab from last time.
-    return [tap("Browser"), expect(page="sounds"), clicks(1, -21), clicks(1, KINDS.index(kind)), nav(names.index(name)),
-            expect(engine=engine)]
+
+    def to_kind(player):  # as one does by eye. The page opens on the tab from last time
+        player.mark("Knob1", "TURN")
+        for _ in range(140):
+            away = KINDS.index(kind) - round(player.panel.state["encoders"][0] * 20)  # 21 tabs
+            if away == 0:
+                return
+            player.panel.send(f"et:0:{0.012 if away > 0 else -0.012}")
+            time.sleep(0.05)
+        player.fail(f"knob 1 never got to {kind}")
+
+    return [tap("Browser"), expect(page="sounds"), to_kind, nav(names.index(name)), expect(engine=engine)]
 
 
 TAKE = push, tap("Browser"), expect(page="none")
