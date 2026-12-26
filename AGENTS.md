@@ -11,18 +11,46 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 
 | File | When |
 |---|---|
-| `docs/ROADMAP.md` | Always. Where things stand, what is next, and which tasks need hardware |
+| `docs/ROADMAP.md` | Always, but only down to the end of "What is next". Where things stand, and which tasks need hardware |
+| `docs/CODE_MAP.md` | Before searching the code. Where to change what |
 | `docs/ARCHITECTURE.md` | Before changing code. How it works, with links to a document for each part |
-| `docs/DECISIONS.md` | Before changing the design. Why things are the way they are |
+| `docs/DECISIONS.md` | Before changing the design. Why things are the way they are. Long: `rg -n '^## '` it, then read one section |
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |
 | `docs/UI_PLAN.md` | Before any UI work. Rules for pages, buttons and lights, and the tasks of Milestone 11 |
 | `boardtest/README.md` | Before changing the board test. The owner runs it himself |
 | `docs/UI_TESTING.md` | Before reviewing or testing the UI. How to see and drive it on the board |
+| `docs/PARALLEL_AGENTS.md` | Before starting agents, or when you are one of several |
+
+## Save tokens
+
+- This file is loaded at the start of a session. Do not read it again.
+- A Claude Code hook (`tools/agent_hook.py`) refuses `cmake --build`, `ctest`, `sleep` loops and reading a long source
+  file whole. Where one of these is really needed, end the command with `# raw`, or read a line range.
+- Read parts, not files: `tools/code.py show NAME` and `tools/code.py outline FILE`, `rg -n` to search, then a line
+  range. `App.cpp` and `app_test.cpp` have thousands of lines.
+- Build and test with `tools/check.sh`, which prints a few lines. In the Copilot cloud, use its build folders (below).
+- Do not wait with `sleep` loops. Run a long command in the background and you are told when it ends.
+- Do not write a helper script for something in `tools/`. If one is missing that others will need, add it there.
+- After a merge or a diff, `git diff --stat` first, then only the files that matter.
+- Before starting a task, check that nobody has done it: `gh pr list`, `git log --oneline -15`.
+- On the owner's PC (WSL, 6 cores, 3 GB RAM) there are `rg`, `ctags`, `jq`, `gh`, `ffmpeg`, `ccache`, and Python with
+  PIL and numpy. There is no ImageMagick, scipy or Playwright, and `sudo` needs the owner's password.
 
 ## Build and test
 
-The Copilot setup steps (`.github/workflows/copilot-setup-steps.yml`) leave three configured build
+On the owner's PC, and any Linux with the tools of `tools/cutover.sh`, use only this:
+
+```bash
+tools/check.sh quick                    # desktop build and tests
+tools/check.sh quick ui_test app_test   # only these tests
+tools/check.sh one app_test undo        # one part of one test
+tools/check.sh screens FOLDER           # both screens of the views, as PNG
+tools/check.sh full                     # all of it, before a pull request. Over 10 minutes: run in the background
+tools/check.sh ci 80                    # wait for the CI of PR 80, and show what failed
+```
+
+**Copilot cloud only:** the setup steps (`.github/workflows/copilot-setup-steps.yml`) leave three configured build
 folders, with all dependencies already downloaded. **Reuse them.** A new folder downloads SDL2,
 PortAudio, DaisySP, Mutable Instruments, MSFA, TinySoundFont and TinyALSA again from GitHub.
 
@@ -41,22 +69,12 @@ You cannot run that, so keep code portable (see the rules below) and check the C
 The simulator needs a display, so you cannot run it interactively. `tests/ui_test.cpp` can write
 both screens as PPM pictures (`build/ui_test <folder>`) if you need to look at a view.
 
-On the owner's PC the clone is on the Linux disk, in WSL (`~/source/picosynth`). Do not use the
-folders above there. Use the presets in `CMakePresets.json`, which build in
-`~/picosynth-build/<checkout folder>/{desktop,arm,tsan}` with Ninja and ccache:
+On the owner's PC the clone is on the Linux disk, in WSL (`~/source/picosynth`). Do not use the folders above there.
+`tools/check.sh` uses the presets in `CMakePresets.json`, which build in
+`~/picosynth-build/<checkout folder>/{desktop,arm,tsan}` with Ninja and ccache. `sudo bash tools/cutover.sh --install`
+installs the tools first. `tools/cutover.cmd` is for starting a build from a Windows checkout.
 
-```bash
-cmake --preset desktop && cmake --build --preset desktop && ctest --preset desktop
-cmake --preset tsan && cmake --build --preset tsan && setarch -R ctest --preset tsan
-cmake --preset arm && cmake --build --preset arm
-for t in ring_test audio_test sample_test ui_test app_test demo_test; do
-    QEMU_CPU=cortex-a7 qemu-arm ~/picosynth-build/picosynth/arm/$t
-done
-```
-
-The ARM build includes `boardtest/boardtest`, and the check in rule 7 reads it from that folder.
-`tools/cutover.sh` does all of the above; `sudo bash tools/cutover.sh --install` installs the tools
-first. `tools/cutover.cmd` is for starting it from a Windows checkout.
+The ARM build includes `boardtest/boardtest`, and `full` checks it for rule 7.
 
 Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU numbers.
 
@@ -74,6 +92,9 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
+| `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
+| `tools/worktree.sh` | Makes and removes the worktree of a task |
+| `tools/agent_hook.py` | The hook of `.claude/settings.json`. `--test` checks its rules |
 | `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 
@@ -119,12 +140,17 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Sam is an experienced electronics and embedded engineer. Be precise and skip basics.
 - He approves plans before big work. For anything larger than one roadmap task, open a draft PR
   with the plan in its description and wait for his answer before writing the code.
-- Work on a branch and open a PR. Never push to `main`.
+- Every task that changes files: its own worktree, a PR, then remove the worktree. Never push to `main`.
+  1. `tools/worktree.sh new BRANCH` prints the folder. Work there, not in the main checkout.
+  2. Test, commit, push, `gh pr create`.
+  3. `tools/worktree.sh done NAME` removes the folder and its build (about 1 GB). For later changes, make it again
+     from the branch: `tools/worktree.sh new BRANCH-2 origin/BRANCH`, and push with `git push origin HEAD:BRANCH`.
 - He runs everything that needs hardware himself. Give him exact commands, say what output to send
   back, and put power or wiring warnings before the steps (see the power section of
   `docs/HARDWARE.md`).
 - Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter, a powered USB hub and, since 24 December
-  2026, the Maschine MK3. MK3 code has not run on it yet: the test is part 3 of `boardtest/README.md`.
+  2026, the Maschine MK3. The MK3 test (part 3 of `boardtest/README.md`) passed that day. Short USB drops when the MK3 is
+  moved are unexplained.
 - The board's serial console is on his LAN at `nc 192.168.1.112 6638` (see "Serial console over the network" in
   `docs/HARDWARE.md`). Change nothing on the board unless he asks, and log out when done.
 - He uses the simulator on Windows and Linux.

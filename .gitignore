@@ -1,3 +1,5 @@
 build*/
 *.exe
 *.ppm
+# Recordings, which a test writes into the folder it runs in
+TAKES/
