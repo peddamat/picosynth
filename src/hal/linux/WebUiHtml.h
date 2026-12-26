@@ -521,7 +521,7 @@ const panel = {
   seqMask: 0, seqLen: 16, seqPage: 0, seqPages: 1, seqSel: 0, seqStep: 0, seqNote: 'C3',
   padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
   lights: { buttons: '', pads: '', strip: '' },
-  keys: ['PLAY', 'ENGINE', 'MUTE', ''],
+  keys: ['SOUNDS', 'ENGINE', 'MORE KNOBS', 'UNDO'],
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
   audioLoad: 0, kbPerSec: 0, audioDesc: '---'

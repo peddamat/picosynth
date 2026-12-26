@@ -47,8 +47,8 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
 | `M` (hold) | The page of all eight tracks. In the simulator, `1`-`8` are then pads 1 to 8 |
 | `Space` | Start or stop the sequencer |
-| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
-| `N` | Next engine on the track |
+| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages. `F8` is `UNDO` in `SOUND` and `SAMPLER` (the sound, with `Shift` `REDO`) and in `SEQ` (the pattern) |
+| `N` | Open or close the sound page, as `B`. The next engine is `F6` in `SOUND` |
 | `L` | Solo, held as `M` (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | Octave down / up. In `SEQ`, or with step pads: the 16 steps before or after, in longer patterns |

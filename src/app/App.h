@@ -314,6 +314,19 @@ private:
         Dx7Patch patch;
         char name[kMaxSoundName] = {};
     };
+    // For UNDO. The file only by its name, because the sample RAM is small: going back loads it again.
+    struct SoundStep {
+        TrackSound sound;
+        char file[kMaxFileName] = {};
+        FileCheck check;
+        bool downmix = false;
+    };
+    SoundStep SoundStepOf(int track) const;
+    static bool SameStep(const SoundStep& a, const SoundStep& b);
+    void KeepSounds(const InputEvent* event);
+    void ForgetSounds(int track);
+    void UndoTrackSound(bool redo);
+    void RestoreSound(int track, const SoundStep& step);
     struct Audition {
         bool open = false;
         int track = 0;
@@ -631,6 +644,8 @@ private:
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
+    History<SoundStep> soundHistory_[kNumTracks];
+    SoundStep seenSound_[kNumTracks];
     uint8_t seenSource_[kNumTracks] = {};
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;

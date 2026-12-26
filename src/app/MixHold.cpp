@@ -161,7 +161,7 @@ bool App::HandleHold(const InputEvent& e) {
             if (!down || e.index == uint8_t(Button::Shift)) return false;
             hold_.Use();
             if (e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)) {
-                RunAction(ActionOf(solo ? Overlay::Solo : Overlay::Mute, e.index - int(Button::Action1), false));
+                RunAction(ActionOf(solo ? Overlay::Solo : Overlay::Mute, View::Sound, e.index - int(Button::Action1), false));
                 done = true;
             } else {
                 done = e.index == uint8_t(Button::NavPush);

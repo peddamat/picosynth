@@ -16,6 +16,7 @@
 #include "ui/AutomationView.h"
 #include "ui/ShiftButtons.h"
 #include "ui/BrowserView.h"
+#include "ui/MixView.h"
 #include "ui/SamplingView.h"
 #include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
@@ -66,6 +67,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
             model_.params[t][p] = def;
         }
         for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
+        ForgetSounds(t);
     }
     for (int sc = 0; sc < kNumScenes; ++sc) {
         scenes_[sc] = SceneSlot{};
@@ -95,6 +97,8 @@ void App::PublishBank() {
     const PatternHistory* const history = HistoryOf(track);
     bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
     bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
+    bank_.soundUndoCount = uint8_t(soundHistory_[track].UndoCount());
+    bank_.soundRedoCount = uint8_t(soundHistory_[track].RedoCount());
     bank_.canPaste = patternCopied_ && !SamePattern(patternClipboard_, pattern_.tracks[track]);
     bank_.sceneStartStep = sceneStartStep_;
     bank_.sceneFilledMask = bank_.sceneInSong = 0;
@@ -1025,6 +1029,7 @@ void App::Start() {
         continueLast_ = keepUnsaved_ = false;
         model_.overlay.store(uint8_t(Overlay::NoCard), std::memory_order_relaxed);
     }
+    for (int t = 0; t < kNumTracks; ++t) ForgetSounds(t);
     loader_.Start();
     bool filesGiven = false;
     for (const LoadedFile& file : trackFile_) filesGiven = filesGiven || bool(file);
@@ -1133,6 +1138,7 @@ bool App::LoadFile(int track, const std::string& path, bool downmix, std::string
         return false;
     }
     AssignFile(track, std::move(file), options.name.c_str(), downmix, check);
+    ForgetSounds(track);  // it was there from the start
     return true;
 }
 
@@ -1355,6 +1361,7 @@ void App::HandleLoadResult(const LoadResult& result) {
         sources_[track].changed = result.changed;
         SliceTake(track, result.serial);
         if (unchanged) savedProject_ = WriteProject(CollectProject());
+        if (load.keepEngine) seenSound_[track] = SoundStepOf(track);  // it belongs to the project, or to what UNDO did
         loadFailed_ &= uint8_t(~(1u << track));
         sampler_.status = SamplerState::Status::Idle;
         return;
@@ -1653,6 +1660,7 @@ void App::ApplyProject(const ProjectData& p) {
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
         SetTrim(t, track.trim);
         std::snprintf(soundName_[t], sizeof soundName_[t], "%s", track.sound);
+        ForgetSounds(t);
     }
     loadFailed_ = 0;
     ForgetMissing();
@@ -2139,6 +2147,7 @@ void App::InputLoop() {
         if (mk3_.ReadInput(event, strumCount_ > 0 ? 1 : 20)) {
             Handle(event);
             KeepHistory(&event);
+            KeepSounds(&event);
         }
         ServiceStrum();
         ServicePerform();
@@ -2156,6 +2165,7 @@ void App::InputLoop() {
         ServiceProjects();
         ServiceVersions();
         ServiceSounds();
+        KeepSounds(nullptr);  // a file that has arrived
         ServiceFiles();
         ServiceRecovery();
         ServiceSettings();
@@ -2540,6 +2550,31 @@ void App::RunAction(Action action) {
         case Action::Play: press(Button::Play); break;
         case Action::Engine: CycleEngine(); break;
         case Action::Mute: ToggleNow(model_.track.load(std::memory_order_relaxed), false); break;
+        case Action::OpenSounds: ToggleSoundPage(); break;
+        case Action::MoreKnobs: {
+            const int track = model_.track.load(std::memory_order_relaxed);
+            if (EngineId(model_.engine[track].load(std::memory_order_relaxed)) == EngineId::DaisyVa)
+                model_.soundPage.store(model_.soundPage.load(std::memory_order_relaxed) ^ 1, std::memory_order_relaxed);
+            break;
+        }
+        case Action::UndoTrackSound: UndoTrackSound(false); break;
+        case Action::RedoTrackSound: UndoTrackSound(true); break;
+        case Action::DoubleSteps:
+            if (DoublePattern(pattern_.tracks[model_.track.load(std::memory_order_relaxed)])) PublishPattern();
+            break;
+        case Action::ClearNotes:
+            if (!EditPattern(PadEdit::Clear, pattern_.tracks[model_.track.load(std::memory_order_relaxed)])) break;
+            model_.stepFull.store(false, std::memory_order_relaxed);
+            PublishPattern();
+            break;
+        case Action::RedoChange: Undo(model_.track.load(std::memory_order_relaxed), true); break;
+        case Action::RecordSample: ToggleSamplingPage(); break;
+        case Action::FxClouds:
+            model_.fxPage.store(model_.fxPage.load(std::memory_order_relaxed) == 0 ? 1 : 0, std::memory_order_relaxed);
+            break;
+        case Action::FxDelay: model_.fxPage.store(mix::kDelayPage, std::memory_order_relaxed); break;
+        case Action::FxMaster: model_.fxPage.store(mix::kReturnsPage, std::memory_order_relaxed); break;
+        case Action::FxPump: model_.fxPage.store(mix::kPumpPage, std::memory_order_relaxed); break;
         case Action::AllOn: AllOn(); break;
         case Action::ChangeNow: model_.mixAtBar.store(false, std::memory_order_relaxed); break;
         case Action::ChangeNextBar: model_.mixAtBar.store(true, std::memory_order_relaxed); break;
@@ -3084,11 +3119,6 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
-                // SOUND once more turns to the other knobs of DAISY VA.
-                if (e.index == uint8_t(Button::ViewSound) && model_.view.load(relaxed) == int(View::Sound) &&
-                    Overlay(model_.overlay.load(relaxed)) == Overlay::None &&
-                    EngineId(model_.engine[track].load(relaxed)) == EngineId::DaisyVa)
-                    model_.soundPage.store(model_.soundPage.load(relaxed) ^ 1, relaxed);
                 model_.view.store(e.index, relaxed);
                 const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);
                 model_.overlay.store(uint8_t(stepPage ? Overlay::Step : Overlay::None), relaxed);
@@ -3260,7 +3290,8 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::OctaveUp)) {
                 model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
             } else if (e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)) {
-                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), e.index - int(Button::Action1), shiftHeld_));
+                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), View(model_.view.load(relaxed)),
+                                   e.index - int(Button::Action1), shiftHeld_));
             } else if (e.index == uint8_t(Button::NavPush)) {
                 const Overlay overlay = Overlay(model_.overlay.load(relaxed));
                 if (overlay == Overlay::Name) {
@@ -3539,7 +3570,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.macroAssign = s.macros.assigning;
     panel.dupHeld = s.dupHeld;
     panel.shiftHeld = s.shiftHeld;
-    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay);
+    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay, s.view);
     panel.holding = s.holding;
     panel.missingTracks = s.missingTracks;
     panel.copyTargets = s.copy.changes;

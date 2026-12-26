@@ -11,6 +11,7 @@ constexpr int kChannelW = theme::kColumnW / 2;
 constexpr Rect ChannelRect(int track) { return {track * kChannelW, 54, kChannelW, 134}; }
 constexpr Rect kPages{theme::kLeft, theme::kTop, theme::kWidth, 22};
 constexpr Rect kEffect{theme::kLeft, 84, theme::kWidth, 102};
+constexpr int kDelayPage = 2;
 constexpr int kReturnsPage = 3;  // shows the output instead of a picture
 constexpr int kPumpPage = 4;
 constexpr int kMasterBars = 3;  // left, right, limiter

@@ -365,6 +365,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     break;
                 case 22: {
                     const int t = random(kNumTracks);
+                    s.bank.undoCount = uint8_t(random(2)), s.bank.redoCount = uint8_t(random(2));
+                    s.bank.soundUndoCount = uint8_t(random(2)), s.bank.soundRedoCount = uint8_t(random(2));
                     s.bank.activePat[t] = uint8_t(random(kPatternSlots));
                     s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
                     s.bank.filledMask[t] = uint8_t(random(16));

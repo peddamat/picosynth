@@ -631,4 +631,106 @@ bool App::SameSounds(const TrackSound& a, const TrackSound& b) {
     return true;
 }
 
+App::SoundStep App::SoundStepOf(int track) const {
+    SoundStep s;
+    s.sound = CaptureSound(track);
+    Copy(s.file, sources_[track].file);
+    s.check = sources_[track].check;
+    s.downmix = sources_[track].downmix;
+    return s;
+}
+
+// FX SEND counts here, because its knob is on the page.
+bool App::SameStep(const SoundStep& a, const SoundStep& b) {
+    return SameSounds(a.sound, b.sound) && std::fabs(a.sound.params[kFxSend] - b.sound.params[kFxSend]) <= kRounding &&
+           std::strcmp(a.file, b.file) == 0 && a.downmix == b.downmix;
+}
+
+void App::ForgetSounds(int track) {
+    soundHistory_[track].Clear();
+    seenSound_[track] = SoundStepOf(track);
+}
+
+// Like KeepHistory: finds what has changed in the sounds, whatever did it. event: the cause, null for a file.
+void App::KeepSounds(const InputEvent* event) {
+    const auto relaxed = std::memory_order_relaxed;
+    const bool turned = event && event->type == InputEvent::Type::EncoderTurn;
+    uint32_t gesture = PatternHistory::kNoGesture;
+    if (turned)
+        gesture = 1u << 31 | uint32_t(model_.view.load(relaxed)) << 8 | uint32_t(model_.soundPage.load(relaxed)) << 4 | event->index;
+    else if (event && event->type == InputEvent::Type::NavTurn)
+        gesture = 1u << 31 | 1u << 16;
+    // A macro moves knobs of many tracks, and turning it back is easier.
+    const bool macro = turned && Overlay(model_.overlay.load(relaxed)) == Overlay::Macro;
+    bool added = false;
+    for (int t = 0; t < kNumTracks; ++t) {
+        // Not while a sound is only tried, and not between choosing a file and its arrival.
+        if (audition_.open && audition_.track == t && audition_.pending) continue;
+        if ((loads_[t].wanted || loadingTrack_ == t) && !loads_[t].keepEngine) continue;
+        const SoundStep now = SoundStepOf(t);
+        if (SameStep(seenSound_[t], now)) {
+            Copy(seenSound_[t].sound.name, now.sound.name);
+            continue;
+        }
+        if (!macro) soundHistory_[t].Add(seenSound_[t], gesture, Clock::now());
+        added |= !macro;
+        seenSound_[t] = now;
+    }
+    if (added) PublishBank();
+}
+
+void App::UndoTrackSound(bool redo) {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    SoundStep step = SoundStepOf(track);
+    History<SoundStep>& history = soundHistory_[track];
+    if (!(redo ? history.Redo(step) : history.Undo(step))) return;
+    RestoreSound(track, step);
+    seenSound_[track] = SoundStepOf(track);
+    PublishBank();
+    PublishSampler();
+}
+
+void App::RestoreSound(int track, const SoundStep& step) {
+    const auto relaxed = std::memory_order_relaxed;
+    if (recordingTrack_ == track) StopAutomation();
+    TrackSource& source = sources_[track];
+    TrackLoad& load = loads_[track];
+    const bool same = std::strcmp(source.file, step.file) == 0 && source.downmix == step.downmix &&
+                      !(source.check != step.check);
+    const bool coming = load.wanted || loadingTrack_ == track;
+    const bool reload = !same || (step.file[0] && !trackFile_[track] && !(coming && load.keepEngine));
+    if (reload || (coming && !load.keepEngine)) {  // what is still on its way is not wanted
+        ++load.serial;
+        load.wanted = false;
+        if (takeTrack_ == track) takeTrack_ = -1;
+        if (sampler_.status != SamplerState::Status::Idle && sampler_.loadTrack == track)
+            sampler_.status = SamplerState::Status::Idle;
+    }
+    if (reload) {  // as for a project
+        Copy(source.file, step.file);
+        source.check = step.check;
+        source.changed = false;
+        source.downmix = step.downmix;
+        trackFile_[track] = {};
+        load.wanted = load.unloadFirst = load.keepEngine = step.file[0] != 0;
+        load.downmix = step.downmix;
+        load.chosen = false;
+        load.check = step.check;
+        Copy(load.name, step.file);
+        loadFailed_ &= uint8_t(~(1u << track));
+        skipped_ &= uint8_t(~(1u << track));
+    }
+    const EngineId before = EngineId(model_.engine[track].load(relaxed));
+    if (before != step.sound.engine) {  // ENGINE brings it back, as it was
+        for (int i = 0; i < kNumEngineKnobs; ++i)
+            engineKnobs_[track][int(before)][i] = model_.params[track][EngineKnob(i)].load(relaxed);
+        engineKept_[track][int(before)] = true;
+    }
+    ApplySound(track, step.sound);
+    SetKnob(track, kFxSend, step.sound.params[kFxSend]);
+    // The engine lets go of the old file, and is silent until the other one is here.
+    if (reload && (step.sound.engine == EngineId::Sampler || step.sound.engine == EngineId::SoundFont))
+        RequestEngineSwap(track, step.sound.engine);
+}
+
 }  // namespace monad
