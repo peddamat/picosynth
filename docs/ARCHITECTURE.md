@@ -136,7 +136,7 @@ sequenceDiagram
     Note over I: App::Handle, HandlePadHit:<br/>pad mode, scale and chord give the notes
     I->>A: AudioEvent NoteOn (ring)
     I->>U: Model atomics, pattern snapshot if REC is on
-    Note over A: next 16-frame block:<br/>engine, strip, mix, limiter
+    Note over A: next 16-frame block:<br/>limit of all notes, engine, strip, mix, limiter
     A->>U: AudioSnapshot (scope, meters)
     Note over U: next frame: UiState,<br/>changed widgets, dirty areas
     U->>B: Blit (changed pixels), ShowPanel (lights)

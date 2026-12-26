@@ -77,6 +77,10 @@ void PolyVoice::Init(float) {
     filter_ = PolyFilter(patch_.bytes[kPolyFilter]);
     const auto saws = [this](int field) { return PolyWave(patch_.bytes[field]) == PolyWave::Saws; };
     limit_ = saws(kPolyWave1) && saws(kPolyWave2) ? 6 : kVoices;
+    // Fitted to what the factory sounds take, on the scale of the board test of 26 December 2026.
+    voiceLoad_ = 0.0105f + 0.0085f * float(saws(kPolyWave1) + saws(kPolyWave2));
+    for (int field : {kPolyFm, kPolySub, kPolyFold, kPolyRing})
+        if (patch_.bytes[field]) voiceLoad_ += 0.003f;
     for (Voice& v : voices_) v = {};
     for (Voice& v : voices_) {
         for (float& p : v.phase) p = 0.5f + 0.5f * dice_.Next();
@@ -208,6 +212,29 @@ PolyVoice::Voice& PolyVoice::FreeVoice(uint8_t key, float note) {
         if (!best || (best->gate && !v.gate) || (best->gate == v.gate && v.started < best->started)) best = &v;
     }
     return *best;
+}
+
+float PolyVoice::Load() const {
+    float load = 0.03f;  // the effect, and a filter that always works for four
+    for (const Voice& v : voices_)
+        if (v.on && (v.gate || !v.cut)) load += voiceLoad_;
+    return load;
+}
+
+const PolyVoice::Voice* PolyVoice::Quietest() const {
+    const Voice* best = nullptr;
+    for (const Voice& v : voices_)
+        if (v.on && !v.gate && !v.cut && (!best || v.env * VelocityGain(v) < best->env * VelocityGain(*best))) best = &v;
+    return best;
+}
+
+float PolyVoice::QuietestTail() const {
+    const Voice* const v = Quietest();
+    return v ? v->env * VelocityGain(*v) : -1.0f;
+}
+
+void PolyVoice::EndQuietestTail() {
+    if (const Voice* const v = Quietest()) voices_[v - voices_].cut = true;
 }
 
 void PolyVoice::NoteOn(uint8_t key, float velocity) {
@@ -456,7 +483,7 @@ void PolyVoice::RenderVoice(Voice& v, Quad& quad, int lane, size_t frames) {
         v.filterEnv = rest + (v.filterEnv - rest) * (v.gate ? rates.filterFall : rates.filterReleaseFall);
     }
     if (v.env < kSilence && !v.rising) v.env = 0.0f;
-    const float soft = 1.0f - Unit(kPolyVelAmp) * (1.0f - v.velocity);
+    const float soft = VelocityGain(v);
     const float tremolo = 1.0f - Unit(kPolyLfoAmp) * (0.5f + 0.5f * lfo);
     const float level = 0.30f * soft * tremolo;
 

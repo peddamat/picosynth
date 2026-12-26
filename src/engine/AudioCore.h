@@ -124,6 +124,9 @@ public:
     // Audio thread only. Interleaved stereo, any number of frames.
     void Process(float* stereo, size_t frames);
 
+    // Audio thread only, and for tests: what all notes together cost, after the limit. See VoiceEngine::Load.
+    float NotesLoad() const { return notesLoad_; }
+
     // Input thread safe: latest sequencer step index published by the audio thread.
     uint32_t SeqStep() const { return seqStep_.load(std::memory_order_acquire); }
     // How far the sequencer has played, in kGateUnits per step and without swing. 0 while stopped.
@@ -178,6 +181,7 @@ private:
         uint8_t note = 45;
     };
 
+    float notesLoad_ = 0.0f;
     float vibratoPhase_ = 0.0f, vibratoNow_ = 0.0f;  // the same for all tracks. Now: in semitones
 
     static bool TrackActive(const Track& tr);
@@ -193,6 +197,7 @@ private:
     void ApplyLocks(int track, const StepLock* locks);
     void RestoreSlots(int track, uint16_t slots);
     void StepDucking();
+    void LimitNotes();
     void RenderEffects(float samplesPerStep);
 
     struct Preview {

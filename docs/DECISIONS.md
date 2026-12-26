@@ -887,3 +887,9 @@ are not five sounds in many copies, and allowed GPL code. The rest was decided w
 - **Kinds first, engine second.** Sixteen kinds, as the controller has sixteen pads. The tabs scroll, because 21 names do
   not fit.
 - **The 24 bare models of `PLAITS` are no longer in the list.** The `MODEL` knob has them, and `START` has a plain sound.
+- **All tracks share a limit for notes** (`AudioCore::LimitNotes`, the owner's yes on 26 December 2026). One track may play
+  eight notes of `POLY`, but chords with a long release pile up on several tracks, and then the sound card runs dry. Each
+  engine says what its notes cost. Above 45 % of the audio time the quietest `POLY` notes that fade out already end within
+  20 ms, on whatever track they are. Held notes never end, so very many of them can still be too much. The cost is an
+  estimate from the board test and not a clock, so a song always sounds the same. Corner Suite would take 57 % on average
+  and takes 42 % with it. Its loudness changes by 0.01 dB, and 95 % of all tenths of a second stay within 2.5 dB.

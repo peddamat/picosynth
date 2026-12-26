@@ -24,6 +24,7 @@ LoadPtr MakeMsfa();       // one DX7 note, 6 operators
 constexpr int kNumSoundLoads = 13;  // factory sounds of the engines that can play several notes, or have a patch
 const char* SoundLoadName(int which);
 LoadPtr MakeSoundLoad(int which);
+LoadPtr MakeSong();  // all 8 tracks with factory sounds, chords that change, and both effects: as much as the limit allows
 
 LoadPtr MakeSoundFont(int notes);  // each note is two filtered layers, with the stereo filter
 LoadPtr MakeSampler();    // 4 stereo sample voices at an odd pitch, with the stereo filter
