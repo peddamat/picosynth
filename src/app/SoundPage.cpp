@@ -283,7 +283,7 @@ void App::SaveSound() {
     const int track = model_.track.load(std::memory_order_relaxed);
     if (!CanSaveSound(track)) return;
     if (audition_.wanted) AuditionNow();
-    if (audition_.pending) UseSound();
+    KeepSound();
     const TrackSound now = CaptureSound(track);
     saveDraft_ = {};
     saveDraft_.engine = now.engine;
@@ -562,8 +562,18 @@ void App::HearAgain() {
         if (BrowserFile()) RequestPreview(std::chrono::milliseconds(0));
         return;
     }
+    SyncSoundPage();
+    if (!HighlightedOnTrack()) AuditionNow();
     StopHearing();
     audition_.hear = true;
+}
+
+// Opening a tab puts nothing on the track, so its first sound is highlighted and not there yet. True if there is no sound.
+bool App::HighlightedOnTrack() const {
+    Sound sound;
+    const int track = model_.track.load(std::memory_order_relaxed);
+    return !SoundAt(sampler_.browser.tab, SelectedEntry(), sound) ||
+           (sound.engine == EngineId(model_.engine[track].load(std::memory_order_relaxed)) && sound.name == soundName_[track]);
 }
 
 void App::UseSound() {
@@ -577,7 +587,13 @@ void App::UseSound() {
         LoadSelectedFile(name, shiftHeld_ || b.mono);
         return;
     }
-    if (audition_.wanted) AuditionNow();  // pressed before it was on the track
+    SyncSoundPage();
+    if (audition_.wanted || !HighlightedOnTrack()) AuditionNow();  // pressed before it was on the track
+    KeepSound();
+}
+
+// What is tried out stays.
+void App::KeepSound() {
     if (!audition_.pending) return;
     const int track = audition_.track;
     const TrackSound& old = audition_.opened;
