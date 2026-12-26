@@ -309,8 +309,9 @@ uint64_t BrowserListKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow);
-    if (b.rowCount == 0) k.Add(b.preview).Add(b.message);
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow)
+        .Add(b.filled);
+    if (b.rowCount == 0) k.Add(b.preview).Add(b.message).Add(b.filter).Add(b.count == 0);
     for (int i = 0; i < b.rowCount; ++i)
         k.Add(b.rows[i].name).Add(b.rows[i].bytes).Add(b.rows[i].note).Add(b.rows[i].mark);
     return k;
@@ -463,9 +464,10 @@ uint64_t MuteWaitingKey(const UiState& s, int) {
 }
 uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 
-uint64_t EngineTileKey(const UiState& s, int engine) {
-    return Key().Add(s.track).Add(s.pickChoice == EngineId(engine)).Add(s.pickBefore == EngineId(engine))
-        .Add(engines::NeedsFile(s, EngineId(engine)));
+uint64_t EngineTileKey(const UiState& s, int place) {
+    const EngineId engine = kEngineOrder[place];
+    return Key().Add(s.track).Add(place < engines::Offered(s.pickBefore)).Add(s.pickChoice == engine).Add(s.pickBefore == engine)
+        .Add(engines::MissesFile(s, engine));
 }
 uint64_t EngineHintsKey(const UiState& s, int) { return Key().Add(s.pickHeld); }
 

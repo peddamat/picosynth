@@ -5,7 +5,7 @@ Cortex-A7 at 1.2 GHz, 64 MB RAM), with a **Native Instruments Maschine MK3** ove
 two screens and sound card. Eight tracks, any engine on any track, views `SOUND`, `SEQ`, `SAMPLER`
 and `MIX / FX`. There is also a desktop simulator (SDL2 + PortAudio) for Windows and Linux.
 
-Owner: Sam (`@peddamat`). Licence: MIT.
+Owner: Sam (`@peddamat`). Licence: GPL-3.0-only as a whole, MIT for every file outside `src/engine/gpl` (rule 6).
 
 ## Read first
 
@@ -84,7 +84,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | Path | Contents |
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
-| `src/engine` | `VoiceEngine` interface and the engines: `DaisyVoice`, `PlaitsVoice`, `DaisyDrumVoice`, `Dx7Voice`, `SampleVoice`, `SoundFont`. `Sample`, `WavReader` and `Dx7Bank` (files in RAM, never allocated on the audio thread), `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope, meters), `Sequencer` (patterns, step locks, clock), `Harmony` (scales and chords), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
+| `src/engine` | `VoiceEngine` interface and the engines: `DaisyVoice`, `PlaitsVoice`, `PolyVoice`, `KitVoice` (its drums are in `gpl/KitCircuits`), `Dx7Voice`, `SampleVoice`, `SoundFont`, and `DaisyDrumVoice` for old songs. `EnginePatch` (128 bytes of a sound that no knob shows), `Tone` (the patch of `DAISY VA` and `PLAITS`), `Colour` (body, drive and effect of a patched sound). `Sample`, `WavReader` and `Dx7Bank` (files in RAM, never allocated on the audio thread), `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope, meters), `Sequencer` (patterns, step locks, clock), `Harmony` (scales and chords), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
 | `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `Actions` (what the keys above the right screen do on each page), `ShiftPads` (what `SHIFT` + pad does), `ShiftButtons` (what `SHIFT` + button does), `ShiftView`, `SoundView`, `SeqView`, `StepView`, `SamplerView`, `MixView`, `PadView`, `TransportView`, `PatternView`, `SongView`, `BrowserView`, `FileView`, `VersionsView`, `SnapshotView`, `MacroView`, `PerformView`, `MuteView`, `MissingView`, `CopyView`, `EraseView`, `EngineView`, `NameView` and the editor `NameEdit`, `AutomationView`, baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces, `AudioFallback` (silence while the sound card is unplugged), `Lights` (what every light on the controller shows). `desktop/` has the SDL2 and PortAudio versions, `linux/` has ALSA, the MK3 over USB (`Mk3Usb`, `Mk3Protocol`) and the web controller (`WebMk3`) |
 | `src/app` | `App`: starts the input and UI threads and connects everything. `PatternHistory`: undo and redo. `AutomationPage`: what the controls do on that page. `ButtonHold` and `MixHold.cpp`: `MUTE` and `SOLO` while held. `EnginePopup.cpp`: the page of the engines and the push of the 4D encoder. `ShiftPage.cpp`: when the Shift page shows. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one. `AppMissing.cpp` and `SimilarNames`: the page for missing files and what it offers. `Versions`: compares older saves. `Sounds`: the factory sounds, text in `presets/factory.sounds` |
@@ -97,6 +97,9 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
 | `tools/worktree.sh` | Makes and removes the worktree of a task |
 | `tools/agent_hook.py` | The hook of `.claude/settings.json`. `--test` checks its rules |
+| `tools/make_sounds.py` | Writes `presets/factory.sounds` from the sounds in `tools/factory_sounds`, a module per engine (`docs/PRESETS.md`) |
+| `tools/make_samples.py`, `make_loops.py` | Write `presets/samples`: the instruments of `SF2` from free recordings, and the loops of `SAMPLER` (`presets/samples/README.md`) |
+| `tools/make_listening_page.py` | One HTML file with every factory sound in a phrase, to listen and to mark what to keep |
 | `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 
@@ -120,9 +123,10 @@ These are not style preferences. Each one prevents a failure that is hard to fin
    `ui_test`'s random test, which compares partial updates with full redraws pixel for pixel.
 5. **An MK3 screen transfer must never be cut short.** A half-sent transfer locks both screens
    until a power cycle. `Mk3Backend::Blit` returns only after the transfer finished or failed.
-6. **No GPL code.** Encdr and maschine-fl, which document the MK3 protocol, are GPL-3. Use the
-   facts in `docs/HARDWARE.md`, and never copy their code. Dependencies must be MIT, BSD, zlib or
-   Apache 2.0. Never use DaisySP's `DaisySP-LGPL` folder (submodules are turned off for that reason).
+6. **GPL code only in `src/engine/gpl`.** The owner allowed GPL-3 code on 25 December 2026. It stays in that folder, each
+   file with an SPDX line and what it is derived from, so that it can be taken out again. Everything else stays MIT. Encdr
+   and maschine-fl, which document the MK3 protocol, are GPL-3 too: use the facts in `docs/HARDWARE.md`, not their code.
+   Dependencies must be MIT, BSD, zlib or Apache 2.0. No sounds or samples without a licence, such as factory banks. Never use DaisySP's `DaisySP-LGPL` folder (submodules are turned off for that reason).
 7. **ARMv7 only.** The Cortex-A7 has no ARMv8 instructions. `cmake/deps.cmake` patches DaisySP for
    this. After adding DSP code, check
    `arm-linux-gnueabihf-objdump -d build-arm/boardtest/boardtest | grep -cE "vmaxnm|vminnm|vrint|vsel"` prints 0.

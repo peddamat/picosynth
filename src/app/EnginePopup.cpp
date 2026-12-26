@@ -6,13 +6,14 @@
 #include <cstring>
 
 #include "app/App.h"
+#include "ui/BrowserView.h"
+#include "ui/EngineView.h"
 
 namespace monad {
 
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr auto kHoldEncoder = std::chrono::milliseconds(350);  // longer than a push, which should not open it
-constexpr int kColumns = 3;
 }  // namespace
 
 // Where a push is about the view, so it can wait for the encoder to come up again. On the other pages it works at once.
@@ -40,7 +41,7 @@ void App::OpenEngines(bool held) {
     pick_.track = track;
     pick_.back = under == Overlay::Pad ? Overlay::Pad : Overlay::None;
     pick_.before = SoundStepOf(track);
-    pick_.choice = pick_.now = pick_.before.sound.engine;
+    pick_.choice = pick_.now = pick_.before.engine;
     std::memcpy(pick_.knobs, engineKnobs_[track], sizeof pick_.knobs);
     std::memcpy(pick_.kept, engineKept_[track], sizeof pick_.kept);
     PublishPick();
@@ -50,7 +51,7 @@ void App::PublishPick() {
     const auto relaxed = std::memory_order_relaxed;
     model_.pickHeld.store(pick_.held, relaxed);
     model_.pickChoice.store(uint8_t(pick_.choice), relaxed);
-    model_.pickBefore.store(uint8_t(pick_.before.sound.engine), relaxed);
+    model_.pickBefore.store(uint8_t(pick_.before.engine), relaxed);
 }
 
 void App::TryEngine(EngineId engine) {
@@ -59,7 +60,7 @@ void App::TryEngine(EngineId engine) {
     if (recordingTrack_ == track) StopAutomation();
     pick_.choice = engine;
     // Without a file there is nothing to hear, so it is the old sound meanwhile.
-    if (engine != pick_.before.sound.engine && HasEngine(track, engine)) {
+    if (engine != pick_.before.engine && HasEngine(track, engine)) {
         SetEngine(track, engine);
         pick_.changed = true;
     } else {
@@ -92,14 +93,16 @@ void App::CancelEngines() {
 
 void App::TakeEngine() {
     const EngineId choice = pick_.choice;
-    if (HasEngine(pick_.track, choice)) {
+    if (HasEngine(pick_.track, choice) || !NeedsFile(choice)) {  // DRUM of an old song is only there while it has it
         CloseEngines();
         return;
     }
-    // SAMPLER and SF2 need a file first.
+    // SAMPLER and SF2 need a file first, and their sounds bring one.
     CancelEngines();
     ToggleSoundPage();
-    SetSoundTab(BrowserState::Files);
+    SetSoundTab(BrowserState::All);
+    for (int i = 1; i < BrowserState::kFilters; ++i)
+        if (browser::FilterEngine(i) == choice) SetSoundFilter(i);
 }
 
 void App::ToggleEngines() {
@@ -156,8 +159,8 @@ bool App::HandleEngines(const InputEvent& e) {
     if (!pick_.open) return false;
 
     const auto move = [&](int by) {
-        const int to = int(pick_.choice) + by;
-        if (to >= 0 && to < kNumEngines) TryEngine(EngineId(to));
+        const int to = engines::PlaceOf(pick_.choice) + by;
+        if (to >= 0 && to < engines::Offered(pick_.before.engine)) TryEngine(kEngineOrder[to]);
     };
     switch (e.type) {
         case InputEvent::Type::NavTurn:
@@ -179,8 +182,8 @@ bool App::HandleEngines(const InputEvent& e) {
     switch (b) {
         case Button::PrevTrack: move(-1); return true;
         case Button::NextTrack: move(1); return true;
-        case Button::OctaveUp: move(-kColumns); return true;
-        case Button::OctaveDown: move(kColumns); return true;
+        case Button::OctaveUp: move(-engines::kColumns); return true;
+        case Button::OctaveDown: move(engines::kColumns); return true;
         // To hear the engine in the pattern, or in another octave.
         case Button::PagePrev:
         case Button::PageNext:

@@ -61,6 +61,8 @@ AudioCore::AudioCore() {
         voice->Init(float(kSampleRate));
         tracks_[t].strip.Init(float(kSampleRate));
         tracks_[t].strip.SetBypassEnvelope(voice->HasOwnEnvelope());
+        tracks_[t].strip.SetBypassFilter(voice->HasOwnFilter());
+        tracks_[t].strip.SetFilterEnvelope(voice->WantsFilterEnvelope());
         for (int p = 0; p < kNumParams; ++p) {
             const float def = DefaultParam(EngineId::DaisyVa, t, p);
             baseParams_[t][p] = def;
@@ -292,12 +294,21 @@ bool AudioCore::TrackActive(const Track& tr) {
     return engine->HasOwnEnvelope() ? engine->IsActive() : tr.strip.Active();
 }
 
-bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumParams]) {
+bool AudioCore::SwapEngine(int track, EngineId engine, const float params[kNumParams], const EnginePatch* patch) {
+    if (patch && patch->engine == engine) {
+        if (engine == EngineId::MsfaDx7) return BeginSwap<Dx7Voice>(track, params, *patch);
+        if (engine == EngineId::Kit) return BeginSwap<KitVoice>(track, params, *patch);
+        if (engine == EngineId::Poly) return BeginSwap<PolyVoice>(track, params, *patch);
+        if (engine == EngineId::DaisyVa) return BeginSwap<DaisyVoice>(track, params, *patch);
+        if (engine == EngineId::Plaits) return BeginSwap<PlaitsVoice>(track, params, *patch);
+    }
     switch (engine) {
         case EngineId::DaisyVa: return BeginSwap<DaisyVoice>(track, params);
         case EngineId::Plaits: return BeginSwap<PlaitsVoice>(track, params);
         case EngineId::DaisyDrum: return BeginSwap<DaisyDrumVoice>(track, params);
         case EngineId::MsfaDx7: return BeginSwap<Dx7Voice>(track, params);
+        case EngineId::Kit: return BeginSwap<KitVoice>(track, params);
+        case EngineId::Poly: return BeginSwap<PolyVoice>(track, params);
         default: return false;  // Sampler and SoundFont need their file, so App calls BeginSwap
     }
 }
@@ -371,6 +382,8 @@ void AudioCore::CompleteSwap(int trackIndex) {
     t.swapFadeTotal = 0;
     t.heldCount = 0;
     t.strip.SetBypassEnvelope(t.slotPtr[t.activeBank]->HasOwnEnvelope());
+    t.strip.SetBypassFilter(t.slotPtr[t.activeBank]->HasOwnFilter());
+    t.strip.SetFilterEnvelope(t.slotPtr[t.activeBank]->WantsFilterEnvelope());
     t.strip.Reset();
     ApplyBend(t);
     if (!retired_.Push({uint8_t(trackIndex), oldBank})) t.retirePending = int8_t(oldBank);
@@ -523,6 +536,7 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         case AudioEvent::Type::ModOffset:
             t.strip.SetModOffset(e.value);
+            t.slotPtr[t.activeBank]->SetModOffset(std::max(-1.0f, std::min(1.0f, e.value)));
             break;
         case AudioEvent::Type::ModVibrato:
             t.vibrato = std::max(0.0f, std::min(1.0f, e.value));

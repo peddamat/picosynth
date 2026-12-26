@@ -125,7 +125,8 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
         std::memcpy(track.file, name.data(), name.size());
     } else if (key == "patch") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
-        if (!ReadPatchHex(f.Word(), track)) f.Fail();
+        if (ReadPatchHex(f.Word(), EngineId::MsfaDx7, track.patch)) track.hasPatch = true;
+        else f.Fail();
     } else if (key == "pattern") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         SeqTrackPattern& pattern = track.patterns[f.Index(kPatternSlots)];

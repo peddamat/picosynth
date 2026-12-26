@@ -13,6 +13,8 @@ public:
     void Init(float sampleRate);
     void Reset();  // silences envelope and clears filter state (used after an engine swap fade-out)
     void SetBypassEnvelope(bool bypass) { bypassEnvelope_ = bypass; }
+    void SetBypassFilter(bool bypass) { bypassFilter_ = bypass; }
+    void SetFilterEnvelope(bool on) { filterEnvelope_ = on; }
     void SnapTargets() { JumpToTargets(); }
     void NoteOn(float velocity);
     void NoteOff();
@@ -32,7 +34,7 @@ private:
     daisysp::Svf filter_, filterRight_;
     Smoother cutoff_, reso_, muteGain_;
     Stage stage_ = Stage::Idle;
-    bool bypassEnvelope_ = false;
+    bool bypassEnvelope_ = false, bypassFilter_ = false, filterEnvelope_ = true;
     float sampleRate_ = 48000.0f;
     float envelope_ = 0.0f, peak_ = 0.0f, attackStep_ = 0.0f;
     float decayCoef_ = 0.0f, releaseCoef_ = 0.0f;

@@ -147,6 +147,13 @@ scp -O monad-pico root@172.32.0.93:/root/
 ssh root@172.32.0.93 "chmod +x /root/monad-pico && /etc/init.d/S99picosynth start"
 ```
 
+The factory sounds of `SAMPLER` and `SF2` have files (24 MB). An image from before they existed does not have them, so copy them
+once. Or put the content of `presets/samples` into `SAMPLES/FACTORY` on the card:
+
+```sh
+scp -O -r presets/samples root@172.32.0.93:/usr/share/picosynth/
+```
+
 With no computer on the port, only over the serial console (about 3 minutes):
 
 ```sh

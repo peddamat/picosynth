@@ -20,6 +20,11 @@ const char* CloudsModeName(int mode);
 LoadPtr MakeClouds(int mode);
 
 LoadPtr MakeMsfa();       // one DX7 note, 6 operators
+
+constexpr int kNumSoundLoads = 13;  // factory sounds of the engines that can play several notes, or have a patch
+const char* SoundLoadName(int which);
+LoadPtr MakeSoundLoad(int which);
+
 LoadPtr MakeSoundFont(int notes);  // each note is two filtered layers, with the stereo filter
 LoadPtr MakeSampler();    // 4 stereo sample voices at an odd pitch, with the stereo filter
 LoadPtr MakeDaisyVoice(); // DAISY VA with filter and envelope

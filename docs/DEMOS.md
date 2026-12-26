@@ -1,9 +1,9 @@
 # Demo songs
 
-18 bundles in `demos/`. Start the simulator with `--bundles demos` from the main folder of the source, then open the
+20 bundles in `demos/`. Start the simulator with `--bundles demos` from the main folder of the source, then open the
 project list (`P`, on the controller `FILE`).
 
-**Nobody has listened to the 15 new songs.** They were balanced by measurement (loudness, peaks, spectra, level per
+**Nobody has listened to the 17 new songs.** They were balanced by measurement (loudness, peaks, spectra, level per
 track), so what is catchy and what is not is still to be decided by ear.
 
 `tools/make_demos.py` writes them all. The three first ones are in that file, the others are one module each in
@@ -37,6 +37,8 @@ The image has them all and copies each one to the card once (`DemoCopy.cpp`). A 
 | Masquerade of Moths | Orchestral waltz | 80 (a step is an eighth) | D harmonic minor |
 | Velvet Turnstile | UK garage | 132 | G dorian |
 | Gold Dust Taxi | Amapiano | 112 | C# minor |
+| Corner Suite | Slow, cinematic trap. Only factory sounds of `KIT` and `POLY` | 140 (felt at 70) | C harmonic minor |
+| Platform Nine | Deep house. Only factory sounds of `KIT` and `POLY` | 124 | A dorian |
 
 ## What to try while a song plays
 

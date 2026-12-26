@@ -21,6 +21,7 @@ static int Usage() {
         "  --audio N         use sound output N\n"
         "  --no-audio        run without a sound card\n"
         "  --samples FOLDER  where the SAMPLER view looks for WAV and SF2 files (default: samples)\n"
+        "  --factory FOLDER  the files of the factory sounds (default: presets/samples)\n"
         "  --projects FOLDER where projects are saved (default: projects)\n"
         "  --export FOLDER   where MIDI and stems are exported to (default: exports)\n"
         "  --patterns FOLDER where pattern files are (default: patterns)\n"
@@ -40,7 +41,7 @@ int main(int argc, char** argv) {
     int device = -1;
     bool silent = false, downmix = false;
     std::vector<std::string> wavs;
-    std::string samples = "samples";
+    std::string samples = "samples", factory = "presets/samples";
     std::string projects = "projects";
     std::string sounds = "sounds";
     std::string exports = "exports";
@@ -56,6 +57,8 @@ int main(int argc, char** argv) {
             device = std::atoi(argv[++i]);
         } else if (is("--samples") && i + 1 < argc) {
             samples = argv[++i];
+        } else if (is("--factory") && i + 1 < argc) {
+            factory = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
             projects = argv[++i];
         } else if (is("--export") && i + 1 < argc) {
@@ -94,6 +97,7 @@ int main(int argc, char** argv) {
 
     auto app = std::make_unique<App>(mk3);
     app->SetSampleFolder(samples);
+    app->SetFactoryFolder(factory);
     app->SetProjectFolder(projects);
     app->SetSoundFolder(sounds);
     app->SetExportFolder(exports);

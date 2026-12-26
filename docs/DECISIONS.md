@@ -901,7 +901,7 @@ Every new step was a kick, or `C3`. The owner approved that it takes the note th
   On a step that is on, `NOTE` corrects this step and nothing else.
 - **`EUCLID`, `ROTATE` and `VARIATION` do the same for the steps they add.** What was there keeps its notes. Turning
   `EUCLID` up and back gives the old pattern again, as long as nothing else was played or changed in between.
-- **A drum is no note, and a note is no drum.** After changing between `DRUM` and another engine, the last note does not
+- **A drum is no note, and a note is no drum.** After changing between `KIT` or `DRUM` and another engine, the last note does not
   count until something is played, or the engine comes back.
 
 ## Keys per view, and undo for sounds (L3 of the workflow plan, 26 December 2026)
@@ -918,7 +918,8 @@ Every new step was a kick, or `C3`. The owner approved that it takes the note th
   the file is there, and a file that was deleted meanwhile is missing.
 - **`FX SEND` is undone too**, since its knob is on the page. Level, pan and send B are not: `MIX / FX` has no `UNDO`.
 - **Copying a sound still asks**, because its `UNDO` is on the other track.
-- **`CHANNEL` changes nothing**, however often it is pressed. The key `MORE KNOBS` shows the other knobs of `ANALOG`.
+- **`CHANNEL` changes nothing**, however often it is pressed. The key `MORE KNOBS` shows the other
+  knobs of `KIT`, `POLY`, `ANALOG` and `PLAITS`.
 - **The keys of `MIX / FX` replace the row of page names.** `CLOUDS` again shows its other four knobs. The 4D encoder still
   turns through the pages.
 
@@ -935,8 +936,40 @@ Every new step was a kick, or `C3`. The owner approved that it takes the note th
   **>** do not, so that an engine can be heard in the pattern and in another octave. That differs from the plan, which
   said any button.
 - **The pads always play there**, also while they are steps.
-- **`SAMPLER` and `SF2` without a file** keep the old sound while marked, and taking them opens the files.
+- **`SAMPLER` and `SF2` without a file** keep the old sound while marked, and taking them opens their sounds, which bring
+  a file. (It opened the list of files until the sound library came.)
 - **A short push on `SOUND` opens the sounds.** Nothing steps through the engines blindly any more, except knob 8 of the
   pad page, which shows the name while it turns.
 - **The controllers report when the encoder is let go**: the MK3, the web page and `Enter` in the simulator.
 - **Open until somebody tries it on the MK3:** whether 0.35 s is right, and whether the encoder turns well while pushed.
+
+## Sound library (Milestone 12)
+
+26 December 2026. The owner asked for world-class sounds for every engine, found by kind and by engine, for drum kits that
+are not five sounds in many copies, and allowed GPL code. The rest was decided while building and waits for him.
+
+- **The program becomes GPL-3.0-only, its own files stay MIT.** The 808 is derived from Melodee, the 909 from 9W9, and both
+  are GPL-3.0-only. All of that is in `src/engine/gpl`, so the step can be taken back by leaving out one folder and `KIT`.
+- **The hats and cymbals of the 909 are computed.** ER-99, 9W9 and LOOM-8 play recordings of a real machine there. Nobody
+  could say who owns them.
+- **No banks of Yamaha, Casio or Sequential,** although Melodee ships some: there is no licence for them.
+- **`KIT` replaces `DAISY DRUM`,** which one kick, one snare and one hat could not make forty kits of. The old engine stays
+  for songs that use it.
+- **A patch instead of more knobs.** Eight knobs and a second page are what a hand can use while playing. The other 128 bytes
+  are the business of whoever designs a sound.
+- **`DAISY VA` and `PLAITS` without a patch sound exactly as before,** so no song changes.
+- **The kits are balanced by ear-weighted loudness** (ITU-R BS.1770, loudest 100 ms). Set by peak level, some hats were 30 dB
+  behind the kick.
+- **A sound can bring a file,** which is how `SF2` and `SAMPLER` get theirs. The card is asked first (`SAMPLES/FACTORY`), then
+  the flash, so the box plays without a card, and better versions can go on the card under the same name (the owner's
+  question, 26 December 2026).
+- **One small SoundFont for each instrument,** mono, 70 KB to 1 MB. A track keeps its whole file in RAM, and all tracks
+  share 28 MB. The two sides of a wide one are the same recording, detuned.
+- **The recordings are VSCO 2 CE (CC0) and FluidR3 (MIT).** The loops are played by this project's engines, so nobody else
+  has a claim on them.
+- **Kinds first, engine second.** Sixteen kinds, as the controller has sixteen pads. The tabs scroll, because 21 names do
+  not fit.
+- **The 24 bare models of `PLAITS` are no longer in the list.** The `MODEL` knob has them, and `START` has a plain sound.
+- **Together with the workflow plan:** the page of the engines, the bar in `SOUND` and knob 8 of the pad page have the same
+  order, `KIT`, `POLY`, `ANALOG`, `PLAITS`, `DX7`, `SF2`, `SAMPLER` (`kEngineOrder`). `DRUM` shows only on a track that has
+  it. A new step of a kit is its kick until a pad was hit.

@@ -116,13 +116,20 @@ struct PatternResult {
 // A bundle is a folder with a project and all of its files. In the list of projects its name ends with "/".
 bool IsBundleName(const std::string& name);
 
+constexpr const char* kFactoryPrefix = "FACTORY/";
+
 class SampleLoader {
+    friend struct AppProbe;  // tests/app_test.cpp
+
 public:
     explicit SampleLoader(SamplePool& pool) : pool_(pool) {}
     ~SampleLoader() { Stop(); }
 
     void SetFolder(const std::string& utf8) { folder_ = utf8; }  // before Start
     const std::string& Folder() const { return folder_; }
+    // The files of the factory sounds, for names that start with kFactoryPrefix. A file of that name in the sample folder,
+    // so on the card, comes first. Before Start.
+    void SetFactoryFolder(const std::string& utf8) { factoryFolder_ = utf8; }
     void SetProjectFolder(const std::string& utf8) { projectFolder_ = utf8; }  // before Start
     const std::string& ProjectFolder() const { return projectFolder_; }
     void SetBundleFolder(const std::string& utf8) { bundleFolder_ = utf8; }  // before Start
@@ -269,12 +276,12 @@ private:
     struct Place {
         std::string name, path;
     };
-    Place PlaceOf(const std::string& name) const { return {name, folder_ + "/" + name}; }
+    Place PlaceOf(const std::string& name) const;
     LoadedFile Read(const Place& place, const Request& request, LoadResult& result);
     bool FindMoved(const std::string& name, const FileCheck& check, Place& found);
 
     SamplePool& pool_;
-    std::string folder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
+    std::string folder_, factoryFolder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
     std::string soundFolder_;
     std::atomic<bool> writeFailed_{false};
     std::string exportFolder_ = "exports", patternFolder_ = "patterns";

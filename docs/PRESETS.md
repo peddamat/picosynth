@@ -12,7 +12,7 @@ Very little. The pinned upstream sources were checked on 24 December 2026.
 | `DAISY VA`, `DAISY DRUM` | No presets (our own engines on DaisySP parts) | Design our own |
 | `PLAITS` | No knob presets. Models `6-OP A/B/C` contain 32 named DX7-format patches each, **already compiled into our binary** and picked by `HARMONICS` | Design our own, and show the 96 patch names |
 | `MSFA DX7` | One `epiano` voice in the code. The source tree also has `rom1a.syx`, Yamaha's factory bank | Design our own voices. Do not bundle the ROM: the repository's Apache licence does not clearly cover Yamaha's sounds |
-| `SAMPLER`, `SOUNDFONT` | The sound is the file | Not in this milestone. A sound library needs its own licence check |
+| `SAMPLER`, `SOUNDFONT` | The sound is the file | Since Milestone 12 a factory sound can bring one: `presets/samples/README.md` |
 
 The 96 Plaits patches were put together from DX7 cartridges and user banks (`plaits/resources/fm_patches.py`). Showing
 their names adds no new data to the binary.
@@ -31,7 +31,7 @@ trying sounds does not upset them.
 
 ## The sound page
 
-One page, opened by `BROWSER` and by a short push of the 4D encoder in `SOUND`, on the tab of the track's engine. The left hand is on the 4D encoder and
+One page, opened by `BROWSER` and by a short push of the 4D encoder in `SOUND`, on the sound that the track has. The left hand is on the 4D encoder and
 the right hand stays on the pads.
 
 ```mermaid
@@ -54,16 +54,20 @@ flowchart LR
 | `UNDO` | The sound the track had when the page opened, also after `USE IT` |
 | `DONE`, or leaving in any other way | Closes. A sound that was not kept goes back: engine, knobs, DX7 voice and macro rest positions |
 | `SHIFT` + `FILE` while auditioning | Saves the old sound and stays on the page, so a project never stores an audition |
-| Knob `ENGINE` | The tabs: `ANALOG`, `PLAITS`, `DRUM`, `DX7`, `SAMPLER`, `MINE` |
+| Knob `KIND`, or 4D encoder to the sides | The tabs: `ALL`, sixteen kinds from `KITS` to `FX`, `START` (a plain sound of each engine), `MINE`, `BANKS`, `FILES` |
+| Knob `ENGINE` | `ALL`, or only the sounds of one engine. Kinds that it does not have are dim, and `KIND` skips them |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
 | Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |
 | `SAVE MINE` | Keeps the sound of the track (also what was only tried out) and asks for its name. It is then on `MINE` |
 | `SHIFT` + `FAVOURITE` | Puts a factory sound on `MINE` too, or takes it off |
 | `SHIFT` + `DELETE`, twice | On `MINE`, deletes a saved sound. Tracks that have it keep their knobs |
 
-- **The lists.** Each synth tab lists its sounds. `PLAITS` lists our sounds first and the 24 models below them, each
-  model a sound with default knobs. `DX7` lists our voices, then the voices of the `.syx` banks under the bank's name.
-- **Files.** The `SAMPLER` tab lists WAV and SF2 files and behaves as `BROWSER` does today: the preview does not touch
+- **The lists.** A kind lists the factory sounds of all engines and the saved ones that were made from such a sound, with
+  the engine on the right. `BANKS` lists the voices of the `.syx` banks, with the name of the bank in the title.
+- **Sounds with a file.** Those of `SF2` and `SAMPLER` load theirs while they are tried out, and `UNDO` brings the old file
+  back too. `presets/samples/README.md` says where the files are looked for. A loop has 16 slices, one for each pad, and is
+  heard as a whole on the page.
+- **Files.** The `FILES` tab lists WAV and SF2 files and behaves as `BROWSER` does today: the preview does not touch
   the track, and `USE IT` loads. There the right-hand knobs are `LOAD AS` (stereo or mono) and the preview `LEVEL`.
 - **The right screen** says what the highlighted entry is, in words, and what its four knobs are or do.
 - **Lights.** `USE IT` blinks on the beat while a sound is not kept, as the rule for "waits for a second press" says.

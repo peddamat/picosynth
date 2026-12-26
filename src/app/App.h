@@ -31,8 +31,8 @@ namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
-    // The knobs that each engine keeps while another one is on the track, see GoesWithEngine: 0-3, the second page of
-    // DAISY VA, and the filter with its decay.
+    // The knobs that each engine keeps while another one is on the track, see GoesWithEngine: 0-3, those of the
+    // second page, and the filter with its decay.
     static constexpr int kNumEngineKnobs = 11;
     static constexpr int EngineKnob(int i) { return i < 4 ? i : i < 8 ? kEnvAmt + i - 4 : kCutoff + i - 8; }
     static constexpr int EngineKnobIndex(int slot) {
@@ -49,6 +49,7 @@ public:
 
     // Before Start only. The loader's setup function runs on its own thread.
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
+    void SetFactoryFolder(const std::string& utf8) { loader_.SetFactoryFolder(utf8); }  // files of the factory sounds
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
     // Saved sounds and favourites, read now. Before Start. Without it they last until the program ends.
     void SetSoundFolder(const std::string& utf8);
@@ -315,14 +316,13 @@ private:
         bool hasPatch = false;
         Dx7Patch patch;
         char name[kMaxSoundName] = {};
-    };
-    // For UNDO. The file only by its name, because the sample RAM is small: going back loads it again.
-    struct SoundStep {
-        TrackSound sound;
+        LoadedFile loaded;  // empty while the file is on its way, or if it is missing
         char file[kMaxFileName] = {};
         FileCheck check;
-        bool downmix = false;
+        bool changed = false, downmix = false;  // as in TrackSource
     };
+    // For UNDO. The file only by its name, because the sample RAM is small: going back loads it again.
+    using SoundStep = TrackSound;  // with `loaded` empty
     SoundStep SoundStepOf(int track) const;
     static bool SameStep(const SoundStep& a, const SoundStep& b);
     void KeepSounds(const InputEvent* event);
@@ -361,6 +361,8 @@ private:
         bool pending = false;   // the track has a sound that is not kept
         bool wanted = false;    // the highlighted one is not on the track yet
         bool hear = false, noteOn = false;
+        uint8_t slices = 0;                     // still to be heard
+        std::chrono::milliseconds length{};     // of a note
         uint8_t note = 60;
         std::chrono::steady_clock::time_point due{}, noteOff{};
         TrackSound opened, kept;  // when the page opened, and after the last USE IT
@@ -372,6 +374,9 @@ private:
     static bool SameSounds(const TrackSound& a, const TrackSound& b);
     std::vector<const Sound*> SoundsOfTab(int tab) const;
     int SoundCount(int tab) const;
+    uint32_t FilledTabs() const;
+    bool IsMine(const Sound* sound) const;
+    bool HighlightSound(EngineId engine, const char* name);
     int SelectedEntry() const;
     bool SoundAt(int tab, int index, Sound& out) const;
     const Sound* FindSound(EngineId engine, const char* name) const;
@@ -385,6 +390,8 @@ private:
     void HearAgain();
     void ServiceSounds();
     void SetSoundTab(int tab);
+    void StepSoundTab(int direction);
+    void SetSoundFilter(int filter);
     void SelectSound(int direction);
     void UseSound();
     void UndoSound();
@@ -399,6 +406,7 @@ private:
     void SavePatternFile();
     void LoadPatternFile();
     void ServiceFiles();
+    bool CanSaveSound(int track) const;
     void SaveSound();
     void SaveNamed(Action action);
     void DeleteSound();

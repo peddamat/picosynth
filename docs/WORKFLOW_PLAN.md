@@ -36,7 +36,7 @@ These add to section 1 of `UI_PLAN.md`.
   was.
 - The key `ENGINE` and `PLUG-IN` open the same popup. It then stays, and a push takes. This way it can also be *found*:
   a held encoder has no light and no printed word.
-- All six engines are there, with what they are good for. `SAMPLER` and `SF2` without a file lead to the files.
+- All engines are there, with what they are good for. `SAMPLER` and `SF2` without a file lead to their sounds.
 - `DRUM` starts with the settings of a drum. Coming back to an engine brings its own knobs back, as now. `UNDO` covers
   it.
 - A **short push** on `SOUND` opens the sounds. So one hand on one control does it all: push, turn, push.

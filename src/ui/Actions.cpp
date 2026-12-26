@@ -180,7 +180,7 @@ Action ActionOf(Overlay overlay, View view, int key, bool shift) {
 ActionKey ActionKeyOf(const UiState& s, int key) {
     ActionKey k;
     k.action = ActionOf(s.overlay, s.view, key, s.shiftHeld);
-    if (k.action == Action::MoreKnobs && s.engine != EngineId::DaisyVa) k.action = Action::None;
+    if (k.action == Action::MoreKnobs && !HasSecondPage(s.engine)) k.action = Action::None;
     std::snprintf(k.name, sizeof k.name, "%s", NameOf(k.action));
     bool works = k.action != Action::None, on = false;
     switch (k.action) {
