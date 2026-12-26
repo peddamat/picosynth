@@ -227,6 +227,9 @@ Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-str
   session left open stays logged in, and the next one to connect gets a root shell. The bridge asks for no password.
   `image/overlay/etc/profile.d/console-timeout.sh` logs an idle console out after 10 minutes. An image built before
   25 December 2026 does not have it.
+- The letters `fiq` anywhere in the data sent switch the console to the Rockchip FIQ debugger (`debug>` prompt).
+  Type `console` to leave it. A large base64 text can hold them: break its lines so that they never appear, and send it
+  in parts of about 32 KB, each with a checksum.
 - It is a console only. No `scp`, ADB or web controller goes through it, and `RKDevTool` still needs the USB cable.
 - Small files can go through it, such as a new `monad-pico`. A 200 KB test file arrived intact (SHA-256) at about
   11 KB/s (25 December 2026), sent as gzip and base64:

@@ -1,0 +1,2 @@
+# Generated: 3000 lines that rg and agents should never read.
+src/ui/FontData.cpp

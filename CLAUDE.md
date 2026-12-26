@@ -1,6 +1,5 @@
 # Instructions for Claude
 
-All project instructions for coding agents are in `AGENTS.md`. Read it first, then the files it
-lists under "Read first".
+All project instructions for coding agents are in `AGENTS.md`, which is included here. Do not read it again.
 
 @AGENTS.md
