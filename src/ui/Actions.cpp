@@ -181,7 +181,8 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::UseSound: {
             const BrowserState& b = sampler::StateOf(s).browser;
             // A file is loaded at once. A sound that is only tried out waits, and its key blinks.
-            works = b.tab == BrowserState::Files ? b.count > 0 : b.pending;
+            const bool other = b.rowCount > 0 && b.selectedRow >= 0 && b.selectedRow < b.rowCount && !b.rows[b.selectedRow].mark;
+            works = b.tab == BrowserState::Files ? b.count > 0 : b.pending || other;
             if (b.tab != BrowserState::Files && b.pending) return k.state = ActionKey::Asks, k;
             break;
         }

@@ -5631,6 +5631,35 @@ void AppProbe::TestSoundKinds() {
     probe.Press(Button::Browser);
     probe.Press(Button::Browser);
     CHECK(b.tab == BrowserState::All && b.name == chosen->name);
+
+    // The first sound of a tab is highlighted when it opens. A push takes it, without turning away and back.
+    const auto onTrack = [&](const Sound* s) { return app.soundName_[0] == s->name && EngineId(app.model_.engine[0].load()) == s->engine; };
+    const auto use = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return ActionKeyOf(s, 0).state;
+    };
+    app.SetSoundTab(BrowserState::Kits);
+    const Sound* const kit = app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())];
+    CHECK(app.SelectedEntry() == 0 && !onTrack(kit) && !app.audition_.pending, "opening a tab changes nothing");
+    CHECK(use() == ActionKey::Ready);
+    probe.Press(Button::NavPush);
+    CHECK(onTrack(kit) && !app.audition_.pending && b.canUndo && use() == ActionKey::Off);
+    // SHIFT + BROWSER lets it be heard first.
+    app.SetSoundTab(BrowserState::Bells);
+    const Sound* const bell = app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())];
+    probe.Press(Button::Shift);
+    probe.Press(Button::Browser);
+    probe.Press(Button::Shift, false);
+    CHECK(onTrack(bell) && app.audition_.pending && app.audition_.hear);
+    // Another tab: SAVE MINE is about the track, USE IT about the highlighted one.
+    app.SetSoundTab(BrowserState::Organ);
+    app.KeepSound();
+    CHECK(onTrack(bell) && !app.audition_.pending);
+    probe.Press(Button::Action1);
+    CHECK(onTrack(app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())]) && !app.audition_.pending);
+    probe.Press(Button(int(Button::Action1) + 2));  // UNDO
+    CHECK(onTrack(chosen));
 }
 
 // Factory sounds that bring a file: from the program's own folder, or from the card if that has one of the name.

@@ -340,6 +340,8 @@ private:
     void AuditionNow();
     void StopHearing();
     void HearAgain();
+    bool HighlightedOnTrack() const;
+    void KeepSound();
     void ServiceSounds();
     void SetSoundTab(int tab);
     void StepSoundTab(int direction);
