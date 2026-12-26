@@ -1,6 +1,6 @@
 # Sound library: 40 sounds per engine, found by kind
 
-Status: **in progress**, 26 December 2026. The owner asked for it: *think big, we can pull things back later*. Everything
+Status: **built**, 26 December 2026. Open: the owner's ears, and CPU on the board. The owner asked for it: *think big, we can pull things back later*. Everything
 is on the branch `sound-library`. It replaces task 10h of [`PRESETS.md`](PRESETS.md) and does L8 of `WORKFLOW_PLAN.md`
 ([PR 107](https://github.com/peddamat/picosynth/pull/107)).
 
@@ -69,12 +69,12 @@ sounds are in the kinds above with everything else, and together they are a read
 - **Bread and butter first.** Each kind starts with the ones that people look for by habit.
 - **No loudness tricks.** Trims come from measurement, as before.
 - **Say where things come from.** The owner allowed GPL code. `src/engine/gpl/KitCircuits.h` names the source of every
-  drum circuit. No sample or preset data was taken from anywhere. Factory banks of Yamaha, Casio or Sequential are left
-  out, because we have no licence for them.
+  drum circuit, and `presets/samples/README.md` the recordings of `SF2`: VSCO 2 CE (CC0) and FluidR3 (MIT). No preset data
+  was taken from anywhere. Factory banks of Yamaha, Casio or Sequential are left out, because we have no licence for them.
 
 ## Limits
 
 - **The author cannot hear.** Loudness, pitch, length and likeness are measured. If a sound is *good* is for the owner to
   say, on the listening page.
-- **CPU on the board is estimated** until `boardtest cpu` has run there. The old snare alone takes 11.0 % of a period. The Plaits
+- **CPU on the board is estimated** until `boardtest` has run there. The old snare alone takes 11.0 % of a period. The Plaits
   snare, which `KIT` uses, was measured at 2.1 %.
