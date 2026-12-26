@@ -30,7 +30,7 @@ struct BrowserState {
         All, Kits, Perc, Bass, Sub, Keys, Organ, Bells, Pluck, Strings, Brass, Voice, Pad, Lead, Stab, Chip, Fx, Start,
         Mine, Banks, Files, kTabs
     };
-    static constexpr int kFilters = 6;  // ENGINE: all of them, or one
+    static constexpr int kFilters = 8;  // ENGINE: all of them, or one
 
     struct Row : FileRow {
         char note[24] = {};  // the kind or the engine of a sound

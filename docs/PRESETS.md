@@ -12,7 +12,7 @@ Very little. The pinned upstream sources were checked on 24 December 2026.
 | `DAISY VA`, `DAISY DRUM` | No presets (our own engines on DaisySP parts) | Design our own |
 | `PLAITS` | No knob presets. Models `6-OP A/B/C` contain 32 named DX7-format patches each, **already compiled into our binary** and picked by `HARMONICS` | Design our own, and show the 96 patch names |
 | `MSFA DX7` | One `epiano` voice in the code. The source tree also has `rom1a.syx`, Yamaha's factory bank | Design our own voices. Do not bundle the ROM: the repository's Apache licence does not clearly cover Yamaha's sounds |
-| `SAMPLER`, `SOUNDFONT` | The sound is the file | Not in this milestone. A sound library needs its own licence check |
+| `SAMPLER`, `SOUNDFONT` | The sound is the file | Since Milestone 12 a factory sound can bring one: `presets/samples/README.md` |
 
 The 96 Plaits patches were put together from DX7 cartridges and user banks (`plaits/resources/fm_patches.py`). Showing
 their names adds no new data to the binary.
@@ -64,6 +64,9 @@ flowchart LR
 
 - **The lists.** A kind lists the factory sounds of all engines and the saved ones that were made from such a sound, with
   the engine on the right. `BANKS` lists the voices of the `.syx` banks, with the name of the bank in the title.
+- **Sounds with a file.** Those of `SF2` and `SAMPLER` load theirs while they are tried out, and `UNDO` brings the old file
+  back too. `presets/samples/README.md` says where the files are looked for. A loop has 16 slices, one for each pad, and is
+  heard as a whole on the page.
 - **Files.** The `FILES` tab lists WAV and SF2 files and behaves as `BROWSER` does today: the preview does not touch
   the track, and `USE IT` loads. There the right-hand knobs are `LOAD AS` (stereo or mono) and the preview `LEVEL`.
 - **The right screen** says what the highlighted entry is, in words, and what its four knobs are or do.

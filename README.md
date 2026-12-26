@@ -80,6 +80,9 @@ On the controller and the web page, `SHIFT` + a pad does what is printed on the 
 functions. Lit pads do something now. Hold `SHIFT` for half a second on the controller or the web page, and the screens
 list what it does with the buttons and pads. What does nothing now is dim. The page goes when `SHIFT` is let go, or as
 soon as you use one of the functions.
+The factory sounds of `SAMPLER` and `SF2` have files, which are in `presets/samples`. Start the simulator from the main folder of
+the source, or say where they are with `--factory FOLDER`.
+
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
@@ -257,6 +260,8 @@ The program as a whole is under the GNU General Public License, version 3 only (
 `src/engine/gpl` are derived from Melodee by Ellic Studio and from 9W9 by athousanddetails, which are. The header of
 `src/engine/gpl/KitCircuits.h` says what comes from where. Every other file of this project is also available under the MIT
 licence (`LICENSE-MIT`): without that folder and the `KIT` engine, the program could be MIT again.
+
+The files in `presets/samples` are made from VSCO 2 Community Edition (CC0) and FluidR3 (MIT), as its `README.md` says.
 
 DaisySP, Mutable Instruments' Plaits, Clouds and stmlib, TinySoundFont and PortAudio are MIT,
 MSFA is Apache 2.0, TinyALSA is BSD and SDL2 is zlib. Barlow Semi Condensed (baked in as bitmaps) is under the SIL Open

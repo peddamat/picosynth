@@ -29,8 +29,8 @@ found that they "all sound somewhat the same". So the engines come first.
 | **S4. Patches** | `DAISY VA` and `PLAITS` get an envelope, filter types, an LFO, pitch and knob envelopes and an effect. `PLAITS` gets its second output and `GLIDE` | **Done** |
 | **S5. Sounds** | 40 for each of `DAISY VA`, `PLAITS` and `DX7`. `DX7` gets eight notes | **Done**, 42, 41 and 41 |
 | **S6. Browser** | Kinds first, the engine as a filter | **Done** |
-| **S7. Checks** | A test that no two sounds of an engine are alike. A page to listen to all of them and to say keep or drop | Page done, test open |
-| **S8. `SAMPLER` and `SF2`** | 40 each. Needs sample files | Waits for the owner |
+| **S7. Checks** | A test that no two sounds of an engine are alike. A page to listen to all of them and to say keep or drop | **Done** |
+| **S8. `SAMPLER` and `SF2`** | Recorded instruments, and loops and hits to cut up. A sound can bring a file, from the card or from the flash | **Done**, 48 instruments and 40 loops and hits |
 
 `DAISY DRUM` stays for songs that use it, but is no longer offered.
 

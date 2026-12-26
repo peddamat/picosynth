@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <complex>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -15,6 +16,7 @@
 
 #include "MakeSoundFont.h"
 #include "check.h"
+#include "app/SampleLoader.h"
 #include "app/Sounds.h"
 #include "engine/Dx7Voice.h"
 #include "engine/CloudsFx.h"
@@ -28,6 +30,7 @@
 #include "engine/Kit.h"
 #include "engine/Params.h"
 #include "engine/Poly.h"
+#include "engine/SampleVoice.h"
 #include "engine/SoundFont.h"
 #include "engine/Tone.h"
 #include "engine/gpl/KitCircuits.h"
@@ -76,6 +79,7 @@ using Core = std::unique_ptr<AudioCore>;
 
 // The window that factory sounds are in: the loudest 400 ms, RMS, not weighted by how the ear hears.
 constexpr double kQuietest = -24.5, kLoudest = -18.5;
+constexpr double kLeastApart = 1.0;  // dB between two factory sounds of an engine, see TestSoundsDiffer
 
 static void Param(AudioCore& c, int track, int slot, float v) {
     CHECK(c.Send({AudioEvent::Type::Param, uint8_t(track), uint8_t(slot), v}));
@@ -383,21 +387,61 @@ static void TestTrim() {
     CHECK(std::fabs(level(40.0f) - level(kMaxTrimDb)) < 1e-6, "limited to the range");
 }
 
+// A factory sound on track 1, with its file if it has one. Returns how long a slice is, in frames, or 0 if there are none.
+static size_t PutSound(AudioCore& c, const Sound& s) {
+    if (!NeedsFile(s.engine)) {
+        CHECK(c.SwapEngine(0, s.engine, s.params, s.hasPatch ? &s.patch : nullptr));
+        return 0;
+    }
+    static SamplePool pool(size_t(256) << 20);
+    const std::string name = s.file.substr(std::min(s.file.size(), std::strlen(kFactoryPrefix)));
+    std::ifstream in(std::filesystem::u8path(MONAD_FACTORY_SAMPLES) / std::filesystem::u8path(name), std::ios::binary);
+    LoadOptions options;
+    options.name = s.file;
+    LoadError error = LoadError::None;
+    const LoadedFile file = ReadSampleFile(in, pool, options, error);
+    CHECK(file && error == LoadError::None, "%s does not load", s.file.c_str());
+    if (file.font) CHECK(c.BeginSwap<SoundFontVoice>(0, s.params, file.font));
+    if (file.sample) CHECK(c.BeginSwap<SampleVoice>(0, s.params, file.sample));
+    const int slices = file.sample ? SampleSlices(s.params[2]) : 1;
+    return slices > 1 ? size_t(double(file.sample->frames) * kSampleRate / file.sample->sampleRate / slices) : 0;
+}
+
 // The loudest 400 ms of a sound in dB, and its highest sample.
 static void Measure(const Sound& sound, double& loudness, float& peak, std::vector<float>* heard = nullptr,
                     double* tail = nullptr) {
     stmlib::Random::Seed(0x21);  // plucks of PLAITS start with noise. The same for a sound whatever came before it
     Core c = std::make_unique<AudioCore>();
-    CHECK(c->SwapEngine(0, sound.engine, sound.params, sound.hasPatch ? &sound.patch : nullptr));
+    const size_t slice = PutSound(*c, sound);
     for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, sound.params[i]);
     CHECK(c->Send({AudioEvent::Type::TrackTrim, 0, 0, sound.trim}));
     Render(*c, 4800);  // the swap
     c->DrainRetired();
 
-    // A kit plays its kick, snare and hi-hat one after another. Everything else holds C3.
+    // A kit plays its kick, snare and hi-hat one after another. Everything else holds C3, and repeats it.
     const bool kit = IsKit(sound.engine);
     std::vector<float> out;
+    for (int i = 0; slice && i < 16; ++i) {  // a loop as it is
+        Note(*c, 0, 36 + i, true);
+        const std::vector<float> part = Render(*c, slice);
+        out.insert(out.end(), part.begin(), part.end());
+        Note(*c, 0, 36 + i, false);
+    }
+    const bool hit = sound.engine == EngineId::Sampler && !slice;
+    if (hit) {  // some take their time, or run backwards
+        Note(*c, 0, 48, true);
+        out = Render(*c, 3 * kSampleRate);
+        Note(*c, 0, 48, false);
+    }
+    if (!kit && !slice && !hit) {  // a slow one is only as loud as it gets when it is held
+        Note(*c, 0, 48, true);
+        out = Render(*c, 96000);
+        Note(*c, 0, 48, false);
+        const std::vector<float> off = Render(*c, 4800);
+        out.insert(out.end(), off.begin(), off.end());
+    }
     for (int note : {kit ? 36 : 48, kit ? 38 : 48, kit ? 42 : 48}) {
+        if (slice || hit) break;
         Note(*c, 0, note, true);
         const std::vector<float> on = Render(*c, 19200);
         out.insert(out.end(), on.begin(), on.end());
@@ -491,6 +535,8 @@ static int RenderSounds(const std::string& folder, const std::string& only) {
                                    : s.engine == EngineId::Plaits    ? "plaits"
                                    : s.engine == EngineId::Kit       ? "kit"
                                    : s.engine == EngineId::Poly      ? "poly"
+                                   : s.engine == EngineId::SoundFont ? "soundfont"
+                                   : s.engine == EngineId::Sampler   ? "sampler"
                                                                      : "dx7";
         if (!only.empty() && only != engine) continue;
         double loudness = 0.0, tail = 0.0;
@@ -509,7 +555,7 @@ static int RenderSounds(const std::string& folder, const std::string& only) {
             continue;
         }
         Core c = std::make_unique<AudioCore>();
-        CHECK(c->SwapEngine(0, s.engine, s.params, s.hasPatch ? &s.patch : nullptr));
+        PutSound(*c, s);
         for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, s.params[i]);
         CHECK(c->Send({AudioEvent::Type::TrackTrim, 0, 0, s.trim}));
         Render(*c, 4800);
@@ -519,6 +565,115 @@ static int RenderSounds(const std::string& folder, const std::string& only) {
         const std::vector<float> after = RenderStereo(*c, kSampleRate / 2);
         held.insert(held.end(), after.begin(), after.end());
         WriteWav(std::filesystem::u8path(folder) / "held" / file, held, 2);
+    }
+    return 0;
+}
+
+struct PhraseNote {
+    float at, length;  // sixteenths
+    int note;
+    float velocity = 0.8f;
+};
+
+// What shows a sound of this kind: a beat, a line, chords or an arpeggio. In C minor.
+static std::vector<PhraseNote> PhraseOf(const Sound& s, size_t slice) {
+    const std::string& kind = s.category;
+    std::vector<PhraseNote> notes;
+    if (slice) {  // a loop twice, the second time with two of its slices swapped and one repeated
+        const float length = float(slice) / 7200.0f;
+        for (int i = 0; i < 32; ++i) notes.push_back({float(i) * length, length, 36 + (i == 24 ? 26 : i == 26 ? 24 : i == 31 ? 28 : i) % 16});
+        return notes;
+    }
+    if (s.engine == EngineId::Sampler) return {{0, 12, 48}, {16, 10, 55}, {28, 14, 43}};
+    if (IsKit(s.engine)) {
+        for (int step = 0; step < 32; step += 2) notes.push_back({float(step), 1.0f, step == 14 ? 46 : 42, step % 4 ? 0.55f : 0.8f});
+        for (int step : {0, 7, 10, 16, 19, 26, 32}) notes.push_back({float(step), 1.0f, 36, 0.92f});
+        for (int step : {4, 12, 20}) notes.push_back({float(step), 1.0f, 38, 0.85f});
+        for (const PhraseNote& n : std::initializer_list<PhraseNote>{
+                 {20, 1, 39}, {17, 1, 44, 0.7f}, {21, 1, 44, 0.7f}, {23, 1, 37}, {22, 1, 47}, {25, 1, 48}, {27, 1, 50}, {28, 1, 40},
+                 {29, 1, 45}, {30, 1, 43}, {31, 1, 41}, {32, 1, 49}, {34, 1, 51, 0.6f}, {36, 1, 51}, {38, 1, 51, 0.6f}, {40, 1, 51}})
+            notes.push_back(n);
+        return notes;
+    }
+    const auto chord = [&](float at, float length, std::initializer_list<int> all) {
+        for (int note : all) notes.push_back({at, length, note, 0.75f});
+    };
+    const bool chords = s.engine == EngineId::Poly || s.engine == EngineId::MsfaDx7 || s.engine == EngineId::SoundFont;
+    if (kind == "bass") return {{0, 2.8f, 36, 0.95f}, {3, 0.8f, 36}, {6, 1.5f, 48}, {8, 1.8f, 39}, {10, 0.8f, 36, 0.6f}, {12, 2, 43}, {14, 2, 46}, {16, 8, 36, 0.95f}};
+    if (kind == "sub") return {{0, 9, 36, 0.95f}, {10, 4, 36}, {14, 2.2f, 39}, {16, 8, 32, 0.95f}, {24, 9, 31}};
+    if (kind == "perc") return {{0, 1, 48, 0.95f}, {3, 1, 48, 0.6f}, {6, 1, 55}, {8, 1, 48}, {10, 1, 60}, {12, 1, 43, 0.95f}, {14, 1, 43, 0.6f}, {16, 1, 36, 0.95f}};
+    if (kind == "fx") return {{0, 16, 48}, {20, 4, 60}};
+    if (kind == "chip") {
+        for (int i = 0; i < 24; ++i) notes.push_back({float(i), 0.9f, std::array<int, 4>{60, 63, 67, 72}[size_t(i % 4)] - (i / 8 == 1 ? 4 : 0)});
+        notes.push_back({24, 6, 60});
+        return notes;
+    }
+    if (kind == "pluck" || kind == "bells") {
+        const int steps[] = {60, 67, 72, 75, 79, 75, 72, 67, 56, 63, 68, 72};
+        for (int i = 0; i < 12; ++i) notes.push_back({float(i) * 1.5f, 3.0f, steps[i], i % 4 ? 0.65f : 0.9f});
+        if (chords) chord(18, 10, {48, 60, 63, 67, 74});
+        else notes.push_back({18, 10, 60});
+        return notes;
+    }
+    if (kind == "stab") {
+        for (int step : {0, 3, 6, 10, 12, 16, 19, 22}) notes.push_back({float(step), 0.9f, step < 10 ? 60 : step < 16 ? 56 : 58, step % 4 ? 0.7f : 0.95f});
+        return notes;
+    }
+    const bool sings = kind == "lead" || kind == "start" || !chords;
+    if (sings) {
+        const int low = kind == "pad" || kind == "organ" || kind == "keys" ? 0 : kind == "strings" || kind == "brass" ? -5 : 0;
+        if (kind == "pad") return {{0, 14, 48}, {15, 14, 55}, {30, 12, 51}};
+        return {{0, 3, 67 + low}, {3, 1, 70 + low}, {4, 4, 72 + low, 0.95f}, {8, 2, 70 + low}, {10, 2, 67 + low}, {12, 4, 63 + low}, {16, 12, 65 + low, 0.7f}};
+    }
+    if (kind == "keys" || kind == "organ") {
+        chord(0, 3, {48, 58, 63, 67}), chord(6, 1, {58, 63, 67}), chord(8, 6, {44, 60, 63, 67});
+        for (const PhraseNote& n : std::initializer_list<PhraseNote>{{16, 2, 72, 0.9f}, {18, 1, 70}, {19, 2, 67}, {21, 2, 63}}) notes.push_back(n);
+        chord(24, 8, {43, 59, 65, 68, 72});
+        return notes;
+    }
+    chord(0, 13, {48, 60, 63, 67}), chord(14, 13, {44, 60, 63, 68}), chord(28, 14, {43, 59, 62, 67});
+    return notes;
+}
+
+// audio_test phrases FOLDER [ENGINE]: every factory sound in a short phrase, for tools/make_listening_page.py. Dry, at 100 BPM.
+static int RenderPhrases(const std::string& folder, const std::string& only) {
+    SoundList list;
+    CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None);
+    std::filesystem::create_directories(std::filesystem::u8path(folder));
+    for (const Sound& s : list.sounds) {
+        const char* const engine = s.engine == EngineId::DaisyVa  ? "daisy"
+                                   : s.engine == EngineId::Plaits ? "plaits"
+                                   : s.engine == EngineId::Kit    ? "kit"
+                                   : s.engine == EngineId::Poly   ? "poly"
+                                   : s.engine == EngineId::SoundFont ? "soundfont"
+                                   : s.engine == EngineId::Sampler ? "sampler"
+                                                                  : "dx7";
+        if (!only.empty() && only != engine) continue;
+        Core c = std::make_unique<AudioCore>();
+        const size_t slice = PutSound(*c, s);
+        for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, i == kFxSend ? 0.0f : s.params[i]);
+        CHECK(c->Send({AudioEvent::Type::TrackTrim, 0, 0, s.trim}));
+        Render(*c, 4800);
+        struct Event { size_t at; bool on; int note; float velocity; };
+        std::vector<Event> events;
+        for (const PhraseNote& n : PhraseOf(s, slice)) {
+            events.push_back({size_t(n.at * 7200.0f), true, n.note, n.velocity});
+            events.push_back({size_t((n.at + n.length) * 7200.0f), false, n.note, 0.0f});
+        }
+        std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.at != b.at ? a.at < b.at : a.on < b.on; });
+        std::vector<float> heard;
+        const auto play = [&](size_t frames) {
+            const std::vector<float> part = RenderStereo(*c, frames);
+            heard.insert(heard.end(), part.begin(), part.end());
+        };
+        for (const Event& e : events) {
+            if (e.at * 2 > heard.size()) play((e.at - heard.size() / 2 + kControlFrames - 1) / kControlFrames * kControlFrames);
+            CHECK(c->Send({e.on ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, 0, uint8_t(e.note), e.velocity}));
+        }
+        play(kSampleRate * 5 / 2);
+        while (heard.size() > size_t(kSampleRate) && std::fabs(heard.back()) < 0.001f) heard.pop_back();
+        heard.resize(heard.size() / 2 * 2);
+        WriteWav(std::filesystem::u8path(folder) / std::filesystem::u8path(std::string(engine) + " " + s.name + ".wav"), heard, 2);
     }
     return 0;
 }
@@ -552,6 +707,94 @@ static void TestFactorySounds() {
     }
     for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::Kit, EngineId::Poly, EngineId::MsfaDx7})
         CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));
+}
+
+constexpr double kPi = 3.14159265358979;
+
+// The length is a power of two.
+static void Fourier(std::vector<std::complex<double>>& x) {
+    const size_t n = x.size();
+    for (size_t i = 1, j = 0; i < n; ++i) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap(x[i], x[j]);
+    }
+    for (size_t size = 2; size <= n; size *= 2) {
+        const std::complex<double> turn = std::polar(1.0, -2.0 * kPi / double(size));
+        for (size_t at = 0; at < n; at += size) {
+            std::complex<double> w = 1.0;
+            for (size_t i = at; i < at + size / 2; ++i, w *= turn) {
+                const std::complex<double> a = x[i], b = x[i + size / 2] * w;
+                x[i] = a + b, x[i + size / 2] = a - b;
+            }
+        }
+    }
+}
+
+// What tells two sounds apart: the level in 16 bands and 10 pieces of time, in dB, without the loudness as a whole. A held C3,
+// and the kick, snare, hat and clap of a kit.
+static std::vector<float> PictureOf(const Sound& s) {
+    Core c = std::make_unique<AudioCore>();
+    const size_t slice = PutSound(*c, s);
+    for (int i = 0; i < kNumParams; ++i) Param(*c, 0, i, s.params[i]);
+    Render(*c, 4800);
+    std::vector<float> heard;
+    const auto play = [&](int note, size_t held, size_t after) {
+        Note(*c, 0, note, true);
+        const std::vector<float> on = Render(*c, held);
+        Note(*c, 0, note, false);
+        const std::vector<float> off = Render(*c, after);
+        heard.insert(heard.end(), on.begin(), on.end());
+        heard.insert(heard.end(), off.begin(), off.end());
+    };
+    if (IsKit(s.engine))
+        for (int note : {36, 38, 42, 39}) play(note, 9600, 2400);
+    else if (slice)
+        for (int i = 0; i < 16; ++i) play(36 + i, slice, 0);
+    else if (s.engine == EngineId::Sampler)
+        play(48, 96000, 0);
+    else
+        play(48, 36000, 12000);
+    const double scale = 1.0 / (Rms(heard) + 1e-9);
+    constexpr int kBands = 16, kPieces = 10, kSize = 2048;
+    // Filters would let so much of the lowest tone into every band that an organ would be like a bass.
+    const size_t frames = heard.size() / kSize;
+    std::vector<double> power(size_t(kBands * kPieces));
+    std::vector<std::complex<double>> x(kSize);
+    for (size_t frame = 0; frame < frames; ++frame) {
+        for (int i = 0; i < kSize; ++i)
+            x[size_t(i)] = heard[frame * kSize + size_t(i)] * scale * (0.5 - 0.5 * std::cos(2.0 * kPi * i / kSize));
+        Fourier(x);
+        const int piece = int(frame * kPieces / frames);
+        for (int i = 2; i < kSize / 2; ++i) {
+            const int band = int(std::floor(2.0 * std::log2(double(i) * kSampleRate / kSize / 60.0) + 0.5));
+            if (band >= 0 && band < kBands) power[size_t(band * kPieces + piece)] += std::norm(x[size_t(i)]);
+        }
+    }
+    std::vector<float> picture;
+    const double whole = double(frames) / kPieces * kSize * kSize / 5.0;
+    for (const double p : power) picture.push_back(float(10.0 * std::log10(p / whole + 1e-6)));
+    return picture;
+}
+
+// No sound of an engine is a copy of another one. How different they are beyond that is for the ear.
+static void TestSoundsDiffer(bool show) {
+    SoundList list;
+    CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None);
+    std::vector<std::vector<float>> pictures;
+    for (const Sound& s : list.sounds) pictures.push_back(PictureOf(s));
+    for (size_t i = 0; i < pictures.size(); ++i) {
+        for (size_t k = 0; k < i; ++k) {
+            const Sound &a = list.sounds[i], &b = list.sounds[k];
+            if (a.engine != b.engine || a.name == "Init" || b.name == "Init") continue;
+            double sum = 0.0;
+            for (size_t n = 0; n < pictures[i].size(); ++n) sum += std::fabs(pictures[i][n] - pictures[k][n]);
+            const double apart = sum / double(pictures[i].size());
+            if (show && apart < 4.0) std::printf("%.2f dB  %s: %s, %s\n", apart, EngineName(a.engine), b.name.c_str(), a.name.c_str());
+            CHECK(show || apart > kLeastApart, "%s: %s and %s are %.2f dB apart", EngineName(a.engine), b.name.c_str(), a.name.c_str(), apart);
+        }
+    }
 }
 
 // The two quietest Plaits models are raised by 8 dB. A plucked string dies away and no two plucks are equally loud, so it
@@ -3032,8 +3275,11 @@ static void TestTestTone() {
 
 int main(int argc, char** argv) {
     EnableFlushToZero();
+    if (argc >= 2 && std::strcmp(argv[1], "alike") == 0) return TestSoundsDiffer(true), 0;
+    if (argc >= 3 && std::strcmp(argv[1], "phrases") == 0) return RenderPhrases(argv[2], argc > 3 ? argv[3] : "");
     if (argc >= 3 && std::strcmp(argv[1], "sounds") == 0) return RenderSounds(argv[2], argc > 3 ? argv[3] : "");
     TestFactorySounds();  // first, as `sounds` renders them: the noise of the physical models starts the same
+    TestSoundsDiffer(false);
     TestTestTone();
     TestPitch();
     TestKnobs();

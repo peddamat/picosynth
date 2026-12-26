@@ -2147,6 +2147,7 @@ struct AppProbe {
     static void TestShiftPage(const std::string& folder);
     static void TestSoundPage();
     static void TestSoundKinds();
+    static void TestSoundFiles();
     static void TestFiles();
     static void TestBrain(const std::string& folder);
     static void TestArp(const std::string& folder);
@@ -4874,6 +4875,7 @@ static void TestRecovery() {
 
     // A new project that was never saved, and a normal end that comes before the copy.
     session([&](QueueMk3& mk3, auto& waitFor) {
+        settle();  // what is changed while it still looks for a last project does not count
         mk3.Tap(Button::Mute);
         waitFor("muted", [&] { return mk3.muted == 1; });
     });
@@ -5631,6 +5633,103 @@ void AppProbe::TestSoundKinds() {
     CHECK(b.tab == BrowserState::All && b.name == chosen->name);
 }
 
+// Factory sounds that bring a file: from the program's own folder, or from the card if that has one of the name.
+void AppProbe::TestSoundFiles() {
+    const std::filesystem::path card =
+        std::filesystem::temp_directory_path() / ("monad_sound_files_test_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(card / "FACTORY");
+    AppProbe probe;
+    App& app = *probe.app;
+    BrowserState& b = app.sampler_.browser;
+    app.SetSampleFolder(card.u8string());
+    app.SetFactoryFolder(MONAD_FACTORY_SAMPLES);
+    app.loader_.Start();
+    float out[kAudioFrames * 2];
+    float loudest = 0.0f;
+    const auto settle = [&] {  // until the file is there and its engine plays
+        for (int i = 0; i < 4000; ++i) {
+            App::AudioCallback(&app, out, kAudioFrames);
+            for (const float x : out) loudest = std::max(loudest, std::fabs(x));
+            app.ServiceEngineSwaps();
+            app.ServiceLoader();
+            app.ServiceSounds();
+            if (!app.loads_[0].wanted && app.loadingTrack_ < 0 && app.pendingEngine_[0] < 0 && !app.core_.SwapInFlight(0) &&
+                !app.audition_.wanted && !app.audition_.hear && !app.audition_.noteOn)
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    };
+    const auto engine = [&] { return EngineId(app.model_.engine[0].load()); };
+    const EngineId before = engine();
+
+    probe.Press(Button::Browser);
+    app.SetSoundTab(BrowserState::Strings);
+    while (browser::FilterEngine(b.filter) != EngineId::SoundFont) app.SetSoundFilter(b.filter + 1);
+    CHECK(app.SoundCount(b.tab) >= 5);
+    app.SelectSound(1);
+    CHECK(settle() && engine() == EngineId::SoundFont && app.trackFile_[0].font && loudest > 0.01f, "it does not play");
+    const std::string first = app.sources_[0].file;
+    CHECK(first.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) == 0 && app.audition_.pending);
+    // Quickly through the list, and back: the file of the last one counts.
+    for (int i : {1, 1, -1, 1, -1, -1}) app.SelectSound(i), app.AuditionNow(), app.ServiceLoader();
+    CHECK(settle() && app.sources_[0].file == first && app.trackFile_[0].font && app.trackFile_[0].font->name.find("FACTORY") == std::string::npos);
+
+    app.UndoSound();
+    CHECK(settle() && engine() == before && !app.trackFile_[0] && !app.sources_[0].file[0]);
+    app.SelectSound(1);
+    CHECK(settle());
+    app.UseSound();
+    CHECK(settle() && !app.audition_.pending && app.sources_[0].check.known);
+    const std::string kept = app.sources_[0].file;
+    // A synth on top of it, and back again without a file on its way.
+    app.SetSoundFilter(0);
+    while (browser::FilterEngine(b.filter) != EngineId::Poly) app.SetSoundFilter(b.filter + 1);
+    app.SelectSound(1);
+    CHECK(settle() && engine() == EngineId::Poly);
+    app.UndoSound();
+    CHECK(settle());
+    app.SetSoundFilter(0);
+    while (browser::FilterEngine(b.filter) != EngineId::SoundFont) app.SetSoundFilter(b.filter + 1);
+    app.SelectSound(1);
+    CHECK(settle());
+    app.UseSound();
+    CHECK(settle() && engine() == EngineId::SoundFont && app.trackFile_[0].font);
+    probe.Press(Button::Browser);
+
+    // A project has the name and the checksum, and finds the file again.
+    ProjectData project = app.CollectProject();
+    const ProjectTrack& saved = project.tracks[0];
+    CHECK(saved.engine == EngineId::SoundFont && saved.check.known && saved.sound[0] &&
+          std::string(saved.file).compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) == 0);
+    probe.Press(Button::Browser);
+    CHECK(b.tab == BrowserState::Strings && b.rows[b.selectedRow].mark, "the page opens on the sound");
+    // It can be saved as a sound of one's own.
+    CHECK(app.CanSaveSound(0));
+    Sound mine;
+    mine.engine = saved.engine, mine.name = "Mine", mine.file = saved.file, mine.mono = true;
+    SoundList list, again;
+    list.sounds.push_back(mine);
+    CHECK(ReadSounds(WriteSounds(list), again) == LoadError::None && again.sounds[0].file == mine.file && again.sounds[0].mono);
+    CHECK(ReadSounds("monad-sounds 1\nsound engine=soundfont name=\"x\"\nend\n", again) == LoadError::BadProject);
+    CHECK(ReadSounds("monad-sounds 1\nsound engine=soundfont name=\"x\" file=\"../x.sf2\"\nend\n", again) == LoadError::BadProject);
+
+    // The card comes first.
+    CHECK(app.loader_.PlaceOf(saved.file).path.find(MONAD_FACTORY_SAMPLES) == 0);
+    std::filesystem::copy_file(std::filesystem::u8path(app.loader_.PlaceOf(saved.file).path), card / std::filesystem::u8path(saved.file));
+    CHECK(app.loader_.PlaceOf(saved.file).path.find(card.u8string()) == 0);
+    // A project keeps the version it was made with, also when the card has got another one since then.
+    std::ofstream(card / std::filesystem::u8path(saved.file), std::ios::binary) << "another version";
+    SampleLoader::Place place = app.loader_.PlaceOf(saved.file);
+    CHECK(app.loader_.FindMoved(saved.file, saved.check, place) && place.path.find(MONAD_FACTORY_SAMPLES) == 0);
+    // They are not in the list of files.
+    app.loader_.RequestList();
+    for (int i = 0; i < 1000 && app.loader_.Files().revision < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(app.loader_.Files().count == 0);
+    app.loader_.Stop();
+    std::filesystem::remove_all(card);
+}
+
 // MIDI export, and a pattern to a file and back into another track.
 void AppProbe::TestFiles() {
     ProjectData project;
@@ -5711,7 +5810,7 @@ int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"sound kinds", AppProbe::TestSoundKinds},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"sound kinds", AppProbe::TestSoundKinds}, {"sound files", AppProbe::TestSoundFiles},
         {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},

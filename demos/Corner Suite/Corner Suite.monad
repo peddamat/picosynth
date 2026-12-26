@@ -109,7 +109,7 @@ step 3 3 17 note=32 vel=116 gate=6
 step 3 3 23 note=44 vel=92 gate=4
 step 3 3 27 note=32 vel=108 gate=4
 step 3 3 31 note=31 vel=100 gate=2
-track 4 engine=poly pattern=1 level=0.62 pan=0.46 pump=0.35 trim=1 sound="Black Car Strings"
+track 4 engine=poly pattern=1 level=0.62 pan=0.46 pump=0.35 trim=-0.5 sound="Black Car Strings"
 param 4 blend=0.5 spread=0.34 attack=0.66 release=0.66 cutoff=0.58 reso=0.04 decay=1 envamt=0.1 envdecay=0.8 glide=0 vel=0.12 fxsend=0.3
 patch 4 poly=0004048c8000000000000000002e0000cc000000008c000040800000bd4c2b000033808080807fcc03bf4c0000803800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
 pattern 4 1 length=32
@@ -126,7 +126,7 @@ step 4 2 3 note=60 vel=88 gate=13
 step 4 2 17 note=43 vel=98 gate=15
 step 4 2 18 note=55 vel=94 gate=14
 step 4 2 19 note=59 vel=90 gate=13
-track 5 engine=poly pattern=1 level=0.6 pan=0.54 sendb=0.12 trim=-2.5 sound="Boss Horns"
+track 5 engine=poly pattern=1 level=0.6 pan=0.54 sendb=0.12 trim=-3.5 sound="Boss Horns"
 param 5 blend=0.5 spread=0.3 attack=0.26 release=0.4 cutoff=0.44 reso=0.08 decay=0.74 envamt=0.4 envdecay=0.5 glide=0 vel=0.32 fxsend=0.22
 patch 5 poly=00040074800000000000000000000000cc0000006b66a66b7a7e730000000000003387808080a699015900df4c800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
 pattern 5 1 length=32
@@ -145,7 +145,7 @@ step 5 2 13 note=50 vel=96 gate=3
 step 5 2 17 note=43 vel=114 gate=9
 step 5 2 29 note=47 vel=96 gate=2
 step 5 2 31 note=50 vel=104 gate=2
-track 6 engine=poly pattern=1 level=0.56 pan=0.62 sendb=0.35 trim=-1.5 sound="Midnight Bells"
+track 6 engine=poly pattern=1 level=0.56 pan=0.62 sendb=0.35 trim=-2 sound="Midnight Bells"
 param 6 blend=0 spread=0 attack=0 release=0.7 cutoff=0.66 reso=0.04 decay=0.8 envamt=0.24 envdecay=0.5 glide=0 vel=0.2 fxsend=0.2
 patch 6 poly=00030393d4000000000066384c000000cc000000006600001a8000000000000000338c8080808ccc0173330000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
 pattern 6 1 length=32
@@ -169,7 +169,7 @@ step 6 2 23 note=62 vel=82 gate=4
 step 6 2 27 note=65 vel=70 gate=2
 step 6 2 29 note=63 vel=72 gate=2
 step 6 2 31 note=62 vel=78 gate=2
-track 7 engine=poly pattern=1 level=0.42 pan=0.4 pump=0.3 trim=3.5 sound="Choir Aah"
+track 7 engine=poly pattern=1 level=0.42 pan=0.4 pump=0.3 trim=3 sound="Choir Aah"
 param 7 blend=0.5 spread=0.44 attack=0.58 release=0.6 cutoff=0.76 reso=0.02 decay=1 envamt=0 envdecay=0.5 glide=0 vel=0.1 fxsend=0.4
 patch 7 poly=0004018070004c000000000000000024d90000000066000040800000c259330000b28080808073e503993300eb803300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f00000000000000000000000000000000000000000000000
 pattern 7 1 length=32
@@ -182,7 +182,7 @@ step 7 2 1 note=68 vel=82 gate=15
 step 7 2 2 note=77 vel=78 gate=14
 step 7 2 17 note=67 vel=88 gate=15
 step 7 2 18 note=74 vel=84 gate=14
-track 8 engine=poly pattern=1 level=0.52 pan=0.7 sendb=0.3 trim=3 sound="Penthouse Harp"
+track 8 engine=poly pattern=1 level=0.52 pan=0.7 sendb=0.3 trim=5.5 sound="Penthouse Harp"
 param 8 blend=0.38 spread=0.06 attack=0 release=0.62 cutoff=0.52 reso=0.04 decay=0.7 envamt=0.3 envdecay=0.38 glide=0 vel=0.3 fxsend=0.3
 patch 8 poly=000206808000000000000000570000006638000000b200000080000000000000003380808080a6ff012e000000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000000000000f9b780504000000000000000000000000000000000000000
 pattern 8 1 length=32

@@ -146,7 +146,9 @@ end
 
 The knobs have the names and choices of `param`. `engine` and `name` are required, a name has up to 23 bytes, and a
 knob that is absent has its default (of track 1). `dx7=`, `daisy=`, `plaits=`, `kit=` and `poly=` hold what `patch` holds. With `dx7=`, `algo` and `feedback`
-follow the voice unless they are given. `category` is the tab of the sound page, in small letters. `fxsend` is not part of a sound. The rules above hold here too: a sound of an
+follow the voice unless they are given. `category` is the tab of the sound page, in small letters.
+A sound of `sampler` or `soundfont` needs `file="..."`, a path as in a project, and may have `mono=on`. Paths that start with
+`FACTORY/` are files of the factory sounds: the sample folder is asked first, then the program's own folder. `fxsend` is not part of a sound. The rules above hold here too: a sound of an
 unknown engine is left out, unknown fields are reported, and damage refuses the file.
 
 ### Files on the card

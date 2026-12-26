@@ -17,7 +17,8 @@ constexpr const char* kTabNames[] = {"ALL",   "KITS",    "PERC",  "BASS",  "SUB"
                                      "STAB",  "CHIP",    "FX",    "START", "MINE", "BANKS", "FILES"};
 static_assert(sizeof kTabNames / sizeof kTabNames[0] == BrowserState::kTabs, "a name for each tab");
 constexpr EngineId kFilterEngines[BrowserState::kFilters] = {EngineId::Count, EngineId::Kit,    EngineId::Poly,
-                                                             EngineId::DaisyVa, EngineId::Plaits, EngineId::MsfaDx7};
+                                                             EngineId::DaisyVa, EngineId::Plaits, EngineId::MsfaDx7,
+                                                             EngineId::SoundFont, EngineId::Sampler};
 constexpr int kTabH = 19, kRowsTop = kTop + 22;
 constexpr int kTabsShown = 8, kTabsEdge = 12;  // the strip moves along, and its ends say that there is more
 static_assert(kRowsTop + kSoundRows * kRowH <= kBottom, "the list must end above the knobs");

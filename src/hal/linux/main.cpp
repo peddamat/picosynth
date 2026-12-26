@@ -94,6 +94,8 @@ int Usage(FILE* out) {
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
                  "  --demos DIR   demo songs that are copied into the folder of the bundles once\n"
                  "                (default /usr/share/picosynth/demos, which only the image has)\n"
+                 "  --factory DIR files of the factory sounds, for those that SAMPLES/FACTORY does not have\n"
+                 "                (default /usr/share/picosynth/samples. The source code has them in presets/samples)\n"
                  "  --settings FILE  the settings of the SETTINGS page (default /userdata/picosynth.conf)\n"
                  "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
                  "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
@@ -121,7 +123,7 @@ int main(int argc, char** argv) {
     std::string patterns = "/mnt/sd/PATTERNS";
     bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
-    std::string demos = "/usr/share/picosynth/demos";
+    std::string demos = "/usr/share/picosynth/demos", factory = "/usr/share/picosynth/samples";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -166,6 +168,8 @@ int main(int argc, char** argv) {
             bundles = argv[++i];
         } else if (is("--demos") && i + 1 < argc) {
             demos = argv[++i];
+        } else if (is("--factory") && i + 1 < argc) {
+            factory = argv[++i];
         } else if (is("--settings") && i + 1 < argc) {
             settings = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
@@ -233,6 +237,7 @@ int main(int argc, char** argv) {
     app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
     app->SetDemoFolder(demos);
+    app->SetFactoryFolder(factory);
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
     app->SetSettingsFile(settings);

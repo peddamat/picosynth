@@ -877,6 +877,13 @@ are not five sounds in many copies, and allowed GPL code. The rest was decided w
 - **`DAISY VA` and `PLAITS` without a patch sound exactly as before,** so no song changes.
 - **The kits are balanced by ear-weighted loudness** (ITU-R BS.1770, loudest 100 ms). Set by peak level, some hats were 30 dB
   behind the kick.
+- **A sound can bring a file,** which is how `SF2` and `SAMPLER` get theirs. The card is asked first (`SAMPLES/FACTORY`), then
+  the flash, so the box plays without a card, and better versions can go on the card under the same name (the owner's
+  question, 26 December 2026).
+- **One small SoundFont for each instrument,** mono, 70 KB to 1 MB. A track keeps its whole file in RAM, and all tracks
+  share 28 MB. The two sides of a wide one are the same recording, detuned.
+- **The recordings are VSCO 2 CE (CC0) and FluidR3 (MIT).** The loops are played by this project's engines, so nobody else
+  has a claim on them.
 - **Kinds first, engine second.** Sixteen kinds, as the controller has sixteen pads. The tabs scroll, because 21 names do
   not fit.
 - **The 24 bare models of `PLAITS` are no longer in the list.** The `MODEL` knob has them, and `START` has a plain sound.

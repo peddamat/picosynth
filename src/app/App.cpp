@@ -1163,6 +1163,7 @@ void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix,
     trackFile_[track] = std::move(file);
     // A track that already plays this kind of file keeps its knobs, so files can be tried in the same slices.
     if (model_.engine[track] == uint8_t(engine)) {
+        if (!loads_[track].keepEngine) soundName_[track][0] = 0;  // it is no longer that sound
         RequestEngineSwap(track, engine);
         return;
     }
@@ -1347,6 +1348,7 @@ void App::HandleLoadResult(const LoadResult& result) {
         AssignFile(track, std::move(file), result.name, load.downmix, result.changed ? load.check : result.check);
         sources_[track].changed = result.changed;
         SliceTake(track, result.serial);
+        if (audition_.haveBase && !audition_.pending && audition_.track == track) audition_.kept = CaptureSound(track);
         if (unchanged) savedProject_ = WriteProject(CollectProject());
         loadFailed_ &= uint8_t(~(1u << track));
         sampler_.status = SamplerState::Status::Idle;
@@ -1367,6 +1369,8 @@ void App::HandleLoadResult(const LoadResult& result) {
         }
     }
     if (result.error != LoadError::CannotOpen) loadFailed_ |= uint8_t(1u << track);
+    if (audition_.open && audition_.track == track)
+        std::snprintf(sampler_.browser.message, sizeof sampler_.browser.message, "%s", LoadErrorText(result.error));
     if (load.chosen) std::snprintf(missingError_, sizeof missingError_, "%s", LoadErrorText(result.error));
     sampler_.status = SamplerState::Status::Error;
     std::snprintf(sampler_.message, sizeof sampler_.message, "%s", LoadErrorText(result.error));
@@ -2095,7 +2099,7 @@ void App::ServicePage() {
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
-        if (mk3_.ReadInput(event, strumCount_ > 0 ? 1 : 20)) {
+        if (mk3_.ReadInput(event, strumCount_ > 0 || audition_.slices > 0 ? 1 : 20)) {
             Handle(event);
             KeepHistory(&event);
         }

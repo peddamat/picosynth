@@ -17,6 +17,7 @@ enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, 
 constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && slot < kNumParams); }
 
 const char* EngineName(EngineId engine);
+constexpr bool NeedsFile(EngineId engine) { return engine == EngineId::Sampler || engine == EngineId::SoundFont; }
 bool EngineAvailable(EngineId engine);
 constexpr bool HasSecondPage(EngineId engine) {
     return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::Kit || engine == EngineId::Poly;

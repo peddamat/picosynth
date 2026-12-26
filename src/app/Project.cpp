@@ -747,6 +747,13 @@ bool ReadSound(const std::string& line, SoundList& list) {
             else sound.about = f.value;
         } else if (f.name == "trim") {
             good &= ParseFloat(f.value, sound.trim, -kMaxTrimDb, kMaxTrimDb);
+        } else if (f.name == "file") {
+            for (char c : f.value) good &= uint8_t(c) >= 32;
+            good &= !f.value.empty() && f.value.size() < size_t(kMaxFileName) && StaysBelow(f.value);
+            sound.file = f.value;
+        } else if (f.name == "mono") {
+            good &= f.value == kOffOn[0] || f.value == kOffOn[1];
+            sound.mono = f.value == kOffOn[1];
         } else {
             int slot = 0;
             while (slot < kNumParams && (slot == kFxSend || f.name != SlotName(sound.engine, slot))) ++slot;
@@ -764,6 +771,7 @@ bool ReadSound(const std::string& line, SoundList& list) {
         }
     }
     if (!good || sound.name.empty() || sound.name.size() >= size_t(kMaxSoundName)) return false;
+    if (NeedsFile(sound.engine) == sound.file.empty()) return false;
     list.sounds.push_back(std::move(sound));
     return true;
 }
@@ -982,6 +990,8 @@ std::string WriteSounds(const SoundList& list) {
         line.Add("engine", kEngines[int(sound.engine)]);
         if (!sound.category.empty()) line.Text("category", sound.category.c_str());
         line.Text("name", sound.name.c_str());
+        if (!sound.file.empty()) line.Text("file", sound.file.c_str());
+        if (sound.mono) line.Add("mono", kOffOn[1]);
         for (int i = 0; i < kNumParams; ++i) {
             Choice choice;
             if (i == kFxSend) continue;

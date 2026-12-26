@@ -7,6 +7,7 @@ in [PROJECT_FORMAT.md](PROJECT_FORMAT.md). For the threads see [ARCHITECTURE.md]
 | Folder | Default on the device | Option |
 |---|---|---|
 | Samples, SoundFonts and `.syx` banks | `/mnt/sd/SAMPLES` | `--samples` |
+| Files of the factory sounds | `/mnt/sd/SAMPLES/FACTORY`, then `/usr/share/picosynth/samples` in the flash | `--factory` for the second one |
 | Projects | `/mnt/sd/PROJECTS` | `--projects` |
 | Bundles | `/mnt/sd/BUNDLES` | `--bundles` |
 

@@ -27,9 +27,6 @@ void Copy(char (&to)[Size], const char* from) {
     std::snprintf(to, Size, "%s", from);
 }
 
-// The others play files, which a sound does not hold.
-bool IsSynth(EngineId engine) { return engine != EngineId::Sampler && engine != EngineId::SoundFont; }
-
 // The end of a long path says more than its start.
 template <size_t Size>
 void ShowPath(char (&to)[Size], const std::string& path) {
@@ -50,6 +47,11 @@ App::TrackSound App::CaptureSound(int track) const {
     s.hasPatch = sources_[track].hasPatch;
     s.patch = sources_[track].patch;
     Copy(s.name, soundName_[track]);
+    s.loaded = trackFile_[track];
+    Copy(s.file, sources_[track].file);
+    s.check = sources_[track].check;
+    s.changed = sources_[track].changed;
+    s.downmix = sources_[track].downmix;
     return s;
 }
 
@@ -57,7 +59,27 @@ App::TrackSound App::CaptureSound(int track) const {
 void App::ApplySound(int track, const TrackSound& s) {
     const auto relaxed = std::memory_order_relaxed;
     TrackSource& source = sources_[track];
-    const bool swap = s.engine != EngineId(model_.engine[track].load(relaxed)) ||
+    const bool otherFile = std::strcmp(s.file, source.file) != 0 || s.downmix != source.downmix || !(s.loaded == trackFile_[track]);
+    if (otherFile) {
+        TrackLoad& load = loads_[track];
+        const bool coming = (load.wanted || loadingTrack_ == track) && std::strcmp(load.name, s.file) == 0 && load.downmix == s.downmix;
+        if (!coming) {  // what is on its way is not wanted any more
+            ++load.serial;
+            load.wanted = load.unloadFirst = false;
+            load.name[0] = 0;
+        }
+        trackFile_[track] = s.loaded;
+        Copy(source.file, s.file);
+        source.check = s.check;
+        source.changed = s.changed;
+        source.downmix = s.downmix;
+        if (s.file[0] && !s.loaded) {  // the track is silent until it comes
+            LoadFileOnto(track, s.file, s.downmix);
+            load.keepEngine = true;
+            load.check = s.check;
+        }
+    }
+    const bool swap = (otherFile && NeedsFile(s.engine)) || s.engine != EngineId(model_.engine[track].load(relaxed)) ||
                       (TakesPatch(s.engine) &&
                        (s.hasPatch != source.hasPatch || (s.hasPatch && s.patch != source.patch)));
     source.hasPatch = s.hasPatch;
@@ -84,7 +106,9 @@ App::TrackSound App::WithSound(const TrackSound& base, const Sound& sound) const
             for (int p = 0; p < kNumParams; ++p) {
                 // The model of PLAITS, and ALGO and FEEDBACK of a DX7 voice, are what the sound is.
                 const bool its = (sound.engine == EngineId::Plaits && p == 0) ||
-                                 (sound.engine == EngineId::MsfaDx7 && (p == 0 || p == 3));
+                                 (sound.engine == EngineId::MsfaDx7 && (p == 0 || p == 3)) ||
+                                 // Which part of the file
+                                 (sound.engine == EngineId::Sampler && p < 3) || (sound.engine == EngineId::SoundFont && p < 2);
                 if (!its) t.params[p] = base.params[p];
             }
         } else {
@@ -95,6 +119,13 @@ App::TrackSound App::WithSound(const TrackSound& base, const Sound& sound) const
     if (TakesPatch(sound.engine)) {
         t.hasPatch = sound.hasPatch;
         t.patch = sound.hasPatch ? sound.patch : EnginePatch{};
+    }
+    if (NeedsFile(sound.engine) && (sound.file != t.file || sound.mono != t.downmix || !t.loaded)) {
+        t.loaded = {};
+        Copy(t.file, sound.file.c_str());
+        t.check = {};
+        t.changed = false;
+        t.downmix = sound.mono;
     }
     Copy(t.name, sound.name.c_str());
     return t;
@@ -242,10 +273,15 @@ void App::FavouriteSound() {
     PublishSampler();
 }
 
+// A sampler without a file has nothing to save.
+bool App::CanSaveSound(int track) const {
+    return !NeedsFile(EngineId(model_.engine[track].load(std::memory_order_relaxed))) || sources_[track].file[0];
+}
+
 // SAVE MINE: keeps what is on the track, then asks for a name.
 void App::SaveSound() {
     const int track = model_.track.load(std::memory_order_relaxed);
-    if (!IsSynth(EngineId(model_.engine[track].load(std::memory_order_relaxed)))) return;
+    if (!CanSaveSound(track)) return;
     if (audition_.wanted) AuditionNow();
     if (audition_.pending) UseSound();
     const TrackSound now = CaptureSound(track);
@@ -256,6 +292,7 @@ void App::SaveSound() {
     saveDraft_.trim = now.trim;
     saveDraft_.hasPatch = now.hasPatch && now.patch.engine == now.engine;
     if (saveDraft_.hasPatch) saveDraft_.patch = now.patch;
+    if (NeedsFile(now.engine)) saveDraft_.file = now.file, saveDraft_.mono = now.downmix;
     const Sound* from = FindSound(now.engine, now.name);
     saveDraft_.category = from && from->category != "bank" ? from->category : "mine";
     saveDraft_.about = "Saved here.";
@@ -346,15 +383,15 @@ void App::ToggleSoundPage() {
     BrowserState& b = sampler_.browser;
     b.message[0] = 0;
     // The page opens on what the track has: in the list that was open last, or else in the one of its kind.
-    if (!IsSynth(engine)) {
-        b.tab = BrowserState::Files;
-    } else if (const Sound* const now = FindSound(engine, soundName_[track])) {
+    if (const Sound* const now = FindSound(engine, soundName_[track])) {
         if (!HighlightSound(engine, soundName_[track])) {
             const int kind = browser::TabOfCategory(now->category.c_str());
             b.tab = uint8_t(kind >= 0 ? kind : int(BrowserState::Mine));
             b.filter = 0;
             HighlightSound(engine, soundName_[track]);
         }
+    } else if (NeedsFile(engine)) {
+        b.tab = BrowserState::Files;
     } else if (b.tab == BrowserState::Files) {
         b.tab = BrowserState::All;
     }
@@ -488,15 +525,32 @@ void App::ServiceSounds() {
     const auto now = Clock::now();
     if (audition_.wanted && now >= audition_.due) AuditionNow();
     const int track = audition_.track;
-    if (audition_.hear && pendingEngine_[track] < 0 && !core_.SwapInFlight(track)) {
+    const bool loading = loads_[track].wanted || loadingTrack_ == track;
+    if (audition_.hear && !loading && pendingEngine_[track] < 0 && !core_.SwapInFlight(track)) {
         const EngineId engine = EngineId(model_.engine[track].load(std::memory_order_relaxed));
         // A kit is heard with its kick. A bass is heard low.
         const Sound* def = FindSound(engine, soundName_[track]);
         audition_.note = IsKit(engine) || (def && (def->category == "bass" || def->category == "sub")) ? 36 : 60;
         audition_.hear = false;
         audition_.noteOn = true;
-        audition_.noteOff = now + kHearTime;
+        audition_.slices = 0;
+        audition_.length = std::chrono::duration_cast<std::chrono::milliseconds>(kHearTime);
+        const Sample* const sample = engine == EngineId::Sampler ? trackFile_[track].sample.get() : nullptr;
+        const int slices = SampleSlices(model_.params[track][2].load(std::memory_order_relaxed));
+        if (sample && slices > 1) {  // a loop is heard as one: its slices, one after the other
+            audition_.note = uint8_t(kFirstSliceNote);
+            audition_.slices = uint8_t(slices - 1);
+            audition_.length = std::chrono::milliseconds(uint64_t(sample->frames) * 1000 / sample->sampleRate / unsigned(slices));
+        } else if (sample) {
+            audition_.note = uint8_t(kSampleRootNote);
+        }
+        audition_.noteOff = now + audition_.length;
         SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), audition_.note, 0.8f});
+    } else if (audition_.noteOn && now >= audition_.noteOff && audition_.slices > 0) {
+        SendToAudio({AudioEvent::Type::NoteOff, uint8_t(track), audition_.note, 0.0f});
+        SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), ++audition_.note, 0.8f});
+        --audition_.slices;
+        audition_.noteOff += audition_.length;
     } else if (audition_.noteOn && now >= audition_.noteOff) {
         StopHearing();
     }
@@ -618,7 +672,7 @@ void App::FillSoundState(SamplerState& s) {
     b.pending = audition_.pending;
     b.canUndo = audition_.haveBase &&
                 (audition_.pending || !SameSounds(audition_.kept, audition_.opened));
-    b.canSave = IsSynth(engine);
+    b.canSave = CanSaveSound(track);
     b.filled = FilledTabs();
     b.locksWarn = false;
     b.favourite = false;
@@ -700,7 +754,7 @@ void App::FillSoundState(SamplerState& s) {
 
 bool App::SameSounds(const TrackSound& a, const TrackSound& b) {
     if (a.engine != b.engine || a.trim != b.trim || a.hasPatch != b.hasPatch ||
-        (a.hasPatch && a.patch != b.patch))
+        (a.hasPatch && a.patch != b.patch) || (NeedsFile(a.engine) && std::strcmp(a.file, b.file) != 0))
         return false;
     for (int p = 0; p < kNumParams; ++p)
         if (p != kFxSend && std::fabs(a.params[p] - b.params[p]) > kRounding) return false;

@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-from factory_sounds import analog, dx7, kits, plaits, poly
+from factory_sounds import analog, dx7, instruments, kits, loops, plaits, poly
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = -21.5  # loudest 400 ms, dB, the middle of the window of the test
@@ -99,6 +99,14 @@ def main():
     for name, category, algorithm, feedback, transpose, extras, about, operators in dx7.SOUNDS:
         add("dx7", category, name, " cutoff=1 reso=0 decay=0.55", about,
             " dx7=" + dx7.pack(name, algorithm, feedback, transpose, extras, operators))
+
+    for name, spec in instruments.INSTRUMENTS.items():
+        turned = {"cutoff": 1, "reso": 0, "decay": 1, **spec.get("knobs", {})}
+        add("soundfont", spec["kind"], name, f' file="FACTORY/{name}.sf2"' + knobs(turned, turned.values()), spec["about"])
+
+    for name, spec in loops.LOOPS.items():
+        slices = " slices=16" if spec["slices"] > 1 else ""
+        add("sampler", spec["kind"], name, f' file="FACTORY/{name}.wav"{slices} cutoff=1 reso=0 decay=1', spec["about"])
 
     lines.append("end")
     with open(path, "w", newline="\n") as f:

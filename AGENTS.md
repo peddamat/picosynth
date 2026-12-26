@@ -96,6 +96,8 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tools/worktree.sh` | Makes and removes the worktree of a task |
 | `tools/agent_hook.py` | The hook of `.claude/settings.json`. `--test` checks its rules |
 | `tools/make_sounds.py` | Writes `presets/factory.sounds` from the sounds in `tools/factory_sounds`, a module per engine (`docs/PRESETS.md`) |
+| `tools/make_samples.py`, `make_loops.py` | Write `presets/samples`: the instruments of `SF2` from free recordings, and the loops of `SAMPLER` (`presets/samples/README.md`) |
+| `tools/make_listening_page.py` | One HTML file with every factory sound in a phrase, to listen and to mark what to keep |
 | `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 

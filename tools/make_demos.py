@@ -158,12 +158,17 @@ class Song:
                      if m and m[2] == name and engine in (None, m[1])]
         assert len(found) == 1, f"{len(found)} sounds are called {name}"
         engine, _, rest = found[0].groups()
-        fields = dict(word.split("=") for word in rest.split())
+        fields = {k: v.strip('"') for k, v in re.findall(r'(\S+?)=("[^"]*"|\S+)', rest)}
+        path = fields.pop("file", None)
         patch, trim = fields.pop(engine, None), fields.pop("trim", None)
         mixer = {**mixer, **({"trim": trim} if trim else {}), "sound": f'"{name}"'}
         self.track(number, engine, mixer, {**fields, "fxsend": 0, **params})
         if patch:
             self.body.append(f"patch {number} {engine}={patch}")
+        if path:  # the program has it, so the song only names it
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "presets", "samples", path.split("/", 1)[1]), "rb") as f:
+                data = f.read()
+            self.body.append(f'file {number} path="{path}" mono=off bytes={len(data)} crc32={zlib.crc32(data):08x}')
 
     def pattern(self, track, slot, steps, length=16):
         """steps: {step from 1: (note, velocity, more fields)}"""
