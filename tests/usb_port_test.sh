@@ -18,7 +18,13 @@ printf '#!/bin/sh\necho "$1 $(cat "%s")" >> "%s"\n' "$otg" "$dir/gadget.log" > "
 chmod +x "$dir/gadget"
 
 # As the kernel does: what is plugged in shows up only on the right side. "plugged" says what it is.
+# It stands still meanwhile, or it could put back what was just taken away.
 reset() {
+    if [ -n "$watch" ]; then
+        touch "$dir/stop"
+        wait "$watch"
+        rm "$dir/stop"
+    fi
     rm -rf "$dir/sys" "$dir/found" "$dir/gadget.log"
     mkdir -p "$(dirname "$otg")" "$dir/sys/class/udc" "$bus/usb1"
     echo 1d6b > "$bus/usb1/idVendor"
@@ -26,9 +32,11 @@ reset() {
     echo peripheral > "$otg"
     echo "$1" > "$dir/plugged"
     printf 'otg\0' > "$dir/dr_mode"
+    port &
+    watch=$!
 }
 port() {
-    while [ -d "$dir" ]; do
+    while [ -d "$dir" ] && [ ! -e "$dir/stop" ]; do
         if [ "$(cat "$otg" 2>/dev/null)" = host ]; then
             rm -rf "$udc"
             if [ "$(cat "$dir/plugged")" = mk3 ]; then
@@ -47,8 +55,6 @@ port() {
 run() { $shell "$script" "$@" 2> "$dir/err"; }
 
 reset mk3
-port &
-watch=$!
 [ "$(run find)" = mk3 ] || fail "it did not find the MK3"
 [ "$(cat "$otg")" = host ] || fail "the port is not a host with the MK3"
 [ "$(cat "$dir/gadget.log")" = "stop peripheral" ] || fail "the gadget has to go before the port changes"
