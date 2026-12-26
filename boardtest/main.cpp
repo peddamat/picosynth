@@ -177,6 +177,7 @@ int TestCpu(bool quick) {
     SayCost("SOUNDFONT, 1 NOTE", Measure(*MakeSoundFont(1)));
     SayCost("SOUNDFONT, 4 NOTES", Measure(*MakeSoundFont(4)));
     SayCost("SAMPLER, 4 STEREO VOICES", Measure(*MakeSampler()));
+    for (int i = 0; i < kNumSoundLoads; ++i) SayCost(SoundLoadName(i), Measure(*MakeSoundLoad(i)));
 
     int heaviest = 0;
     double most = 0, sum = 0;
