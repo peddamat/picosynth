@@ -48,7 +48,7 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `M` (hold) | The page of all eight tracks. In the simulator, `1`-`8` are then pads 1 to 8 |
 | `Space` | Start or stop the sequencer |
 | `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages. `F8` is `UNDO` in `SOUND` and `SAMPLER` (the sound, with `Shift` `REDO`) and in `SEQ` (the pattern) |
-| `N` | Open or close the sound page, as `B`. The next engine is `F6` in `SOUND` |
+| `N` | Choose the engine of the track: Up / Down to hear one, `Enter` to take it, `N` again to leave it as it was. Holding `Enter` in a view does the same until you let go |
 | `L` | Solo, held as `M` (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | Octave down / up. In `SEQ`, or with step pads: the 16 steps before or after, in longer patterns |
@@ -90,7 +90,7 @@ playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRE
 the mixer. `REC` starts at once, with the next sound, or at the next bar, and ends by itself after a number of bars if one
 is set. `KEEP` writes the take to `TAKES` in the sample folder and loads it on the chosen track, cut into slices if you
 like. `DISCARD` drops it. The simulator uses the default input of the computer.
-The sound page (`B`, on the controller `BROWSER` or `PLUG-IN`) works in every view. It has a tab for each of the
+The sound page (`B`, on the controller `BROWSER`, or a short push of the 4D encoder in `SOUND`) works in every view. It has a tab for each of the
 four synth engines, with factory sounds, and a `SAMPLER` tab with WAV files and SoundFonts. DX7 voices from 32-voice
 `.syx` banks in the sample folder are on the `DX7` tab, below the factory voices. Turning to a sound puts it on the
 track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,

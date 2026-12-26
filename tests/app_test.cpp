@@ -87,6 +87,8 @@ struct ScriptedMk3 final : Mk3Backend {
         else if (i % 89 == 0) e = {T::Button, uint8_t(Button::Mute), 1.0f};
         else if (i % 89 == 1) e = {T::Button, uint8_t(Button::Mute), 0.0f};
         else if (i % 73 == 0) e = {T::Button, uint8_t(int(Button::Action1) + 1), 1.0f};  // ENGINE
+        else if (i % 73 == 1) e = {T::NavTurn, 0, i / 73 % 3 ? 1.0f : -1.0f};
+        else if (i % 73 == 2) e = {T::Button, uint8_t(Button::NavPush), 1.0f};
         else if (i % 8 == 0) e = {T::NoteOn, uint8_t(40 + i / 8 % 24), 0.9f};
         else if (i % 8 == 6) e = {T::NoteOff, uint8_t(40 + i / 8 % 24), 0.0f};
         else if (i % 8 == 3) e = {T::EncoderTouch, uint8_t(i / 8 % 8), 1.0f};
@@ -103,7 +105,6 @@ struct ScriptedMk3 final : Mk3Backend {
 };
 
 // Input comes from the test, one event at a time.
-constexpr Button kEngineKey = Button(int(Button::Action1) + 1);  // on the pages of the views
 
 struct QueueMk3 final : Mk3Backend {
     std::mutex mutex;
@@ -122,7 +123,17 @@ struct QueueMk3 final : Mk3Backend {
         std::lock_guard<std::mutex> lock(mutex);
         events.push_back({type, uint8_t(index), value});
     }
-    void Press(Button b) { Push(InputEvent::Type::Button, int(b), 1.0f); }
+    // A push of the 4D encoder may work only when it is let go.
+    void Press(Button b) {
+        Push(InputEvent::Type::Button, int(b), 1.0f);
+        if (b == Button::NavPush) Push(InputEvent::Type::Button, int(b), 0.0f);
+    }
+    // ENGINE, so many further, and take it.
+    void NextEngine(int clicks = 1) {
+        Press(Button(int(Button::Action1) + 1));
+        for (int i = 0; i < std::abs(clicks); ++i) Push(InputEvent::Type::NavTurn, 0, clicks > 0 ? 1.0f : -1.0f);
+        Press(Button::NavPush);
+    }
     void Turn(int knob, float change) { Push(InputEvent::Type::EncoderTurn, knob, change); }
     // For MUTE and SOLO, which change the selected track when they are let go.
     void Tap(Button b) {
@@ -172,9 +183,9 @@ struct QueueMk3 final : Mk3Backend {
 };
 
 // The key for ENGINE is one of the views, so the FILE page is closed for it and opened again.
-static void PressEngine(QueueMk3& mk3) {
+static void PressEngine(QueueMk3& mk3, int clicks = 1) {
     mk3.Press(Button::File);
-    mk3.Press(kEngineKey);
+    mk3.NextEngine(clicks);
     mk3.Press(Button::File);
 }
 
@@ -445,7 +456,7 @@ static void TestProjects() {
             waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
 
             // Now spoil it. The first push only warns.
-            PressEngine(mk3);  // from the FILE page
+            PressEngine(mk3, -1);  // from the FILE page
             waitFor("another engine", [&] { return mk3.engine != int(EngineId::Sampler); });
             const int changed = mk3.engine;
             mk3.Press(Button::NavPush);
@@ -600,7 +611,7 @@ static void TestTrim() {
     });
     mk3.Press(Button::File);
     waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
-    mk3.Press(kEngineKey);
+    mk3.NextEngine();
     waitFor("another engine", [&] { return mk3.engine != int(EngineId::Plaits); });
     saveUntil("saved without a trim", [](const std::string& t) {
         return !t.empty() && t.find("trim=") == std::string::npos;
@@ -1715,10 +1726,10 @@ static void TestLockAfterEngine() {
         CHECK(done(), "timed out: %s", what);
     };
     waitFor("sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
-    mk3.Press(kEngineKey);
+    mk3.NextEngine(-4);
     waitFor("another engine", [&] { return mk3.engine == int(EngineId::DaisyVa); });
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.2f);
-    for (int i = 0; i < 4; ++i) mk3.Press(kEngineKey);
+    mk3.NextEngine(4);
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
     mk3.Tap(Button::Solo);    // the other tracks would hide it
     mk3.Press(Button::Events);  // START of the first step
@@ -1955,7 +1966,16 @@ struct AppProbe {
         app->ServiceStepHold();
         app->ServiceHold();
     }
-    void Press(Button b, bool down = true) { Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); }
+    void Press(Button b, bool down = true) {
+        Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f);
+        if (b == Button::NavPush && down) Send(InputEvent::Type::Button, int(b), 0.0f);
+    }
+    // As if the 4D encoder had been down for so long.
+    void HoldEncoder(int ms) {
+        Send(InputEvent::Type::Button, int(Button::NavPush), 1.0f);
+        app->encoderSince_ -= std::chrono::milliseconds(ms);
+        app->ServiceHold();
+    }
     void Hit(int pad) { Send(InputEvent::Type::PadHit, pad, 0.9f); }
     void Shifted(int pad) {
         Press(Button::Shift);
@@ -2069,6 +2089,7 @@ struct AppProbe {
             app->missingState_ = App::MissingCheck::Known;
             app->ServiceMissing();
         }
+        if (s.overlay == Overlay::Engines) app->OpenEngines(false);
         if (s.overlay == Overlay::Snapshot) {  // the page is only there with a snapshot
             app->LockKnobs();
             app->SetLockActive(true);
@@ -2143,6 +2164,7 @@ struct AppProbe {
     static void TestTraps();
     static void TestNewSteps();
     static void TestViewKeys();
+    static void TestEnginePopup();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -2192,7 +2214,7 @@ struct AppProbe {
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
             m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
-            m.soundPage, m.fxPage,
+            m.soundPage, m.fxPage, a.pick_.open, int(a.pick_.choice),
             int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, int(a.favourites_.size())};
         // What LOCK has kept.
         float kept = 0.0f;
@@ -2706,6 +2728,7 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
     if (pageHeld) return;  // a button is held already
     if (setup.overlay == Overlay::NoCard) return;  // a held button is ignored there, so PLAY is no function of its own
     for (const Button held : {Button::Shift, Button::Duplicate, Button::Erase}) {
+        if (setup.overlay == Overlay::Engines && held != Button::Shift) continue;  // they leave that page
         const auto together = pressAll(held, held == Button::Erase);
         for (int input = 0; input < kButtons + 16; ++input) {
             if (input == int(Button::NavPush) || input == int(Button::Shift) || input == int(held)) continue;
@@ -5562,6 +5585,8 @@ void AppProbe::TestViewKeys() {
 
     // An engine comes back with its knobs, and the one that goes keeps its own.
     key(1);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    probe.Press(Button::NavPush);
     const int next = m.engine[0];
     CHECK(next != int(EngineId::DaisyVa) && names() == "SOUNDS|ENGINE||UNDO|", "%s", names().c_str());
     probe.Turn(0, 0.3f);
@@ -5651,6 +5676,134 @@ void AppProbe::TestViewKeys() {
         key(page.key);
         CHECK(m.fxPage == page.page && names() == page.names && state(page.key) == ActionKey::On, "%s", names().c_str());
     }
+}
+
+// The page of the engines: held with the 4D encoder, or opened with ENGINE and PLUG-IN.
+void AppProbe::TestEnginePopup() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_engines_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto page = [&] { return Overlay(m.overlay.load()); };
+    const auto engine = [&] { return EngineId(m.engine[0].load()); };
+    const auto turn = [&](float by) { probe.Send(InputEvent::Type::NavTurn, 0, by); };
+    const auto letGo = [&] { probe.Press(Button::NavPush, false); };
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    const auto undos = [&] { return app.soundHistory_[0].UndoCount(); };
+    CHECK(engine() == EngineId::DaisyVa);
+
+    // Too short, and a turn that slips in does nothing.
+    const float shape = app.Knob(0, 0);
+    probe.HoldEncoder(300);
+    CHECK(page() == Overlay::None);
+    turn(1.0f);
+    CHECK(app.Knob(0, 0) == shape);
+    letGo();
+    CHECK(page() == Overlay::Browser, "a short push on SOUND opens the sounds");
+    probe.Press(Button::Browser);
+
+    // Held: hear one, and let go to take it. That is one step for UNDO.
+    probe.HoldEncoder(400);
+    CHECK(page() == Overlay::Engines && m.pickHeld);
+    turn(1.0f);
+    CHECK(engine() == EngineId::Plaits && undos() == 0);
+    CHECK(app.CollectProject().tracks[0].engine == EngineId::DaisyVa, "only tried, so not in the project");
+    const uint32_t revision = app.pattern_.revision;
+    probe.Hit(3);
+    probe.Release(3);
+    CHECK(app.pattern_.revision == revision, "the pads play, although they are steps");
+    probe.Press(Button::Play);
+    CHECK(page() == Overlay::Engines && app.pattern_.playing);
+    probe.Press(Button::Stop);
+    turn(1.0f);
+    letGo();
+    CHECK(page() == Overlay::None && engine() == EngineId::DaisyDrum && undos() == 1);
+    key(3);
+    CHECK(engine() == EngineId::DaisyVa && undos() == 0);
+
+    // CANCEL and any other button leave the track as it was, with its knobs.
+    probe.Turn(0, 0.2f);
+    const float knob = app.Knob(0, 0), cutoff = app.Knob(0, kCutoff);
+    const int before = undos();
+    const auto same = [&] {
+        return engine() == EngineId::DaisyVa && app.Knob(0, 0) == knob && app.Knob(0, kCutoff) == cutoff && undos() == before;
+    };
+    probe.Press(Button::Engine);
+    CHECK(page() == Overlay::Engines && !m.pickHeld);
+    probe.Turn(4, 0.3f);
+    CHECK(app.Knob(0, 0) != knob, "knob 5 is the first of the engine");
+    probe.Turn(0, 0.3f);
+    turn(1.0f);
+    probe.Turn(4, 0.3f);
+    key(3);
+    CHECK(page() == Overlay::None && same());
+    probe.HoldEncoder(400);
+    turn(1.0f);
+    probe.Press(Button(int(Button::Track1) + 1));
+    CHECK(page() == Overlay::None && m.track == 1 && same(), "and the button does what it does");
+    letGo();
+    CHECK(page() == Overlay::None && m.engine[1] == uint8_t(app.seenSound_[1].sound.engine));
+    probe.Press(Button::Track1);
+    key(1);
+    turn(1.0f);
+    probe.Press(Button::Engine);
+    CHECK(page() == Overlay::None && same(), "PLUG-IN closes what it opens");
+    key(1);
+    turn(1.0f);
+    key(0);
+    CHECK(page() == Overlay::Browser && same());
+    probe.Press(Button::Engine);
+    CHECK(page() == Overlay::Engines, "from one to the other");
+    probe.Press(Button::Browser);
+    CHECK(page() == Overlay::Browser);
+    probe.Press(Button::Browser);
+
+    // Back to the one from before is no change. The encoder also moves to the sides.
+    key(1);
+    turn(1.0f);
+    turn(-1.0f);
+    turn(-1.0f);
+    probe.Press(Button::NavPush);
+    CHECK(page() == Overlay::None && same());
+    key(1);
+    probe.Press(Button::OctaveDown);
+    CHECK(engine() == EngineId::MsfaDx7);
+    probe.Press(Button::PrevTrack);
+    CHECK(engine() == EngineId::DaisyDrum && m.track == 0);
+    probe.Press(Button::OctaveUp);
+    CHECK(engine() == EngineId::DaisyDrum, "nothing above it");
+
+    // SAMPLER has no file, so taking it leads to the files.
+    probe.Press(Button::NextTrack);
+    probe.Press(Button::NextTrack);
+    CHECK(EngineId(m.pickChoice.load()) == EngineId::Sampler && same());
+    probe.Press(Button::NavPush);
+    CHECK(page() == Overlay::Browser && app.sampler_.browser.tab == BrowserState::Files && same());
+    probe.Press(Button::Browser);
+
+    // In SEQ a push is a step, when it is let go. A held one is not.
+    probe.Press(Button::ViewSeq);
+    const int step = m.selectedStep[0];
+    const bool active = app.pattern_.tracks[0].steps[step].active;
+    probe.HoldEncoder(400);
+    CHECK(page() == Overlay::Engines);
+    letGo();
+    CHECK(page() == Overlay::None && app.pattern_.tracks[0].steps[step].active == active && same());
+    probe.Press(Button::NavPush);
+    CHECK(app.pattern_.tracks[0].steps[step].active != active);
+    // Another button during the push calls it off.
+    probe.HoldEncoder(100);
+    probe.Press(Button::ViewSound);
+    letGo();
+    CHECK(page() == Overlay::None && m.view == int(View::Sound));
+    // Over the page of the pads it goes back there.
+    probe.Press(Button::PadMode);
+    CHECK(page() == Overlay::Pad);
+    probe.HoldEncoder(400);
+    CHECK(page() == Overlay::Engines);
+    letGo();
+    CHECK(page() == Overlay::Pad);
 }
 
 // UNDO loads the file again that was on the track. There is room for one of them only.
@@ -6156,7 +6309,7 @@ int main(int argc, char** argv) {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"undo files", TestUndoFiles},
+        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};

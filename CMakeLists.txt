@@ -52,7 +52,7 @@ add_library(monad_core STATIC
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp
     src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp
     src/app/StemRender.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
-    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp src/app/SoundPage.cpp
+    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp src/app/SoundPage.cpp src/app/EnginePopup.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
     src/app/Arpeggio.cpp src/ui/ArpView.cpp
@@ -61,7 +61,7 @@ add_library(monad_core STATIC
     src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
-    src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/CopyView.cpp src/ui/EraseView.cpp src/ui/MuteView.cpp src/ui/PadView.cpp
+    src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/CopyView.cpp src/ui/EngineView.cpp src/ui/EraseView.cpp src/ui/MuteView.cpp src/ui/PadView.cpp
     src/ui/PatternView.cpp src/ui/PerformView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp
     src/ui/AutomationView.cpp src/ui/ShiftButtons.cpp src/ui/ShiftPads.cpp src/ui/ShiftView.cpp src/ui/SongView.cpp
     src/ui/StepView.cpp

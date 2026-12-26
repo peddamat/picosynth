@@ -99,7 +99,10 @@ Title TitleOf(const UiState& s, int screen) {
 Knob KnobOf(const UiState& s, int encoder) {
     // On the SAMPLER view the knobs only work on an engine that plays files.
     if (s.view == View::Sampler && s.engine != EngineId::Sampler && s.engine != EngineId::SoundFont) return {};
-    const int slot = SoundSlot(s.view, s.engine, s.soundPage, encoder);
+    return KnobOfSlot(s, SoundSlot(s.view, s.engine, s.soundPage, encoder));
+}
+
+Knob KnobOfSlot(const UiState& s, int slot) {
     Knob k = slot < 4 ? MakeKnob(ParamName(s.engine, slot), s.params[slot], Steps(s.engine, slot), Bipolar(s.engine, slot))
                       : MakeKnob(ParamName(s.engine, slot), s.params[slot]);
     if (s.engine == EngineId::SoundFont && s.sampler)

@@ -31,12 +31,12 @@ trying sounds does not upset them.
 
 ## The sound page
 
-One page, opened by `BROWSER` and by `PLUG-IN`, on the tab of the track's engine. The left hand is on the 4D encoder and
+One page, opened by `BROWSER` and by a short push of the 4D encoder in `SOUND`, on the tab of the track's engine. The left hand is on the 4D encoder and
 the right hand stays on the pads.
 
 ```mermaid
 flowchart LR
-    A[BROWSER or PLUG-IN] --> B[Page open<br>nothing changed]
+    A[BROWSER] --> B[Page open<br>nothing changed]
     B -- turn 4D --> C[Audition<br>the track plays it]
     C -- turn 4D --> C
     C -- USE IT or push --> D[Kept]
@@ -167,8 +167,7 @@ of the `SOUND` view:
 
 - **`ENV AMT`, `GLIDE` and `VEL` are off when absent or at zero**, and existing projects and demo songs then sound as
   before. `ENV DECAY` is a time and only matters when `ENV AMT` or `VEL` is up.
-- Pressing `SOUND` above the screen, or `CHANNEL`, again while on the `SOUND` view flips the page. `PLUG-IN` opens the
-  sound page, and the arrows choose pages of steps. Only the left screen's knobs change.
+- The key `MORE KNOBS` of the `SOUND` view flips the page. The arrows choose pages of steps. Only the left screen's knobs change.
 - The filter is in `TrackStrip`, so the envelope goes there. Other engines could use it later.
 - The knobs can be locked to steps and moved by macros like the others, and are part of a sound and of a project. This
   is the larger part of the task: eight knobs per track is built into locks, macros, the project format and the views.

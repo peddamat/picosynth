@@ -121,6 +121,7 @@ void App::PlanMutes(PlannedSwitch& plan) const {
 }
 
 void App::ServiceHold() {
+    ServiceEngines();
     const auto relaxed = std::memory_order_relaxed;
     model_.holding.store(uint8_t(HeldPage()), relaxed);
     model_.holdShown.store(hold_.Shown(ButtonHold::Clock::now(), kButtonHold), relaxed);

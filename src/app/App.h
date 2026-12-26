@@ -105,6 +105,8 @@ private:
         std::atomic<uint8_t> holding{0};  // the page of the held button: Mute, Solo, Copy or Erase
         std::atomic<uint8_t> copyWhat{0};  // CopyWhat, which stays
         std::atomic<uint8_t> copyTargets{0};
+        std::atomic<bool> pickHeld{false};  // the page of the engines
+        std::atomic<uint8_t> pickChoice{0}, pickBefore{0};
         std::atomic<int8_t> copyAsks{-1};
         std::atomic<bool> holdShown{false}, mixAtBar{false};
         std::atomic<uint8_t> missing{0};  // tracks whose file waits to be chosen or skipped
@@ -327,6 +329,31 @@ private:
     void ForgetSounds(int track);
     void UndoTrackSound(bool redo);
     void RestoreSound(int track, const SoundStep& step);
+    // The page of the engines, see EnginePopup.cpp.
+    struct EnginePick {
+        bool open = false, held = false;
+        bool changed = false;  // the track is not as it was
+        int track = 0;
+        Overlay back = Overlay::None;
+        EngineId choice = EngineId::DaisyVa, now = EngineId::DaisyVa;  // now: on the track. Not the same without a file
+        SoundStep before;
+        float knobs[kNumEngines][kNumEngineKnobs] = {};
+        bool kept[kNumEngines] = {};
+    };
+    bool CanHoldEncoder() const;
+    bool HasEngine(int track, EngineId engine) const;
+    void OpenEngines(bool held);
+    void PublishPick();
+    void TryEngine(EngineId engine);
+    void PutBackEngine();
+    void CloseEngines();
+    void CancelEngines();
+    void TakeEngine();
+    void ToggleEngines();
+    void SyncEngines();
+    void ServiceEngines();
+    bool HandleEngines(const InputEvent& e);
+    void PushEncoder();
     struct Audition {
         bool open = false;
         int track = 0;
@@ -364,6 +391,7 @@ private:
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
     void CycleEngine();
+    void SetEngine(int track, EngineId engine);
     std::string ExportName() const;
     void ExportMidi();
     void ExportStems();
@@ -646,6 +674,9 @@ private:
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
     History<SoundStep> soundHistory_[kNumTracks];
     SoundStep seenSound_[kNumTracks];
+    EnginePick pick_;
+    bool encoderDown_ = false;  // pushed, and nobody knows yet for how long
+    std::chrono::steady_clock::time_point encoderSince_{};
     uint8_t seenSource_[kNumTracks] = {};
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;

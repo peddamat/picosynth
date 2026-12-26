@@ -253,6 +253,10 @@ void TestControlReports() {
         CHECK(ev.size() == 2);
         CHECK(ev[0].type == monad::InputEvent::Type::Button && ev[0].index == uint8_t(monad::Button::NavPush));
         CHECK(ev[1].type == monad::InputEvent::Type::NavTurn && Near(ev[1].value, 2.0f));
+        r[1] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::NavPush) && ev[0].value == 0.0f, "it is let go");
     }
 
     // 4. Byte 10 reversed-bit touch for all 8 knobs (0x80 = knob 0 .. 0x01 = knob 7).

@@ -24,6 +24,7 @@ constexpr Page kSeqKeys = {{Action::DoubleSteps, Action::ClearNotes, Action::Red
 constexpr Page kSamplerKeys = {{Action::RecordSample, Action::None, Action::None, Action::UndoTrackSound},
                                {Action::None, Action::None, Action::None, Action::RedoTrackSound}};
 constexpr Page kMixKeys = {{Action::FxClouds, Action::FxDelay, Action::FxMaster, Action::FxPump}, {}};
+constexpr Page kEngines = {{Action::OpenSounds, Action::Engine, Action::None, Action::CancelEngine}, {}};
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
 constexpr Page kPad = {{Action::Play, Action::Engine, Action::Mute, Action::Lead}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
@@ -54,6 +55,7 @@ constexpr Page kAutomation = {
 const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::None)
         return view == View::Seq ? kSeqKeys : view == View::Sampler ? kSamplerKeys : view == View::Mix ? kMixKeys : kSoundKeys;
+    if (overlay == Overlay::Engines) return kEngines;
     if (overlay == Overlay::Copy) return kHeldCopy;
     if (overlay == Overlay::Erase) return kHeldErase;
     if (overlay == Overlay::Pad) return kPad;
@@ -141,6 +143,7 @@ const char* NameOf(Action action) {
         case Action::DiscardTake: return "DISCARD";
         case Action::CloseSampling: return "DONE";
         case Action::OpenSounds: return "SOUNDS";
+        case Action::CancelEngine: return "CANCEL";
         case Action::MoreKnobs: return "MORE KNOBS";
         case Action::UndoTrackSound: return "UNDO";
         case Action::RedoTrackSound:
@@ -185,8 +188,8 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::Count:
         case Action::CopySound:
         case Action::BackToFiles:
-        case Action::Engine:
         case Action::OpenSounds:
+        case Action::CancelEngine:
         case Action::RecordSample:
         case Action::TestTone:
         case Action::ShutDown:
@@ -225,6 +228,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             works = b.tab == BrowserState::Mine && b.count > 0 && b.mine;
             break;
         }
+        case Action::Engine: on = s.overlay == Overlay::Engines; break;
         case Action::MoreKnobs: on = s.soundPage == 1; break;
         case Action::UndoTrackSound: works = s.bank.soundUndoCount > 0; break;
         case Action::RedoTrackSound: works = s.bank.soundRedoCount > 0; break;

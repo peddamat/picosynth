@@ -26,9 +26,11 @@ Every backend turns its controls into the same `InputEvent` (`src/core/Events.h`
 | `NavTurn` | | Change |
 | `StripTouch` | | Position 0 to 1, -1 = released |
 
-Only `Shift`, `Erase`, `Duplicate`, `StripPerform`, `Mute`, `Solo` and all pads use their release. A backend must send it for them.
+Only `Shift`, `Erase`, `Duplicate`, `StripPerform`, `Mute`, `Solo`, `NavPush` and all pads use their release. A backend must send it for them.
 
-`App::Handle` is the only place that decides what a control means. While `MUTE` or `SOLO` is held, `App::HandleHold`
+`App::Handle` is the only place that decides what a control means. `App::HandleEngines` (`EnginePopup.cpp`) looks first:
+over a view and the pad page, a push of the 4D encoder works when it is let go, and after 0.35 s it opens the page of the
+engines instead. While `MUTE` or `SOLO` is held, `App::HandleHold`
 comes first: pads 1 to 8 are the tracks, and knobs do nothing. While `DUPLICATE` is held, the group buttons copy and
 knobs do nothing, and while `ERASE` is held, only the knobs that clear a recording work (`CopyHold.cpp`). Otherwise a knob turn goes to the first of these that
 applies:

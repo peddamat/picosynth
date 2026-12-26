@@ -50,7 +50,7 @@ All made by the owner on 24 December 2026.
 | 5 | `LOCK` no longer restores by itself. `SHIFT` + `LOCK` restores at once | 11l |
 | 6 | `SAMPLING` records. The `SAMPLER` view keeps its own key | Milestone 4, **done** |
 | 7 | `SCENE` and `PATTERN` get separate pages | 11e |
-| 8 | One page for sounds, opened by `BROWSER` and by `PLUG-IN` | Milestone 10 |
+| 8 | One page for sounds, opened by `BROWSER` and by `PLUG-IN`. Since L4 of `WORKFLOW_PLAN.md`, `PLUG-IN` chooses the engine | Milestone 10 |
 
 ## 3. Tasks
 
