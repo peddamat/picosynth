@@ -145,7 +145,10 @@ These are not style preferences. Each one prevents a failure that is hard to fin
   2. Test, commit, push, `gh pr create`.
   3. `tools/worktree.sh done NAME` removes the folder and its build (about 1 GB). For later changes, make it again
      from the branch: `tools/worktree.sh new BRANCH-2 origin/BRANCH`, and push with `git push origin HEAD:BRANCH`.
-- He runs everything that needs hardware himself. Give him exact commands, say what output to send
+- An agent always flashes the board. Never hand him flashing steps: flash from WSL without the BOOT button ("Flashing
+  from WSL" in `image/README.md`). Ask him only to move the cables (no 5 V on pin 1 before the PC cable goes in), and
+  wait until he says it is done.
+- He runs everything else that needs hardware himself. Give him exact commands, say what output to send
   back, and put power or wiring warnings before the steps (see the power section of
   `docs/HARDWARE.md`).
 - Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter, a powered USB hub and, since 24 December
