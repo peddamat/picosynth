@@ -105,7 +105,7 @@ prevent it, and it can do damage.
 - **Once a computer has answered it stays a device**, also while the computer sleeps or restarts. Unplugging it cuts the
   power anyway.
 
-### Starting up (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### Starting up (decided overnight, 25 December 2026, approved by the owner)
 
 - **`--mk3` waits for the MK3 instead of ending.** The start script then restarts only what really failed, and the log
   says once what is missing.
@@ -118,7 +118,7 @@ prevent it, and it can do damage.
 - **U-Boot has no prompt.** Without it no serial noise can stop the boot. What is given up is repair from the prompt, which
   `BOOT` with `RKDevTool` does as well.
 
-### Settings and shutdown (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### Settings and shutdown (decided overnight, 25 December 2026, approved by the owner)
 
 - **Pad sensitivity and `FIXED VEL` belong to the device**, not to a project or to one run of the program. So a new
   start keeps them.
@@ -128,13 +128,13 @@ prevent it, and it can do damage.
   So a try-out never replaces a good save because the instrument was switched off.
 - **The card is taken out of the system only on the board** (`--require-mount`). Elsewhere it belongs to someone else.
 
-### The web page (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### The web page (decided overnight, 25 December 2026, approved by the owner)
 
 - **The `Host` of a request is checked too, not only the `Origin`.** Otherwise a web site could point its own name at the
   board's address, and its page would then have the "right" origin.
 - **Any IP address is accepted as `Host`**, because no foreign name is involved then, and the board's address may change.
 
-### The gadget (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### The gadget (decided overnight, 25 December 2026, approved by the owner)
 
 - **The computer gets an address from `172.32.0.101` to `.110`, and the mask is `255.255.255.0`.** The mask was
   `255.255.0.0`. `172.32` belongs to the public internet, so the smaller the part we take the better. A computer with the
@@ -142,19 +142,19 @@ prevent it, and it can do damage.
 - **The board is called `picosynth`**, not `monad-pico`.
 - **Without room for all functions, ADB goes first, then MIDI**, and the script finds that out by trying.
 
-### Finding out what is on the port (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### Finding out what is on the port (decided overnight, 25 December 2026, approved by the owner)
 
 - **It goes on looking for ever**, instead of ending with a guess. An MK3 that is plugged in late is found within 15 s.
 - **What was found holds until the power goes**, also when the program is restarted. Otherwise each restart would cut the
   computer's connection for some seconds.
 
-### USB MIDI (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### USB MIDI (decided overnight, 25 December 2026, approved by the owner)
 
 - **MIDI notes have their own queue to the audio thread.** Through the input thread they would be up to 20 ms late, and
   not evenly so.
 - **Only track 1 has a channel to choose**, and the others follow. Eight settings would need a page of their own.
 
-### The card's files in the web page (decided overnight, 25 December 2026, not yet reviewed by the owner)
+### The card's files in the web page (decided overnight, 25 December 2026, approved by the owner)
 
 - **Nothing can be deleted or renamed there.** Without a login, the worst that a mistake can do is a replaced file. The
   project list and `SHUT DOWN` with a card reader do the rest.
@@ -630,7 +630,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 
 ## Louder STRINGS and STRING (25 December 2026)
 
-*Decided overnight from the owner's note about quiet pads, not yet heard by him.*
+*Decided overnight from the owner's note about quiet pads. Approved by the owner on 25 December 2026, not yet heard.*
 
 - **Two Plaits models get 8 dB, in `PlaitsVoice`.** Measured with each model's default knobs at notes 36 to 72, `STRINGS`
   was at -23 to -27 dB and `STRING` at -32 to -36 dB (RMS), most others at -14 to -23 dB. A gain in the engine works for
@@ -692,7 +692,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 
 ## Tracks that follow the key (BRAIN, Milestone 3b)
 
-Decided overnight on 25 December 2026, not yet reviewed by the owner.
+Decided overnight on 25 December 2026, approved by the owner the same day.
 
 - **`BRAIN` is one switch, and it is off** in new projects and in those that exist. `FOLLOW` was on for all tracks in many of
   them without doing anything, so it could not start to change notes by itself. It chooses the tracks once `BRAIN` is on.
@@ -710,7 +710,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 
 ## Arpeggio and strum (Milestone 3b)
 
-Decided overnight on 25 December 2026, not yet reviewed by the owner.
+Decided overnight on 25 December 2026, approved by the owner the same day.
 
 - **The arpeggio is part of `NOTE REPEAT`**, with its rate and note length. One clock and one place to look, and the
   pads work in any mode: single notes, `KEYBOARD` and `CHORDS`.
@@ -724,7 +724,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 
 ## Recording samples (Milestone 4)
 
-Decided overnight on 25 December 2026, not yet reviewed by the owner.
+Decided overnight on 25 December 2026, approved by the owner the same day.
 
 - **Three sources: line input, output, one track.** The last two need no hardware and turn eight tracks into one. The output is
   recorded after the limiter, as it is heard, the track after its filter and before the mixer.
@@ -741,7 +741,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 
 ## Tricks of steps, and more ways to mix patterns
 
-Decided overnight on 25 December 2026, not yet reviewed by the owner.
+Decided overnight on 25 December 2026, approved by the owner the same day.
 
 - **One trick per step, on knob 7 of the Step page.** `OCTAVE`, `ANY NOTE` and `LOUDNESS` change the note each time it plays.
   `SKIP NEXT`, `TO START` and `TURN BACK` change where the track goes on.
@@ -755,7 +755,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 
 ## The second page of pad effects
 
-Decided overnight on 25 December 2026, not yet reviewed by the owner.
+Decided overnight on 25 December 2026, approved by the owner the same day.
 
 - **`<` and `>` change the page while `PERFORM` is active.** The first page is as it was, because hands know it by now. A pad
   ends what it started, also after a change of page.
@@ -770,7 +770,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 
 ## The effect lane
 
-Decided overnight on 25 December 2026, not yet reviewed by the owner.
+Decided overnight on 25 December 2026, approved by the owner the same day.
 
 - **One lane for the whole project**, not per pattern or scene: these effects are about the mix. It repeats after its own
   length, which is that of the longest pattern that plays when the first effect is recorded, up to 64 steps.
@@ -826,7 +826,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
 - **With the pad effects on the pads there is no page**, because the right screen shows the effects. On the Name page
   all pads are dim, as their lights are off.
 
-## Sound page (Milestone 10b and 10c): decided overnight, not yet reviewed by the owner
+## Sound page (Milestone 10b and 10c): decided overnight, approved by the owner
 
 25 December 2026. `docs/PRESETS.md` has the page. What it left open:
 
@@ -838,7 +838,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
   in RAM. Scrolling past its last voice loads the next one.
 - **A sound that is only tried out is not saved.** The project gets the sound that was kept.
 
-## Saved sounds (Milestone 10i): decided overnight, not yet reviewed by the owner
+## Saved sounds (Milestone 10i): decided overnight, approved by the owner
 
 25 December 2026.
 
@@ -850,7 +850,7 @@ Decided overnight on 25 December 2026, not yet reviewed by the owner.
   saved to be kept.
 - **A `mine.sounds` with something this version does not know is not written over.**
 
-## Pattern files and export (Milestone 8e): decided overnight, not yet reviewed by the owner
+## Pattern files and export (Milestone 8e): decided overnight, approved by the owner
 
 25 December 2026.
 
