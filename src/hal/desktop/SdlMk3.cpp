@@ -222,6 +222,8 @@ void SdlMk3::HandleKey(int key, bool down) {
         press(Button::ViewSound, key - SDL_SCANCODE_F1);
     else if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_8)
         press(Button::Track1, key - SDL_SCANCODE_1);
+    else if (key == SDL_SCANCODE_F9)
+        press(Button::Settings);
     else if (key == SDL_SCANCODE_R)
         press(Button::Auto);
     else if (key == SDL_SCANCODE_I)
@@ -253,12 +255,15 @@ void SdlMk3::HandleKey(int key, bool down) {
     } else if (key >= SDL_SCANCODE_F5 && key <= SDL_SCANCODE_F8) {
         PressActionKey(key - SDL_SCANCODE_F5);
     } else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_B || key == SDL_SCANCODE_P ||
-             key == SDL_SCANCODE_V) {
+             key == SDL_SCANCODE_V || (key >= SDL_SCANCODE_F10 && key <= SDL_SCANCODE_F12)) {
         const bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
         if (shift) press(Button::Shift);
         press(key == SDL_SCANCODE_B   ? Button::Browser
               : key == SDL_SCANCODE_P ? Button::File
               : key == SDL_SCANCODE_V ? Button::Macro
+              : key == SDL_SCANCODE_F10 ? Button::NoteRepeat
+              : key == SDL_SCANCODE_F11 ? Button::Rec
+              : key == SDL_SCANCODE_F12 ? Button::Sampling
                                       : Button::NavPush);
         if (shift) Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
     }
@@ -449,7 +454,7 @@ void SdlMk3::Draw() {
                   100.0 * bytes / kMk3BytesPerSecond, status_.c_str());
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY, line, 0x94A3B8);
     std::snprintf(line, sizeof line,
-                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F8 KEYS   N ENG   B BROWSE   P FILE   Q PERFORM   R AUTO   V MACRO   C ERASE   M MUTE   TAB REDRAWS",
+                  "A-K PLAY   SPACE RUN   Z/X OCT %d   1-8 TRACK   F1-F8 KEYS   F9 SET   N ENG   B BROWSE   P FILE   Q PERFORM   R AUTO   V MACRO   C ERASE   M MUTE   TAB REDRAWS",
                   octave_);
     c.Text(kFontBody, kScreenX[0] + 4, kFooterY + 18, line, 0x64748B);
 

@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "ui/SamplerView.h"
+#include "ui/SamplingView.h"
 #include "ui/SnapshotView.h"
 #include "ui/Theme.h"
 
@@ -16,20 +17,28 @@ struct Page {
 };
 
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
+constexpr Page kPad = {{Action::Play, Action::Engine, Action::Mute, Action::Lead}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
-                        {Action::MakeBundle, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
+                        {Action::ShowExport, Action::SaveAsNew, Action::RenameProject, Action::DeleteProject}};
+constexpr Page kExport = {{Action::MakeBundle, Action::ExportMidi, Action::ExportStems, Action::CloseExport}, {}};
 constexpr Page kVersions = {{Action::OpenVersion, Action::None, Action::None, Action::BackToFiles}, {}};
 constexpr Page kName = {{Action::NameOk, Action::NameSpace, Action::NameDelete, Action::NameCancel}, {}};
 constexpr Page kSnapshot = {{Action::RestoreSnapshot, Action::RestoreTrack, Action::NewSnapshot, Action::KeepKnobs},
                             {}};
 constexpr Page kStep = {{Action::CopyStep, Action::PasteStep, Action::ClearStep, Action::CloseStep}, {}};
 constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearScene, Action::PlaySong}, {}};
-constexpr Page kPattern = {{Action::MixPatterns, Action::None, Action::None, Action::None}, {}};
+constexpr Page kPattern = {{Action::MixPatterns, Action::SavePattern, Action::LoadPattern, Action::None}, {}};
 constexpr Page kMissing = {{Action::UseFile, Action::SkipFile, Action::SkipAllFiles, Action::None}, {}};
+constexpr Page kSampling = {{Action::KeepTake, Action::DiscardTake, Action::None, Action::CloseSampling}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
 constexpr Page kHeldErase = {};
+constexpr Page kMessage = {};
+constexpr Page kSettings = {{Action::TestTone, Action::DefaultSettings, Action::ShutDown, Action::CloseSettings}, {}};
+
+constexpr Page kSounds = {{Action::UseSound, Action::SaveSound, Action::UndoSound, Action::CloseSounds},
+                          {Action::FavouriteSound, Action::DeleteSound, Action::None, Action::None}};
 
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
@@ -37,7 +46,9 @@ constexpr Page kAutomation = {
 const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Copy) return kHeldCopy;
     if (overlay == Overlay::Erase) return kHeldErase;
+    if (overlay == Overlay::Pad) return kPad;
     if (overlay == Overlay::File) return kFile;
+    if (overlay == Overlay::Export) return kExport;
     if (overlay == Overlay::Versions) return kVersions;
     if (overlay == Overlay::Step) return kStep;
     if (overlay == Overlay::Name) return kName;
@@ -46,7 +57,11 @@ const Page& PageOf(Overlay overlay) {
     if (overlay == Overlay::Pattern) return kPattern;
     if (overlay == Overlay::Mute || overlay == Overlay::Solo) return kHeldMix;
     if (overlay == Overlay::Missing) return kMissing;
+    if (overlay == Overlay::NoCard || overlay == Overlay::Goodbye) return kMessage;
+    if (overlay == Overlay::Settings) return kSettings;
     if (overlay == Overlay::Automation) return kAutomation;
+    if (overlay == Overlay::Browser) return kSounds;
+    if (overlay == Overlay::Sampling) return kSampling;
     return kDefault;
 }
 
@@ -74,6 +89,12 @@ const char* NameOf(Action action) {
         case Action::NewSnapshot: return "NEW";
         case Action::KeepKnobs: return "KEEP";
         case Action::MixPatterns: return "MIX";
+        case Action::SavePattern: return "SAVE FILE";
+        case Action::LoadPattern: return "LOAD FILE";
+        case Action::ShowExport: return "EXPORT";
+        case Action::ExportMidi: return "MIDI";
+        case Action::ExportStems: return "STEMS";
+        case Action::CloseExport: return "BACK";
         case Action::CopyStep: return "COPY";
         case Action::PasteStep: return "PASTE";
         case Action::ClearStep: return "CLEAR";
@@ -95,6 +116,20 @@ const char* NameOf(Action action) {
         case Action::CopyPatternOnly: return "PATTERN";
         case Action::CopySoundOnly: return "SOUND";
         case Action::CopyBoth: return "BOTH";
+        case Action::UseSound: return "USE IT";
+        case Action::SaveSound: return "SAVE MINE";
+        case Action::UndoSound: return "UNDO";
+        case Action::CloseSounds: return "DONE";
+        case Action::FavouriteSound: return "FAVOURITE";
+        case Action::DeleteSound: return "DELETE";
+        case Action::TestTone: return "TEST TONE";
+        case Action::DefaultSettings: return "DEFAULTS";
+        case Action::ShutDown: return "SHUT DOWN";
+        case Action::CloseSettings: return "DONE";
+        case Action::Lead: return "LEAD";
+        case Action::KeepTake: return "KEEP";
+        case Action::DiscardTake: return "DISCARD";
+        case Action::CloseSampling: return "DONE";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -128,11 +163,45 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::CopySound:
         case Action::BackToFiles:
         case Action::Engine:
+        case Action::TestTone:
+        case Action::ShutDown:
+        case Action::CloseSettings:
+        case Action::CloseSampling:
         case Action::CloseAutomation: break;
+        case Action::DefaultSettings: works = s.device.settings != DeviceSettings{}; break;
+        case Action::KeepTake: works = on = sampling::StateOf(s).take == SamplingState::Take::Taken; break;
+        case Action::DiscardTake: {
+            const SamplingState::Take take = sampling::StateOf(s).take;
+            works = take != SamplingState::Take::None && take != SamplingState::Take::Saving;
+            break;
+        }
         case Action::ClearKnob:
         case Action::ClearKnobs: works = LockedSlots(theme::PatternOf(s).tracks[s.track]) != 0; break;
         case Action::UndoChange: works = s.bank.undoCount > 0; break;
+        case Action::UseSound: {
+            const BrowserState& b = sampler::StateOf(s).browser;
+            // A file is loaded at once. A sound that is only tried out waits, and its key blinks.
+            works = b.tab == BrowserState::Files ? b.count > 0 : b.pending;
+            if (b.tab != BrowserState::Files && b.pending) return k.state = ActionKey::Asks, k;
+            break;
+        }
+        case Action::SaveSound: works = sampler::StateOf(s).browser.canSave; break;
+        case Action::UndoSound: works = sampler::StateOf(s).browser.canUndo; break;
+        case Action::CloseSounds: break;
+        case Action::FavouriteSound: {
+            const BrowserState& b = sampler::StateOf(s).browser;
+            // Saved sounds are on MINE anyway, and the voices of a bank have to be saved.
+            works = b.tab != BrowserState::Files && b.count > 0 && b.canFavourite;
+            on = works && b.favourite;
+            break;
+        }
+        case Action::DeleteSound: {
+            const BrowserState& b = sampler::StateOf(s).browser;
+            works = b.tab == BrowserState::Mine && b.count > 0 && b.mine;
+            break;
+        }
         case Action::Play: on = theme::Playing(s); break;
+        case Action::Lead: on = s.brain.leading; break;
         // One press is enough: the page shows what it does, and it is used while playing.
         case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;
         case Action::RestoreTrack: works = snapshot::MovedOnTrack(s, s.track) > 0; break;
@@ -142,6 +211,12 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             on = s.muted;
             if (on) std::snprintf(k.name, sizeof k.name, "MUTED");
             break;
+        case Action::SavePattern: works = TrackPatternHasSteps(theme::PatternOf(s).tracks[s.track]); break;
+        case Action::LoadPattern:
+        case Action::ShowExport:
+        case Action::ExportMidi:
+        case Action::ExportStems:
+        case Action::CloseExport: break;
         case Action::OpenProject:
         case Action::SaveProject:
         case Action::MakeBundle:

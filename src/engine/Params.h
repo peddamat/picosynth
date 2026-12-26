@@ -9,7 +9,12 @@ namespace monad {
 enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Count };
 constexpr int kNumEngines = int(EngineId::Count);
 
-enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kNumParams };
+// The last four are on the second knob page of DAISY VA. They are zero or without effect on the other engines.
+enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kEnvAmt, kEnvDecay, kGlide, kVel,
+                 kNumParams };
+
+// Knobs that mean something else on another engine.
+constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && slot < kNumParams); }
 
 const char* EngineName(EngineId engine);
 bool EngineAvailable(EngineId engine);
@@ -48,6 +53,10 @@ float DetuneCents(float value01);   // 0 .. 50
 constexpr int kNumPlaitsModels = 24;
 int PlaitsModelIndex(float value01);  // 0 .. 23
 const char* PlaitsModelName(int model);
+
+// The three 6-OP models play one of 32 DX7 patches, chosen by HARMONICS. False for other models.
+constexpr int kSixOpPatches = 32;
+bool SixOpPatchName(int model, float harmonics01, char name[11]);
 
 float DrumTuneSemitones(float value01);  // -12 .. +12 st
 
@@ -101,9 +110,13 @@ int PumpSource(float value01);  // a track, 0..7
 float PumpReleaseSeconds(float value01);  // 50 ms .. 1 s
 float PumpCurve(float phase01);  // 1 right after the note, 0 when the release is over
 bool IsDrumSound(EngineId engine, const float params[kNumParams]);
+// Its notes are pitches. Those of drums and of a sliced sample choose a sound, so they must stay as they are.
+bool FollowsKey(EngineId engine, const float params[kNumParams]);
 
 float FontDetuneCents(float value01);  // -50 .. +50, whole cents
 
 constexpr float kAttackSeconds = 0.002f;
+constexpr float kDefaultEnvDecay = 0.35f;
+float GlideSeconds(float value01);  // 0 = off .. 0.5 s to get nearly there
 
 }  // namespace monad

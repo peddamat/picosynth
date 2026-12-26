@@ -29,6 +29,10 @@ private:
     float note_ = 45.0f;
     float pitchBend_ = 0.0f;
     float noteHz_ = 110.0f;
+    void UpdatePitch();
+    float glide_ = 0.0f;       // knob
+    float gliding_ = 45.0f;    // the note that sounds now, on its way to note_
+    bool played_ = false;      // the first note does not slide from nowhere
 };
 
 }  // namespace monad

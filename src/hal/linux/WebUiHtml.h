@@ -342,6 +342,7 @@ body.learning .chassis{cursor:crosshair}
     <button id="midi-learn" hidden>LEARN</button>
     <button id="midi-clear" hidden>RESET MAP</button>
     <button id="btn-dirty">SHOW REDRAWS</button>
+    <button id="btn-files">FILES</button>
     <span id="midi-status"></span>
     <span id="midi-maps"></span>
   </div>
@@ -361,11 +362,11 @@ body.learning .chassis{cursor:crosshair}
           <button class="hw-btn h40" data-btn="1"><span class="btn-t">ARRANGER</span></button>
           <button class="hw-btn h40" data-btn="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
-          <button class="hw-btn h40" data-btn="2"><span class="btn-t">SAMPLING</span></button>
+          <button class="hw-btn h40" data-btn="59"><span class="btn-t">SAMPLING</span></button>
           <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Octave down, or the previous 16 steps of a longer pattern (left arrow key)"><span class="btn-t">&lt;</span></button>
           <button class="hw-btn h28" id="b-pgnext" data-btn="53" title="Octave up, or the next 16 steps of a longer pattern (right arrow key)"><span class="btn-t">&gt;</span></button>
           <button class="hw-btn h36" data-btn="49" id="b-file"><span class="btn-t">FILE</span><span class="btn-s">Save</span></button>
-          <button class="hw-btn h36 dim"><span class="btn-t">SETTINGS</span></button>
+          <button class="hw-btn h36" data-btn="58" id="b-settings"><span class="btn-t">SETTINGS</span></button>
           <button class="hw-btn h36" id="b-auto" data-btn="50"><span class="btn-t">AUTO</span></button>
           <button class="hw-btn h36" id="b-macro" data-btn="51"><span class="btn-t">MACRO</span><span class="btn-s">Set</span></button>
         </div>
@@ -983,6 +984,8 @@ window.addEventListener('keyup', e => {
 });
 
 window.addEventListener('blur', releaseAll);
+
+document.getElementById('btn-files').addEventListener('click', () => window.open('/files', 'files'));
 
 // --- MIDI keyboard (Web MIDI) ---
 // The browser reads the keyboard and sends the same commands as the mouse, so the server needs nothing new.

@@ -111,7 +111,7 @@ Status of the rest: reference. Encdr's `docs/hardware/ni_maschine_mk3.md` and `d
 full offset tables and palette. **Send no other output or feature reports.** Unknown reports may
 change settings or touch the firmware. The one known-safe exception is the screen backlight: read
 feature report `0xF8`, check bytes 1-4 are `e0 01 10 01`, change byte 8 (0-100), write it back as
-`0xF9` (verified, maschine-fl).
+`0xF9` (verified, maschine-fl). `Mk3Usb::SetBacklight` does that since 25 December 2026, **not yet tried on our MK3**.
 
 ### Screens: interface 5, endpoint `0x04`
 
@@ -147,7 +147,7 @@ flat areas. Verified (maschine-fl, in daily use).
   Luckfox Buildroot, login `root` / `luckfox`, `preempt no`, `MemTotal 32.8 MB` / `MemAvailable
   14.2 MB` (`CmaTotal 24.0 MB`, `CmaFree 0.0 MB`), Samba (`smbd`/`nmbd`) using ~12 MB, `hid yes`,
   `/dev/hidraw*` absent, `usb sound NO`, `usb host yes`. Over the USB cable the board is at
-  `172.32.0.93` (RNDIS), with SSH and ADB.
+  `172.32.0.93` (RNDIS), with SSH and ADB. Our image will use NCM instead (6b-7, not tried yet).
 - The SDK compiler is `arm-rockchip830-linux-uclibcgnueabihf`. This project builds with Debian's
   `arm-linux-gnueabihf` and links statically, which runs on the stock system.
 
@@ -177,6 +177,19 @@ The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB 
   back by itself.
 - **Again and again, every 2 s:** seen with the supply limited to 1 A. 2.5 A is enough.
 
+### If the MK3 is on USB but has no controls
+
+Seen once, on 25 December 2026, after a power-up with the MK3 attached. The MK3 enumerated, but the kernel log had
+`usbhid 1-1:1.4: can't add hid device: -110` (a time-out), and there was no `/dev/hidraw*`.
+
+- Binding `usbhid` again did not help. Neither did setting the device's `authorized` to 0 and 1, which ended in
+  `can't set config #1, error -110`. So the MK3 did not answer Linux any more, and probably needs its power cut.
+- **The cause is not known.** One guess is that Linux starts to talk to the MK3 while it is still starting itself, as both
+  get their power at the same moment.
+- `monad-pico --mk3` waits, says this in its log, and resets the USB port three times (after 10, 30 and 50 s). **Nobody
+  has seen yet whether a reset helps.** If not, pull the MK3's USB cable, and its own supply if it has one.
+- To send back if it happens again: `dmesg | grep -iE 'usb|hid'` and `/tmp/picosynth.log`.
+
 ### Console and USB host mode
 
 - Serial console on header pin 4 (`UART2_TX`), pin 5 (`UART2_RX`), pin 2 (GND), 3.3 V levels,
@@ -186,7 +199,18 @@ The kernel log has `usb 1-1: USB disconnect` for every time (`dmesg | grep "USB 
 - With `dr_mode = "otg"` (`image/usb-mode.sh`), writing `host` or `peripheral` to that file changes the port while
   running. Measured with the MK3 connected (`boardtest role`, 24 December 2026): 10 of 10 changes each way, host after
   0.13 s, MK3 found after 0.7 s, device after 0.14 s, no kernel errors. `monad-pico --mk3` ran normally afterwards.
-  Not measured with a PC yet.
+  With the owner's Windows PC (25 December 2026): 10 of 10 changes each way, no kernel errors. The PC answered after
+  4.7 s in 8 rounds, 0.4 s in the first and 14.7 s in the second. Tried with the network gadget of the current image,
+  not yet with sound or MIDI.
+- **U-Boot can stop at its `=>` prompt at power-up** and wait there. Seen twice (25 December 2026), with the ESP-01
+  wired to `UART2`. Garbage bytes were waiting at the prompt, so input on the serial line (perhaps the ESP-01's own boot
+  messages) is the likely cause. Not confirmed. `boot` on the console starts the board.
+  - What can stop it, from U-Boot's source at the SDK's commit: `Ctrl+C` (`0x03`) at the boot delay or while the kernel
+    loads, and the first byte received, which can be a hotkey (`0x01` and `0x0c` open the prompt, `0x02`, `0x04` and
+    `0x06` wait for a download).
+  - `image/monad-pico-uboot.config` and `uboot-ignore-serial.patch` turn all of that off. Not tried on the board yet.
+- **The letters `fiq` sent to the console switch it to the kernel's FIQ debugger** (`debug>` prompt), also in the
+  middle of a line. `console` leaves it, without a restart.
 
 ### Serial console over the network
 
@@ -210,7 +234,9 @@ Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-str
 - Small files can go through it, such as a new `monad-pico`. A 200 KB test file arrived intact (SHA-256) at about
   11 KB/s (25 December 2026), sent as gzip and base64:
   `stty -echo; head -n LINES | base64 -d | gzip -d > FILE; stty echo; sha256sum FILE`, then the base64 text, where
-  `LINES` is its number of lines. A 2.9 MB `monad-pico` would take about 3 minutes.
+  `LINES` is its number of lines. A 2.9 MB `monad-pico` would take about 3 minutes. Break the base64 lines so that
+  `fiq` never appears (`base64 -d` ignores the extra breaks), or a large file will stop in the FIQ debugger. Send large
+  files in parts of about 32 KB and check each one.
 - To try a new build: send it to `/root/monad-pico.new` and compare the checksum, run
   `/etc/init.d/S99picosynth stop`, keep the old `/root/monad-pico` as a backup, move the new one into its place,
   `chmod +x` it and run `/etc/init.d/S99picosynth start`.
@@ -226,7 +252,7 @@ verified against the owner's stock board. Our own image (`image/`) makes all of 
 | `RK_BOOTARGS_CMA_SIZE` | `24M` (camera) | `1M` |
 | Kernel `luckfox_rv1106_linux_defconfig` | No `PREEMPT`, `ondemand` governor; SDK has `HID` off, stock image lacked `SND_USB_AUDIO` and `/dev/hidraw*` | `CONFIG_PREEMPT=y`, `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y`, `CONFIG_SND_USB_AUDIO=y`, `CONFIG_HID=y`, `CONFIG_HIDRAW=y`, `CONFIG_USB_HID=y` |
 | Buildroot `luckfox_pico_defconfig` & overlays | Samba (`12 MB` RAM), Python3, camera `rkipc`, webbee, Wi-Fi firmware | Minimal rootfs without Samba/Python/camera/Wi-Fi |
-| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `host` (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
+| Device tree `rv1103g-luckfox-pico-mini.dts`, `&usbdrd_dwc3` | `dr_mode = "peripheral"` | `otg` since 6b-8, `host` before (MaskROM/BOOT button still flashes SPI NAND via `RKDevTool`) |
 | Already on | `CONFIG_USB_XHCI_HCD`, `CONFIG_USB_DWC3` | |
 
 ## Sources
@@ -236,3 +262,13 @@ verified against the owner's stock board. Our own image (`image/`) makes all of 
 - Luckfox Pico Mini schematic: https://files.luckfox.com/wiki/Luckfox-Pico/PDF/Luckfox-Pico-SCH/Luckfox%20Pico%20Mini.pdf
 - Luckfox USB host mode: https://wiki.luckfox.com/Luckfox-Pico/Luckfox-Pico-USB
 - Luckfox SDK: https://github.com/LuckfoxTECH/luckfox-pico
+
+## Line input of the MK3 (not tried yet)
+
+`AlsaInput` opens the capture side of the card with USB ID `17cc:1600`, else of the first card that has one, at 48 kHz. Nothing
+about this input was measured. To find out, in this order:
+
+1. `cat /proc/asound/card*/stream*` with the MK3 plugged in: number of channels, formats and rates below `Capture`.
+2. Does the `SAMPLING` page of `monad-pico --mk3` show the level of a signal at the line input?
+3. While a take from the line input runs and the screens move: does the playback stay free of dropouts, and does the take?
+   Screens, playback and capture share one USB 2.0 port.

@@ -11,14 +11,19 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "app/ButtonHold.h"
+#include "app/MidiInput.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
+#include "app/StemRender.h"
+#include "app/Sounds.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
+#include "hal/AudioInput.h"
 #include "hal/Mk3Backend.h"
 #include "ui/Ui.h"
 
@@ -26,6 +31,9 @@ namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
+    // The knobs that belong to an engine and not to the track: 0-3, and the second page of DAISY VA.
+    static constexpr int kNumEngineKnobs = 8;
+    static constexpr int EngineKnob(int i) { return i < 4 ? i : kEnvAmt + i - 4; }
 
 public:
     explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
@@ -37,12 +45,42 @@ public:
     // Before Start only. The loader's setup function runs on its own thread.
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
+    // Saved sounds and favourites, read now. Before Start. Without it they last until the program ends.
+    void SetSoundFolder(const std::string& utf8);
+    void SetExportFolder(const std::string& utf8) { loader_.SetExportFolder(utf8); }
+    void SetPatternFolder(const std::string& utf8) { loader_.SetPatternFolder(utf8); }
     void SetBundleFolder(const std::string& utf8) { loader_.SetBundleFolder(utf8); }
+    void SetDemoFolder(const std::string& utf8) { loader_.SetDemoFolder(utf8); }  // copied to the bundles, each once
+    void SetAudioInput(AudioInput* input) { audioInput_ = input; }  // for SAMPLING. Before Start, and it outlives this
     void SetLoaderFlush(void (*flush)()) { loader_.SetFlush(flush); }
     void SetLoaderThreadSetup(void (*setup)()) { loader_.SetThreadSetup(setup); }
 
     // Before Start only: open the project that was last loaded or saved. Not if LoadFile has put something on a track.
     void SetContinueLast(bool on) { continueLast_ = on; }
+    // Before Start only: keep unsaved work in a file, and go on with it at the next start. See Recovery.cpp.
+    void SetKeepUnsaved(bool on) { keepUnsaved_ = on; }
+    // Before Start only: says if a folder is on a card. If the one for projects is not, a page says so and nothing is
+    // saved.
+    void SetCardCheck(bool (*onCard)(const std::string& folder)) { onCard_ = onCard; }
+
+    // Before Start only: reads the settings of the device from a file, and keeps them there. False if there is none that
+    // can be read, and then they are the defaults.
+    bool SetSettingsFile(const std::string& utf8);
+
+    // Main thread: what the settings ask of the sound card and the controller, and how these are.
+    int WantedPeriods() const { return model_.periods.load(std::memory_order_relaxed); }
+    int WantedBacklight() const { return model_.backlight.load(std::memory_order_relaxed); }
+    bool DeviceShown() const;  // SETTINGS is open, so SetDevice is worth the work
+    void SetDevice(const DeviceStatus& status);
+
+    // From one thread of its own: what comes in on the MIDI port. No bytes: the port is gone, held notes end.
+    // The notes go straight to the audio thread, because the input thread looks only every 20 ms.
+    void Midi(const uint8_t* bytes, size_t count);
+
+    // SHUT DOWN was confirmed. Then call Stop, let go of the card, and show with SayGoodbye that it is safe to unplug.
+    // The controller must still be there.
+    bool ShutDownAsked() const { return model_.shutDown.load(std::memory_order_acquire); }
+    void SayGoodbye();
 
     // Before Start only: reads a WAV or SF2 file and puts it on a track. On failure error says why.
     bool LoadFile(int track, const std::string& path, bool downmix, std::string& error);
@@ -57,6 +95,7 @@ private:
     // Written by the input thread only.
     struct Model {
         std::atomic<int> view{0}, track{0}, touched{-1};
+        std::atomic<int> soundPage{0};  // of the knobs of DAISY VA
         std::atomic<uint8_t> muted{0}, solo{0};
         std::atomic<uint8_t> holding{0};  // the page of the held button: Mute, Solo, Copy or Erase
         std::atomic<uint8_t> copyWhat{0};  // CopyWhat, which stays
@@ -83,6 +122,7 @@ private:
         std::atomic<uint8_t> repeatRate{uint8_t(RepeatRate::Sixteenth)};
         std::atomic<float> repeatGate{0.65f};
         std::atomic<float> repeatVel{0.88f};
+        std::atomic<ArpSettings> arp{ArpSettings{}};
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
@@ -105,10 +145,17 @@ private:
         std::atomic<float> trim[kNumTracks];  // dB
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
+        std::atomic<int> settingsPage{0};
+        std::atomic<bool> shutDown{false};
+        std::atomic<int> periods{0}, backlight{-1}, midiChannel{1};  // DeviceSettings
+        // From the main thread.
+        std::atomic<int> deviceBacklight{-1};
+        std::atomic<bool> setsBuffer{false};
         std::atomic<bool> perform{false}, performHeld{false};
         std::atomic<uint16_t> padsHeld{0};
         std::atomic<uint32_t> taps{0};
-        std::atomic<uint16_t> throwHeld{0};
+        std::atomic<uint32_t> throwHeld{0};
+        std::atomic<uint8_t> throwPage{0};
         std::atomic<float> throwAmount{kThrowAmount};
     };
 
@@ -136,6 +183,27 @@ private:
     bool PlainSound(int track) const;
     const SeqTrackPattern& PatternIn(int track, int slot) const;
     void KeepOverwritten(int track, int slot, const SeqTrackPattern& old);
+    // Sampling.cpp.
+    RecordSettings RecordNow() const;
+    void ToggleSamplingPage();
+    void RecordTake();
+    void KeepTake();
+    void DiscardTake();
+    void TakeEnded();
+    void SliceTake(int track, uint32_t serial);
+    void TurnSamplingKnob(int slot, float change);
+    void ServiceSampling();
+    static void LineInCallback(void* user, const float* stereo, size_t frames);
+    // Arpeggio.cpp.
+    void RepeatPadDown(int pad, float velocity);
+    void RepeatPadUp(int pad);
+    void CollectRepeatNotes();
+    void PublishArp();
+    void ToggleRepeat(bool arp);
+    void TurnArpKnob(int slot, float change);
+    void StartChord(int pad, float velocity);
+    void EndChord(int pad);
+    void ServiceStrum();
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();
@@ -194,6 +262,10 @@ private:
     void PlanMutes(PlannedSwitch& plan) const;
     void SendSwitch(const PlannedSwitch& plan);
     void ServicePatternQueue();
+    // The key that tracks follow, see Brain.cpp.
+    void ServiceBrain();
+    void SetLeading(bool on);
+    void LeadTo(int pad);
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
@@ -220,8 +292,65 @@ private:
     float EngineDefault(int track, EngineId engine, int slot) const;
     void SelectFile(int direction);
     void LoadSelectedFile(const char* name, bool downmix);
-    void SetBrowserType(int type);
-    void HandleBrowserEncoder(int slot, float change);
+    // The sound page and the sound of each track, see SoundPage.cpp.
+    struct TrackSound {
+        EngineId engine = EngineId::DaisyVa;
+        float params[kNumParams] = {};
+        float trim = 0.0f;
+        bool hasPatch = false;
+        Dx7Patch patch;
+        char name[kMaxSoundName] = {};
+    };
+    struct Audition {
+        bool open = false;
+        int track = 0;
+        bool haveBase = false;  // opened and kept are filled in
+        bool pending = false;   // the track has a sound that is not kept
+        bool wanted = false;    // the highlighted one is not on the track yet
+        bool hear = false, noteOn = false;
+        uint8_t note = 60;
+        std::chrono::steady_clock::time_point due{}, noteOff{};
+        TrackSound opened, kept;  // when the page opened, and after the last USE IT
+    };
+    void LoadFactorySounds();
+    TrackSound CaptureSound(int track) const;
+    void ApplySound(int track, const TrackSound& sound);
+    TrackSound WithSound(const TrackSound& base, const Sound& sound) const;
+    static bool SameSounds(const TrackSound& a, const TrackSound& b);
+    std::vector<const Sound*> SoundsOfTab(int tab) const;
+    int SoundCount(int tab) const;
+    int SelectedEntry() const;
+    bool SoundAt(int tab, int index, Sound& out) const;
+    const Sound* FindSound(EngineId engine, const char* name) const;
+    bool IsFavourite(const Sound& sound) const;
+    void ChooseBank();
+    void ToggleSoundPage();
+    void SyncSoundPage();
+    void EndAudition();
+    void AuditionNow();
+    void StopHearing();
+    void HearAgain();
+    void ServiceSounds();
+    void SetSoundTab(int tab);
+    void SelectSound(int direction);
+    void UseSound();
+    void UndoSound();
+    void SoundPageKnob(int slot, float change);
+    void FillSoundState(SamplerState& s);
+    void CycleEngine();
+    std::string ExportName() const;
+    void ExportMidi();
+    void ExportStems();
+    void StopStems();  // gives up on an export and waits for its thread
+    void SavePatternFile();
+    void LoadPatternFile();
+    void ServiceFiles();
+    void SaveSound();
+    void SaveNamed(Action action);
+    void DeleteSound();
+    void FavouriteSound();
+    void WriteSoundFiles(bool favourites);
+    void LoadFileOnto(int track, const char* name, bool downmix);
     void SelectBrowserFile(int direction);
     void RequestPreview(std::chrono::milliseconds delay);
     void DropPreview();
@@ -230,7 +359,6 @@ private:
     bool RefreshFileList();
     void UpdateBrowserLists();
     const char* BrowserFile() const;
-    void SelectVoice(int direction);
     bool BankReady() const;
     void ServiceBank();
     ProjectData CollectProject() const;
@@ -241,6 +369,16 @@ private:
     void LoadSelectedProject();
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
     void NewProject();
+    void ServiceRecovery();
+    // SETTINGS, see SettingsPage.cpp.
+    DeviceSettings SettingsNow() const;
+    void ApplySettings(const DeviceSettings& settings);
+    void ServiceSettings();
+    void SelectSettingsPage(int direction);
+    void TurnSettingsKnob(int slot, float change);
+    void SettingsAction(Action action);
+    static void SendMidi(void* app, const AudioEvent& event);
+    std::unique_ptr<Recovery> MakeRecovery() const;
     void StartUnnamed(const ProjectData& project, ProjectState::Status status);
     const char* VersionsName() const;
     void ShowVersions();
@@ -301,6 +439,7 @@ private:
     bool MoveInList(Button direction);
     void SetMod(int track, float offset, float vibrato);
     void TurnTrackKnob(int slot, int encoder, float change);
+    int SoundKnob(int encoder) const;  // the slot that an encoder turns on the SOUND view
     void EraseAutomation(int track, int slot);
     void StopAutomation();
     void ServiceAutomation();
@@ -379,12 +518,26 @@ private:
         int selected = 0;
         char name[kMaxFileName] = {};  // of the selected file
     };
-    BrowserList browserLists_[BrowserState::kTypes];
+    static constexpr int kFileList = 0, kBankList = 1;  // WAV and SF2 files, and DX7 banks
+    BrowserList browserLists_[2];
     std::unique_ptr<Dx7Bank> dx7Bank_;     // the selected one, null if it could not be read
     char bankName_[kMaxFileName] = {};  // which file dx7Bank_ came from, empty if none was read
     char bankAsked_[kMaxFileName] = {};
     bool bankPending_ = false;
-    int voice_ = 0;
+    int voice_ = 0;  // of the selected bank
+    SoundList factory_, mine_;
+    char soundName_[kNumTracks][kMaxSoundName] = {};  // empty: none was chosen for the track
+    int soundAt_[BrowserState::kTabs] = {};
+    std::vector<std::string> favourites_;
+    char patternFile_[kMaxFileName] = {};  // the last one saved or loaded
+    std::unique_ptr<StemJob> stems_;       // while stemThread_ reads it
+    std::thread stemThread_;
+    std::atomic<int> stemPercent_{0}, stemDone_{0};  // done: 0 = not, 1 = written, -1 = it failed
+    std::atomic<bool> stemCancel_{false};
+    Sound saveDraft_;
+    char replaceAsked_[kMaxSoundName] = {};
+    char deleteSound_[kMaxSoundName] = {};
+    Audition audition_;
     uint32_t seenProjects_ = 0;
     int selectedProject_ = 0;
     char selectedProjectName_[kMaxFileName] = {};
@@ -395,6 +548,25 @@ private:
     std::string savingProject_;
     bool projectBusy_ = false;
     bool continueLast_ = false;
+    bool keepUnsaved_ = false;
+    bool opening_ = false;  // the last project is still being read
+    bool (*onCard_)(const std::string&) = nullptr;
+    struct RecoveryState {
+        // Written this long after the last change, and this often while changes go on. The tests shorten them.
+        std::chrono::milliseconds quiet{3000}, most{30000}, look{1000};
+        std::chrono::steady_clock::time_point next{}, first{}, last{};
+        bool pending = false;
+        std::unique_ptr<unsigned char[]> seen, now;  // a ProjectData each, to compare byte by byte
+    };
+    RecoveryState recovery_;
+    Goodbye goodbye_ = Goodbye::Saved;  // since Stop
+    bool keepSettings_ = false;
+    DeviceSettings settingsKept_, settingsSeen_;  // in the file, and at the last look
+    std::chrono::steady_clock::time_point settingsChanged_{};
+    float settingsTurn_ = 0.0f;  // movement of a knob that has not made a full step yet
+    int settingsTurnSlot_ = -1;
+    int tones_ = 0;  // how often TEST TONE was used, for the tests
+    Snapshot<DeviceStatus> uiDevice_;
     char versionsAsked_[kMaxFileName] = {};      // the project that the VERSIONS page is about
     std::unique_ptr<ProjectVersions> versions_;  // while the page is open and its files are read
     std::chrono::steady_clock::time_point versionsCompared_{};
@@ -414,14 +586,26 @@ private:
     PreviewRequest preview_;
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
+    AudioInput* audioInput_ = nullptr;
+    bool inputOpen_ = false;
+    SamplingState sampling_;
+    Snapshot<SamplingState> uiSampling_;
+    std::shared_ptr<Sample> takeRam_;  // while the page is open or there is a take
+    bool takeSaving_ = false, takeDropped_ = false;
+    int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
+    uint32_t takeSerial_ = 0;
+    uint8_t takeSlices_ = 1;
+    float samplingKnobs_[kNumEncoders]{};
+    float weaveKnob_ = 0.0f;
     int samplerTrack_ = -1;      // what sampler_ was last filled for
     const void* samplerShown_ = nullptr;
     AudioCore core_;
+    MidiInput midi_{SendMidi, this};  // thread of the MIDI port
     Ui ui_;
     Model model_;
     PatternState pattern_;
     Snapshot<PatternState> uiPattern_;
-    BrainState brain_;
+    BrainState brain_, shownBrain_;
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
@@ -430,7 +614,7 @@ private:
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;
     bool patternCopied_ = false;
-    float engineKnobs_[kNumTracks][kNumEngines][4] = {};
+    float engineKnobs_[kNumTracks][kNumEngines][kNumEngineKnobs] = {};
     bool engineKept_[kNumTracks][kNumEngines] = {};
     SceneSlot scenes_[kNumScenes];
     uint32_t scenesRevision_ = 0;
@@ -468,7 +652,7 @@ private:
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
-    float stepKnobs_[6] = {};     // of the Step page, for whatever step they were turned
+    float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
@@ -513,6 +697,23 @@ private:
     };
     KnobTap tap_;
     uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    uint8_t throwId_[16]{};     // which one: the page may have changed since
+    uint8_t throwTracks_[16]{};
+    uint32_t throwRecorded_[16]{};  // the first step that is not recorded yet
+    void RecordThrow(int pad, uint32_t step);
+    void ServiceThrowLane();
+    void EraseThrow(int pad);
+    uint8_t padOrder_[16]{};  // pads of NOTE REPEAT, in the order they were hit
+    int padOrderCount_ = 0;
+    uint16_t padRepeats_ = 0;  // held pads whose notes come from NOTE REPEAT
+    struct StrumNote {
+        AudioEvent on;
+        std::chrono::steady_clock::time_point at;
+    };
+    static constexpr int kStrumNotes = 16;
+    StrumNote strum_[kStrumNotes];  // notes of chords that wait for their turn
+    int strumCount_ = 0;
+    float arpKnobs_[kNumEncoders]{};
     int stripStrumNote_ = -1;
     uint8_t stripStrumTrack_ = 0;
     int pendingEngine_[kNumTracks];  // input thread: coalesced engine swap waiting for spare buffer

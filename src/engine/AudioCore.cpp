@@ -178,13 +178,37 @@ void AudioCore::SetFx(int slot, float v) {
     }
 }
 
-void AudioCore::SetThrows(uint16_t held) {
-    const uint16_t changed = held ^ throwHeld_;
+void AudioCore::SetThrows(uint32_t held) {
+    const uint32_t changed = held ^ throwHeld_;
     throwHeld_ = held;
-    throws_.SetHeld(held);
+    throws_.SetHeld(held & 0xFFFFu);
+    for (int g = 0; g < 2; ++g) groupThrows_[g].SetHeld(GroupHeld(held, g));
     if (changed >> kFreezeThrow & 1) clouds_.SetFreeze(freezeKnob_ || (held >> kFreezeThrow & 1));
     if (changed & (1u << kOctaveDown | 1u << kOctaveUp))
         for (Track& tr : tracks_) ApplyBend(tr);
+}
+
+void AudioCore::SetThrowAmount(float amount) {
+    throws_.SetAmount(amount);
+    for (MasterThrows& group : groupThrows_) group.SetAmount(amount);
+    throwStrength_ = ThrowStrength(amount);
+}
+
+// On every control block, so that a change of the lane is heard at once. The pads and the strip come first: what they
+// do decides the amount and the tracks.
+void AudioCore::PlayLane(const ThrowLane& lane) {
+    const uint32_t step = seq_.StepCount();
+    const uint32_t held = seq_.Playing() ? lane.At(step) : 0u;
+    const uint8_t amount = held != 0 ? lane.amount[step % lane.length] : uint8_t(0);
+    if (held == laneHeld_ && amount == laneAmount_) return;
+    const uint32_t starts = held & ~laneHeld_ & ~throwPads_;
+    for (int id = 0; id < kThrowPads; ++id)
+        if (ThrowNeedsTracks(id) && (starts >> id & 1)) throwTracks_[id] = lane.tracks[id];
+    if (starts >> kDrumThrows != 0 && throwPads_ >> kDrumThrows == 0) drumTracks_ = lane.drums;
+    laneHeld_ = held;
+    laneAmount_ = amount;
+    if (throwPads_ == 0) SetThrowAmount(held != 0 ? float(amount) / 255.0f : throwAmount_);
+    SetThrows(throwPads_ | laneHeld_);
 }
 
 void AudioCore::ApplyBend(Track& tr) {
@@ -246,13 +270,14 @@ void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
         sending[b] = sendFrom[b] > 0.0f || tr.sendCur[b] > 0.0f;
     }
     float peak = 0.0f;
+    float (&group)[2][kControlFrames] = group_[drumTracks_ >> bit & 1 ? 0 : 1];
     for (int c = 0; c < 2; ++c) {
         const float next = tr.mixGain[c].Step();
         const float from = tr.mixGainCur[c] * tr.duckFrom, to = next * tr.duckTo;
         const float step = (to - from) / float(kControlFrames);
         for (size_t n = 0; n < kControlFrames; ++n) {
             const float x = in[c][n] * (from + step * float(n + 1));
-            mix_[c][n] += x;
+            group[c][n] += x;
             for (int b = 0; b < 2; ++b)
                 if (sending[b]) bus_[b][c][n] += x * (sendFrom[b] + sendStep[b] * float(n + 1));
             peak = std::max(peak, std::fabs(x));
@@ -403,7 +428,7 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         }
         case AudioEvent::Type::Param: {
-            SetBase(ti, e.index & 7, e.value);
+            if (e.index < kNumParams) SetBase(ti, e.index, e.value);
             if (!TrackActive(t)) {
                 t.strip.SnapTargets();
                 SnapSends(t);
@@ -432,14 +457,16 @@ void AudioCore::Apply(const AudioEvent& e) {
             break;
         case AudioEvent::Type::Throw: {
             const int id = e.index & (kNumThrows - 1);
-            const uint16_t bit = uint16_t(1u << id);
-            if (e.value >= 0.0f) throwTracks_[id] = uint8_t(e.value);
-            SetThrows(uint16_t(e.value < 0.0f ? throwHeld_ & ~bit : throwHeld_ | bit));
+            const uint32_t bit = 1u << id;
+            if (e.value >= 0.0f) (id >= kDrumThrows ? drumTracks_ : throwTracks_[id]) = uint8_t(e.value);
+            throwPads_ = e.value < 0.0f ? throwPads_ & ~bit : throwPads_ | bit;
+            SetThrowAmount(throwPads_ == 0 && laneHeld_ != 0 ? float(laneAmount_) / 255.0f : throwAmount_);
+            SetThrows(throwPads_ | laneHeld_);
             break;
         }
         case AudioEvent::Type::ThrowAmount:
-            throws_.SetAmount(e.value);
-            throwStrength_ = ThrowStrength(e.value);
+            throwAmount_ = e.value;
+            if (throwPads_ != 0 || laneHeld_ == 0) SetThrowAmount(e.value);
             break;
         case AudioEvent::Type::Fx:
             SetFx(e.index, e.value);
@@ -461,8 +488,12 @@ void AudioCore::Apply(const AudioEvent& e) {
             }
             break;
         case AudioEvent::Type::Panic:
+            throwPads_ = laneHeld_ = 0;  // what the lane holds starts again with the next block, if it still plays
+            laneAmount_ = 0;
+            SetThrowAmount(throwAmount_);
             SetThrows(0);
             throws_.Clear();
+            for (MasterThrows& group : groupThrows_) group.Clear();
             pumpPhase_ = 1.0f;
             for (int k = 0; k < kNumTracks; ++k) {
                 Track& tr = tracks_[k];
@@ -511,6 +542,10 @@ void AudioCore::Apply(const AudioEvent& e) {
         case AudioEvent::Type::PreviewLevel:
             preview_.gain.Set(e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value));
             break;
+        case AudioEvent::Type::TestTone:
+            toneFrames_ = int(e.value * float(kSampleRate));
+            toneAt_ = 0;
+            break;
     }
 }
 
@@ -519,6 +554,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
         if (mixRead_ == kControlFrames) {
             AudioEvent event;
             while (events_.Pop(event)) Apply(event);
+            while (midi_.Pop(event)) Apply(event);
 
             // The switch first: a pattern that arrives in between has it already, never the other way round.
             const PatternSwitch& next = switch_.Read();
@@ -556,6 +592,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
+                if (lastSeqPlaying_ && lastSeqStep_ % 16 == 0) tape_.Bar();
                 seqStep_.store(lastSeqStep_, std::memory_order_release);
                 // Locks that were erased, or that another pattern had, must not stay on a track without notes.
                 for (int t = 0; t < kNumTracks; ++t)
@@ -564,9 +601,11 @@ void AudioCore::Process(float* stereo, size_t frames) {
                 Publish();
             }
 
+            PlayLane(pat.lane);
             StepDucking();
             StepVibrato();
             std::memset(mix_, 0, sizeof mix_);
+            std::memset(group_, 0, sizeof group_);
             for (int t = 0; t < kNumTracks; ++t) {
                 Track& tr = tracks_[t];
                 if (tr.retirePending >= 0 && retired_.Push({uint8_t(t), uint8_t(tr.retirePending)}))
@@ -599,18 +638,27 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     CompleteSwap(t);
                 }
                 if (sounding) MixTrack(tr, block, stereoTrack ? right : block);
+                if (t == tape_.Track())
+                    tape_.Write(RecordSource::Track, block, stereoTrack ? right : block, 1, kControlFrames);
                 if (stereoTrack && t == scopeTrack_)  // the scope shows both channels as one
                     for (size_t n = 0; n < kControlFrames; ++n) block[n] = 0.5f * (block[n] + right[n]);
                 if (t == scopeTrack_) CaptureScope(block, kControlFrames);
             }
             const float samplesPerStep = SamplesPerStep(pat.bpm);
+            for (int g = 0; g < 2; ++g) {
+                groupThrows_[g].Process(group_[g], double(samplesPerStep), seq_.BlockStart());
+                for (int c = 0; c < 2; ++c)
+                    for (size_t n = 0; n < kControlFrames; ++n) mix_[c][n] += group_[g][c][n];
+            }
             RenderEffects(samplesPerStep);
             throws_.Process(mix_, double(samplesPerStep), seq_.BlockStart());
             RenderPreview();
             const float master = kMixGain * masterGain_.Step();
             for (auto& channel : mix_)
                 for (float& x : channel) x *= master;
+            if (toneFrames_ > 0) AddTestTone();
             limiter_.Process(mix_[0], mix_[1]);
+            tape_.Write(RecordSource::Output, mix_[0], mix_[1], 1, kControlFrames);
             for (int c = 0; c < 2; ++c) {
                 float peak = 0.0f;
                 for (float x : mix_[c]) peak = std::max(peak, std::fabs(x));
@@ -628,6 +676,22 @@ void AudioCore::Process(float* stereo, size_t frames) {
         stereo[2 * i] = mix_[0][mixRead_];
         stereo[2 * i + 1] = mix_[1][mixRead_];
         ++mixRead_;
+    }
+}
+
+// 440 Hz, after the master volume, so that it is heard whatever the song does. First left, then right.
+void AudioCore::AddTestTone() {
+    constexpr float kLevel = 0.125f, kFade = float(kSampleRate) / 100.0f;
+    const int half = std::max(1, toneFrames_ / 2);
+    for (size_t n = 0; n < kControlFrames; ++n, ++toneAt_) {
+        const int side = toneAt_ / half, in = toneAt_ % half;
+        if (side > 1) {
+            toneFrames_ = 0;
+            return;
+        }
+        const float edge = std::min(1.0f, float(std::min(in, half - 1 - in)) / kFade);
+        const float cycles = std::fmod(float(toneAt_) * (440.0f / float(kSampleRate)), 1.0f);
+        mix_[side][n] += kLevel * edge * std::sin(6.2831853f * cycles);
     }
 }
 
@@ -687,6 +751,7 @@ void AudioCore::Publish() {
     AudioSnapshot& s = snapshot_.Back();
     s.sequence = sequence_;
     s.seqStep = seq_.StepCount();
+    for (int t = 0; t < kNumTracks; ++t) s.trackShift[t] = int8_t(seq_.Shift(t));
     s.seqPlaying = seq_.Playing();
     s.scopeTrack = uint8_t(scopeTrack_);
     s.activeVoices = 0;

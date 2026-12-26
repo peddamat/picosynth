@@ -1,4 +1,5 @@
-// The BROWSER overlay: the WAV files, SF2 files or DX7 banks of the sample folder, with a preview before loading.
+// The sound page, on BROWSER and PLUG-IN: sounds by engine, files of the sample folder and saved sounds. A sound
+// is heard on the track before it is taken. See docs/PRESETS.md.
 #pragma once
 #include <cstddef>
 
@@ -7,12 +8,11 @@
 namespace monad {
 namespace browser {
 
-constexpr Rect kList{theme::kLeft, theme::kTop, theme::kWidth, kBrowserRows * theme::kRowH};
-constexpr Rect kDetails{theme::kLeft, theme::kTop, theme::kWidth, 108};
+constexpr Rect kList{theme::kLeft, theme::kTop, theme::kWidth, theme::kBottom - theme::kTop};
+constexpr Rect kDetails{theme::kLeft, theme::kTop, theme::kWidth, theme::kBottom - theme::kTop};
 
-enum Slot { kType, kFile, kPreview, kLevel, kTrack, kLoadAs };  // the last two knobs have no function
-
-const char* ParamName(int slot);
+// ENGINE chooses the tab. The fifth knob is LOAD KNOBS, or LOAD AS with a LEVEL beside it on the SAMPLER tab.
+enum Slot { kTab, kEntry, kHear, kUnused, kLoad, kLevel };
 
 theme::Title TitleOf(const UiState&, int screen);
 theme::Knob KnobOf(const UiState&, int slot);

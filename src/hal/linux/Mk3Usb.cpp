@@ -157,12 +157,12 @@ bool Mk3Usb::Open(std::string& error) {
     Close();
 
     std::string hidPath, usbPath;
-    if (!FindHidrawPath(hidPath)) {
-        error = "Maschine MK3 hidraw device not found";
+    if (!FindUsbDevPath(usbPath)) {
+        error = "No Maschine MK3 on USB";
         return false;
     }
-    if (!FindUsbDevPath(usbPath)) {
-        error = "Maschine MK3 USB device not found";
+    if (!FindHidrawPath(hidPath)) {
+        error = "The Maschine MK3 is on USB, but there is no hidraw device for its controls";
         return false;
     }
     const int hid = ::open(hidPath.c_str(), O_RDWR | O_NONBLOCK);
@@ -220,6 +220,34 @@ void Mk3Usb::Close() {
     }
 }
 
+bool Mk3Usb::TryOpen() {
+    std::string error;
+    if (Open(error)) {
+        watch_.Opened();
+        openError_.clear();
+        return true;
+    }
+    std::string usbPath, hidPath;
+    const bool onUsb = FindUsbDevPath(usbPath);
+    const bool hasHidraw = onUsb && FindHidrawPath(hidPath);
+    const Mk3Watch::Advice advice = watch_.Look(onUsb, hasHidraw, std::chrono::steady_clock::now());
+    if (advice.say) {
+        std::fprintf(stderr, "%s\n", advice.say);
+    } else if (hasHidraw && error != openError_) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        openError_ = error;
+    }
+    if (advice.reset) {
+        const int usb = ::open(usbPath.c_str(), O_RDWR);
+        if (usb < 0 || ::ioctl(usb, USBDEVFS_RESET, nullptr) < 0) {
+            std::fprintf(stderr, "The reset failed: %s\n", std::strerror(errno));
+        }
+        if (usb >= 0) ::close(usb);
+    }
+    std::fflush(stderr);
+    return false;
+}
+
 int Mk3Usb::ReadReport(uint8_t* data, size_t size, int timeoutMs) {
     if (hidFd_ < 0 || gone_) {
         // Wait as if nothing was pressed. Otherwise the input thread would take the whole CPU.
@@ -258,10 +286,8 @@ void Mk3Usb::Reconnect() {
         pending_.insert(pending_.end(), released.begin(), released.end());
     } else if (now < nextTry_) {
         return;
-    } else {
-        // Fails while Linux is still setting up the new device, so the reason is of no interest.
-        std::string error;
-        if (Open(error)) std::fprintf(stderr, "MK3 connected again.\n");
+    } else if (TryOpen()) {
+        std::fprintf(stderr, "MK3 connected again.\n");
     }
     nextTry_ = now + std::chrono::milliseconds(300);
 }
@@ -352,6 +378,31 @@ bool Mk3Usb::Blit(int screen, const Rect& area, const uint16_t* pixels, int stri
         offset += static_cast<size_t>(sent);
     }
     return true;
+}
+
+void Mk3Usb::SetBacklight(int percent) {
+    const int connection = Connection();
+    if (connection == 0 || (connection == backlightConnection_ && percent == backlightAsked_)) return;
+    std::lock_guard<std::mutex> lock(usbMutex_);
+    if (hidFd_ < 0) return;
+    const bool first = connection != backlightConnection_;
+    backlightConnection_ = connection;
+    backlightAsked_ = percent;
+
+    uint8_t report[64] = {0xF8};
+    const int size = ::ioctl(hidFd_, HIDIOCGFEATURE(sizeof report), report);
+    backlight_ = size > 0 ? Mk3Backlight(report, size_t(size)) : -1;
+    if (backlight_ < 0) {
+        if (first) std::fprintf(stderr, "The backlight of the MK3 cannot be set: report 0xF8 is not as expected.\n");
+        return;
+    }
+    if (firstBacklight_ < 0) firstBacklight_ = backlight_;
+    const int wanted = percent >= 0 ? percent : firstBacklight_;
+    if (wanted == backlight_ || !SetMk3Backlight(report, size_t(size), wanted)) return;
+    if (::ioctl(hidFd_, HIDIOCSFEATURE(size), report) < 0)
+        std::fprintf(stderr, "Setting the backlight failed: %s\n", std::strerror(errno));
+    else
+        backlight_ = wanted;
 }
 
 void Mk3Usb::ShowPanel(const PanelState& state) {

@@ -27,6 +27,10 @@ void Sequencer::Reset() {
     for (int t = 0; t < kNumTracks; ++t) {
         gateRemaining_[t] = 0;
         activeNote_[t] = 255;
+        head_[t] = 0;
+        headAt_[t] = 0;
+        headBack_[t] = false;
+        shift_[t] = 0;
         ratchetLeft_[t] = 0;
         ratchetCountdown_[t] = 0.0;
         ratchetPeriod_[t] = 0.0;
@@ -40,7 +44,8 @@ void Sequencer::Reset() {
     repeatGateRemaining_ = 0;
     repeatActiveTrack_ = 0;
     repeatActiveCount_ = 0;
-    for (int i = 0; i < 4; ++i) repeatActiveNotes_[i] = 0;
+    for (uint8_t& note : repeatActiveNotes_) note = 0;
+    repeatStep_ = 0;
 }
 
 const StepLock* FindLock(const SeqStep& step, int slot) {
@@ -93,6 +98,7 @@ void ClearStep(SeqStep& step) {
     step.active = false;
     step.condA = step.condB = 1;
     step.ratchet = 1;
+    step.trick = StepTrick::None;
     ClearLocks(step);
 }
 
@@ -221,7 +227,7 @@ bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
     for (int i = 0; i < kSeqSteps; ++i) {
         const SeqStep &x = a.steps[i], &y = b.steps[i];
         if (x.note != y.note || x.velocity != y.velocity || x.prob != y.prob || x.gate != y.gate || x.condA != y.condA ||
-            x.condB != y.condB || x.ratchet != y.ratchet || x.active != y.active)
+            x.condB != y.condB || x.ratchet != y.ratchet || x.active != y.active || x.trick != y.trick)
             return false;
         for (int l = 0; l < kStepLocks; ++l)
             if (x.locks[l].slot != y.locks[l].slot || x.locks[l].value != y.locks[l].value) return false;
@@ -431,6 +437,47 @@ double RepeatRateSteps(RepeatRate rate) {
     return kSteps[idx];
 }
 
+bool operator==(const ArpSettings& a, const ArpSettings& b) {
+    return a.on == b.on && a.order == b.order && a.octaves == b.octaves && a.hold == b.hold && a.strumMs == b.strumMs &&
+           a.strumDown == b.strumDown;
+}
+
+const char* ArpOrderName(ArpOrder order) {
+    static constexpr const char* const kNames[int(ArpOrder::Count)] = {"UP", "DOWN", "UP DOWN", "RANDOM", "PLAYED"};
+    return kNames[ClampInt(int(order), 0, int(ArpOrder::Count) - 1)];
+}
+
+uint8_t ArpNote(const uint8_t* notes, int count, const ArpSettings& arp, uint32_t step) {
+    count = ClampInt(count, 0, kRepeatNotes);
+    if (count == 0) return 0;
+    uint8_t sorted[kRepeatNotes];
+    for (int i = 0; i < count; ++i) {
+        int at = i;
+        if (arp.order != ArpOrder::Played)
+            for (; at > 0 && sorted[at - 1] > notes[i]; --at) sorted[at] = sorted[at - 1];
+        sorted[at] = notes[i];
+    }
+    const uint32_t total = uint32_t(count * ClampInt(int(arp.octaves), 1, kMaxArpOctaves));
+    uint32_t i = step % total;
+    if (arp.order == ArpOrder::Down) i = total - 1 - i;
+    if (arp.order == ArpOrder::UpDown && total > 1) {  // the ends are not played twice
+        i = step % (2 * total - 2);
+        if (i >= total) i = 2 * total - 2 - i;
+    }
+    if (arp.order == ArpOrder::Random) {
+        const auto pick = [total](uint32_t x) {
+            x = (x + 1) * 2654435761u;
+            x = (x ^ x >> 15) * 2246822519u;
+            return (x ^ x >> 13) % total;
+        };
+        i = pick(step);
+        if (total > 1 && step > 0 && i == pick(step - 1)) i = (i + 1) % total;
+    }
+    int note = int(sorted[i % uint32_t(count)]) + 12 * int(i / uint32_t(count));
+    while (note > 127) note -= 12;
+    return uint8_t(note);
+}
+
 const char* StripModeName(StripMode mode) {
     static constexpr const char* const kNames[int(StripMode::Count)] = {
         "PITCH", "MOD", "PERFORM", "NOTES",
@@ -553,10 +600,45 @@ void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState) {
     }
 }
 
-void WeavePatterns(const SeqTrackPattern& rhythmSrc, const SeqTrackPattern& pitchSrc, SeqTrackPattern& dst) {
-    SeqTrackPattern out = rhythmSrc;
-    for (int s = 0; s < kSeqSteps; ++s) {
-        out.steps[s].note = pitchSrc.steps[s].note;
+const char* StepTrickName(StepTrick trick) {
+    static constexpr const char* const kNames[int(StepTrick::Count)] = {"NONE",      "OCTAVE",   "ANY NOTE", "LOUDNESS",
+                                                                        "SKIP NEXT", "TO START", "TURN BACK"};
+    return kNames[ClampInt(int(trick), 0, int(StepTrick::Count) - 1)];
+}
+
+const char* WeaveModeName(WeaveMode mode) {
+    static constexpr const char* const kNames[int(WeaveMode::Count)] = {"NOTES", "STEPS", "BARS", "MERGE", "EITHER"};
+    return kNames[ClampInt(int(mode), 0, int(WeaveMode::Count) - 1)];
+}
+
+void WeavePatterns(const SeqTrackPattern& a, const SeqTrackPattern& b, SeqTrackPattern& dst, WeaveMode mode) {
+    SeqTrackPattern out = a;
+    if (mode == WeaveMode::Notes) {
+        for (int s = 0; s < kSeqSteps; ++s) out.steps[s].note = b.steps[s].note;
+        dst = out;
+        return;
+    }
+    const int lengthA = ClampInt(int(a.length), 1, kSeqSteps), lengthB = ClampInt(int(b.length), 1, kSeqSteps);
+    const int bars = (std::max(lengthA, lengthB) + kPageSteps - 1) / kPageSteps;
+    const int length = mode == WeaveMode::Bars ? std::min(kSeqSteps, 2 * bars * kPageSteps) : std::max(lengthA, lengthB);
+    out.length = uint8_t(length);
+    out.euclidK = out.euclidRotate = 0;  // these steps come from nowhere else
+    for (int s = 0; s < length; ++s) {
+        const SeqStep &x = a.steps[s % lengthA], &y = b.steps[s % lengthB];  // the shorter one goes round
+        SeqStep& to = out.steps[s];
+        switch (mode) {
+            case WeaveMode::Steps: to = s & 1 ? y : x; break;
+            case WeaveMode::Bars: {
+                const int bar = s / kPageSteps, from = bar / 2 * kPageSteps + s % kPageSteps;
+                to = bar & 1 ? b.steps[from % lengthB] : a.steps[from % lengthA];
+                break;
+            }
+            case WeaveMode::Merge: to = x.active ? x : y; break;
+            default:
+                to = x.active ? x : y;
+                if (x.active && y.active) ClearStep(to);
+                break;
+        }
     }
     dst = out;
 }
@@ -680,17 +762,14 @@ void FormatSceneParam(int slot, const PatternBankSummary& bank, int track, char*
 
 const char* PatternOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "COPY TO", "CUTOFF LOCK",
+        "PATTERN", "LENGTH", "MUTATE", "UNDO", "SCENE", "QUANTIZE", "COPY TO", "MIX BY",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
 
-float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
-                                 int selectedStep) {
+float PatternOverlayEncoderValue(int slot, const PatternState& pat, const PatternBankSummary& bank, int track) {
     const int t = ClampInt(track, 0, kNumTracks - 1);
-    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
     const SeqTrackPattern& trk = pat.tracks[t];
-    const SeqStep& step = trk.steps[s];
     switch (slot) {
         case 0:
             return Clamp01(float(bank.activePat[t]) / float(kPatternSlots - 1));
@@ -707,19 +786,17 @@ float PatternOverlayEncoderValue(int slot, const PatternState& pat, const Patter
         case 6:
             return Clamp01(float(bank.dupTarget) / float(kPatternSlots - 1));
         case 7:
-            return FindLock(step, kCutoff) ? FindLock(step, kCutoff)->Value01() : 0.0f;
+            return float(int(bank.weave)) / float(int(WeaveMode::Count) - 1);
         default:
             return 0.0f;
     }
 }
 
 void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternBankSummary& bank, int track,
-                               int selectedStep, char* text, size_t size) {
+                               char* text, size_t size) {
     if (!text || size == 0) return;
     const int t = ClampInt(track, 0, kNumTracks - 1);
-    const int s = ClampInt(selectedStep, 0, kSeqSteps - 1);
     const SeqTrackPattern& trk = pat.tracks[t];
-    const SeqStep& step = trk.steps[s];
     switch (slot) {
         case 0:
             std::snprintf(text, size, "P%d", int(bank.activePat[t] & 3u) + 1);
@@ -746,11 +823,7 @@ void FormatPatternOverlayParam(int slot, const PatternState& pat, const PatternB
             std::snprintf(text, size, "P%d", int(bank.dupTarget & 3u) + 1);
             break;
         case 7:
-            if (const StepLock* lock = FindLock(step, kCutoff)) {
-                std::snprintf(text, size, "%d%%", int(lock->Value01() * 100.0f + 0.5f));
-            } else {
-                std::snprintf(text, size, "OFF");
-            }
+            std::snprintf(text, size, "%s", WeaveModeName(bank.weave));
             break;
         default:
             text[0] = '\0';

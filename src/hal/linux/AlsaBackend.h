@@ -23,6 +23,11 @@ public:
     void Stop() override;
     const char* Error() const override { return error_.c_str(); }
     const char* Description() const override { return description_.c_str(); }
+    // For the next Start, 0 for the shortest that opens. If that length does not open, the shortest is taken.
+    void SetPeriods(unsigned periods) { periodsWanted_ = periods; }
+    unsigned Periods() const { return pcm_ ? periods_ : 0; }
+    std::string CardId() const;  // of the open card, as Linux calls it
+
     int Xruns() const { return xruns_.load(std::memory_order_relaxed); }  // since the program started
     bool Lost() const override { return lost_.load(std::memory_order_acquire); }
     bool Present() const override;
@@ -40,6 +45,7 @@ private:
     unsigned channels_ = 0;
     unsigned rate_ = 0;
     unsigned periods_ = 0;
+    int card_ = -1;
     int formatBytes_ = 0;
     pthread_t thread_{};
     bool threadStarted_ = false;

@@ -760,6 +760,17 @@ static ProjectData RandomProject(std::minstd_rand& random) {
     if (pick(2)) std::snprintf(p.title, sizeof p.title, "A \"title\" \\ = %d \xC3\xBC", pick(100));
     if (pick(2)) std::snprintf(p.author, sizeof p.author, "Someone %d", pick(100));
     p.brain = {uint8_t(pick(12)), ScaleId(pick(int(ScaleId::Count))), ChordType(pick(int(ChordType::Count))), uint8_t(pick(256))};
+    p.brain.on = pick(2) == 1;
+    p.arp.order = ArpOrder(pick(int(ArpOrder::Count)));
+    p.arp.octaves = uint8_t(1 + pick(kMaxArpOctaves));
+    p.arp.hold = pick(2) == 1, p.arp.strumDown = pick(2) == 1;
+    p.arp.strumMs = uint8_t(pick(kMaxStrumMs + 1));
+    if (pick(2)) {
+        p.lane.length = uint8_t(1 + pick(kLaneSteps));
+        p.lane.Record(uint32_t(pick(kLaneSteps)), kSoloThrow, uint8_t(pick(256)), part());
+        for (int i = 0; i < 20; ++i)
+            p.lane.Record(uint32_t(pick(kLaneSteps)), pick(kNumThrows), uint8_t(pick(256)), part());
+    }
     p.muted = uint8_t(pick(256));
     p.activeScene = uint8_t(pick(kNumScenes));
     p.quantize = QuantizeMode(pick(int(QuantizeMode::Count)));
@@ -788,6 +799,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
                 if (pick(2)) continue;
                 s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint16_t(1 + pick(kMaxGate)), uint8_t(1 + pick(4)),
                      uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), {}, pick(2) != 0};
+                s.trick = StepTrick(pick(int(StepTrick::Count)));
                 for (int l = pick(6); l > 0; --l) SetLock(s, pick(kNumLockSlots), part());
             }
         }
@@ -814,6 +826,17 @@ static std::string DescribeProject(const ProjectData& p) {
         double(p.repeatGate), double(p.repeatVelocity));
     add("key %s %s %s follow %02x\n", RootName(p.brain.root), ScaleName(p.brain.scale), ChordTypeName(p.brain.chord),
         unsigned(p.brain.followMask));
+    if (p.brain.on) add("brain on\n");
+    if (p.arp != ArpSettings{})
+        add("arp %s %d %d strum %d %d\n", ArpOrderName(p.arp.order), p.arp.octaves, int(p.arp.hold), p.arp.strumMs,
+            int(p.arp.strumDown));
+    if (p.lane.length > 0) {
+        add("lane %d drums %02x\n", int(p.lane.length), unsigned(p.lane.drums));
+        for (int i = 0; i < kThrowPads; ++i)
+            if (p.lane.tracks[i]) add("  %s %02x\n", ThrowName(i), unsigned(p.lane.tracks[i]));
+        for (int i = 0; i < p.lane.length; ++i)
+            if (p.lane.held[i]) add("  %d %08x %d\n", i + 1, unsigned(p.lane.held[i]), int(p.lane.amount[i]));
+    }
     add("scene %d quantize %s chain %d muted %02x\n", p.activeScene + 1, QuantizeModeName(p.quantize), int(p.songChain),
         unsigned(p.muted));
     for (const SceneSlot& s : p.scenes) {
@@ -829,6 +852,8 @@ static std::string DescribeProject(const ProjectData& p) {
         const ProjectTrack& track = p.tracks[t];
         add("track %d %s pattern %d", t + 1, EngineName(track.engine), track.activePattern + 1);
         for (int i = 0; i < kNumParams; ++i) {
+            // As the file has it, so that projects from before these knobs read as they did.
+            if (i >= kEnvAmt && track.params[i] == DefaultParam(track.engine, t, i)) continue;
             FormatParam(track.engine, i, track.params[i], text, sizeof text);
             add(", %s %s", ParamName(track.engine, i), text);
         }
@@ -852,6 +877,7 @@ static std::string DescribeProject(const ProjectData& p) {
                 add("    %d: %s %d %d%% gate %d cond %d:%d x%d", i + 1, s.active ? "note" : "none", int(s.note),
                     int(s.prob), int(s.gate), int(s.condA), int(s.condB), int(s.ratchet));
                 add(" vel %d", int(s.velocity));
+                if (s.trick != StepTrick::None) add(" trick %s", StepTrickName(s.trick));
                 for (int l = 0; l < kNumLockSlots; ++l) {
                     const StepLock* lock = FindLock(s, l);
                     if (!lock) continue;
@@ -917,6 +943,12 @@ static void TestProjectFormat() {
         CHECK(ReadProject(again, *read) == LoadError::None && WriteProject(*read) == again);
     }
 
+    // The name of the sound of a track.
+    std::snprintf(back->tracks[4].sound, sizeof back->tracks[4].sound, "Rubber \"Bass\"");
+    auto named = std::make_unique<ProjectData>();
+    CHECK(ReadProject(WriteProject(*back), *named) == LoadError::None && !named->fromNewer);
+    CHECK(std::string(named->tracks[4].sound) == "Rubber \"Bass\"");
+
     const std::string head = "monad-project 1\n";
     const auto read = [&](const std::string& lines) { return ReadProject(lines, *back); };
     CHECK(read(head + "end\n") == LoadError::None);
@@ -945,6 +977,11 @@ static void TestProjectFormat() {
 
     // Version 2. What is absent has its default, also the knobs, which depend on the engine.
     const std::string head2 = "monad-project 2\n";
+    CHECK(read(head2 + "lane length=8 drums=1,2\nthrow 3 amount=0.5 on=drums.cut,solo\nthrow 9 on=repeat4\nend\n") ==
+              LoadError::None && !back->fromNewer);
+    CHECK(back->lane.length == 8 && back->lane.drums == 3 && back->lane.amount[2] == 128 &&
+          back->lane.Any() == (1u << (kDrumThrows + kCut) | 1u << kSoloThrow), "what is beyond the end is left out");
+    CHECK(read(head2 + "throw 3 on=wobble\nend\n") == LoadError::None && back->fromNewer && back->lane.length == 0);
     CHECK(read(head2 + "param 3 cutoff=0.5\ntrack 3 engine=sampler\n\nend\n") == LoadError::None && !back->fromNewer);
     CHECK(back->tracks[2].params[kCutoff] == 0.5f && back->tracks[2].params[1] == 1.0f && back->tracks[2].level == kDefaultLevel);
     CHECK(back->tracks[0].params[kCutoff] == DefaultParam(EngineId::DaisyVa, 0, kCutoff));
@@ -1019,6 +1056,17 @@ static void TestProjectFormat() {
     CHECK(std::fabs(back->macros[0].targets[0].rest - 0.6f) < 1e-6f && std::fabs(back->macros[1].targets[0].rest - 0.6f) < 1e-6f);
     CHECK(back->macros[0].targets[1].slot == kLockLevel && back->macros[0].targets[1].rest == 0.2f);
     CHECK(WriteProject(ProjectData()).find("macro") == std::string::npos, "older programs can save a project without macros");
+
+    // The second knobs of DAISY VA are left out while off, and locks on them come back.
+    auto second = std::make_unique<ProjectData>();
+    CHECK(WriteProject(*second).find("envamt") == std::string::npos);
+    second->tracks[0].params[kEnvAmt] = 0.5f;
+    second->tracks[0].params[kGlide] = 0.25f;
+    SetLock(second->tracks[0].patterns[0].steps[0], kVel, 0.2f);
+    auto again = std::make_unique<ProjectData>();
+    CHECK(ReadProject(WriteProject(*second), *again) == LoadError::None && !again->fromNewer);
+    CHECK(again->tracks[0].params[kEnvAmt] == 0.5f && again->tracks[0].params[kGlide] == 0.25f);
+    CHECK(FindLock(again->tracks[0].patterns[0].steps[0], kVel));
 
     // Every step of every knob that has steps comes back as the same one.
     for (int engine = 0; engine < kNumEngines; ++engine)

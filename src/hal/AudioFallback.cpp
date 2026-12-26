@@ -35,4 +35,10 @@ bool AudioFallback::Service() {
     return false;
 }
 
+void AudioFallback::Reopen() {
+    if (!OnCard()) return;  // the new settings are used when it is back
+    card_.Stop();
+    now_ = card_.Start(callback_, user_) ? &card_ : silent_.Start(callback_, user_) ? &silent_ : nullptr;
+}
+
 }  // namespace monad

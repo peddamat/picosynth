@@ -48,7 +48,7 @@ All made by the owner on 24 December 2026.
 | 3 | Holding a step pad opens the Step page. An existing step is then removed on release, and only if no knob was turned | 11c |
 | 4 | The keys above the right screen become the actions of the page | 11b |
 | 5 | `LOCK` no longer restores by itself. `SHIFT` + `LOCK` restores at once | 11l |
-| 6 | `SAMPLING` records. The `SAMPLER` view keeps its own key | Milestone 4 |
+| 6 | `SAMPLING` records. The `SAMPLER` view keeps its own key | Milestone 4, **done** |
 | 7 | `SCENE` and `PATTERN` get separate pages | 11e |
 | 8 | One page for sounds, opened by `BROWSER` and by `PLUG-IN` | Milestone 10 |
 
@@ -203,10 +203,11 @@ anything puts the page away until `SHIFT` is pressed again. The reasons are unde
 | Page | Milestone |
 |---|---|
 | Choose a sound (`sound.png`) | 10. One list for `BROWSER` and `PLUG-IN`. The text sizes and the title bar are those of `Theme.h` |
-| Sampling (`sampling.png`) | 4, with recording from the MK3 input |
+| Sampling (`sampling.png`) | 4. **Done**, with recording from the MK3 input (to be tried) |
 | Recording (`recording.png`): click, count-in, add or replace | 3c. Note length as played works already |
 | Settings and shut down (`settings.png`, `system.png`) | 6b |
-| Arpeggio, pad pressure, `16 Vel` | 3b |
+| Arpeggio, on `SHIFT` + `NOTE REPEAT` | 3b. **Done**, without a drawing by the owner |
+| Pad pressure, `16 Vel` | 3b |
 
 ## 5. To check on the real MK3
 

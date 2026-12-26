@@ -217,7 +217,7 @@ def song():
                      13: (68, 112, "gate=2", "lock.sendb=0.7", *solo(3))})
 
     # 7: a thumb piano in a bar of its own, 12 steps against 16.
-    s.track(7, "plaits", dict(level=1, pan=0.30, sendb=0.22, pump=0.15),
+    s.track(7, "plaits", dict(level=1, pan=0.30, sendb=0.22, pump=0.15, trim=-8),
             dict(model="string", harmonics=0.38, timbre=0.55, morph=0.30, cutoff=0.90, reso=0,
                  decay=0.40, fxsend=0.18))
     s.pattern(7, 1, {1: ("f#5", 88), 3: ("b4", 66), 4: ("g#5", 80), 6: ("b4", 62), 7: ("c#5", 84),

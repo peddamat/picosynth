@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "ui/SamplerView.h"
+
 namespace monad {
 namespace pat {
 
@@ -19,6 +21,7 @@ Title TitleOf(const UiState& s, int screen) {
         std::snprintf(t.detail, sizeof t.detail, "%s",
                       s.dupHeld      ? "pick where the copy goes"
                       : s.lockActive ? "LOCK is on"
+                                     : sampler::StateOf(s).patternNote[0] ? sampler::StateOf(s).patternNote
                                      : "pads 1-4 choose");
         if (s.dupHeld || s.lockActive) t.color = kNotice;
         return t;
@@ -35,11 +38,12 @@ Title TitleOf(const UiState& s, int screen) {
 }
 
 Knob KnobOf(const UiState& s, int slot) {
-    static constexpr int steps[kNumEncoders] = {kPatternSlots, kSeqSteps, 0, 0, kNumScenes, int(QuantizeMode::Count), kPatternSlots, 0};
+    static constexpr int steps[kNumEncoders] = {kPatternSlots, kSeqSteps, 0, 0, kNumScenes, int(QuantizeMode::Count), kPatternSlots,
+                                                int(WeaveMode::Count)};
     const PatternState& pat = PatternOf(s);
     Knob k = MakeKnob(PatternOverlayParamName(slot),
-                      PatternOverlayEncoderValue(slot, pat, s.bank, s.track, Selected(s)), steps[slot]);
-    FormatPatternOverlayParam(slot, pat, s.bank, s.track, Selected(s), k.text, sizeof k.text);
+                      PatternOverlayEncoderValue(slot, pat, s.bank, s.track), steps[slot]);
+    FormatPatternOverlayParam(slot, pat, s.bank, s.track, k.text, sizeof k.text);
     const int numbers[kNumEncoders] = {(s.bank.activePat[s.track] & 3) + 1, int(pat.tracks[s.track].length), 0, 0,
                                        (s.bank.activeScene & 7) + 1, 0, (s.bank.dupTarget & 3) + 1, 0};
     if (numbers[slot] > 0) std::snprintf(k.text, sizeof k.text, "%d", numbers[slot]);

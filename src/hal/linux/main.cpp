@@ -1,6 +1,7 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -14,12 +15,18 @@
 #include "app/App.h"
 #include "hal/AudioFallback.h"
 #include "hal/linux/AlsaBackend.h"
+#include "hal/linux/AlsaInput.h"
+#include "hal/linux/Card.h"
+#include "hal/linux/DeviceInfo.h"
+#include "hal/linux/MidiPort.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
 using namespace monad;
 
 namespace {
+
+constexpr int kShutDownStatus = 3;  // asks the start script to switch the board off
 
 volatile std::sig_atomic_t g_stop = 0;
 
@@ -70,7 +77,7 @@ int Usage(FILE* out) {
     std::fprintf(out,
                  "monad-pico (Linux)\n"
                  "  --auto        use MK3 USB if connected, else web UI (default)\n"
-                 "  --mk3         force Maschine MK3 USB (hidraw + usbdevfs)\n"
+                 "  --mk3         Maschine MK3 USB only (hidraw + usbdevfs), and wait until there is one\n"
                  "  --web         force web UI bridge\n"
                  "  --bgr565      swap R/B channels on MK3 screen packets\n"
                  "  --no-rle      disable run-length encoding on MK3 screens\n"
@@ -81,8 +88,15 @@ int Usage(FILE* out) {
                  "  --periods N   audio buffer, 2-8 periods of 128 frames (default: shortest that opens)\n"
                  "  --samples DIR where the SAMPLER view looks for WAV and SF2 files (default /mnt/sd/SAMPLES)\n"
                  "  --projects DIR where projects are saved (default /mnt/sd/PROJECTS)\n"
+                 "  --export DIR  where MIDI and stems are exported to (default /mnt/sd/EXPORT)\n"
+                 "  --patterns DIR where pattern files are (default /mnt/sd/PATTERNS)\n"
+                 "  --sounds DIR  where saved sounds are kept (default /mnt/sd/SOUNDS)\n"
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
-                 "  --new         start with a new project, not with the last one\n"
+                 "  --demos DIR   demo songs that are copied into the folder of the bundles once\n"
+                 "                (default /usr/share/picosynth/demos, which only the image has)\n"
+                 "  --settings FILE  the settings of the SETTINGS page (default /userdata/picosynth.conf)\n"
+                 "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
+                 "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
@@ -98,12 +112,16 @@ int main(int argc, char** argv) {
     int port = 8080;
     int card = -1;
     int periods = 0;
-    bool noAudio = false, downmix = false;
+    bool noAudio = false, downmix = false, requireMount = false;
     std::vector<std::string> wavs;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
+    std::string sounds = "/mnt/sd/SOUNDS";
+    std::string exports = "/mnt/sd/EXPORT";
+    std::string patterns = "/mnt/sd/PATTERNS";
     bool continueLast = true;
-    std::string bundles = "/mnt/sd/BUNDLES";
+    std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
+    std::string demos = "/usr/share/picosynth/demos";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -138,12 +156,24 @@ int main(int argc, char** argv) {
             samples = argv[++i];
         } else if (is("--projects") && i + 1 < argc) {
             projects = argv[++i];
+        } else if (is("--export") && i + 1 < argc) {
+            exports = argv[++i];
+        } else if (is("--patterns") && i + 1 < argc) {
+            patterns = argv[++i];
+        } else if (is("--sounds") && i + 1 < argc) {
+            sounds = argv[++i];
         } else if (is("--bundles") && i + 1 < argc) {
             bundles = argv[++i];
+        } else if (is("--demos") && i + 1 < argc) {
+            demos = argv[++i];
+        } else if (is("--settings") && i + 1 < argc) {
+            settings = argv[++i];
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
             continueLast = false;
+        } else if (is("--require-mount")) {
+            requireMount = true;
         } else if (is("--downmix")) {
             downmix = true;
         } else if (is("--no-audio")) {
@@ -168,12 +198,16 @@ int main(int argc, char** argv) {
     if (wantMk3) {
         mk3Usb = std::make_unique<Mk3Usb>(mk3Options);
         std::string err;
-        if (mk3Usb->Open(err)) {
+        if (mode == Mode::Mk3) {
+            // Waits for one that is not there yet, so the start script has nothing to restart.
+            while (!g_stop && !mk3Usb->TryOpen()) std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            if (g_stop) return 0;
+            backend = mk3Usb.get();
+        } else if (mk3Usb->Open(err)) {
             backend = mk3Usb.get();
         } else {
             std::fprintf(stderr, "Cannot open Maschine MK3 USB: %s\n", err.c_str());
             std::fflush(stderr);
-            if (mode == Mode::Mk3) return 1;
             mk3Usb.reset();
         }
     }
@@ -181,6 +215,7 @@ int main(int argc, char** argv) {
     if (!backend) {
         if (mode == Mode::Auto) std::fprintf(stderr, "No Maschine MK3 on USB, starting the web page\n");
         web = std::make_unique<WebMk3>(port);
+        web->ServeFiles({samples, projects, bundles, requireMount ? OnMountedCard : nullptr});
         std::string webError;
         if (!web->Start(webError)) {
             std::fprintf(stderr, "Cannot start WebMk3 on port %d: %s\n", port, webError.c_str());
@@ -193,8 +228,15 @@ int main(int argc, char** argv) {
     auto app = std::make_unique<App>(*backend);
     app->SetSampleFolder(samples);
     app->SetProjectFolder(projects);
+    app->SetSoundFolder(sounds);
+    app->SetExportFolder(exports);
+    app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
+    app->SetDemoFolder(demos);
     app->SetContinueLast(continueLast);
+    app->SetKeepUnsaved(continueLast);
+    app->SetSettingsFile(settings);
+    if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
     app->SetLoaderFlush([] { sync(); });
@@ -203,7 +245,8 @@ int main(int argc, char** argv) {
         if (!app->LoadFile(int(i), wavs[i], downmix, why)) std::fprintf(stderr, "%s: %s\n", wavs[i].c_str(), why.c_str());
     }
 
-    AlsaBackend alsa(card, unsigned(periods));
+    int wantedPeriods = app->WantedPeriods();
+    AlsaBackend alsa(card, unsigned(periods ? periods : wantedPeriods));
     LinuxNullAudioBackend silent;
     AudioFallback withCard(alsa, silent);
     AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : withCard;
@@ -219,7 +262,14 @@ int main(int argc, char** argv) {
         std::fflush(stderr);
     }
 
+    AlsaInput lineIn(card);
+    if (!noAudio) app->SetAudioInput(&lineIn);
     app->Start();
+
+    // Only there while a computer is on the USB port, and only on the board.
+    MidiPort midi([](void* user, const unsigned char* bytes, size_t count) { static_cast<App*>(user)->Midi(bytes, count); },
+                  [](void* user) { static_cast<App*>(user)->Midi(nullptr, 0); }, app.get());
+    midi.Start();
 
     if (mk3Usb) {
         std::printf("MONAD-PICO connected to Maschine MK3 USB (hidraw + usbdevfs%s%s)\n",
@@ -230,12 +280,42 @@ int main(int argc, char** argv) {
     std::printf("Audio: %s\n", audio.Description());
     std::fflush(stdout);
 
+    DeviceStatus device;
+    std::snprintf(device.version, sizeof device.version, "%s", MONAD_VERSION);
+    std::snprintf(device.commit, sizeof device.commit, "%s", MONAD_COMMIT);
+    ProgramPath(device.program, sizeof device.program);
+    bool shown = false;
+
     int reported = 0;
-    for (int round = 1; !g_stop; ++round) {
+    for (int round = 1; !g_stop && !app->ShutDownAsked(); ++round) {
         if (!noAudio && withCard.Service()) {
             std::printf("Audio: %s\n", withCard.OnCard() ? alsa.Description() : "sound card lost, the song goes on silently");
             std::fflush(stdout);
         }
+        if (!noAudio && app->WantedPeriods() != wantedPeriods) {
+            wantedPeriods = app->WantedPeriods();
+            alsa.SetPeriods(unsigned(wantedPeriods));
+            withCard.Reopen();
+            std::printf("Audio: %s\n", withCard.Description());
+            std::fflush(stdout);
+        }
+        // Nothing is asked of the MK3 before somebody wants to see or change it.
+        const int backlight = app->WantedBacklight();
+        const bool showNow = app->DeviceShown();
+        if (mk3Usb && (showNow || backlight >= 0 || mk3Usb->Backlight() >= 0)) mk3Usb->SetBacklight(backlight);
+        if (showNow && (!shown || round % 4 == 0)) {
+            const bool onCard = !noAudio && withCard.OnCard();
+            std::snprintf(device.sound, sizeof device.sound, "%s", onCard ? alsa.CardId().c_str() : "");
+            device.periods = onCard ? int(alsa.Periods()) : -1;
+            device.setsBuffer = onCard;
+            device.dropouts = noAudio ? -1 : alsa.Xruns();
+            device.backlight = mk3Usb ? mk3Usb->Backlight() : -1;
+            device.freeMb = FreeMemoryMb();
+            device.midi = midi.Open() ? 1 : 0;
+            CardSpace(projects, device.cardFree, device.cardSize);
+            app->SetDevice(device);
+        }
+        shown = showNow;
         if (web) web->SetStatus(app->AudioLoad(), audio.Description());
         const int dropouts = alsa.Xruns();
         if (round % 20 == 0 && dropouts != reported) {  // at most every 5 s
@@ -246,9 +326,19 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 
+    midi.Stop();
     app->Stop();
     audio.Stop();
+    const bool shutDown = app->ShutDownAsked();
+    if (shutDown) {
+        if (web) web->StopFiles();  // an open file would keep the card in use
+        sync();
+        if (requireMount && !UnmountCard(projects))
+            std::fprintf(stderr, "The card is still in use: %s\n", std::strerror(errno));
+        app->SayGoodbye();
+        if (web) std::this_thread::sleep_for(std::chrono::milliseconds(500));  // so that the page gets the message
+    }
     if (web) web->Stop();
     if (mk3Usb) mk3Usb->Close();
-    return 0;
+    return shutDown ? kShutDownStatus : 0;
 }

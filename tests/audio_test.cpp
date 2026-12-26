@@ -3,9 +3,12 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <new>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -131,7 +134,7 @@ static void TestKnobs() {
         Note(*c, 0, 45, true);
         return Render(*c, 24000);
     };
-    for (int slot = 0; slot < kNumParams; ++slot) {
+    for (int slot = 0; slot <= kFxSend; ++slot) {
         const auto low = render(slot, 0.1f), high = render(slot, 0.9f);
         std::vector<float> difference(low.size());
         for (size_t i = 0; i < low.size(); ++i) difference[i] = low[i] - high[i];
@@ -308,6 +311,59 @@ static void TestEngineSwapClicks() {
 }
 
 // The trim of a sound works on top of the mixer's level.
+// The second knob page of DAISY VA. Off, it must not change a single sample.
+static void TestAnalogKnobs() {
+    const auto render = [](float envAmt, float envDecay, float glide, float vel, float velocity, int second = 0) {
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 0, kCutoff, 0.35f);
+        Param(*c, 0, kDecay, 1.0f);
+        Param(*c, 0, kEnvAmt, envAmt);
+        Param(*c, 0, kEnvDecay, envDecay);
+        Param(*c, 0, kGlide, glide);
+        Param(*c, 0, kVel, vel);
+        Note(*c, 0, 45, true, velocity);
+        std::vector<float> out = Render(*c, 24000);
+        if (second) {
+            Note(*c, 0, second, true, velocity);
+            out = Render(*c, 4800);
+        }
+        return out;
+    };
+    const auto plain = render(0.0f, kDefaultEnvDecay, 0.0f, 0.0f, 0.8f);
+    CHECK(render(0.0f, 0.9f, 0.0f, 0.0f, 0.8f) == plain, "ENV DECAY alone changes nothing");
+    const auto part = [](const std::vector<float>& x, size_t from) {
+        return std::vector<float>(x.begin() + from, x.begin() + from + 2400);
+    };
+    const auto opened = render(0.6f, 0.2f, 0.0f, 0.0f, 0.8f);
+    // How much of it is high up: the step from sample to sample, compared with the level.
+    const auto bright = [](const std::vector<float>& x) {
+        std::vector<float> d(x.size() - 2);
+        for (size_t i = 0; i < d.size(); ++i) d[i] = x[i + 2] - x[i];  // interleaved stereo
+        return Rms(d) / Rms(x);
+    };
+    CHECK(bright(part(opened, 480)) > 1.3 * bright(part(plain, 480)), "ENV AMT opens the filter");
+    CHECK(std::fabs(Rms(part(opened, 21000)) / Rms(part(plain, 21000)) - 1.0) < 0.05, "and it closes again");
+    CHECK(bright(part(render(0.0f, 0.2f, 0.0f, 0.8f, 1.0f), 480)) >
+          1.2 * bright(part(render(0.0f, 0.2f, 0.0f, 0.8f, 0.2f), 480)), "VEL opens it with velocity");
+    // An octave up: with GLIDE the pitch is still on its way shortly after.
+    const auto pitch = [&](float glide) {
+        Core c = std::make_unique<AudioCore>();
+        const float settings[kNumParams] = {0.33f, 0.0f, 0.0f, 0.0f, 0.8f, 0.0f, 1.0f, 0.0f};
+        for (int p = 0; p <= kFxSend; ++p) Param(*c, 0, p, settings[p]);
+        Param(*c, 0, kGlide, glide);
+        Note(*c, 0, 45, true);
+        const double first = MeasureHz(Render(*c, 24000), 110.0);
+        CHECK(std::fabs(first - 110.0) < 1.0, "the first note does not slide");
+        Note(*c, 0, 45, false);
+        Note(*c, 0, 57, true);
+        Render(*c, 48000);
+        return MeasureHz(Render(*c, 24000), 220.0);
+    };
+    CHECK(std::fabs(pitch(1.0f) - 220.0) < 2.0, "it arrives");
+    const auto slid = render(0.0f, 0.2f, 1.0f, 0.0f, 0.8f, 57), jumped = render(0.0f, 0.2f, 0.0f, 0.0f, 0.8f, 57);
+    CHECK(slid != jumped, "GLIDE slides");
+}
+
 static void TestTrim() {
     const auto level = [](float trimDb) {
         Core c = std::make_unique<AudioCore>();
@@ -322,7 +378,8 @@ static void TestTrim() {
 }
 
 // The loudest 400 ms of a sound in dB, and its highest sample.
-static void Measure(const Sound& sound, double& loudness, float& peak) {
+static void Measure(const Sound& sound, double& loudness, float& peak, std::vector<float>* heard = nullptr,
+                    double* tail = nullptr) {
     Core c = std::make_unique<AudioCore>();
     if (sound.hasPatch)
         CHECK(c->BeginSwap<Dx7Voice>(0, sound.params, sound.patch));
@@ -345,10 +402,52 @@ static void Measure(const Sound& sound, double& loudness, float& peak) {
         out.insert(out.end(), off.begin(), off.end());
     }
     peak = Peak(out);
+    if (tail) {  // seconds until the last note has fallen below -60 dB, 6 if it has not by then
+        const std::vector<float> rest = Render(*c, 6 * kSampleRate);
+        size_t last = 0;
+        for (size_t i = 0; i < rest.size(); ++i)
+            if (std::fabs(rest[i]) > 0.001f) last = i;
+        *tail = double(last) / kSampleRate;
+        out.insert(out.end(), rest.begin(), rest.begin() + std::min(rest.size(), last + 4800));
+    }
+    if (heard) *heard = out;
     double most = 0.0;
     for (size_t at = 0; at + 19200 <= out.size(); at += 2400)
         most = std::max(most, Rms(std::vector<float>(out.begin() + at, out.begin() + at + 19200)));
     loudness = 20.0 * std::log10(most + 1e-12);
+}
+
+// audio_test sounds FOLDER: every factory sound as a WAV file, to listen to, and a line with its level. The
+// levels are what tools/make_sounds.py sets the trims from.
+static int RenderSounds(const std::string& folder) {
+    SoundList list;
+    CHECK(ReadSounds(FactorySoundsText(), list) == LoadError::None);
+    std::filesystem::create_directories(std::filesystem::u8path(folder));
+    for (const Sound& s : list.sounds) {
+        double loudness = 0.0, tail = 0.0;
+        float peak = 0.0f;
+        std::vector<float> heard;
+        Measure(s, loudness, peak, &heard, &tail);
+        const char* const engine = s.engine == EngineId::DaisyVa     ? "daisy"
+                                   : s.engine == EngineId::Plaits    ? "plaits"
+                                   : s.engine == EngineId::DaisyDrum ? "drum"
+                                                                     : "dx7";
+        std::printf("level\t%s\t%s\t%.2f\t%.4f\t%g\ttail %.2f s\n", engine, s.name.c_str(), loudness, double(peak),
+                    double(s.trim), tail);
+        std::string wav = "RIFF";
+        const auto put = [&](uint32_t value, int bytes) {
+            for (int i = 0; i < bytes; ++i) wav += char(value >> (8 * i) & 255);
+        };
+        put(uint32_t(36 + heard.size() * 2), 4);
+        wav += "WAVEfmt ";
+        put(16, 4), put(1, 2), put(1, 2), put(kSampleRate, 4), put(kSampleRate * 2, 4), put(2, 2), put(16, 2);
+        wav += "data";
+        put(uint32_t(heard.size() * 2), 4);
+        for (float v : heard) put(uint32_t(int(std::lround(std::max(-1.0f, std::min(1.0f, v)) * 32767.0f))), 2);
+        const auto path = std::filesystem::u8path(folder) / std::filesystem::u8path(std::string(engine) + " " + s.name + ".wav");
+        std::ofstream(path, std::ios::binary) << wav;
+    }
+    return 0;
 }
 
 // Every factory sound is audible, does not clip, and is about as loud as the others, so that auditioning
@@ -367,11 +466,27 @@ static void TestFactorySounds() {
         float peak = 0.0f;
         Measure(s, loudness, peak);
         const std::string what = std::string(EngineName(s.engine)) + " " + s.name;
-        CHECK(loudness > kQuietest && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
+        // A short knock cannot be turned up further once its peak is near full scale.
+        CHECK(loudness > kQuietest - (peak > 0.8f ? 3.0 : 0.0) && loudness < kLoudest, "%s is at %.1f dB", what.c_str(), loudness);
         CHECK(peak < 0.89f, "%s peaks at %.2f", what.c_str(), double(peak));
     }
     for (EngineId e : {EngineId::DaisyVa, EngineId::Plaits, EngineId::DaisyDrum, EngineId::MsfaDx7})
         CHECK(hasInit[int(e)], "%s has no Init", EngineName(e));
+}
+
+// The two quietest Plaits models are raised by 8 dB. A plucked string dies away, so it still measures a little lower.
+static void TestStringLoudness() {
+    for (int model : {6, 19}) {
+        Sound s;
+        s.engine = EngineId::Plaits;
+        for (int p = 0; p < kNumParams; ++p) s.params[p] = DefaultParam(EngineId::Plaits, 0, p);
+        s.params[0] = float(model) / float(kNumPlaitsModels - 1);
+        double loudness = 0.0;
+        float peak = 0.0f;
+        Measure(s, loudness, peak);
+        CHECK(loudness > kQuietest - 2.0 && loudness < kLoudest && peak < 0.89f, "%s is at %.1f dB, peak %.2f",
+              PlaitsModelName(model), loudness, double(peak));
+    }
 }
 
 static void TestNoHeap() {
@@ -407,12 +522,15 @@ static void TestNoHeap() {
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
+            st.trick = StepTrick(i / 16 % int(StepTrick::Count));
             ClearLocks(st);
             for (int l = (i / 16) & 7; l > 0; --l) SetLock(st, (i / 16 + l * 3) % kNumLockSlots, float((i * 13) & 255) / 255.0f);
             pat.repeat.enabled = ((i / 16) & 1) != 0;
             pat.repeat.track = 0;
             pat.repeat.noteCount = 1;
             pat.repeat.notes[0] = 48;
+            pat.repeat.arp.on = ((i / 16) & 2) != 0;
+            pat.repeat.arp.order = ArpOrder(i / 16 % int(ArpOrder::Count));
             c->SetPattern(pat);
             const int t = (i / 16) % kNumTracks;
             if (!c->SwapInFlight(t)) {
@@ -452,6 +570,9 @@ static void TestNoHeap() {
         }
         if (i % 64 == 20) c->Send({AudioEvent::Type::PreviewLevel, 0, 0, float(i % 5) * 0.25f});
         if (i % 64 == 40) c->StopPreview();
+        if (i % 512 == 100) c->Send({AudioEvent::Type::TestTone, 0, 0, 0.5f});
+        c->SendMidi({i % 3 ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, uint8_t(i & 7), uint8_t(40 + i % 12), 0.7f});
+        c->SendMidi({AudioEvent::Type::PitchBend, uint8_t(i & 7), 0, float(i % 5) - 2.0f});
         if (i % 256 == 128) {
             c->Send({AudioEvent::Type::Panic, 0, 0, 0.0f});
         }
@@ -577,6 +698,45 @@ static void TestPlaits() {
         c->Send({AudioEvent::Type::Mute, 0, 0, 1.0f});
         Note(*c, 0, 48, true);
         CHECK(Peak(Render(*c, 9600)) == 0.0f, "muted Plaits track must not leak");
+    }
+}
+
+// The 6-OP models show the name of the patch that HARMONICS picks.
+static void TestSixOpNames() {
+    char name[11];
+    CHECK(!SixOpPatchName(0, 0.5f, name) && !SixOpPatchName(5, 0.5f, name));
+    for (int model = 2; model <= 4; ++model) {
+        std::vector<std::string> seen;
+        for (int i = 0; i < kSixOpPatches; ++i) {
+            CHECK(SixOpPatchName(model, (float(i) + 0.5f) / (1.02f * kSixOpPatches), name));
+            CHECK(name[0] != 0 && std::strlen(name) <= 10, "model %d patch %d", model, i);
+            seen.push_back(name);
+        }
+        CHECK(SixOpPatchName(model, 0.0f, name) && name == seen.front());
+        CHECK(SixOpPatchName(model, 1.0f, name) && name == seen.back());
+        std::printf("  6-OP %c: %s ... %s\n", 'A' + model - 2, seen.front().c_str(), seen.back().c_str());
+    }
+}
+
+// CHIPTUNE notes end: by themselves after DECAY, and with HOLD when they are let go.
+static void TestChiptuneEnds() {
+    const float chiptune = 7.0f / 23.0f;
+    for (float decay : {0.0f, 0.3f, 1.0f}) {
+        for (float timbre : {0.1f, 0.5f, 0.9f}) {
+            Core c = std::make_unique<AudioCore>();
+            const float params[kNumParams] = {chiptune, 0.4f, timbre, 0.4f, 1.0f, 0.0f, decay, 0.0f};
+            CHECK(c->SwapEngine(0, EngineId::Plaits, params));
+            for (int p = 0; p < kNumParams; ++p) Param(*c, 0, p, params[p]);
+            Render(*c, 4800);
+            Note(*c, 0, 48, true);
+            const double played = Rms(Render(*c, 4800));
+            CHECK(played > 0.01, "decay %.1f is silent", double(decay));
+            const double later = Rms(Render(*c, 4800));
+            if (decay == 1.0f) CHECK(later > 0.3 * played, "HOLD must sustain");
+            Note(*c, 0, 48, false);
+            Render(*c, 96000);
+            CHECK(Rms(Render(*c, 4800)) < 0.001, "decay %.1f timbre %.1f still sounds", double(decay), double(timbre));
+        }
     }
 }
 
@@ -849,7 +1009,7 @@ static bool SameStep(const SeqStep& a, const SeqStep& b) {
         if (!x != !y || (x && x->value != y->value)) return false;
     }
     return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
-           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet;
+           a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
 }
 
 static void TestDoublePattern() {
@@ -1024,6 +1184,225 @@ static void TestSequencer() {
     CHECK(a == b && b == d, "sequencer audio must not depend on sound-card period size");
 }
 
+// Tracks that follow change to the next key exactly on its step. A note that started before ends as it began.
+static void TestFollow() {
+    Sequencer seq;
+    PatternState pat;
+    pat.playing = true;
+    for (int t : {0, 1})
+        for (int s : {3, 4}) {
+            pat.tracks[t].steps[s].active = true;
+            pat.tracks[t].steps[s].note = 48;
+            pat.tracks[t].steps[s].gate = 16;
+        }
+    pat.brain = {0x02, {0, ScaleId::Minor, 0}, {0, ScaleId::Minor, 3}, 4};
+    std::vector<int> played[2];
+    for (int i = 0; i < 3000; ++i)
+        seq.AdvanceBlock(pat, kControlFrames,
+                         [&](const Sequencer::Trigger& tr) { played[tr.track].push_back(tr.noteOn ? tr.note : -tr.note); });
+    CHECK((played[0] == std::vector<int>{48, -48, 48, -48}));
+    CHECK((played[1] == std::vector<int>{48, -48, 53, -53}));
+}
+
+static void TestTricks() {
+    SeqTrackPattern trk{};
+    trk.length = 8;
+    for (int s = 0; s < 8; ++s) trk.steps[s].active = true, trk.steps[s].note = uint8_t(40 + s), trk.steps[s].gate = 4;
+    struct Hit {
+        int note;
+        float velocity;
+        bool operator==(const Hit& o) const { return note == o.note; }
+    };
+    const auto play = [&](const SeqTrackPattern& pattern, int count, BrainKey key = {}) {
+        Sequencer seq;
+        PatternState pat;
+        pat.playing = true;
+        pat.bpm = 120.0f;
+        pat.tracks[2] = pattern;
+        pat.brain.key = key;
+        std::vector<Hit> hits;
+        int shown = 0;
+        while (int(hits.size()) < count) {
+            const size_t before = hits.size();
+            seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.noteOn && tr.track == 2) hits.push_back({tr.note, tr.velocity});
+            });
+            if (hits.size() > before && pattern.steps[0].trick == StepTrick::None && key.root == 0) {
+                shown = int(seq.StepCount() % 8) + seq.Shift(2);
+                CHECK(hits.back().note == 40 + shown, "the screen shows step %d, note %d plays", shown, hits.back().note);
+            }
+        }
+        return hits;
+    };
+    const auto notes = [&](StepTrick trick, int at, int count) {
+        SeqTrackPattern pattern = trk;
+        pattern.steps[at].trick = trick;
+        std::vector<int> out;
+        for (const Hit& hit : play(pattern, count)) out.push_back(hit.note - 40);
+        return out;
+    };
+    CHECK((notes(StepTrick::None, 2, 10) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1}));
+    // Eight steps later everything starts again, in time with the other tracks.
+    CHECK((notes(StepTrick::SkipNext, 2, 10) == std::vector<int>{0, 1, 2, 4, 5, 6, 7, 0, 0, 1}));
+    CHECK((notes(StepTrick::ToStart, 2, 10) == std::vector<int>{0, 1, 2, 0, 1, 2, 0, 1, 0, 1}));
+    CHECK((notes(StepTrick::TurnBack, 2, 10) == std::vector<int>{0, 1, 2, 1, 0, 7, 6, 5, 0, 1}));
+
+    // The random ones, all on step 1 of a one-step pattern.
+    SeqTrackPattern one{};
+    one.length = 1;
+    one.steps[0].active = true;
+    one.steps[0].note = 60;
+    one.steps[0].velocity = 100;
+    one.steps[0].gate = 4;
+    one.steps[0].trick = StepTrick::Octave;
+    int counts[3] = {};
+    for (const Hit& hit : play(one, 300)) {
+        CHECK(hit.note == 48 || hit.note == 60 || hit.note == 72);
+        ++counts[hit.note / 12 - 4];
+    }
+    for (int count : counts) CHECK(count > 60, "%d", count);
+    one.steps[0].trick = StepTrick::InKey;
+    std::vector<int> seen;
+    for (const Hit& hit : play(one, 200, {2, ScaleId::Minor, 0})) {
+        CHECK(QuantizeToScale(uint8_t(hit.note), 2, ScaleId::Minor) == hit.note && std::abs(hit.note - 60) < 12, "%d", hit.note);
+        if (std::find(seen.begin(), seen.end(), hit.note) == seen.end()) seen.push_back(hit.note);
+    }
+    CHECK(seen.size() == 7, "%d different notes", int(seen.size()));
+    one.steps[0].trick = StepTrick::Loudness;
+    float softest = 1.0f, loudest = 0.0f;
+    for (const Hit& hit : play(one, 200, {1, ScaleId::Minor, 0})) {
+        CHECK(hit.note == 60);
+        softest = std::min(softest, hit.velocity), loudest = std::max(loudest, hit.velocity);
+    }
+    CHECK(softest < 0.55f && softest > 0.4f && loudest == 1.0f, "%f %f", double(softest), double(loudest));
+}
+
+static void TestRecorder() {
+    // The output, exactly as it leaves.
+    {
+        Core c = std::make_unique<AudioCore>();
+        std::vector<int16_t> tape(2 * 4800);
+        RecordSettings s;
+        s.source = RecordSource::Output;
+        Render(*c, kAudioFrames);
+        CHECK(c->Tape().Arm(s, tape.data(), 4800) && !c->Tape().Arm(s, tape.data(), 4800), "one at a time");
+        Note(*c, 0, 48, true, 1.0f);
+        std::vector<float> out(2 * 6400);
+        c->Process(out.data(), 6400);
+        CHECK(c->Tape().Now() == Recorder::State::Done && c->Tape().Frames() == 4800);
+        for (size_t i = 0; i < tape.size(); ++i)
+            CHECK(std::abs(int(tape[i]) - int(out[i] * 32767.0f)) <= 1, "%d is %d, not %f", int(i), tape[i], double(out[i]));
+    }
+    // One track, from the start of a bar.
+    {
+        Core c = std::make_unique<AudioCore>();
+        PatternState pat;
+        pat.bpm = 120.0f;
+        for (int t : {0, 1}) pat.tracks[t].steps[t * 4].active = true;
+        pat.playing = true;
+        c->SetPattern(pat);
+        Render(*c, 6000);
+        std::vector<int16_t> tape(2 * 96000);
+        RecordSettings s;
+        s.source = RecordSource::Track;
+        s.track = 1;
+        s.start = RecordStart::AtBar;
+        CHECK(c->Tape().Arm(s, tape.data(), 96000));
+        Render(*c, 48000);
+        CHECK(c->Tape().Now() == Recorder::State::Waiting);
+        Render(*c, 96000);
+        c->Tape().Finish();
+        Render(*c, kAudioFrames);
+        CHECK(c->Tape().Now() == Recorder::State::Done);
+        const int frames = int(c->Tape().Frames());
+        CHECK(std::abs(frames - (6000 + 48000 + 96000 - 96000)) <= 2 * int(kAudioFrames), "%d", frames);
+        int before = 0, after = 0;  // track 2 plays on the fifth step, 24000 frames later. Track 1 is not in it
+        for (int i = 0; i < 2 * 30000; ++i) (i < 2 * 23900 ? before : after) = std::max(i < 2 * 23900 ? before : after, std::abs(int(tape[size_t(i)])));
+        CHECK(after > 1000 && before < after / 50, "%d %d", before, after);
+    }
+    // At a level, with what was just before it.
+    {
+        Recorder rec;
+        std::vector<int16_t> tape(2 * 1000);
+        RecordSettings s;
+        s.start = RecordStart::AtLevel;
+        s.threshold = 0.5f;
+        CHECK(rec.Arm(s, tape.data(), 1000));
+        float in[2 * 512] = {};
+        for (int i = 0; i < 512; ++i) in[2 * i] = in[2 * i + 1] = i < 300 ? 0.1f : 0.6f;
+        rec.Write(RecordSource::Output, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Waiting && rec.Peak(0) == 0.0f, "another source");
+        rec.Write(RecordSource::LineIn, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Recording && rec.Frames() == 240 + 212, "%d", int(rec.Frames()));
+        CHECK(std::abs(tape[0] - 3276) < 3 && std::abs(tape[2 * 240] - 19660) < 3 && rec.Peak(1) > 0.59f);
+        for (int i = 0; i < 2; ++i) rec.Write(RecordSource::LineIn, in, in + 1, 2, 512);
+        CHECK(rec.Now() == Recorder::State::Done && rec.Frames() == 1000, "it stops when it is full");
+    }
+}
+
+static void TestArp() {
+    const uint8_t held[3] = {60, 67, 64};
+    const auto notes = [&](ArpOrder order, int octaves, int count) {
+        ArpSettings arp;
+        arp.order = order, arp.octaves = uint8_t(octaves);
+        std::vector<int> out;
+        for (int i = 0; i < count; ++i) out.push_back(ArpNote(held, 3, arp, uint32_t(i)));
+        return out;
+    };
+    CHECK((notes(ArpOrder::Up, 1, 4) == std::vector<int>{60, 64, 67, 60}));
+    CHECK((notes(ArpOrder::Up, 2, 7) == std::vector<int>{60, 64, 67, 72, 76, 79, 60}));
+    CHECK((notes(ArpOrder::Down, 1, 4) == std::vector<int>{67, 64, 60, 67}));
+    CHECK((notes(ArpOrder::UpDown, 1, 6) == std::vector<int>{60, 64, 67, 64, 60, 64}));
+    CHECK((notes(ArpOrder::Played, 1, 4) == std::vector<int>{60, 67, 64, 60}));
+    const std::vector<int> random = notes(ArpOrder::Random, 1, 300);
+    for (int note : held) {
+        const auto count = std::count(random.begin(), random.end(), note);
+        CHECK(count > 60 && count < 140, "%d comes %d times", note, int(count));
+    }
+    ArpSettings high;
+    high.octaves = kMaxArpOctaves;
+    const uint8_t top[1] = {120};
+    for (uint32_t i = 0; i < 8; ++i) CHECK(ArpNote(top, 1, high, i) <= 127 && ArpNote(top, 0, high, i) == 0);
+    for (int order = 0; order < int(ArpOrder::Count); ++order) {  // one note is all orders the same
+        high.order = ArpOrder(order), high.octaves = 1;
+        for (uint32_t i = 0; i < 8; ++i) CHECK(ArpNote(top, 1, high, i) == 120);
+    }
+
+    // One note at a time. A pad that is hit late falls in with the steps, and nothing hangs.
+    for (const bool playing : {false, true}) {
+        Sequencer seq;
+        PatternState pat;
+        pat.playing = playing;
+        pat.bpm = 120.0f;  // 6000 samples in a step
+        size_t now = 0;
+        std::vector<size_t> at;
+        std::vector<int> played;
+        int sounding = 0;
+        const auto run = [&](size_t until) {
+            for (; now < until; now += kControlFrames)
+                seq.AdvanceBlock(pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                    sounding += tr.noteOn ? 1 : -1;
+                    CHECK(sounding == 0 || sounding == 1);
+                    if (tr.noteOn) at.push_back(now), played.push_back(tr.note);
+                });
+        };
+        run(4000);
+        pat.repeat.enabled = pat.repeat.arp.on = true;
+        pat.repeat.noteCount = 3;
+        std::copy(held, held + 3, pat.repeat.notes);
+        run(40000);
+        CHECK((played.size() >= 5 && std::vector<int>(played.begin(), played.begin() + 4) == std::vector<int>{60, 64, 67, 60}));
+        CHECK(at[0] == 4000);
+        for (size_t i = 1; i < at.size(); ++i) {
+            const size_t due = playing ? 6000 * (i + 1) : 4000 + 6000 * i;
+            CHECK(at[i] >= due && at[i] < due + 2 * kControlFrames, "note %d at %d, not %d", int(i), int(at[i]), int(due));
+        }
+        pat.repeat.noteCount = 0;
+        run(41000);
+        CHECK(sounding == 0);
+    }
+}
+
 static void TestDx7() {
     auto makeDx7 = [](int algo = 4, float index = 0.5f, float decay = 0.55f) {
         Core c = std::make_unique<AudioCore>();
@@ -1142,6 +1521,22 @@ static void TestHarmony() {
     // QuantizeToScale snaps C# (37) to C (36) in C Minor (tie prefers lower).
     CHECK(QuantizeToScale(37, 0, ScaleId::Minor) == 36);
     CHECK(QuantizeToScale(39, 0, ScaleId::Minor) == 39);
+
+    // Following: always a note of the scale, in key it stays where it is, and it never moves far.
+    for (int s = 0; s < int(ScaleId::Count); ++s)
+        for (int root = 0; root < 12; ++root)
+            for (int degree = 0; degree < ScaleSize(ScaleId(s)); ++degree)
+                for (int note = 0; note < 128; ++note) {
+                    const BrainKey key{uint8_t(root), ScaleId(s), uint8_t(degree)};
+                    const int out = FollowNote(uint8_t(note), key), in = QuantizeToScale(uint8_t(note), key.root, key.scale);
+                    CHECK(out <= 127 && QuantizeToScale(uint8_t(out), key.root, key.scale) == out, "%d", out);
+                    if (degree == 0) CHECK(out == in);
+                    if (note >= 12 && note < 116) CHECK(std::abs(out - in) <= 8, "%d to %d, degree %d", in, out, degree);
+                }
+    CHECK(FollowNote(48, {0, ScaleId::Minor, 3}) == 53);  // up a fourth
+    CHECK(FollowNote(48, {0, ScaleId::Minor, 5}) == 44);  // and down to A flat
+    CHECK(FollowNote(51, {0, ScaleId::Minor, 5}) == 48 && FollowNote(55, {0, ScaleId::Minor, 5}) == 51);
+    CHECK(FollowNote(49, {0, ScaleId::Major, 0}) == 48);
 
     // FormatPadLabel works across all 4 modes.
     BrainState brain{};
@@ -1352,6 +1747,31 @@ static void TestPatternsAndPlocks() {
         CHECK(dst.length == 8);
         CHECK(dst.steps[0].active && dst.steps[0].velocity == 115 && dst.steps[0].note == 60);
         CHECK(!dst.steps[1].active && dst.steps[1].note == 67);
+    }
+
+    // The other ways to mix. The shorter pattern goes round.
+    {
+        SeqTrackPattern a{}, b{}, dst{};
+        a.length = 16, b.length = 4;
+        for (int s = 0; s < kSeqSteps; ++s) a.steps[s].note = 36, b.steps[s].note = 60;
+        for (int s : {0, 1, 8}) a.steps[s].active = true;
+        for (int s : {0, 3}) b.steps[s].active = true;
+        const auto active = [&] {
+            std::vector<int> found;
+            for (int s = 0; s < dst.length; ++s)
+                if (dst.steps[s].active) found.push_back(dst.steps[s].note == 60 ? -s : s);
+            return found;
+        };
+        WeavePatterns(a, b, dst, WeaveMode::Steps);
+        CHECK(dst.length == 16 && (active() == std::vector<int>{0, -3, -7, 8, -11, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Merge);
+        CHECK((active() == std::vector<int>{0, 1, -3, -4, -7, 8, -11, -12, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Either);
+        CHECK((active() == std::vector<int>{1, -3, -4, -7, -11, -12, -15}));
+        WeavePatterns(a, b, dst, WeaveMode::Bars);
+        CHECK(dst.length == 32 && (active() == std::vector<int>{0, 1, 8, -16, -19, -20, -23, -24, -27, -28, -31}));
+        WeavePatterns(a, b, b, WeaveMode::Merge);
+        CHECK(b.length == 16 && b.steps[1].active && b.steps[15].active, "into one of the two");
     }
 
     // 2. MutatePattern changes the pattern deterministically and stays bounded.
@@ -1750,6 +2170,7 @@ static void TestMasterThrows() {
         std::vector<float> in, out;
         unsigned seed = 1;
         float hz = 0.0f;  // 0 = noise
+        bool alike = true;
         void Run(int frames, bool playing = true) {
             for (int f = 0; f < frames; f += int(kControlFrames)) {
                 const double at = playing ? double(in.size()) : -1.0;
@@ -1764,7 +2185,8 @@ static void TestMasterThrows() {
                 }
                 throws.Process(mix, kStep, at);
                 for (size_t n = 0; n < kControlFrames; ++n) {
-                    CHECK(std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike");
+                    CHECK(!alike || std::fabs(mix[1][n] + mix[0][n]) < 1e-5f, "both sides are treated alike: %g and %g",
+                          double(mix[0][n]), double(mix[1][n]));
                     out.push_back(mix[0][n]);
                 }
             }
@@ -1826,12 +2248,66 @@ static void TestMasterThrows() {
     CHECK(through(kHighPassThrow, 60.0f) < 0.02 && through(kHighPassThrow, 8000.0f) > 0.9);
     CHECK(std::fabs(through(kBitcrush, 200.0f) - 1.0) < 0.1);
     {
+        // REVERSE: each eighth plays the one before it backwards.
+        Rig r;
+        r.Run(24000);
+        r.throws.SetHeld(kReverseBit);
+        r.Run(24000);
+        for (size_t i = 36000 + 30; i < 48000 - 70; ++i)
+            CHECK(close(r.out[i], r.in[36000 - 1 - (i - 36000)]), "backwards, at %zu", i);
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = 48000 + 96; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i]);
+        // It also works while nothing plays.
+        r.throws.SetHeld(kReverseBit);
+        const size_t press = r.out.size();
+        r.Run(12000, false);
+        for (size_t i = 200; i < 11900; ++i) CHECK(close(r.out[press + i], r.in[press - 1 - i]), "stopped, at %zu", i);
+    }
+    {
+        // TAPE STOP: slower and slower, then silence. The pitch halfway is half.
+        Rig r;
+        r.hz = 1000.0f;
+        r.throws.SetAmount(1.0f);  // 1.5 s
+        r.Run(4800);
+        r.throws.SetHeld(kTapeBit);
+        r.Run(96000);
+        const auto crossings = [&r](size_t from, size_t to) {
+            int count = 0;
+            for (size_t i = from + 1; i < to; ++i) count += r.out[i - 1] < 0.0f && r.out[i] >= 0.0f;
+            return count;
+        };
+        const int half = crossings(4800 + 36000 - 2400, 4800 + 36000 + 2400);
+        CHECK(half >= 48 && half <= 52, "%d waves in 0.1 s", half);
+        CHECK(Peak({r.out.end() - 20000, r.out.end()}) == 0.0f);
+        float jump = 0.0f;
+        for (size_t i = 4800; i < r.out.size(); ++i) jump = std::max(jump, std::fabs(r.out[i] - r.out[i - 1]));
+        CHECK(jump < 0.08f, "no click: %f", double(jump));
+        r.throws.SetHeld(0);
+        r.Run(4800);
+        for (size_t i = r.out.size() - 4000; i < r.out.size(); ++i) CHECK(r.out[i] == r.in[i], "gone when let go");
+    }
+    {
+        // GATE: the first half of each sixteenth. CUT: nothing.
+        Rig r;
+        r.throws.SetHeld(kGateBit);
+        r.Run(48000);
+        const auto part = [&r](size_t from) { return Rms({r.out.begin() + long(from), r.out.begin() + long(from) + 2000}); };
+        CHECK(part(24000 + 800) > 0.2 && part(24000 + 3800) < 0.002);
+        r.throws.SetHeld(kCutBit);
+        r.Run(4800);
+        CHECK(Peak({r.out.end() - 4000, r.out.end()}) == 0.0f);
+    }
+    CHECK(GroupHeld(1u << (kDrumThrows + kReverse), 0) == kReverseBit && GroupHeld(1u << (kDrumThrows + kReverse), 1) == 0);
+    CHECK(GroupHeld(0xFFFFu, 0) == 0 && GroupHeld(1u << (kRestThrows + kGroupCrush), 1) == 1u << kBitcrush);
+    {
         // Every effect at once, at both ends of the strip, stays within bounds.
         for (float amount : {0.0f, 1.0f}) {
             Rig r;
+            r.alike = false;  // the crusher makes a step of the smallest difference
             r.throws.SetAmount(amount);
             for (int i = 0; i < 400; ++i) {
-                r.throws.SetHeld(uint16_t(i * 2654435761u >> 16));
+                r.throws.SetHeld(uint32_t(i) * 2654435761u >> 12);
                 r.Run(240);
             }
             CHECK(Peak(r.out) < 3.0f, "peak %f", double(Peak(r.out)));
@@ -1889,6 +2365,29 @@ static void TestThrows() {
         CHECK(Rms(Render(*c, 4800)) > 1.2 * Rms(Render(*alone, 4800)));
     }
 
+    // The second page: CUT for the drums leaves only the rest, and the other way round.
+    for (const int id : {kDrumThrows + kCut, kRestThrows + kCut}) {
+        Core c = std::make_unique<AudioCore>(), alone = std::make_unique<AudioCore>();
+        const int stays = id < kRestThrows ? 1 : 0;
+        for (AudioCore* core : {c.get(), alone.get()}) {
+            for (int t = 0; t < 2; ++t) Param(*core, t, kDecay, 1.0f);
+            for (int t = 0; t < 2; ++t)
+                if (core == c.get() || t == stays) Note(*core, t, 45 + 15 * t, true, 0.3f);
+        }
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        Throw(*c, id, true, 1);  // track 1 is the drums
+        Render(*c, 4800);
+        Render(*alone, 4800);
+        const auto x = Render(*c, 4800), y = Render(*alone, 4800);
+        float difference = 0;
+        for (size_t i = 0; i < x.size(); ++i) difference = std::max(difference, std::fabs(x[i] - y[i]));
+        CHECK(difference < 1e-4f, "%f", double(difference));
+        Throw(*c, id, false);
+        Render(*c, 4800);
+        CHECK(Rms(Render(*c, 4800)) > 1.1 * Rms(Render(*alone, 4800)));
+    }
+
     // DELAY and CLOUDS open the send of the tracks they name, and the tail goes on without the note.
     for (const int id : {int(kDelayThrow), int(kCloudsThrow)}) {
         for (const int tracks : {1, 2}) {
@@ -1908,6 +2407,43 @@ static void TestThrows() {
         }
     }
 
+    // The lane holds effects by itself while the sequencer plays. A pad adds to it.
+    {
+        ThrowLane lane;
+        lane.length = 8;
+        CHECK(!lane.Remove(kCut));
+        for (uint32_t step : {4u, 5u, 6u, 7u}) lane.Record(step, kRestThrows + kCut, 0, 1.0f);
+        Core c = std::make_unique<AudioCore>();
+        Param(*c, 1, kDecay, 1.0f);
+        PatternState pattern;  // without steps
+        pattern.bpm = 120.0f;  // a step is 6000 frames
+        pattern.lane = lane;
+        c->SetPattern(pattern);
+        Note(*c, 1, 57, true);
+        CHECK(Rms(Render(*c, 48000)) > 0.001, "nothing happens while stopped");
+        pattern.playing = true;
+        c->SetPattern(pattern);
+        for (int round = 0; round < 2; ++round) {
+            CHECK(Rms(Render(*c, 24000)) > 0.001);
+            Render(*c, 1000);
+            CHECK(Peak(Render(*c, 22000)) == 0.0f, "round %d", round);
+            Render(*c, 1000);
+        }
+        Throw(*c, kRestThrows + kCut, true, 1);  // track 1 is the drums
+        Render(*c, 1000);
+        CHECK(Peak(Render(*c, 46000)) == 0.0f, "by hand");
+        Render(*c, 1000);
+        Throw(*c, kRestThrows + kCut, false);
+        Render(*c, 1000);
+        CHECK(Rms(Render(*c, 20000)) > 0.001, "back to the lane");
+        CHECK(lane.Remove(kRestThrows + kCut) && lane == ThrowLane());
+        lane.length = 4;
+        lane.Record(0, kSoloThrow, 3, 0.5f);
+        lane.Record(5, kDrumThrows, 6, 0.0f);
+        CHECK(lane.tracks[kSoloThrow] == 3 && lane.drums == 6 && lane.held[1] == 1u << kDrumThrows);
+        CHECK(lane.Remove(kSoloThrow) && lane.tracks[kSoloThrow] == 0 && lane.Any() == 1u << kDrumThrows);
+    }
+
     // The card's buffer size changes nothing, whatever is held. Panic lets go of everything.
     Core a = std::make_unique<AudioCore>(), b = std::make_unique<AudioCore>();
     for (AudioCore* c : {a.get(), b.get()}) {
@@ -1916,8 +2452,13 @@ static void TestThrows() {
         pattern.playing = true;
         c->SetPattern(pattern);
         for (int t = 1; t < kNumTracks; ++t) c->Send({AudioEvent::Type::TrackPump, uint8_t(t), 0, 0.8f});
-        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush)})
-            Throw(*c, id, true);
+        for (int id : {int(kStutter8T), int(kLowPassThrow), int(kOctaveUp), int(kDelayThrow), int(kBitcrush),
+                       kDrumThrows + kGateChop, kRestThrows + kReverse, kRestThrows + kGroupRepeat})
+            Throw(*c, id, true, id >= kDrumThrows ? 1 : 255);
+        pattern.lane.length = 5;
+        pattern.lane.Record(1, kStutter4, 0, 0.3f);
+        pattern.lane.Record(3, kDrumThrows + kTapeStop, 0, 0.6f);
+        c->SetPattern(pattern);
     }
     const auto loud = RenderStereo(*a, 96000);
     CHECK(loud == RenderStereo(*b, 96000, 37));
@@ -2096,8 +2637,29 @@ static void TestMuteAtBar() {
     CHECK(Peak(on) > 0.01f && first(in, on) == in.size(), "differs at %zu", first(in, on));
 }
 
-int main() {
+// Left, then right, at the same level whatever the master volume is, and then nothing.
+static void TestTestTone() {
+    Core c = std::make_unique<AudioCore>();
+    c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.0f});
+    c->Send({AudioEvent::Type::TestTone, 0, 0, 1.0f});
+    float peak[3][2] = {};
+    for (int half = 0; half < 3; ++half)
+        for (int n = 0; n < kSampleRate / 2 / int(kAudioFrames); ++n) {
+            float out[kAudioFrames * 2];
+            c->Process(out, kAudioFrames);
+            if (n < 4) continue;  // the limiter is a little late
+            for (size_t i = 0; i < kAudioFrames * 2; ++i) peak[half][i & 1] = std::max(peak[half][i & 1], std::fabs(out[i]));
+        }
+    CHECK(peak[0][0] > 0.12f && peak[0][0] < 0.13f && peak[0][1] == 0.0f, "%f %f", peak[0][0], peak[0][1]);
+    CHECK(peak[1][1] > 0.12f && peak[1][1] < 0.13f && peak[1][0] == 0.0f, "%f %f", peak[1][0], peak[1][1]);
+    CHECK(peak[2][0] == 0.0f && peak[2][1] == 0.0f);
+}
+
+int main(int argc, char** argv) {
     EnableFlushToZero();
+    if (argc == 3 && std::strcmp(argv[1], "sounds") == 0) return RenderSounds(argv[2]);
+    TestFactorySounds();  // first, as `sounds` renders them: the noise of the physical models starts the same
+    TestTestTone();
     TestPitch();
     TestKnobs();
     TestLevels();
@@ -2106,7 +2668,10 @@ int main() {
     TestEngineSwap();
     TestEngineSwapClicks();
     TestEngineSwapThreaded();
+    TestAnalogKnobs();
     TestPlaits();
+    TestSixOpNames();
+    TestChiptuneEnds();
     TestDaisyDrum();
     TestDx7();
     TestSequencer();
@@ -2115,6 +2680,10 @@ int main() {
     TestLongNotes();
     TestDoublePattern();
     TestHarmony();
+    TestFollow();
+    TestArp();
+    TestRecorder();
+    TestTricks();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();
@@ -2124,7 +2693,7 @@ int main() {
     TestClouds();
     TestMixer();
     TestTrim();
-    TestFactorySounds();
+    TestStringLoudness();
     TestPump();
     TestMasterThrows();
     TestThrows();

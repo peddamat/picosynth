@@ -18,6 +18,7 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 | `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
+| `docs/IMAGE_PLAN.md` | Plan for the auto-boot image (Milestone 6b) |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
 | `AGENTS.md` | Instructions for coding agents |
 
@@ -56,17 +57,22 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | Click a step in `SEQ` | Switch it on or off (left screen) |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
-| `B` | Open or close the file browser. `Shift`+`B` in it: play the preview again |
+| `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |
+| `F10` | `NOTE REPEAT`. `Shift`+`F10`: as an arpeggio |
+| `B` | Open or close the sound page. `Shift`+`B` in it: play the preview again |
 | `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
+| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS` |
 | `Tab` | Show the areas sent to the screens |
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
 The step page (`I`, on the controller `EVENTS`) has everything about one step: its note, velocity, length and chance, in
-which passes of the pattern it plays, its repeats, and the knobs that are different on it. The pads choose the note, and Up /
+which passes of the pattern it plays, its repeats, a trick, and the knobs that are different on it. A trick changes the note
+every time (`OCTAVE`, `ANY NOTE` of the scale, `LOUDNESS`) or moves on differently after it (`SKIP NEXT`, `TO START`,
+`TURN BACK`). The pads choose the note, and Up /
 Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX / FX` are locked to this step. `EVENTS`
 again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
 knobs with the other hand. A short hit adds or removes the step.
@@ -77,11 +83,16 @@ soon as you use one of the functions.
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
-The browser (`B`, on the controller `BROWSER`) works in every view. It lists WAV files,
-SoundFonts and DX7 voices separately and plays each one you stop at before you load it: the first 4 seconds of
-a WAV file, or one note of a SoundFont's first preset or of a DX7 voice. DX7 voices come from 32-voice `.syx`
-banks in the same folder. Up / Down goes through the voices, and the `FILE` knob through the banks. `Enter` loads it on the current track. Knobs 1-6 are the list, the file, the
-preview on or off, its level, the track, and stereo or mono.
+`SAMPLING` (`F12`) records up to 30 seconds: from the line input, from the output of the groovebox, or from one track before
+the mixer. `REC` starts at once, with the next sound, or at the next bar, and ends by itself after a number of bars if one
+is set. `KEEP` writes the take to `TAKES` in the sample folder and loads it on the chosen track, cut into slices if you
+like. `DISCARD` drops it. The simulator uses the default input of the computer.
+The sound page (`B`, on the controller `BROWSER` or `PLUG-IN`) works in every view. It has a tab for each of the
+four synth engines, with factory sounds, and a `SAMPLER` tab with WAV files and SoundFonts. DX7 voices from 32-voice
+`.syx` banks in the sample folder are on the `DX7` tab, below the factory voices. Turning to a sound puts it on the
+track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
+and so does leaving the page without keeping it. Files are played as a preview and loaded by `USE IT`. Left / Right
+changes the tab. `docs/PRESETS.md` has the rest.
 The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
 selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
@@ -98,8 +109,20 @@ both (`BOTH`). Level, pan, sends and pump stay with each track. Replacing a soun
 and `SHIFT` + pad 1 brings a replaced pattern back once it plays. While `ERASE` is held, the screens show which steps
 of the page a pad would empty and which knobs have a recording to clear.
 While `PERFORM` is held, the 16 pads are effects that last as long as the pad is down: beat repeats, filters,
-octaves, a drum break and more. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
+octaves, a drum break and more. `<` and `>` (Left / Right) change to a second page: tape stop, reverse, gate, repeat, filters,
+bitcrush and cut, on the lower two rows for the drum tracks and on the upper two for all others. The strip sets the amount. `SHIFT` + `PERFORM` keeps them on the pads until the next
 tap. A short tap still selects the strip mode `PERFORM`.
+With `REC` on while the sequencer plays, the pads of both pages are recorded step by step and play again by themselves. A
+small square marks them. `ERASE` + the pad removes one.
+
+With `BRAIN` on, on the page of the pad modes, the patterns of all tracks with `FOLLOW` are heard in the key of `ROOT` and
+`SCALE`. The steps keep their own notes, and drums and sliced samples stay as they are. `LEAD` puts the chords of the
+scale on the pads: a hit moves these tracks to that chord, at the bar or wherever `CHANGE AT` on the Song page says.
+
+`NOTE REPEAT` (`F10`) plays the held pads again and again. With one pad that is a roll, with several each of them repeats.
+`SHIFT` + `NOTE REPEAT` turns that into an arpeggio and opens its page: the notes come one after the other, in the order and
+over the octaves that the page sets, at the same rate and note length. With `HOLD` it goes on after the pads are let go,
+until the next pads or `STOP`. `STRUM` on the same page spreads the notes of a chord that is played by hand.
 
 On the strip, `MOD` closes the filter of the track to the left of the middle. To the right it opens it and adds vibrato.
 
@@ -149,7 +172,7 @@ project list starts an empty one.
 The last 5 versions before the current one stay in `.history` in that folder. `VERSIONS` in the project list shows them
 and what is different in each, track by track. `OPEN COPY` opens the chosen one as a new project, so no file is replaced.
 If the open project was never saved, `VERSIONS` is about the one chosen in the list.
-A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `BUNDLE` in the
+A bundle is a folder with a project and all of its samples, to hand on or to back up. `SHIFT` + `EXPORT`, then `BUNDLE`, in the
 project list makes one from the saved project, in `--bundles FOLDER` (default: `bundles`, on the
 Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the project list. Its samples are played from
 there, so keep it as long as a project saved from it needs them.
@@ -172,6 +195,12 @@ the 8 encoders, the Smart Strip or the 4D turn. The map is saved in the browser;
 Browsers allow MIDI only on `localhost` and HTTPS pages. For a page served by the Luckfox, either forward the
 port (`ssh -L 8080:localhost:8080 root@<board>`, then open `http://localhost:8080`), or add `http://<board>:8080`
 in Chrome or Edge under `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
+
+On the Luckfox there is a second way: a computer on the USB port also sees a MIDI port called `picosynth`. Each track has
+its own channel there, from the `CHANNEL` in `SETTINGS` on. **Not yet tried on the board.**
+
+`FILES` in the web page of the Luckfox shows the files on its card. Samples, SoundFonts, DX7 banks, projects and whole
+bundles can be downloaded, and uploaded by dropping them there.
 
 ## How it works
 

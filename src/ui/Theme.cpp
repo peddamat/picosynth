@@ -41,7 +41,7 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
 
 // These pages are not about a track.
 bool AboutProjects(const UiState& s) {
-    return s.overlay == Overlay::File || s.overlay == Overlay::Versions || s.overlay == Overlay::Name ||
+    return s.overlay == Overlay::File || s.overlay == Overlay::Export || s.overlay == Overlay::Versions || s.overlay == Overlay::Name ||
            s.overlay == Overlay::Missing;
 }
 
@@ -121,7 +121,7 @@ bool Playing(const UiState& s) { return s.audio && s.audio->seqPlaying; }
 int StepOf(const UiState& s, int track) {
     if (!Playing(s)) return -1;
     const int length = std::max(1, std::min(kSeqSteps, int(PatternOf(s).tracks[track].length)));
-    return int(s.audio->seqStep % uint32_t(length));
+    return (int(s.audio->seqStep % uint32_t(length)) + s.audio->trackShift[track] + 2 * kSeqSteps * length) % length;
 }
 
 Knob MakeKnob(const char* name, float value, int steps, bool bipolar) {

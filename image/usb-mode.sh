@@ -68,13 +68,8 @@ if [ "$(check)" != "$mode" ] || [ "$(kernel_sum "$boot")" != "$(kernel_sum "$bef
 fi
 rm -f "$before" "$functions"
 
-# A board with an older image does not have these two yet.
-if [ "$mode" = "otg" ]; then
-    for script in S49usbrole S90usb0; do
-        [ -f "$(dirname "$0")/$script" ] || continue
-        cp "$(dirname "$0")/$script" /etc/init.d/ && chmod 755 "/etc/init.d/$script" && echo "Installed $script"
-    done
-    [ -x /etc/init.d/S49usbrole ] || echo "WARNING: /etc/init.d/S49usbrole is missing. Copy it next to this script."
+if [ "$mode" = "otg" ] && [ ! -x /usr/local/bin/usb-port ]; then
+    echo "WARNING: this image is too old to change the port by itself. Flash a new one."
 fi
 sync
 echo "USB mode from the next start on: $mode"

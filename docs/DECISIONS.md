@@ -105,17 +105,70 @@ prevent it, and it can do damage.
 - **Once a computer has answered it stays a device**, also while the computer sleeps or restarts. Unplugging it cuts the
   power anyway.
 
+### Starting up (decided overnight, 25 December 2026, approved by the owner)
+
+- **`--mk3` waits for the MK3 instead of ending.** The start script then restarts only what really failed, and the log
+  says once what is missing.
+- **An MK3 that is on USB without controls gets up to three port resets, 20 s apart, and is then left alone.** The cause of
+  that state is not known (`HARDWARE.md`). A reset is the strongest thing software can do, as the 5 V cannot be switched.
+- **Unsaved work is opened again without a question.** It is what was there when the power went. `NEW` or `OPEN` gives it
+  up, after the usual second press. The page for projects says `Unsaved changes are back`.
+- **A copy that makes the program fail is tried three times**, then put aside as `.recovery.bad` and not deleted.
+- **Without a card nothing is written at all**, also not to the flash. A page says so once, and `PLAY` goes on.
+- **U-Boot has no prompt.** Without it no serial noise can stop the boot. What is given up is repair from the prompt, which
+  `BOOT` with `RKDevTool` does as well.
+
+### Settings and shutdown (decided overnight, 25 December 2026, approved by the owner)
+
+- **Pad sensitivity and `FIXED VEL` belong to the device**, not to a project or to one run of the program. So a new
+  start keeps them.
+- **The backlight does not go below 10 %**, because the way back is on the screen.
+- **A buffer that does not open falls back to the shortest one that does.** The setting stays as it was chosen.
+- **`SHUT DOWN` does not save the project.** Unsaved changes go into the recovery copy and are there at the next start.
+  So a try-out never replaces a good save because the instrument was switched off.
+- **The card is taken out of the system only on the board** (`--require-mount`). Elsewhere it belongs to someone else.
+
+### The web page (decided overnight, 25 December 2026, approved by the owner)
+
+- **The `Host` of a request is checked too, not only the `Origin`.** Otherwise a web site could point its own name at the
+  board's address, and its page would then have the "right" origin.
+- **Any IP address is accepted as `Host`**, because no foreign name is involved then, and the board's address may change.
+
+### The gadget (decided overnight, 25 December 2026, approved by the owner)
+
+- **The computer gets an address from `172.32.0.101` to `.110`, and the mask is `255.255.255.0`.** The mask was
+  `255.255.0.0`. `172.32` belongs to the public internet, so the smaller the part we take the better. A computer with the
+  old fixed address `172.32.0.100` still works.
+- **The board is called `picosynth`**, not `monad-pico`.
+- **Without room for all functions, ADB goes first, then MIDI**, and the script finds that out by trying.
+
+### Finding out what is on the port (decided overnight, 25 December 2026, approved by the owner)
+
+- **It goes on looking for ever**, instead of ending with a guess. An MK3 that is plugged in late is found within 15 s.
+- **What was found holds until the power goes**, also when the program is restarted. Otherwise each restart would cut the
+  computer's connection for some seconds.
+
+### USB MIDI (decided overnight, 25 December 2026, approved by the owner)
+
+- **MIDI notes have their own queue to the audio thread.** Through the input thread they would be up to 20 ms late, and
+  not evenly so.
+- **Only track 1 has a channel to choose**, and the others follow. Eight settings would need a page of their own.
+
+### The card's files in the web page (decided overnight, 25 December 2026, approved by the owner)
+
+- **Nothing can be deleted or renamed there.** Without a login, the worst that a mistake can do is a replaced file. The
+  project list and `SHUT DOWN` with a card reader do the rest.
+- **A bundle is uploaded as a folder, its project last.** So a cut leaves a folder without a project, which no list shows.
+
 ### To be checked or built first
 
 - **Changing the role while running.** The way for this chip is `otg_mode` of the USB PHY, with `dr_mode = "otg"` in the
   device tree instead of `host` or `peripheral`. With the MK3 it works: 10 of 10 changes each way, and the MK3 was found
-  0.7 s after the change (24 December 2026). With a computer it has not been tried, and everything else depends on it.
+  0.7 s after the change (24 December 2026). With a Windows PC it works too: 10 of 10 changes each way (25 December 2026).
 - **All USB functions at once.** Network, sound, MIDI and ADB share the controller's endpoints, and all three systems have
   to accept the combination. If it is too much, the proposal is to drop ADB, because SSH does the same.
 - **Replacing controller and sound card while the program runs.** An MK3 that was unplugged comes back without a restart
   (PR #62, tried on the MK3). Still missing: `--auto` chooses between MK3 and web page once, at the start.
-- **`WebMk3` has to check the `Origin` of a connection.** It accepts any now, so a web site open in the computer's browser
-  could control the groovebox, and with file access also reach the card.
 
 ## Architecture
 
@@ -575,6 +628,18 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **The factory sounds are one text file, built into the program as bytes** (`cmake/embed_text.cmake`). Nothing has
   to be installed on the card, and MSVC limits the length of a string literal.
 
+## Louder STRINGS and STRING (25 December 2026)
+
+*Decided overnight from the owner's note about quiet pads. Approved by the owner on 25 December 2026, not yet heard.*
+
+- **Two Plaits models get 8 dB, in `PlaitsVoice`.** Measured with each model's default knobs at notes 36 to 72, `STRINGS`
+  was at -23 to -27 dB and `STRING` at -32 to -36 dB (RMS), most others at -14 to -23 dB. A gain in the engine works for
+  the browser, factory sounds and new tracks alike, and needs no trim.
+- **The other models keep their level**, though they are uneven too: `6-OP A` and `CHIPTUNE` are at -6 dB, `HI-HAT` and
+  `SNARE` between -22 and -32 dB. Songs were balanced with these levels.
+- **Songs made before sound different on these two models.** The five demo songs that use them have 8 dB less trim now, so
+  they sound as before. A song of your own needs `TRIM` or `LEVEL` turned down by 8 dB on such a track.
+
 ## 808 kick and hi-hat (24 December 2026)
 
 - **The kick of `DAISY DRUM` is Plaits' `AnalogBassDrum`, not DaisySP's port of it.** DaisySP's `SetDecay` maps the
@@ -625,6 +690,98 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **A tap on knob 1 opens the project it has chosen**, like `OPEN`, and also asks about unsaved changes. A tap is a touch of
   less than 0.3 s that hardly turns the knob. A mouse that only passes over a knob sends another value than a touch.
 
+## Tracks that follow the key (BRAIN, Milestone 3b)
+
+Decided overnight on 25 December 2026, approved by the owner the same day.
+
+- **`BRAIN` is one switch, and it is off** in new projects and in those that exist. `FOLLOW` was on for all tracks in many of
+  them without doing anything, so it could not start to change notes by itself. It chooses the tracks once `BRAIN` is on.
+- **The patterns keep their notes.** What is heard is worked out when a step plays: the nearest note of the scale, then
+  moved to the chord that leads. Turned off, everything is as it was written.
+- **Notes move by steps of the scale, and at most half an octave.** The lower chords go up and the upper ones down, so a
+  bass line does not jump away from its register.
+- **Drums and sliced samples never follow**, because their notes choose a sound. The `FOLLOW` knob says `DRUMS` there.
+- **Chords, `ROOT` and `SCALE` change where `CHANGE AT` says**, like patterns and scenes, and exactly on the step. A note
+  that already sounds keeps its pitch.
+- **`LEAD` is a key on the pad mode page**, and only there the pads choose chords instead of playing. The page names them
+  and shows which one waits, which no other page does.
+- **The chord is not saved.** It is played, like a mute that is not stored in a scene. A project opens on the first one.
+- **What is played by hand, and `NOTE REPEAT`, does not follow.** `KEYBOARD` and `CHORDS` are in the key already.
+
+## Arpeggio and strum (Milestone 3b)
+
+Decided overnight on 25 December 2026, approved by the owner the same day.
+
+- **The arpeggio is part of `NOTE REPEAT`**, with its rate and note length. One clock and one place to look, and the
+  pads work in any mode: single notes, `KEYBOARD` and `CHORDS`.
+- **`NOTE REPEAT` repeats every held pad**, up to 8 notes. Before, a second pad silenced the first one.
+- **While the sequencer plays, the arpeggio stands on its grid**, so the first note can be a moment later than the pad.
+  Stopped, it starts with the pad.
+- **`SHIFT` + `NOTE REPEAT` switches it**, and its page opens with it.
+- **`HOLD` and the octaves are saved, being switched on is not**, like `NOTE REPEAT` itself. A project never opens playing.
+- **Strum only for chords by hand**, 0 to 80 ms between two notes. The first note is not delayed. Steps hold one note.
+- **`REC` records the pads that start an arpeggio, not its notes.** Writing those into steps is an idea for later.
+
+## Recording samples (Milestone 4)
+
+Decided overnight on 25 December 2026, approved by the owner the same day.
+
+- **Three sources: line input, output, one track.** The last two need no hardware and turn eight tracks into one. The output is
+  recorded after the limiter, as it is heard, the track after its filter and before the mixer.
+- **30 seconds of stereo at most, held in the sample pool** (11.5 MB). It is taken when the page opens and given back when it
+  closes, so there may be less room. The page shows how much there is.
+- **Recording goes on under other pages**, so pads and patterns can be played meanwhile. The light of `SAMPLING` is red then.
+- **`REC` on the page is the take**, not the recording of notes. Only there.
+- **A take with a length starts on a bar if asked to, and always ends on the exact sample**, so it loops.
+- **Files are `TAKES/take_001.wav` and up, 16 bit, never overwriting one.** The loader thread writes them, and the track then
+  reads the file like any other. So a project with a take is saved and bundled like all others.
+- **The input is open only while the page is, or during a take.** It costs USB bandwidth, next to the screens.
+- **What comes in is not heard through the groovebox.** Listening would add at least 5 ms, and the MK3 may have its own way.
+- **`KEEP`, `DISCARD` and `DONE` are above the right screen**, and the first two are dark without a take.
+
+## Tricks of steps, and more ways to mix patterns
+
+Decided overnight on 25 December 2026, approved by the owner the same day.
+
+- **One trick per step, on knob 7 of the Step page.** `OCTAVE`, `ANY NOTE` and `LOUDNESS` change the note each time it plays.
+  `SKIP NEXT`, `TO START` and `TURN BACK` change where the track goes on.
+- **A track that skipped is back in time when its pattern starts again.** Otherwise it would drift away from the others for
+  good, and nothing on the panel could bring it back.
+- **A trick only happens when the step plays**, so chance and `PLAYS` apply to it. `ANY NOTE` uses `ROOT` and `SCALE`.
+- **`REC` and `AUTO` write to the step that the clock is at**, not the one a moved track plays. Recording into a track with
+  moving tricks would otherwise jump about.
+- **Knob 8 of the Pattern page is `MIX BY`** and replaces the display of cutoff locks there. `NOTES` is what `MIX` did before.
+  `STEPS` and `BARS` take turns, `MERGE` fills the gaps, `EITHER` keeps what only one of the two has. It is not saved.
+
+## The second page of pad effects
+
+Decided overnight on 25 December 2026, approved by the owner the same day.
+
+- **`<` and `>` change the page while `PERFORM` is active.** The first page is as it was, because hands know it by now. A pad
+  ends what it started, also after a change of page.
+- **Lower two rows for the drums, upper two for the rest, with the same eight effects in the same places.** What counts as
+  drums is found out as for `DRUM BREAK`, when the pad is hit.
+- **Tape stop and reverse are only on this page.** Both rows together do it to everything.
+- **They work on the dry sound**, before Clouds and the delay. Their tails ring on through a cut, which is wanted.
+- **The strip:** tape stop takes 0.15 to 1.5 s. Reverse, gate and repeat get shorter or shallower with less.
+- **Cost:** the tracks are mixed in two groups now, each with its own memory of one second (384 KB). At rest that is two copies
+  per block. The effects themselves cost about what those of the first page do. To be measured on the board: the 69 %
+  of 5c with seven pads held, now with pads of both pages.
+
+## The effect lane
+
+Decided overnight on 25 December 2026, approved by the owner the same day.
+
+- **One lane for the whole project**, not per pattern or scene: these effects are about the mix. It repeats after its own
+  length, which is that of the longest pattern that plays when the first effect is recorded, up to 64 steps.
+- **`REC` records it**, together with `PERFORM`. `AUTO` stays about knobs.
+- **Whole steps.** The start goes to the nearest step, and a step counts as held if the pad is still down in its middle.
+- **Recording only adds.** `ERASE` + pad, while `PERFORM` is active, removes one effect from the whole lane. `UNDO` does not
+  reach it, because its history is per track.
+- **The pads come first:** while one is held, the strip sets the amount, and else the recorded one counts.
+- **`SOLO`, `DELAY`, `CLOUDS` and the drum half keep the tracks they were recorded with.**
+- **An older program does not know the lane.** It loads the project without it and will not save over it.
+
 ## Missing files (Milestone 11h, 24 December 2026)
 
 - **The page is for every file of a project that is not loaded, or is not the same one.** A file that is there but
@@ -668,3 +825,37 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   the open one is listed.
 - **With the pad effects on the pads there is no page**, because the right screen shows the effects. On the Name page
   all pads are dim, as their lights are off.
+
+## Sound page (Milestone 10b and 10c): decided overnight, approved by the owner
+
+25 December 2026. `docs/PRESETS.md` has the page. What it left open:
+
+- **`PLUG-IN` opens the sound page** and no longer steps through the engines. `ENGINE` above the screen and a push of the
+  4D encoder on `SOUND` still do.
+- **The `TRACK` knob of the old browser is gone.** The track buttons choose the track, and choosing one brings back what
+  was only tried out.
+- **The DX7 list shows one bank at a time** below the factory voices, because only the bank of the highlighted voice is
+  in RAM. Scrolling past its last voice loads the next one.
+- **A sound that is only tried out is not saved.** The project gets the sound that was kept.
+
+## Saved sounds (Milestone 10i): decided overnight, approved by the owner
+
+25 December 2026.
+
+- **All saved sounds are in one file, `SOUNDS/mine.sounds`,** in the format of the factory sounds. One write keeps it
+  whole, and it can be copied to another card or edited on a PC.
+- **A saved sound may not have the name of a factory sound of its engine.** A name that is already saved is replaced
+  after a second `OK`.
+- **`FAVOURITE` is only for factory sounds.** Saved sounds are on `MINE` anyway, and a voice of a `.syx` bank has to be
+  saved to be kept.
+- **A `mine.sounds` with something this version does not know is not written over.**
+
+## Pattern files and export (Milestone 8e): decided overnight, approved by the owner
+
+25 December 2026.
+
+- **`BUNDLE` moved one step down,** into a new `EXPORT` page with `MIDI` and `STEMS`, because the keys of the `FILE` page
+  were all taken.
+- **No list to load patterns from:** `LOAD FILE` steps through them, which needed no new page.
+- **Stems are rendered on the device,** by a second `AudioCore` on a thread of its own with the loader's low priority.
+  It is written to the card while it renders, so a long song needs no more RAM than a short one.

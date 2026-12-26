@@ -12,11 +12,18 @@
 #include <vector>
 
 #include "hal/Lights.h"
+#include "hal/linux/WebFiles.h"
 #include "ui/Framebuffer.h"
 
 namespace monad {
 
 std::string WebSocketAcceptKey(const std::string& clientKey);
+
+// A page from somewhere else must not play the instrument or read its files, although the browser that shows it can reach
+// this server. So a browser has to ask for an address or a name of our own (Host), which keeps out a foreign name that
+// was pointed at our address, and a WebSocket has to come from our own page (Origin). Programs send no Origin.
+bool OwnHost(const std::string& host);
+bool OwnOrigin(const std::string& origin, const std::string& host);
 
 class WebMk3 final : public Mk3Backend {
 public:
@@ -28,6 +35,9 @@ public:
 
     bool Start(std::string& error);
     void Stop();
+    // Shows the files of the card on /files, until StopFiles. Before Start.
+    bool ServeFiles(const WebFolders& folders) { return files_.Start(folders); }
+    void StopFiles() { files_.Stop(); }
     int BoundPort() const { return boundPort_.load(); }
 
     void SetStatus(float audioLoad, const char* audioDesc);
@@ -60,12 +70,14 @@ private:
     void SyncReadyClients();
     void CloseClientLocked(Client& client);
     bool ProcessHttpLocked(Client& client);
+    static void AnswerLocked(Client& client, const std::string& response);  // and close
     bool ProcessWsFramesLocked(Client& client, std::vector<InputEvent>& parsedEvents);
     void HandleTextCommandLocked(Client& client, const std::string& msg, std::vector<InputEvent>& parsedEvents);
     void PushInputBatch(const std::vector<InputEvent>& events);
     void BroadcastWsFrame(uint8_t opcode, const uint8_t* payload, size_t len);
     std::string BuildPanelJsonLocked() const;
 
+    WebFiles files_;
     int requestedPort_;
     std::atomic<int> boundPort_{0};
     int listenFd_ = -1;

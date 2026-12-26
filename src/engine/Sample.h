@@ -41,6 +41,7 @@ struct Sample {
 };
 
 void BuildOverview(Sample& sample);  // after the audio data is complete
+void BuildOverview(const Sample& sample, uint32_t frames, SampleOverview& overview);  // of its first frames
 
 using SamplePtr = std::shared_ptr<const Sample>;
 
@@ -58,7 +59,8 @@ enum class LoadError {
     ReadFailed,
     WriteFailed,
     FileMissing,
-    Cancelled
+    Cancelled,
+    NoCard
 };
 const char* LoadErrorText(LoadError error);
 

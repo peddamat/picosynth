@@ -19,6 +19,7 @@ struct ProjectTrack {
     float params[kNumParams] = {};
     float level = kDefaultLevel, pan = kDefaultPan, sendB = 0.0f, pump = 0.0f;
     float trim = 0.0f;  // dB, of the sound the track has
+    char sound[24] = {};  // the name of that sound, empty if none was chosen
     char file[kMaxFileName] = {};  // path below the sample folder, empty if none
     FileCheck check;               // of that file. Not known in projects from before 8b
     bool downmix = false;
@@ -33,7 +34,9 @@ struct ProjectData {
     float bpm = 124.0f, swing = 0.0f;
     RepeatRate repeatRate = RepeatRate::Sixteenth;
     float repeatGate = 0.65f, repeatVelocity = 0.88f;
+    ArpSettings arp;  // whether it is on is not saved, as with NOTE REPEAT
     BrainState brain;
+    ThrowLane lane;
     uint8_t muted = 0;
     uint8_t activeScene = 0;
     QuantizeMode quantize = QuantizeMode::Bar;
@@ -49,6 +52,7 @@ struct ProjectData {
 
     ProjectData() {
         for (int i = 0; i < kNumFxParams; ++i) fx[i] = DefaultFxParam(i);
+        for (ProjectTrack& track : tracks) track.params[kEnvDecay] = kDefaultEnvDecay;  // the only one not off at 0
     }
 };
 

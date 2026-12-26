@@ -33,6 +33,7 @@ constexpr const char* kEngineParams[][4] = {
     {"tune", "length", "punch", "noise"},      {"algo", "ratio", "index", "feedback"},
     {"start", "end", "slices", "pitch"},       {"bank", "preset", "detune", "stereo"}};
 constexpr const char* kTrackParams[] = {"cutoff", "reso", "decay", "fxsend"};
+constexpr const char* kSecondParams[] = {"envamt", "envdecay", "glide", "vel"};
 constexpr const char* kMixerLocks[] = {"level", "pan", "sendb"};
 constexpr const char* kFx[] = {
     "clouds.position", "clouds.size", "clouds.density", "clouds.texture", "clouds.mode", "clouds.pitch",
@@ -47,21 +48,35 @@ constexpr const char* kDelayTimes[] = {"1/32", "1/16t", "1/16", "1/8t", "1/16d",
                                        "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2"};
 constexpr const char* kOffOn[] = {"off", "on"};
 constexpr const char* kRates[] = {"1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"};
+constexpr const char* kTricks[] = {"none", "octave", "inkey", "loudness", "skipnext", "tostart", "turnback"};
+constexpr const char* kThrows[] = {
+    "repeat4", "repeat8", "repeat16", "repeat32", "lowpass", "highpass", "octavedown", "octaveup",
+    "drumbreak", "bitcrush", "freeze", "delay", "repeat8t", "repeat16t", "solo", "clouds",
+    "drums.tapestop", "drums.reverse", "drums.gate", "drums.repeat16", "drums.lowpass", "drums.highpass",
+    "drums.bitcrush", "drums.cut",
+    "rest.tapestop", "rest.reverse", "rest.gate", "rest.repeat16", "rest.lowpass", "rest.highpass",
+    "rest.bitcrush", "rest.cut"};
+constexpr const char* kArpOrders[] = {"up", "down", "updown", "random", "played"};
+constexpr const char* kStrumOrders[] = {"up", "down"};
 constexpr const char* kQuantize[] = {"off", "bar", "1/2", "1/4"};
 constexpr const char* kRoots[] = {"c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"};
 constexpr const char* kScales[] = {"chromatic", "major", "minor", "dorian", "minor-pentatonic", "major-pentatonic",
                                    "harmonic-minor"};
 constexpr const char* kChords[] = {"triad", "7th", "sus2", "sus4", "power"};
 static_assert(CountOf(kEngines) == kNumEngines && sizeof kEngineParams / sizeof kEngineParams[0] == size_t(kNumEngines) &&
-                  4 + CountOf(kTrackParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
+                  4 + CountOf(kTrackParams) + CountOf(kSecondParams) == kNumParams && kNumParams + CountOf(kMixerLocks) == kNumLockSlots &&
                   CountOf(kFx) == kNumFxParams && CountOf(kModels) == kNumPlaitsModels &&
                   CountOf(kCloudsModes) == kNumFxModes && CountOf(kDelayTimes) == kNumDelayTimes &&
-                  CountOf(kRates) == int(RepeatRate::Count) && CountOf(kQuantize) == int(QuantizeMode::Count) &&
+                  CountOf(kRates) == int(RepeatRate::Count) && CountOf(kArpOrders) == int(ArpOrder::Count) &&
+                  CountOf(kThrows) == kNumThrows &&
+                  CountOf(kTricks) == int(StepTrick::Count) &&
+                  CountOf(kQuantize) == int(QuantizeMode::Count) &&
                   CountOf(kScales) == int(ScaleId::Count) && CountOf(kChords) == int(ChordType::Count),
               "name the new one here");
 
 const char* SlotName(EngineId engine, int slot) {
     if (slot >= kNumParams) return kMixerLocks[slot - kNumParams];
+    if (slot >= kEnvAmt) return kSecondParams[slot - kEnvAmt];
     return slot >= 4 ? kTrackParams[slot - 4] : kEngineParams[int(engine)][slot];
 }
 
@@ -159,7 +174,8 @@ void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, i
     const int locks = LockCount(s);
     // What a step without a note would play is kept, because switching it on brings that back.
     if (!s.active && locks == 0 && s.note == d.note && s.velocity == d.velocity && s.prob == d.prob &&
-        s.gate == d.gate && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet)
+        s.gate == d.gate && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet &&
+        s.trick == d.trick)
         return;
     LineWriter line(out, "step", {track, slot, step});
     if (!s.active) line.Add("active", "off");
@@ -169,6 +185,7 @@ void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, i
     if (s.gate != d.gate) line.Float("gate", float(s.gate) / float(kGateUnits));
     if (s.condA != d.condA || s.condB != d.condB) line.Add("cond", std::to_string(s.condA) + ":" + std::to_string(s.condB));
     if (s.ratchet != d.ratchet) line.Int("ratchet", s.ratchet);
+    if (s.trick != d.trick) line.Add("trick", kTricks[int(s.trick)]);
     for (int l = 0; l < locks; ++l) {
         const StepLock& lock = s.locks[l];
         const std::string name = std::string("lock.") + SlotName(engine, lock.slot);
@@ -302,6 +319,7 @@ private:
         std::memcpy(value, text.data(), text.size());
     }
     void Tracks(const std::string& text, uint8_t& mask);
+    void Throws(const std::string& text, uint32_t& held);
     void Patterns(const std::string& text, uint8_t (&slots)[kNumTracks]);
 
     // Whether the record is one that exists here, such as track 3.
@@ -375,6 +393,7 @@ void Reader::Track(const Field& f, ProjectTrack& track) {
     else if (f.name == "sendb") Float(f.value, track.sendB, 0.0f, 1.0f);
     else if (f.name == "pump") Float(f.value, track.pump, 0.0f, 1.0f);
     else if (f.name == "trim") Float(f.value, track.trim, -kMaxTrimDb, kMaxTrimDb);
+    else if (f.name == "sound") Text(f.value, track.sound);
     else Newer();
 }
 
@@ -407,6 +426,8 @@ void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
         Int(f.value, s.prob, 0, 100, Fixed);
     } else if (f.name == "ratchet") {
         Int(f.value, s.ratchet, 1, 4, Room);
+    } else if (f.name == "trick") {
+        Name(f.value, s.trick, kTricks);
     } else if (f.name == "gate") {  // in steps
         float gate = 0.0f;
         Float(f.value, gate, 0.0f, 100000.0f);
@@ -463,6 +484,10 @@ void Reader::Target(const Field& f, Macro& macro) {
 
 // Without a rest position, the macros have put the knob where the file says it is.
 void Reader::Finish() {
+    ThrowLane& lane = p_.lane;  // nothing beyond its end, and nothing at all if nothing is held
+    for (int i = 0; i < kLaneSteps; ++i)
+        if (i >= lane.length || lane.held[i] == 0) lane.held[i] = 0, lane.amount[i] = 0;
+    if (lane.Any() == 0) lane = ThrowLane();
     // A track that does not say is on the pattern of the current scene.
     for (int t = 0; t < kNumTracks; ++t)
         if (!(hasPattern_ >> t & 1)) p_.tracks[t].activePattern = p_.scenes[p_.activeScene].patternIdx[t];
@@ -495,11 +520,23 @@ void Reader::ReadEngine(const std::string& line) {
     for (int i = 0; i < kNumParams; ++i) track.params[i] = DefaultParam(track.engine, t, i);
 }
 
+void Reader::Throws(const std::string& text, uint32_t& held) {
+    for (size_t at = 0; at <= text.size();) {
+        const size_t comma = std::min(text.size(), text.find(',', at));
+        const std::string name = text.substr(at, comma - at);
+        int id = 0;
+        while (id < kNumThrows && name != kThrows[id]) ++id;
+        if (id == kNumThrows) Newer();
+        else held |= 1u << id;
+        at = comma + 1;
+    }
+}
+
 void Reader::ReadLine(const std::string& line) {
     const size_t end = KeyEnd(line);
     const std::string key = line.substr(0, end);
     static constexpr const char* kKeys[] = {"meta", "tempo", "repeat", "key", "song", "scene", "fx",
-                                            "track", "param", "file", "patch", "pattern", "step", "macro"};
+                                            "track", "param", "file", "patch", "pattern", "step", "macro", "lane", "throw"};
     bool known = false;
     for (const char* k : kKeys) known |= key == k;
     if (key.empty()) return;
@@ -527,6 +564,11 @@ void Reader::ReadLine(const std::string& line) {
             if (f.name == "rate") Name(f.value, p_.repeatRate, kRates);
             else if (f.name == "gate") Float(f.value, p_.repeatGate, 0.0f, 1.0f);
             else if (f.name == "velocity") Float(f.value, p_.repeatVelocity, 0.0f, 1.0f);
+            else if (f.name == "order") Name(f.value, p_.arp.order, kArpOrders);
+            else if (f.name == "octaves") Int(f.value, p_.arp.octaves, 1, kMaxArpOctaves, Room);
+            else if (f.name == "hold") Name(f.value, p_.arp.hold, kOffOn);
+            else if (f.name == "strum") Int(f.value, p_.arp.strumMs, 0, kMaxStrumMs, Room);
+            else if (f.name == "strumorder") Name(f.value, p_.arp.strumDown, kStrumOrders);
             else Newer();
         }
     } else if (key == "key") {
@@ -536,6 +578,7 @@ void Reader::ReadLine(const std::string& line) {
             else if (f.name == "scale") Name(f.value, p_.brain.scale, kScales);
             else if (f.name == "chord") Name(f.value, p_.brain.chord, kChords);
             else if (f.name == "follow") Tracks(f.value, p_.brain.followMask);
+            else if (f.name == "brain") Name(f.value, p_.brain.on, kOffOn);
             else Newer();
         }
     } else if (key == "song") {
@@ -558,6 +601,30 @@ void Reader::ReadLine(const std::string& line) {
             else if (f.name == "chain") Name(f.value, scene.inChain, kOffOn);
             else if (f.name == "patterns") Patterns(f.value, scene.patternIdx);
             else Newer();
+        }
+    } else if (key == "lane") {
+        if (!Which(r, {})) return;
+        for (const Field& f : r.fields) {
+            int id = 0;
+            while (id < kThrowPads && !(ThrowNeedsTracks(id) && f.name == kThrows[id])) ++id;
+            if (f.name == "length") Int(f.value, p_.lane.length, 1, kLaneSteps, Room);
+            else if (f.name == "drums") Tracks(f.value, p_.lane.drums);
+            else if (id < kThrowPads) Tracks(f.value, p_.lane.tracks[id]);
+            else Newer();
+        }
+    } else if (key == "throw") {
+        if (!Which(r, {kLaneSteps})) return;
+        const int step = r.which[0] - 1;
+        for (const Field& f : r.fields) {
+            float amount = 0.0f;
+            if (f.name == "amount") {
+                Float(f.value, amount, 0.0f, 1.0f);
+                p_.lane.amount[step] = uint8_t(amount * 255.0f + 0.5f);
+            } else if (f.name == "on") {
+                Throws(f.value, p_.lane.held[step]);
+            } else {
+                Newer();
+            }
         }
     } else if (key == "fx") {
         if (!Which(r, {})) return;
@@ -649,7 +716,7 @@ bool ReadSound(const std::string& line, SoundList& list) {
         sound.patch = track.patch;
         sound.hasPatch = true;
     }
-    for (int i = 0; i < kFxSend; ++i)
+    for (int i = 0; i < kNumParams; ++i)
         sound.params[i] = patch && i < 4 ? Dx7PatchParam(sound.patch, i) : DefaultParam(sound.engine, 0, i);
 
     bool good = true;
@@ -664,9 +731,9 @@ bool ReadSound(const std::string& line, SoundList& list) {
             good &= ParseFloat(f.value, sound.trim, -kMaxTrimDb, kMaxTrimDb);
         } else {
             int slot = 0;
-            while (slot < kFxSend && f.name != SlotName(sound.engine, slot)) ++slot;
+            while (slot < kNumParams && (slot == kFxSend || f.name != SlotName(sound.engine, slot))) ++slot;
             Choice choice;
-            if (slot == kFxSend) list.fromNewer = true;
+            if (slot == kNumParams) list.fromNewer = true;
             else if (!ChoiceOf(sound.engine, slot, choice)) good &= ParseFloat(f.value, sound.params[slot], 0.0f, 1.0f);
             else {
                 // The reader of projects knows how choices are stored.
@@ -750,6 +817,12 @@ std::string WriteProject(const ProjectData& p) {
         line.Add("rate", kRates[int(p.repeatRate)]);
         line.Float("gate", p.repeatGate);
         line.Float("velocity", p.repeatVelocity);
+        const ArpSettings usual;
+        if (p.arp.order != usual.order) line.Add("order", kArpOrders[int(p.arp.order)]);
+        if (p.arp.octaves != usual.octaves) line.Int("octaves", p.arp.octaves);
+        if (p.arp.hold) line.Add("hold", "on");
+        if (p.arp.strumMs != 0) line.Int("strum", p.arp.strumMs);
+        if (p.arp.strumDown) line.Add("strumorder", "down");
     }
     {
         LineWriter line(out, "key");
@@ -757,6 +830,7 @@ std::string WriteProject(const ProjectData& p) {
         line.Add("scale", kScales[int(p.brain.scale)]);
         line.Add("chord", kChords[int(p.brain.chord)]);
         line.Tracks("follow", p.brain.followMask);
+        if (p.brain.on) line.Add("brain", kOffOn[1]);  // left out, an older program can still save the project
     }
     {
         LineWriter line(out, "song");
@@ -774,6 +848,25 @@ std::string WriteProject(const ProjectData& p) {
         line.Int("bars", s.bars);
         line.Add("chain", kOffOn[s.inChain]);
         line.Add("patterns", slots);
+    }
+    if (p.lane.Any() != 0) {
+        const uint32_t any = p.lane.Any();
+        {
+            LineWriter line(out, "lane");
+            line.Int("length", p.lane.length);
+            if (any >> kDrumThrows != 0) line.Tracks("drums", p.lane.drums);
+            for (int id = 0; id < kThrowPads; ++id)
+                if (ThrowNeedsTracks(id) && (any >> id & 1)) line.Tracks(kThrows[id], p.lane.tracks[id]);
+        }
+        for (int i = 0; i < p.lane.length; ++i) {
+            if (p.lane.held[i] == 0) continue;
+            std::string on;
+            for (int id = 0; id < kNumThrows; ++id)
+                if (p.lane.held[i] >> id & 1) on += (on.empty() ? "" : ",") + std::string(kThrows[id]);
+            LineWriter line(out, "throw", {i + 1});
+            line.Lock("amount", p.lane.amount[i]);
+            line.Add("on", on);
+        }
     }
     for (const char* group : {"clouds.", "delay.", "pump."}) {
         LineWriter line(out, "fx");
@@ -807,11 +900,14 @@ std::string WriteProject(const ProjectData& p) {
             line.Float("sendb", track.sendB);
             line.Float("pump", track.pump);
             if (track.trim != 0.0f) line.Float("trim", track.trim);  // so older programs still know everything
+            if (track.sound[0]) line.Text("sound", track.sound);
         }
         {
             LineWriter line(out, "param", {t + 1});
             for (int i = 0; i < kNumParams; ++i) {
                 Choice choice;
+                // So that older programs still know everything in a file that does not use them.
+                if (i >= kEnvAmt && track.params[i] == DefaultParam(track.engine, t, i)) continue;
                 if (ChoiceOf(track.engine, i, choice)) line.Pick(SlotName(track.engine, i), choice, track.params[i]);
                 else line.Float(SlotName(track.engine, i), track.params[i]);
             }
@@ -864,6 +960,34 @@ LoadError ReadSounds(const std::string& text, SoundList& list) {
         return LoadError::BadProject;
     list = std::move(parsed);
     return LoadError::None;
+}
+
+std::string WriteSounds(const SoundList& list) {
+    std::string out = "monad-sounds " + std::to_string(kSoundsVersion) + "\n";
+    for (const Sound& sound : list.sounds) {
+        LineWriter line(out, "sound");
+        line.Add("engine", kEngines[int(sound.engine)]);
+        if (!sound.category.empty()) line.Text("category", sound.category.c_str());
+        line.Text("name", sound.name.c_str());
+        for (int i = 0; i < kNumParams; ++i) {
+            Choice choice;
+            if (i == kFxSend) continue;
+            if (i >= kEnvAmt && sound.params[i] == DefaultParam(sound.engine, 0, i)) continue;
+            if (ChoiceOf(sound.engine, i, choice)) line.Pick(SlotName(sound.engine, i), choice, sound.params[i]);
+            else line.Float(SlotName(sound.engine, i), sound.params[i]);
+        }
+        if (sound.trim != 0.0f) line.Float("trim", sound.trim);
+        if (sound.hasPatch) {
+            std::string hex;
+            for (uint8_t b : sound.patch.bytes) {
+                hex += "0123456789abcdef"[b >> 4];
+                hex += "0123456789abcdef"[b & 15];
+            }
+            line.Add("dx7", hex);
+        }
+        if (!sound.about.empty()) line.Text("about", sound.about.c_str());
+    }
+    return out + "end\n";
 }
 
 LoadError ReadProject(const std::string& text, ProjectData& project) {

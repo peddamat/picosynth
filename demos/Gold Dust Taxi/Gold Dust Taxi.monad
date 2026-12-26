@@ -369,7 +369,7 @@ step 6 3 64 note=80 vel=92 gate=1 cond=1:2 lock.bank=0.0 lock.preset=0.6667
 step 6 4 5 note=64 vel=108 gate=1.5 lock.sendb=0.7 lock.bank=0.0 lock.preset=1.0
 step 6 4 11 note=64 vel=96 gate=1 lock.sendb=0.7 lock.bank=0.0 lock.preset=1.0
 step 6 4 13 note=68 vel=112 gate=2 lock.sendb=0.7 lock.bank=0.0 lock.preset=1.0
-track 7 engine=plaits level=1 pan=0.3 sendb=0.22 pump=0.15
+track 7 engine=plaits level=1 pan=0.3 sendb=0.22 pump=0.15 trim=-8
 param 7 model=string harmonics=0.38 timbre=0.55 morph=0.3 cutoff=0.9 reso=0 decay=0.4 fxsend=0.18
 pattern 7 1 length=12
 step 7 1 1 note=78 vel=88

@@ -4,12 +4,14 @@
 #include <initializer_list>
 
 #include "hal/Mk3Backend.h"
+#include "ui/ArpView.h"
 #include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
+#include "ui/MessageView.h"
 #include "ui/MissingView.h"
 #include "ui/MixView.h"
 #include "ui/MuteView.h"
@@ -18,7 +20,9 @@
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
 #include "ui/SamplerView.h"
+#include "ui/SamplingView.h"
 #include "ui/SeqView.h"
+#include "ui/SettingsView.h"
 #include "ui/ShiftButtons.h"
 #include "ui/ShiftPads.h"
 #include "ui/ShiftView.h"
@@ -111,9 +115,13 @@ uint64_t ScopeKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
 }
 uint64_t FilterKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.muted).Add(s.params[kCutoff]).Add(s.params[kReso]);
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kCutoff]).Add(s.params[kReso])
+        .Add(s.params[kEnvAmt]).Add(s.params[kVel]);
 }
-uint64_t EnvelopeKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kDecay]); }
+uint64_t EnvelopeKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kDecay]).Add(s.params[kEnvAmt])
+        .Add(s.params[kVel]).Add(s.params[kEnvDecay]);
+}
 uint64_t SendKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kFxSend]); }
 
 uint64_t StepGridKey(const UiState& s, int) {
@@ -183,6 +191,7 @@ uint64_t PadVelocityKey(const UiState& s, int) { return Key().Add(s.track).Add(s
 uint64_t PadsKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.padMode).Add(s.octave).Add(s.engine).Add(s.brain.root).Add(s.brain.scale).Add(s.brain.chord);
+    k.Add(s.brain.leading).Add(s.brain.degree).Add(s.brain.cue);
     if (s.padMode == PadMode::Step) k.Add(s.seqPage).Add(theme::PatternOf(s).tracks[s.track].length);
     if (s.padMode == PadMode::Step)
         for (const SeqStep& step : theme::PatternOf(s).tracks[s.track].steps) k.Add(step.active);
@@ -195,6 +204,34 @@ uint64_t TempoKey(const UiState& s, int) {
 uint64_t MasterKey(const UiState& s, int) { return Key().Add(s.track).Add(s.masterVolume); }
 uint64_t FollowKey(const UiState& s, int) { return Key().Add(s.rec).Add(s.follow); }
 uint64_t RatesKey(const UiState& s, int) { return Key().Add(s.track).Add(s.repeatRate); }
+uint64_t LiveKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    Key k;
+    k.Add(r.take).Add(r.start).Add(r.level).Add(r.columns).Add(r.number).Add(r.total);
+    for (int c = 0; c < r.columns; ++c) k.Add(r.live.low[c]).Add(r.live.high[c]);
+    return k;
+}
+uint64_t TakeMetersKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    return Key().Add(r.peak[0]).Add(r.peak[1]);
+}
+uint64_t TakeKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    Key k;
+    k.Add(s.track).Add(r.take).Add(r.slices).Add(r.number).Add(r.frames);
+    if (r.take == SamplingState::Take::Taken || r.take == SamplingState::Take::Saving)
+        for (int c = 0; c < kOverviewColumns; ++c) k.Add(r.taken.low[c]).Add(r.taken.high[c]);
+    return k;
+}
+uint64_t MemoryKey(const UiState& s, int) {
+    const SamplingState& r = sampling::StateOf(s);
+    return Key().Add(r.poolUsed).Add(r.poolLimit).Add(r.room);
+}
+uint64_t ArpOrdersKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.order); }
+uint64_t ArpShapeKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.arp.on && s.noteRepeat).Add(s.arp.order).Add(s.arp.octaves).Add(s.repeatGate);
+}
+uint64_t StrumKey(const UiState& s, int) { return Key().Add(s.track).Add(s.arp.strumMs).Add(s.arp.strumDown); }
 uint64_t PulsesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.noteRepeat).Add(s.repeatRate).Add(s.repeatGate).Add(s.repeatVel);
 }
@@ -248,29 +285,30 @@ uint64_t PoolKey(const UiState& s, int browser) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     return Key().Add(p.poolUsed).Add(p.poolLimit).Add(p.status).Add(p.loadTrack).Add(p.percent).Add(p.message)
-        .Add(browser ? b.selected : p.selectedFile).Add(browser ? b.count[b.type] : p.fileCount);
+        .Add(browser ? b.selected : p.selectedFile).Add(browser ? b.count : p.fileCount);
 }
 
 uint64_t BrowserListKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.type).Add(b.count[b.type] > 0)
-        .Add(b.rowCount).Add(b.selectedRow);
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow);
     if (b.rowCount == 0) k.Add(b.preview).Add(b.message);
-    for (int i = 0; i < b.rowCount; ++i) k.Add(b.rows[i].name).Add(b.rows[i].bytes);
+    for (int i = 0; i < b.rowCount; ++i)
+        k.Add(b.rows[i].name).Add(b.rows[i].bytes).Add(b.rows[i].note).Add(b.rows[i].mark);
     return k;
 }
 uint64_t BrowserDetailsKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.engine).Add(p.name).Add(p.frames).Add(p.font.count).Add(p.patch);
-    k.Add(b.preview).Add(b.message).Add(b.rowCount).Add(b.selectedRow);
-    if (b.selectedRow < b.rowCount) k.Add(b.rows[b.selectedRow].name).Add(b.rows[b.selectedRow].bytes);
+    k.Add(s.track).Add(b.tab).Add(s.engine).Add(p.name).Add(p.frames).Add(p.font.count).Add(p.patch);
+    k.Add(b.preview).Add(b.message).Add(b.rowCount).Add(b.selectedRow).Add(b.count > 0);
+    k.Add(b.name).Add(b.about).Add(b.engine).Add(b.knobs).Add(b.values).Add(b.pending).Add(b.locksWarn);
+    if (b.selectedRow >= 0 && b.selectedRow < b.rowCount) k.Add(b.rows[b.selectedRow].name).Add(b.rows[b.selectedRow].bytes);
+    if (b.tab == BrowserState::Files) k.Add(PoolKey(s, 1)).Add(b.selected).Add(b.count);
     return k;
 }
-
 uint64_t ProjectsKey(const UiState& s, int) {
     const ProjectState& p = sampler::StateOf(s).project;
     Key k;
@@ -422,7 +460,8 @@ uint64_t CopyKey(const UiState& s, int) {
 uint64_t EraseKey(const UiState& s, int) {
     const SeqTrackPattern& pattern = theme::PatternOf(s).tracks[s.track];
     Key k;
-    k.Add(s.view).Add(s.under).Add(s.engine).Add(LockedSlots(pattern));
+    k.Add(s.view).Add(s.under).Add(s.engine);
+    for (int i = 0; i < 8; ++i) k.Add(erase::KnobOf(s, i).name[0] != 0);  // also locks beyond the end of the pattern
     k.Add(s.track).Add(s.bank.activePat[s.track]).Add(s.seqPage).Add(pattern.length).Add(copy::NotesIn(pattern))
         .Add(copy::LocksIn(pattern));
     for (int i = 0; i < kPageSteps; ++i) {
@@ -432,7 +471,28 @@ uint64_t EraseKey(const UiState& s, int) {
     return k;
 }
 
-uint64_t PerformPadKey(const UiState& s, int pad) { return Key().Add(s.throwHeld >> pad & 1); }
+uint64_t GoodbyeKey(const UiState& s, int) { return Key().Add(s.goodbye); }
+
+uint64_t SettingsListKey(const UiState& s, int) {
+    Key k;
+    k.Add(s.track).Add(s.device.page);
+    for (int i = 0; i < int(DevicePage::Count); ++i) {
+        char text[48] = {};
+        settings::Summary(s, DevicePage(i), text, sizeof text);
+        for (const char* c = text; *c; ++c) k.Add(*c);
+        k.Add(i);
+    }
+    return k;
+}
+uint64_t SettingsCardKey(const UiState& s, int card) {
+    const settings::Card c = settings::CardOf(s, card);
+    return Key().Add(s.track).Add(s.device.page).Add(c.heading).Add(c.text).Add(c.detail).Add(c.bar).Add(c.small);
+}
+
+uint64_t PerformPadKey(const UiState& s, int pad) {
+    const int id = s.throwPage * kThrowPads + pad;
+    return Key().Add(s.throwPage).Add(s.throwHeld >> id & 1).Add(theme::PatternOf(s).lane.Any() >> id & 1);
+}
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
 uint64_t ShiftButtonsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftButtons(s)); }
@@ -492,6 +552,18 @@ const Page& PageFor(const UiState& state, int screen) {
                                                             {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
                                                             {transport::kStrip, transport::DrawStrip, StripKey, 0}}),
     };
+    static const Page arpPages[2] = {
+        MakePage<arp::TitleOf, arp::KnobOf>(0, {{arp::kOrders, arp::DrawOrders, ArpOrdersKey, 0},
+                                                {arp::kShape, arp::DrawShape, ArpShapeKey, 0}}),
+        MakePage<arp::TitleOf, arp::KnobOf>(1, {{transport::kRates, transport::DrawRates, RatesKey, 0},
+                                                {arp::kStrum, arp::DrawStrum, StrumKey, 0}}),
+    };
+    static const Page samplingPages[2] = {
+        MakePage<sampling::TitleOf, sampling::KnobOf>(0, {{sampling::kLive, sampling::DrawLive, LiveKey, 0},
+                                                          {sampling::kMeters, sampling::DrawMeters, TakeMetersKey, 0}}),
+        MakePage<sampling::TitleOf, sampling::KnobOf>(1, {{sampling::kTake, sampling::DrawTake, TakeKey, 0},
+                                                          {sampling::kMemory, sampling::DrawMemory, MemoryKey, 0}}),
+    };
     static const Page patternPages[2] = {
         MakePage<pat::TitleOf, pat::KnobOf>(0, {{pat::kPatterns, pat::DrawPatterns, PatternsKey, 0}}),
         MakePage<pat::TitleOf, pat::KnobOf>(1, {{pat::kScenes, pat::DrawScenes, ScenesKey, 0},
@@ -499,8 +571,7 @@ const Page& PageFor(const UiState& state, int screen) {
     };
     static const Page browserPages[2] = {
         MakePage<browser::TitleOf, browser::KnobOf>(0, {{browser::kList, browser::DrawList, BrowserListKey, 0}}),
-        MakePage<browser::TitleOf, browser::KnobOf>(1, {{browser::kDetails, browser::DrawDetails, BrowserDetailsKey, 0},
-                                                        {sampler::kPool, sampler::DrawPool, PoolKey, 1}}),
+        MakePage<browser::TitleOf, browser::KnobOf>(1, {{browser::kDetails, browser::DrawDetails, BrowserDetailsKey, 0}}),
     };
     static const Page filePages[2] = {
         MakePage<file::TitleOf, file::KnobOf>(0, {{file::kList, file::DrawList, ProjectsKey, 0}}),
@@ -586,13 +657,30 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<shift::TitleOf, BelowKnob>(0, {{shift::kList, shift::DrawButtons, ShiftButtonsKey, 0}}),
         MakePage<shift::TitleOf, BelowKnob>(1, {{shift::kList, shift::DrawPads, ShiftPadsKey, 0}}),
     };
+    static const Page settingsPages[2] = {
+        MakePage<settings::TitleOf, settings::KnobOf>(0, {{settings::kList, settings::DrawList, SettingsListKey, 0}}),
+        MakePage<settings::TitleOf, settings::KnobOf>(1, {{settings::CardRect(0), settings::DrawCard, SettingsCardKey, 0},
+                                                          {settings::CardRect(1), settings::DrawCard, SettingsCardKey, 1},
+                                                          {settings::CardRect(2), settings::DrawCard, SettingsCardKey, 2},
+                                                          {settings::CardRect(3), settings::DrawCard, SettingsCardKey, 3}}),
+    };
+    static const Page messagePages[2] = {
+        {{{kFullScreen, message::Draw, FixedKey, 0}}, 1},
+        {{{kFullScreen, message::Draw, FixedKey, 1}}, 1},
+    };
+    static const Page goodbyePages[2] = {
+        {{{kFullScreen, message::DrawGoodbye, GoodbyeKey, 0}}, 1},
+        {{{kFullScreen, message::DrawGoodbye, FixedKey, 1}}, 1},
+    };
     static const Page performPage = [] {
         Page page = MakePage<perform::TitleOf, NoKnob>(1, {{perform::kAmount, perform::DrawAmount, PerformAmountKey, 0}});
-        for (int i = 0; i < kNumThrows; ++i)
+        for (int i = 0; i < kThrowPads; ++i)
             page.widgets[page.count++] = {perform::PadRect(i), perform::DrawPad, PerformPadKey, i};
         return page;
     }();
 
+    if (state.overlay == Overlay::NoCard) return messagePages[screen];
+    if (state.overlay == Overlay::Goodbye) return goodbyePages[screen];
     // While a button is held, its page is over everything.
     if (state.overlay == Overlay::Copy) return copyPages[screen];
     if (state.overlay == Overlay::Erase) return erasePages[screen];
@@ -605,6 +693,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Transport: return transportPages[screen];
         case Overlay::Pattern: return patternPages[screen];
         case Overlay::Browser: return browserPages[screen];
+        case Overlay::Export:
         case Overlay::File: return filePages[screen];
         case Overlay::Macro: return macroPages[screen];
         case Overlay::Step: return stepPages[screen];
@@ -618,6 +707,11 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Snapshot: return snapshotPages[screen];
         case Overlay::Automation: return automationPages[screen];
         case Overlay::Missing: return missingPages[screen];
+        case Overlay::Settings: return settingsPages[screen];
+        case Overlay::NoCard:
+        case Overlay::Goodbye: break;  // above
+        case Overlay::Arpeggio: return arpPages[screen];
+        case Overlay::Sampling: return samplingPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -632,6 +726,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Transport: return transport::KnobOf;
         case Overlay::Pattern: return pat::KnobOf;
         case Overlay::Browser: return browser::KnobOf;
+        case Overlay::Export:
         case Overlay::File: return file::KnobOf;
         case Overlay::Macro: return macro::KnobOf;
         case Overlay::Step: return step::KnobOf;
@@ -645,6 +740,11 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Snapshot: return snapshot::KnobOf;
         case Overlay::Automation: return automation::KnobOf;
         case Overlay::Missing: return missing::KnobOf;
+        case Overlay::Settings: return settings::KnobOf;
+        case Overlay::NoCard:
+        case Overlay::Goodbye: return NoKnob;
+        case Overlay::Arpeggio: return arp::KnobOf;
+        case Overlay::Sampling: return sampling::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

@@ -25,7 +25,27 @@ struct BrainState {
     uint8_t root = 0;
     ScaleId scale = ScaleId::Minor;
     ChordType chord = ChordType::Seventh;
-    uint8_t followMask = 0xFF;
+    uint8_t followMask = 0xFF;  // the tracks that follow while it is on. Drums never do, see FollowsKey
+    bool on = false;            // off, no pattern plays other notes than it has
+    bool leading = false;       // on the pad mode page the pads choose the chord. Not saved, like the next two
+    uint8_t degree = 0;         // the chord of the scale that leads now, 0 = the one on the root
+    int8_t cue = -1;            // the one that waits for its bar
+
+    bool operator==(const BrainState& o) const {
+        return root == o.root && scale == o.scale && chord == o.chord && followMask == o.followMask && on == o.on &&
+               leading == o.leading && degree == o.degree && cue == o.cue;
+    }
+    bool operator!=(const BrainState& o) const { return !(*this == o); }
+};
+
+// What the following tracks are played in. degree moves their notes to another chord of the scale.
+struct BrainKey {
+    uint8_t root = 0;
+    ScaleId scale = ScaleId::Minor;
+    uint8_t degree = 0;
+
+    bool operator==(const BrainKey& o) const { return root == o.root && scale == o.scale && degree == o.degree; }
+    bool operator!=(const BrainKey& o) const { return !(*this == o); }
 };
 
 const char* PadModeName(PadMode m);
@@ -40,6 +60,10 @@ int PadChordNotes(int pad0to15, int octave, uint8_t root, ScaleId scale, ChordTy
 // What a pad plays, up to 4 notes. In PadMode::Step it plays none.
 int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4]);
 uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale);
+int ScaleSize(ScaleId scale);
+// Puts a note into the key and moves it by scale steps: up for the lower half of the degrees, down for the others, so
+// that a line stays where it was played. Audio thread.
+uint8_t FollowNote(uint8_t note, const BrainKey& key);
 void FormatPadLabel(PadMode mode, int pad0to15, int octave, EngineId engine, const BrainState& brain, char* out,
                     size_t size, int page = 0);  // the page counts for the steps only
 

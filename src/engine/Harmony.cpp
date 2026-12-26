@@ -210,6 +210,25 @@ uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale) {
     return uint8_t(clamped);
 }
 
+int ScaleSize(ScaleId scale) { return kScales[ScaleIndex(scale)].count; }
+
+uint8_t FollowNote(uint8_t note, const BrainKey& key) {
+    const int in = QuantizeToScale(note, key.root, key.scale), root = key.root % 12;
+    const ScaleTable& scale = kScales[ScaleIndex(key.scale)];
+    int move = key.degree % scale.count;
+    if (move == 0) return uint8_t(in);
+    if (move > scale.count / 2) move -= scale.count;
+    // Counted from two octaves below the lowest root, so that nothing is negative after the move either.
+    const int above = in + 24 - root;
+    int step = 0;
+    while (step + 1 < scale.count && scale.intervals[step + 1] <= above % 12) ++step;
+    step += above / 12 * scale.count + move;
+    int out = step / scale.count * 12 + scale.intervals[step % scale.count] - 24 + root;
+    while (out < 0) out += 12;
+    while (out > 127) out -= 12;
+    return uint8_t(out);
+}
+
 int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4]) {
     switch (mode) {
         case PadMode::Pad: outNotes[0] = uint8_t(ClampInt((octave + 1) * 12 + pad0to15, 0, 127)); return 1;
@@ -284,7 +303,7 @@ float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int o
         case 4:
             return Clamp01(float(octave) / 7.0f);
         case 5:
-            return brain.followMask != 0 ? 1.0f : 0.0f;
+            return brain.on ? 1.0f : 0.0f;
         case 6: {
             const int t = ClampInt(track, 0, kNumTracks - 1);
             return ((brain.followMask >> t) & 1u) != 0 ? 1.0f : 0.0f;
@@ -324,7 +343,7 @@ void FormatPadOverlayParam(int slot, const BrainState& brain, int track, int oct
             std::snprintf(text, size, "OCT %d", octave);
             return;
         case 5:
-            std::snprintf(text, size, "%s", brain.followMask != 0 ? "ON" : "OFF");
+            std::snprintf(text, size, "%s", brain.on ? "ON" : "OFF");
             return;
         case 6: {
             const int t = ClampInt(track, 0, kNumTracks - 1);

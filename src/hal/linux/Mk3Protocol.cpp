@@ -28,8 +28,8 @@ constexpr Button kNoButton = Button(255);
 constexpr Button kButtonLights[63] = {
     kNoButton,
     // CHANNEL, PLUG-IN, ARRANGER, MIXER, BROWSER, SAMPLING, < >, FILE, SETTINGS, AUTO, MACRO
-    Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::ViewSampler,
-    Button::PagePrev, Button::PageNext, Button::File, kNoButton, Button::Auto, Button::Macro,
+    Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::Sampling,
+    Button::PagePrev, Button::PageNext, Button::File, Button::Settings, Button::Auto, Button::Macro,
     // above the screens
     Button::ViewSound, Button::ViewSeq, Button::ViewSampler, Button::ViewMix, Button::Action1,
     Button(int(Button::Action1) + 1), Button(int(Button::Action1) + 2), Button::Action4,
@@ -90,6 +90,19 @@ void FlushRawPairs(const std::vector<uint32_t>& pairs, size_t start, size_t end,
 }
 
 }  // namespace
+
+int Mk3Backlight(const uint8_t* report, size_t size) {
+    constexpr uint8_t kHead[5] = {0xF8, 0xE0, 0x01, 0x10, 0x01};
+    if (size <= kBacklightByte || std::memcmp(report, kHead, sizeof kHead) != 0) return -1;
+    return report[kBacklightByte] <= 100 ? report[kBacklightByte] : -1;
+}
+
+bool SetMk3Backlight(uint8_t* report, size_t size, int percent) {
+    if (Mk3Backlight(report, size) < 0 || percent < 0 || percent > 100) return false;
+    report[0] = 0xF9;
+    report[kBacklightByte] = uint8_t(percent);
+    return true;
+}
 
 void Mk3HidDecoder::Reset() {
     hasBaseline_ = false;
@@ -200,10 +213,11 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((f5 & 0x10u) != 0) PushButton(Button::Solo, out, 0.0f);
     if ((r8 & 0x01u) != 0) PushButton(Button::ViewSound, out);    // CHANNEL
     if ((r7 & 0x10u) != 0) PushButton(Button::ViewMix, out);      // MIXER
-    if ((r7 & 0x08u) != 0) PushButton(Button::ViewSampler, out);  // SAMPLING
+    if ((r7 & 0x08u) != 0) PushButton(Button::Sampling, out);
     if ((r8 & 0x02u) != 0) PushButton(Button::ViewSeq, out);      // ARRANGER
     if ((r8 & 0x04u) != 0) PushButton(Button::Browser, out);
     if ((r8 & 0x10u) != 0) PushButton(Button::File, out);
+    if ((r7 & 0x02u) != 0) PushButton(Button::Settings, out);
     if ((r8 & 0x20u) != 0) PushButton(Button::Auto, out);
     if ((r7 & 0x01u) != 0) PushButton(Button::Macro, out);
 

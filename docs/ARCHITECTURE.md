@@ -56,7 +56,9 @@ Everything except `src/hal/desktop` and `src/hal/linux` is portable C++17 and go
 | Input | `App::InputLoop` | Every control, at the latest every 20 ms | Default |
 | UI | `App::UiLoop` | 33 ms per frame | Default |
 | Loader | `SampleLoader::Loop` | Looks for requests every 20 ms | Nice 10, set in `main.cpp` |
+| MIDI | `MidiPort::Run` | Every message | `SCHED_FIFO` 80 |
 | Web server | `WebMk3` only | `poll` on its sockets | Default, 256 KB stack |
+| Web files | `WebFiles::Run`, with `WebMk3` only | One request after the other | Nice 10 |
 | Main | `main` | Waits for a signal. In the simulator it runs SDL | Default |
 
 The roles are strict:
@@ -67,7 +69,8 @@ The roles are strict:
 - **The audio thread owns the sound.** Nothing else touches a running engine, filter or effect.
 - **The UI thread only reads.** It copies what it needs into a `UiState`, draws it and sends the pixels.
 - **The loader thread does all file access**, so a slow card never holds up the controls, screens or sound.
-  The one exception is `App::LoadFile`, for the `--wav` option before `App::Start`.
+  The exceptions are `App::LoadFile`, for the `--wav` option before `App::Start`, and `WebFiles`, which only shares the
+  folders with it: both write under another name first, so neither sees half a file of the other.
 
 > The input and UI threads both have the default priority and stack size, and the device program does not call
 > `mlockall`. [DECISIONS.md](DECISIONS.md) plans more than that. Only `boardtest` locks its memory so far.
@@ -79,14 +82,18 @@ Threads talk only through the types below. There is no mutex between any of thes
 | From → to | Channel | Carries |
 |---|---|---|
 | Input → audio | `SpscRing<AudioEvent, 1024>` | Notes, knobs, mutes, engine swaps, effects |
-| Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat |
+| MIDI → audio | `SpscRing<AudioEvent, 256>` | Notes and pitch wheel from a computer |
+| Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat, recorded pad effects |
 | Input → audio | `Snapshot<PatternSwitch>` | Patterns that take over at a later step |
 | Audio → input | `SpscRing<RetireEvent, 32>` | An old engine is no longer in use and may be destroyed |
 | Audio → input | Atomics `SeqStep`, `SeqPosition`, `SwitchedId` | Where the sequencer is |
 | Audio → UI | `Snapshot<AudioSnapshot>` | Scope, meters, playhead |
 | Input → UI | Atomics in `App::Model` | Knobs, view, track, modes |
 | Input → UI | `Snapshot`s `uiPattern_`, `uiBrain_`, `uiBank_`, `uiMacros_`, `uiSampler_` | Larger state |
+| Input ↔ whoever records | Atomics in `Recorder` | Start, stop, and how far the take is. The memory of the take belongs to one side at a time |
 | Input → loader | Ring of requests, 16 | List, load, save, bundle |
+| Input → main | Atomics: `WantedPeriods`, `WantedBacklight`, `DeviceShown` | What the `SETTINGS` page wants from the sound card and the MK3 |
+| Main → UI | `Snapshot<DeviceStatus>` | How the device is doing, for the `SETTINGS` page |
 | Loader → input | Rings of results, `Snapshot<FileList>` | Loaded files, errors, file lists |
 
 ### SpscRing: every item arrives
@@ -153,12 +160,16 @@ Three more flows are described where they belong:
 
 | Function | Work |
 |---|---|
+| `ServiceStrum` | Plays the notes of a strummed chord that are still to come. While there are some, the loop waits 1 ms, not 20 |
 | `ServicePerform` | Turns a long press of `PERFORM` into the pad effects page |
+| `ServiceThrowLane` | Records the pad effects that are held |
 | `ServicePatternQueue` | Plans pattern and scene changes, and follows the song chain |
+| `ServiceBrain` | Plans the key that tracks follow, and which tracks do |
 | `ServiceAutomation` | Writes moving knobs into the step that is playing |
 | `ServicePage` | Lets the shown 16 steps follow the playhead |
 | `ServiceEngineSwaps` | Destroys retired engines, starts swaps that were waiting |
 | `ServiceLoader` | Sends load requests, takes results, previews, file lists |
+| `ServiceSampling` | Follows the take, opens and closes the line input, takes saved files |
 | `ServiceProjects` | Takes loaded and saved projects |
 
 Automation comes after the pattern queue, because the step belongs to the pattern that starts with it.
@@ -190,7 +201,8 @@ mainly files, projects, SoundFont voices and the web controller's buffers, and n
 `src/hal/linux/main.cpp` starts in this order:
 
 1. Read the options, install signal handlers, set the CPU governor to `performance`.
-2. Open the controller. `--auto` takes the MK3 if one is connected, otherwise the web controller on port 8080.
+2. Open the controller. `--auto` takes the MK3 if one is connected, otherwise the web controller on port 8080. `--mk3`
+   waits until there is one (`Mk3Usb::TryOpen`, `Mk3Watch`).
 3. Create the `App`, set its folders and the loader's priority. Load `--wav` files.
 4. Start audio. If ALSA fails, `LinuxNullAudioBackend` keeps the clock running without sound.
 5. `App::Start`: the loader, then the input and UI threads.
@@ -205,6 +217,9 @@ is gone (`AudioFallback`): until the same card is back, the song goes on with `L
 It stops in the opposite order: `App::Stop` joins the input and UI threads and then the loader, which still
 writes a project that was waiting to be saved. Then audio stops, then the controller. `SIGINT` and `SIGTERM` both
 do this. The simulator does the same when its window closes.
+
+`SHUT DOWN` in the settings does the same, and then writes out the card, unmounts it and draws the last page
+(`App::SayGoodbye`). The exit status is 3, which asks the start script to switch the board off.
 
 **Always stop the device program this way when an MK3 is connected.** A process that is killed during a screen
 transfer leaves the MK3's screens locked until a power cycle.

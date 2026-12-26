@@ -57,7 +57,11 @@ void LightHeld(const PanelState& s, Held held, PanelLights& l) {
             for (int k = 0; k < kActionKeys && s.holding == Overlay::Copy; ++k)
                 l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Bright);
             break;
-        case Held::Perform: light(Button::StripPerform); break;
+        case Held::Perform:
+            light(Button::StripPerform);
+            light(Button::PagePrev, s.throwPage > 0);
+            light(Button::PageNext, s.throwPage + 1 < kThrowPages);
+            break;
         case Held::Shift:
             light(Button::Shift);
             // The Shift page lists the same table. The 4D push has no light.
@@ -83,8 +87,9 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     for (int v = 0; v < 4; ++v)
         light(Button(int(Button::ViewSound) + v), (s.overlay == Overlay::None || heldPage) && s.view == v);
     light(Button::Browser, s.overlay == Overlay::Browser);
-    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Versions ||
+    light(Button::File, s.overlay == Overlay::File || s.overlay == Overlay::Export || s.overlay == Overlay::Versions ||
                             s.overlay == Overlay::Name || s.overlay == Overlay::Missing);
+    light(Button::Settings, s.overlay == Overlay::Settings);
     light(Button::Macro, s.overlay == Overlay::Macro || (s.macroAssign && s.beat));
     if (s.macroAssign && !s.beat) l[Button::Macro] = {};  // waits for a knob
     light(Button::Pattern, s.overlay == Overlay::Pattern);
@@ -97,6 +102,14 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Restart);
     light(Button::Stop);
     light(Button::Rec, s.rec, Light::kRed);
+    // SAMPLING records while other pages are open too. On its own page REC is about the take.
+    const bool taping = s.take == SamplingState::Take::Recording, waits = s.take == SamplingState::Take::Waiting;
+    light(Button::Sampling, s.overlay == Overlay::Sampling || taping || waits, taping || waits ? Light::kRed : Light::kWhite);
+    if (waits && !s.beat) l[Button::Sampling] = {};
+    if (s.overlay == Overlay::Sampling) {
+        light(Button::Rec, taping || waits, Light::kRed);
+        if (!s.canRecord || (waits && !s.beat)) l[Button::Rec] = {};
+    }
     light(Button::Auto, s.automation, Light::kRed);
     light(Button::Erase);
     light(Button::Tap, s.tapped);
@@ -108,7 +121,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Duplicate);
     light(Button::Select, s.songChain);
     light(Button::Shift);
-    light(Button::Engine);
+    light(Button::Engine, s.overlay == Overlay::Browser);
     light(Button::Mute, (s.mutedTracks & track) != 0);
     light(Button::Solo, (s.soloTracks & track) != 0);
     // A change that waits for the bar, after the button was let go.
@@ -134,8 +147,9 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     if (s.listOpen ? s.listUp : s.octave < 7) light(Button::OctaveUp);
     if (s.listOpen ? s.listDown : s.octave > 0) light(Button::OctaveDown);
     const bool pages = ArrowsTurnPages(s);
-    if (pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
-    if (pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7) light(Button::PageNext);
+    if (s.perform ? s.throwPage > 0 : pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
+    if (s.perform ? s.throwPage + 1 < kThrowPages : pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7)
+        light(Button::PageNext);
 }
 
 // A track that cannot be heard is off, although its button still selects it. One whose file is missing blinks until
@@ -170,12 +184,16 @@ Light SlotPad(const PanelState& s, int pad) {
     return {track, ((scenes ? s.filledScenes : s.filledPats) >> pad & 1) != 0 ? Light::Bright : Light::Dim};
 }
 
+int PlayedStep(const PanelState& s, int length) {
+    return (int(s.seqStep % uint32_t(length)) + s.seqShift + 2 * kSeqSteps * length) % length;
+}
+
 // An empty step is off, although a hit sets it. Otherwise the pattern would not stand out.
 Light StepPad(const PanelState& s, int pad) {
     const uint8_t track = uint8_t(s.track);
     const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
     if ((s.padsHeld >> pad & 1) != 0) return {Light::kWhite, Light::Bright};
-    if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
+    if (s.playing && step == PlayedStep(s, length)) return {Light::kWhite, Light::Bright};
     if (step < length && (s.seqActiveMask >> pad & 1) != 0) return {track, Light::Bright};
     return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
 }
@@ -185,7 +203,7 @@ Light AutomationPad(const PanelState& s, int pad) {
     const uint8_t track = uint8_t(s.track);
     const int step = s.seqPage * kPageSteps + pad, length = std::max(1, int(s.seqLength));
     if ((s.padsHeld >> pad & 1) != 0) return {Light::kWhite, Light::Bright};
-    if (s.playing && step == int(s.seqStep % uint32_t(length))) return {Light::kWhite, Light::Bright};
+    if (s.playing && step == PlayedStep(s, length)) return {Light::kWhite, Light::Bright};
     if ((s.autoMask >> pad & 1) != 0) return {track, Light::Bright};
     return {track, step == s.seqSelectedStep ? Light::Dim : Light::Off};
 }
@@ -199,8 +217,11 @@ Light Pad(const PanelState& s, Held held, int pad) {
         if ((s.waitingTracks >> pad & 1) != 0) return {uint8_t(pad), s.beat ? Light::Bright : Light::Off};
         return {uint8_t(pad), on ? Light::Bright : Light::Dim};
     }
+    if (s.perform && held == Held::Erase)
+        return (s.throwLane >> (s.throwPage * kThrowPads + pad) & 1) != 0 ? Light{Light::kRed, Light::Bright} : Light{};
     if (s.perform)
-        return (s.throwHeld >> pad & 1) != 0 ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
+        return (s.throwHeld >> (s.throwPage * kThrowPads + pad) & 1) != 0 ? Light{Light::kWhite, Light::Bright}
+                                                                          : Light{track, Light::Dim};
     if (s.overlay == Overlay::Name) {  // the pads are letters here, and nothing else
         if (held == Held::Shift || held == Held::Erase || held == Held::Duplicate) return {};
         return {track, pad == s.namePad ? Light::Bright : Light::Dim};
@@ -217,6 +238,11 @@ Light Pad(const PanelState& s, Held held, int pad) {
     const bool chooses = slots && pad < (OnSceneScreen(s) ? kNumScenes : kPatternSlots);
     if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
     if (chooses) return SlotPad(s, pad);
+    if (s.overlay == Overlay::Pad && s.brain.leading) {  // the chords of the scale
+        if (pad >= ScaleSize(s.brain.scale)) return {};
+        if (pad == s.brain.cue) return {track, s.beat ? Light::Bright : Light::Off};
+        return pad == s.brain.degree ? Light{Light::kWhite, Light::Bright} : Light{track, Light::Dim};
+    }
     if (s.overlay == Overlay::Automation) return AutomationPad(s, pad);
     if (step) return slots ? Light{} : StepPad(s, pad);
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
@@ -263,6 +289,11 @@ void LightStrip(const PanelState& s, Held held, PanelLights& l) {
 
 PanelLights LightsFor(const PanelState& s) {
     PanelLights l;
+    if (s.overlay == Overlay::NoCard) {  // nothing else works
+        l[Button::Play] = {Light::kWhite, Light::Bright};
+        return l;
+    }
+    if (s.overlay == Overlay::Goodbye) return l;
     const Held held = HeldButton(s);
     if (held == Held::Nothing)
         LightButtons(s, l);

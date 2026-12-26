@@ -13,6 +13,8 @@ Some modules import instruments from another one, so do not rename or delete one
 To hear them without the program: `demo_test FOLDER` renders every song as a WAV file. Without a folder, as in CI, it
 reads and loads all of them but only plays the three first ones.
 
+The image has them all and copies each one to the card once (`DemoCopy.cpp`). A deleted demo stays deleted.
+
 ## The songs
 
 | Song | Style | BPM | Key |
@@ -54,7 +56,7 @@ by itself: to stay in one place, switch `SONG` off.
 | Ninety-Cent Strut | `KEYBOARD` on track 7 to solo. `STEP` on track 3 edits the drums. Smart Strip `MOD` on track 4 as a wah. `TAP` |
 | Zinc Roof Relay | `KEYBOARD` on track 5, Smart Strip `PITCH`. Turn up `SEND B` on the chords. Transpose the bass with `SHIFT` + pads 13-16 |
 | Slow Lanterns | `SCENE` + pads, with `CHANGE AT` off. `PATTERN` on tracks 4 and 5, which have odd lengths. `STORE NOW`, then save |
-| Veranda Season | Change scenes at the half bar. `COPY` and `MOVE TO` on the Song page. Load another SoundFont in `BROWSER`. `SHIFT` + `BUNDLE` |
+| Veranda Season | Change scenes at the half bar. `COPY` and `MOVE TO` on the Song page. Load another SoundFont in `BROWSER`. `BUNDLE` (under `SHIFT` + `EXPORT`) |
 | Mango Pulse | Jump between build and chorus at the quarter note. Load DX7 `.syx` voices in `BROWSER`. `DUPLICATE` + pad on `PATTERN` |
 | Masquerade of Moths | Scenes 7 and 8 are not in the chain. Turn `BANK` on track 6. `LOCK`, change knobs, `LOCK` again |
 | Velvet Turnstile | Scene 8 is not in the chain. `BANK` on track 4. Another `ENGINE` on track 3. Another WAV on track 2 keeps the rhythm |
@@ -69,7 +71,7 @@ delay, `Pump`, macros, a DX7 voice, mono loading, trim and a scene outside the c
 Not in any song:
 
 - **Clouds `FREEZE` on.** It is one of the pad effects.
-- **`follow=`** is stored, but has no effect on the sound yet.
+- **`BRAIN`.** `follow=` is stored in most of them, but only counts once `BRAIN` is on. Good for trying `LEAD`.
 - **Factory sounds.** They cannot be chosen in the program yet (task 10b).
 
 ## Found while writing them

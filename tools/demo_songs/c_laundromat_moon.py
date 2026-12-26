@@ -566,7 +566,7 @@ def song():
                           (33, 57, 92, 24, *held)), 64)
 
     # 6: a plucked string. The first pattern has 24 steps, so it meets the chords in another place each time.
-    s.track(6, "plaits", dict(level=0.9, pan=0.3, sendb=0.26, trim=8),
+    s.track(6, "plaits", dict(level=0.9, pan=0.3, sendb=0.26),
             dict(model="string", harmonics=0.25, timbre=0.42, morph=0.42, cutoff=0.8, reso=0, decay=0.6, fxsend=0.2))
     s.pattern(6, 1, steps((3, "C4", 84, 2), (6, "F4", 90, 2), (8, "Eb4", 80, 2), (11, "C4", 86, 2),
                           (14, "Bb3", 78, 2, "prob=80"), (16, "C4", 84, 3),

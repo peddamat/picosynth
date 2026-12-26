@@ -15,7 +15,7 @@ namespace {
 constexpr const char* kEngineKeys[] = {"daisy", "plaits", "drum", "dx7", "sampler", "soundfont"};
 constexpr int kNumEngineKeys = int(sizeof kEngineKeys / sizeof kEngineKeys[0]);
 constexpr int kV1Steps = 16;
-static_assert(kNumEngineKeys <= kNumEngines && kNumParams == 8 && kNumProjectFx == 16 && kNumTracks == 8,
+static_assert(kNumEngineKeys <= kNumEngines && kFxSend == 7 && kNumProjectFx == 16 && kNumTracks == 8,
               "version 1 files hold exactly this many values");
 
 // Takes one line apart. After the first bad value every call fails.
@@ -102,7 +102,7 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
         if (found < 0) return f.Fail();
         track.engine = EngineId(found);
         track.activePattern = uint8_t(f.Index(kPatternSlots));
-        for (float& v : track.params) f.Float(v, 0.0f, 1.0f);
+        for (int i = 0; i <= kFxSend; ++i) f.Float(track.params[i], 0.0f, 1.0f);  // the knobs of then
     } else if (key == "mix") {
         ProjectTrack& track = p.tracks[f.Index(kNumTracks)];
         f.Float(track.level, 0.0f, 1.0f);
@@ -145,7 +145,7 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
         f.Int(s.condB, 1, 4);
         f.Int(s.ratchet, 1, 4);
         StepLock lock;
-        f.Int(lock.slot, -1, kNumParams - 1);
+        f.Int(lock.slot, -1, kFxSend);
         f.Int(lock.value, 0, 255);
         ClearLocks(s);
         if (s.active && lock.slot >= 0) s.locks[0] = lock;
@@ -158,7 +158,8 @@ void ReadLine(const std::string& key, Fields& f, ProjectData& p, bool& unknown) 
         f.Int(count, 1, kStepLocks);
         for (int i = 0; i < count && f.Ok(); ++i) {
             StepLock lock;
-            f.Int(lock.slot, 0, kNumLockSlots - 1);
+            f.Int(lock.slot, 0, kFxSend + 3);
+            if (lock.slot > kFxSend) lock.slot = int8_t(lock.slot - kFxSend - 1 + kLockLevel);  // LEVEL, PAN, SEND B
             f.Int(lock.value, 0, 255);
             if (!f.Ok() || FindLock(s, lock.slot)) return f.Fail();
             s.locks[i] = lock;

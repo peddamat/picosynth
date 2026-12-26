@@ -20,6 +20,7 @@
 
 #include "core/Config.h"
 #include "engine/AudioCore.h"
+#include "hal/linux/GadgetPace.h"
 
 namespace monad {
 
@@ -134,6 +135,10 @@ bool AlsaBackend::Present() const {
     return cardOverride_ >= 0 ? !CardName(cardOverride_).empty() : !cardName_.empty() && FindCard(cardName_) >= 0;
 }
 
+std::string AlsaBackend::CardId() const {
+    return pcm_ ? ReadSmallText("/proc/asound/card" + std::to_string(card_) + "/id") : std::string();
+}
+
 bool AlsaBackend::Start(Callback callback, void* user) {
     Stop();
     error_.clear();
@@ -159,12 +164,15 @@ bool AlsaBackend::Start(Callback callback, void* user) {
     const unsigned maxPeriods = pcm_params_get_max(limits, PCM_PARAM_PERIODS);
     pcm_params_free(limits);
 
-    const unsigned firstPeriod = periodsWanted_ ? periodsWanted_ : std::max(2u, minPeriods);
-    const unsigned lastPeriod = periodsWanted_ ? periodsWanted_ : minPeriods > 4u ? minPeriods : std::min(4u, maxPeriods);
+    const unsigned firstPeriod = std::max(2u, minPeriods);
+    const unsigned lastPeriod = minPeriods > 4u ? minPeriods : std::min(4u, maxPeriods);
+    std::vector<unsigned> lengths;
+    if (periodsWanted_) lengths.push_back(periodsWanted_);
+    for (unsigned periods = firstPeriod; periods <= lastPeriod; ++periods) lengths.push_back(periods);
 
     FormatSpec openedFormat{};
     std::string lastError = "no matching stream parameters";
-    for (unsigned periods = firstPeriod; periods <= lastPeriod; ++periods) {
+    for (const unsigned periods : lengths) {
         for (unsigned rate : {48000u, 44100u, 96000u}) {
             if (rate < minRate || rate > maxRate) continue;
             for (unsigned channels : {2u, 4u, minChannels}) {
@@ -201,6 +209,7 @@ bool AlsaBackend::Start(Callback callback, void* user) {
         return false;
     }
 
+    card_ = card;
     const pcm_config* real = pcm_get_config(pcm_);
     channels_ = real ? real->channels : 2u;
     rate_ = real ? real->rate : 48000u;
@@ -277,6 +286,24 @@ void AlsaBackend::Run() {
 
     float mix[kAudioFrames * 2] = {};
     std::vector<uint8_t> out(kAudioFrames * size_t(channels_) * size_t(formatBytes_));
+    // Linux calls our own USB gadget so. A card that is plugged into us always takes the sound.
+    const bool toComputer = CardId().find("UAC2") != std::string::npos;
+    GadgetPace pace(1000000000LL * int(kAudioFrames) / rate_, periods_);
+    const auto roomForBlock = [&] {
+        return pace.RoomForBlock(
+            [this](int ms) { return pcm_wait(pcm_, ms) != 0; },  // errors are for the write below
+            [] {
+                timespec ts{};
+                clock_gettime(CLOCK_MONOTONIC, &ts);
+                return int64_t(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+            },
+            [](int64_t ns) {
+                timespec ts{};
+                ts.tv_sec = time_t(ns / 1000000000LL);
+                ts.tv_nsec = long(ns % 1000000000LL);
+                clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
+            });
+    };
 
     while (running_.load(std::memory_order_acquire)) {
         callback_(user_, mix, kAudioFrames);
@@ -285,6 +312,8 @@ void AlsaBackend::Run() {
                 Store(&out[(n * channels_ + c) * size_t(formatBytes_)], formatBytes_, mix[2 * n + (c & 1u)]);
             }
         }
+
+        if (toComputer && !roomForBlock()) continue;
 
         int failures = 0, underruns = 0;
         while (running_.load(std::memory_order_relaxed)) {

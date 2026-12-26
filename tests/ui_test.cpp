@@ -54,6 +54,7 @@ static void WritePpm(const std::string& path, const Framebuffer& fb) {
 static thread_local AudioSnapshot g_audio;
 static thread_local PatternState g_pattern;
 static thread_local SamplerState g_sampler;
+static thread_local SamplingState g_sampling;
 
 static UiState Default(int track) {
     UiState s;
@@ -66,6 +67,7 @@ static UiState Default(int track) {
     s.pattern = &g_pattern;
     s.audio = &g_audio;
     s.sampler = &g_sampler;
+    s.sampling = &g_sampling;
     return s;
 }
 
@@ -157,6 +159,36 @@ static void ChangeSnapshot(UiState& s, Random& random) {
 }
 
 // stay: always this page. Otherwise each page is there too rarely to find everything.
+// One thing at a time, so that a key which lacks it is found.
+template <typename Random>
+static void ChangeSampling(Random& random) {
+    SamplingState& r = g_sampling;
+    switch (random(16)) {
+        case 0: r.source = RecordSource(random(int(RecordSource::Count))); break;
+        case 1: r.start = RecordStart(random(int(RecordStart::Count))); break;
+        case 2: r.gain = int8_t(random(kMaxRecordGain + 1)); break;
+        case 3: r.level = int8_t(kQuietestStart + random(kLoudestStart - kQuietestStart + 1)); break;
+        case 4: r.length = uint8_t(random(kTakeLengths)); break;
+        case 5: r.track = uint8_t(random(kNumTracks)); break;
+        case 6: r.slices = uint8_t(1 + random(16)); break;
+        case 7: r.mono = !r.mono; break;
+        case 8: r.take = SamplingState::Take(random(5)); break;
+        case 9: r.inputFailed = !r.inputFailed; break;
+        case 10: r.frames = uint32_t(random(30000)) * 48u; break;
+        case 11: r.room = random(4) ? uint32_t(random(30000)) * 48u : 0; break;
+        case 12: r.peak[random(2)] = uint8_t(random(101)); break;
+        case 13: std::snprintf(r.message, sizeof r.message, "%s", random(2) ? "SAVED, TRACK 5" : ""); break;
+        case 14: r.poolUsed = uint32_t(random(29)) << 20, r.poolLimit = 28u << 20; break;
+        default:
+            r.columns = random(kOverviewColumns + 1);
+            for (SampleOverview* o : {&r.live, &r.taken}) {
+                const int c = random(kOverviewColumns);
+                o->low[c] = int8_t(-random(128)), o->high[c] = int8_t(random(128));
+            }
+            break;
+    }
+}
+
 static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
     const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
@@ -164,6 +196,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
     auto panel = std::make_unique<FakePanel>();
     UiState s = Default(0);
     s.overlay = stay;
+    int change = -1;
     for (int i = 0; i < 1500; ++i) {
         // The Shift page, over whatever the rest changes. Now and then it goes, to see that nothing of it stays.
         if (shiftPage && random(8) == 0) {
@@ -172,13 +205,14 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
             if (random(3) == 0) s.overlay = Overlay(random(int(Overlay::Erase) + 1));
             s.octave = random(8);
             s.lockActive = random(2) == 0;
-            g_sampler.browser.count[0] = g_sampler.browser.count[g_sampler.browser.type] = random(2);
+            g_sampler.browser.count = random(2);
         }
         for (int changes = random(4); changes > 0; --changes) {
             if (stay == Overlay::Versions && random(3) == 0) ChangeVersions(random);
             if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
             if (stay == Overlay::Missing && random(3) == 0) ChangeMissing(random);
+            if (stay == Overlay::Sampling && random(2) == 0) ChangeSampling(random);
             if (stay == Overlay::None && random(20) == 0) ChangeMissing(random);
             if (stay == Overlay::Automation && random(3) == 0) {  // one lock, on a page that may be shown
                 SeqStep& st = g_pattern.tracks[s.track].steps[s.seqPage * kPageSteps + random(kPageSteps)];
@@ -188,7 +222,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 else
                     SetLock(st, slot, float(random(256)) / 255.0f);
             }
-            switch (random(51)) {
+            switch (change = random(64)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
@@ -204,6 +238,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 8:
                     g_audio.seqPlaying = random(2) == 1;
                     g_audio.seqStep = uint32_t(random(64));
+                    g_audio.trackShift[random(kNumTracks)] = int8_t(random(3) ? 0 : random(127) - 63);
                     ++g_audio.sequence;
                     break;
                 case 9:
@@ -223,6 +258,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
                     st.ratchet = uint8_t(1 + random(4));
+                    st.trick = StepTrick(random(int(StepTrick::Count)));
                     ClearLocks(st);
                     for (int l = random(2) * random(kStepLocks + 1); l > 0; --l)
                         SetLock(st, random(kNumLockSlots), float(random(256)) / 255.0f);
@@ -230,7 +266,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     // Only one of these, because the others would hide that a key lacks it.
                     const SeqStep all = st;
                     st = before;
-                    switch (random(8)) {
+                    switch (random(9)) {
+                        case 7: st.trick = all.trick; break;
                         case 0: st.active = all.active; break;
                         case 1: st.velocity = all.velocity; break;
                         case 2: st.prob = all.prob; break;
@@ -256,7 +293,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     g_pattern.playing = random(2) == 1;
                     break;
                 case 13:
-                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(int(Overlay::Missing) + 1));
+                    if (random(3) == 0 && stay == Overlay::None) s.overlay = Overlay(random(kNumOverlays));
                     break;
                 case 14:
                     s.padMode = PadMode(random(4));
@@ -272,6 +309,27 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.brain.scale = ScaleId(random(int(ScaleId::Count)));
                     s.brain.chord = ChordType(random(int(ChordType::Count)));
                     s.brain.followMask = uint8_t(random(256));
+                    s.brain.on = random(2) == 1;
+                    if (random(2) == 0) s.brain.leading = !s.brain.leading;
+                    break;
+                case 60:
+                    if (random(2) == 0)
+                        s.brain.degree = uint8_t(random(12));
+                    else
+                        s.brain.cue = int8_t(random(13) - 1);
+                    break;
+                case 61:
+                    s.noteRepeat = random(3) != 0;
+                    s.arp.on = random(3) != 0;
+                    break;
+                case 62:
+                    switch (random(5)) {
+                        case 0: s.arp.order = ArpOrder(random(int(ArpOrder::Count))); break;
+                        case 1: s.arp.octaves = uint8_t(1 + random(kMaxArpOctaves)); break;
+                        case 2: s.arp.hold = !s.arp.hold; break;
+                        case 3: s.arp.strumMs = uint8_t(random(kMaxStrumMs + 1)); break;
+                        default: s.arp.strumDown = !s.arp.strumDown; break;
+                    }
                     break;
                 case 17:
                     s.rec = !s.rec;
@@ -320,6 +378,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.bank.quantize = QuantizeMode(random(int(QuantizeMode::Count)));
                     s.bank.songChain = !s.bank.songChain;
                     s.bank.dupTarget = uint8_t(random(kPatternSlots));
+                    s.bank.weave = WeaveMode(random(int(WeaveMode::Count)));
                     s.bank.mutateAmount = float(random(101)) * 0.01f;
                     s.bank.undoCount = uint8_t(random(2) * random(17));
                     s.bank.redoCount = uint8_t(random(2) * random(17));
@@ -370,22 +429,41 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     break;
                 case 28: {
                     BrowserState& b = g_sampler.browser;
-                    b.type = uint8_t(random(BrowserState::kTypes));
-                    for (int& count : b.count) count = random(3) * random(100);
+                    b.tab = uint8_t(random(BrowserState::kTabs));
+                    b.count = random(3) * random(100);
                     std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
                     std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
+                    std::snprintf(g_sampler.patternNote, sizeof g_sampler.patternNote, random(2) ? "SAVED %d" : "", random(10));
+                    std::snprintf(g_sampler.soundName, sizeof g_sampler.soundName, random(2) ? "SOUND %d" : "", random(10));
+                    g_sampler.soundKnown = random(2) == 1;
+                    for (float& v : g_sampler.soundParams) v = random(2) ? DefaultFxParam(0) : float(random(101)) * 0.01f;
                     b.selected = random(300);
-                    b.rowCount = random(kBrowserRows + 1);
-                    b.selectedRow = random(kBrowserRows);
-                    for (FileRow& row : b.rows) {
+                    b.rowCount = random(kSoundRows + 1);
+                    b.selectedRow = random(kSoundRows);
+                    for (BrowserState::Row& row : b.rows) {
                         std::snprintf(row.name, sizeof row.name, "FILE_%d.sf2", random(1000));
                         row.bytes = uint32_t(random(30000)) * 1000u;
+                        std::snprintf(row.note, sizeof row.note, random(2) ? "bass %d" : "", random(10));
+                        row.mark = random(2) == 1;
                     }
+                    b.loadKnobs = random(2) == 1;
+                    std::snprintf(b.name, sizeof b.name, random(5) ? "SOUND %d" : "", random(100));
+                    std::snprintf(b.about, sizeof b.about, "About sound %d.", random(100));
+                    b.engine = uint8_t(random(4));
+                    for (auto& knob : b.knobs) std::snprintf(knob, sizeof knob, random(3) ? "K%d" : "", random(10));
+                    for (auto& value : b.values) std::snprintf(value, sizeof value, "%d%%", random(100));
+                    b.pending = random(2) == 1;
+                    b.canUndo = random(2) == 1;
+                    b.canSave = random(2) == 1;
+                    b.locksWarn = random(4) == 0;
+                    b.favourite = random(2) == 1;
+                    b.canFavourite = random(2) == 1;
+                    b.mine = random(2) == 1;
                     break;
                 }
                 case 30: {
                     ProjectState& p = g_sampler.project;
-                    p.status = ProjectState::Status(random(15));
+                    p.status = ProjectState::Status(random(18));
                     std::snprintf(p.message, sizeof p.message, "ERROR %d", random(10));
                     std::snprintf(p.name, sizeof p.name, random(3) ? "PROJECT_%d.monad" : "", random(100));
                     std::snprintf(p.folder, sizeof p.folder, "/mnt/sd/%d", random(100));
@@ -438,8 +516,55 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 39: s.sendB[random(8)] = float(random(101)) * 0.01f; if (random(3) == 0) s.fxPage = random(kNumFxPages); break;
                 case 40:
                 case 41: s.fx[random(kNumFxParams)] = float(random(101)) * 0.01f; break;
+                case 51: {
+                    DeviceState& d = s.device;
+                    const DeviceState before = d;
+                    d.page = DevicePage(random(int(DevicePage::Count)));
+                    d.settings.periods = random(2) ? 0 : 2 + random(3);
+                    d.settings.backlight = random(3) == 0 ? -1 : random(101);
+                    d.settings.sensitivity = random(101);
+                    d.settings.fixedVelocity = 13 + random(115);
+                    d.settings.midiChannel = 1 + random(kMaxMidiChannel);
+                    d.status.midi = random(3) - 1;
+                    d.load = random(101);
+                    std::snprintf(d.status.sound, sizeof d.status.sound, random(4) ? "CARD%d" : "", random(100));
+                    d.status.periods = random(5) - 1;
+                    d.status.setsBuffer = random(2) == 1;
+                    d.status.dropouts = random(20) - 1;
+                    d.status.backlight = random(102) - 1;
+                    d.status.freeMb = random(60) - 1;
+                    d.status.cardSize = random(4) == 0 ? -1 : int64_t(1 + random(200)) * 1000000000;
+                    d.status.cardFree = d.status.cardSize * random(101) / 100;
+                    std::snprintf(d.status.version, sizeof d.status.version, "1.%d", random(10));
+                    std::snprintf(d.status.commit, sizeof d.status.commit, "%d", random(30000));
+                    std::snprintf(d.status.program, sizeof d.status.program, "/usr/bin/a-long-path/monad-pico%d", random(30000));
+                    if (random(3) == 0) break;
+                    // Only one of these, because the others would hide that a key lacks it.
+                    const DeviceState all = d;
+                    d = before;
+                    switch (random(6)) {
+                        case 0: d.page = all.page; break;
+                        case 1: d.settings = all.settings; break;
+                        case 2: d.load = all.load; break;
+                        case 3: d.status.dropouts = all.status.dropouts; break;
+                        case 4: d.status.freeMb = all.status.freeMb; break;
+                        default: d.status = all.status; break;
+                    }
+                    break;
+                }
+                case 52: s.goodbye = Goodbye(random(4)); break;
                 case 42: if (random(3) == 0 && stay == Overlay::None) s.perform = !s.perform; break;
-                case 43: s.throwHeld = uint16_t(random(256) << 8 | random(256)); break;
+                case 43:
+                    if (random(4) == 0) s.throwPage = uint8_t(random(kThrowPages));
+                    if (random(3) == 0) {
+                        ThrowLane& lane = g_pattern.lane;
+                        lane.length = kLaneSteps;
+                        const int id = random(kNumThrows);
+                        if (!lane.Remove(id)) lane.Record(uint32_t(random(kLaneSteps)), id, 1, 0.5f);
+                        break;
+                    }
+                    s.throwHeld ^= 1u << random(kNumThrows);
+                    break;
                 case 44: s.throwAmount = float(random(101)) * 0.01f; break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
                 case 46: {
@@ -497,7 +622,9 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
         FakePanel fresh;
         CHECK(freshUi->Render(s, fresh));
         for (int screen = 0; screen < 2; ++screen)
-            CHECK(Same(panel->screens[screen], fresh.screens[screen]), "seed %u step %d screen %d", first, i, screen);
+            CHECK(Same(panel->screens[screen], fresh.screens[screen]),
+                  "seed %u step %d screen %d, view %d overlay %d perform %d, after change %d",
+                  first, i, screen, int(s.view), int(s.overlay), int(s.perform), change);
     }
 }
 
@@ -628,13 +755,20 @@ static void WritePictures(const std::string& folder) {
     s.perform = true, s.throwHeld = 1u << kLowPassThrow | 1u << kStutter16;
     CHECK(ui.Render(s, panel));
     WritePpm(folder + "/smix_perform.ppm", panel.screens[1]);
+    g_pattern.lane.length = 16;
+    for (int id : {int(kTapeStop), int(kGateChop)}) g_pattern.lane.Record(0, kDrumThrows + id, 1, 0.5f);
+    s.throwPage = 1, s.throwHeld = 1u << (kDrumThrows + kTapeStop) | 1u << (kRestThrows + kGroupRepeat);
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/smix_perform2.ppm", panel.screens[1]);
+    g_pattern.lane = {};
+    s.throwPage = 0;
     s.perform = false;
     s.view = View::Sampler, s.touchedEncoder = -1;
 
     s.overlay = Overlay::Browser;
     BrowserState& b = g_sampler.browser;
-    b.count[0] = 14, b.count[1] = 3, b.count[2] = 2, b.selected = 5, b.rowCount = kBrowserRows, b.selectedRow = 3;
-    for (int i = 0; i < kBrowserRows; ++i) {
+    b.count = 14, b.selected = 5, b.rowCount = kSoundRows, b.selectedRow = 3;
+    for (int i = 0; i < kSoundRows; ++i) {
         std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);
         b.rows[i].bytes = uint32_t(i + 1) * 700000u;
     }
@@ -695,6 +829,50 @@ static void WritePictures(const std::string& folder) {
     WritePpm(folder + "/sname_long.ppm", panel.screens[0]);
     g_sampler.naming = {};
 
+    {
+        UiState a = s;
+        a.view = View::Sound, a.overlay = Overlay::Arpeggio, a.noteRepeat = a.arp.on = true;
+        a.arp.octaves = 2, a.arp.order = ArpOrder::UpDown, a.arp.strumMs = 24;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/arp_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/arp_right.ppm", panel.screens[1]);
+        // As in sampling.png: while it records, and with the take.
+        SamplingState& r = g_sampling;
+        r = {};
+        a.track = 4, a.overlay = Overlay::Sampling;
+        r.track = 4, r.gain = 6, r.level = -24, r.length = 3, r.slices = 4, r.mono = true, r.columns = 300;
+        r.room = 30 * 48000, r.poolUsed = 9856614, r.poolLimit = 28 << 20, r.peak[0] = 74, r.peak[1] = 66;
+        r.take = SamplingState::Take::Recording;
+        for (int c = 0; c < kOverviewColumns; ++c) {
+            const float v = std::exp(-float(c % 112) * 0.05f) * (0.6f + 0.4f * std::sin(float(c * 7)));
+            r.live.high[c] = r.taken.high[c] = int8_t(v * 110.0f), r.live.low[c] = r.taken.low[c] = int8_t(-v * 100.0f);
+        }
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/sampling_left.ppm", panel.screens[0]);
+        r.take = SamplingState::Take::Taken, r.frames = 368640, r.barFrames = 92160.0f;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/sampling_take_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/sampling_right.ppm", panel.screens[1]);
+        // LEAD, a step with a trick, and a pattern mixed in another way.
+        a = s;
+        a.view = View::Sound, a.overlay = Overlay::Pad, a.brain.on = a.brain.leading = true, a.brain.followMask = 0x0C;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/lead_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/lead_right.ppm", panel.screens[1]);
+        const SeqStep step = g_pattern.tracks[0].steps[3];
+        g_pattern.tracks[0].steps[3].active = true;
+        g_pattern.tracks[0].steps[3].trick = StepTrick::TurnBack;
+        a.track = 0, a.selectedStep = 3, a.overlay = Overlay::Step;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/trick_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/trick_right.ppm", panel.screens[1]);
+        g_pattern.tracks[0].steps[3] = step;
+        a.overlay = Overlay::Pattern, a.bank.weave = WeaveMode::Either;
+        CHECK(ui.Render(a, panel));
+        WritePpm(folder + "/weave_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/weave_right.ppm", panel.screens[1]);
+    }
+
     // As in missing.png, then eight files and no similar name.
     {
         MissingState& m = g_sampler.missing;
@@ -728,6 +906,27 @@ static void WritePictures(const std::string& folder) {
         m = {};
         s.track = track, s.view = View::Sound;
     }
+    s.overlay = Overlay::Settings;
+    std::snprintf(s.device.status.sound, sizeof s.device.status.sound, "Maschine MK3");
+    std::snprintf(s.device.status.version, sizeof s.device.status.version, "0.9.0");
+    std::snprintf(s.device.status.commit, sizeof s.device.status.commit, "c8da1e9");
+    std::snprintf(s.device.status.program, sizeof s.device.status.program, "/usr/bin/monad-pico");
+    s.device.status.periods = 2, s.device.status.setsBuffer = true, s.device.status.dropouts = 0;
+    s.device.status.midi = 1;
+    s.device.status.backlight = 80, s.device.status.freeMb = 11, s.device.load = 34;
+    s.device.status.cardSize = 127900000000, s.device.status.cardFree = 3100000000;
+    for (int page = 0; page < int(DevicePage::Count); ++page) {
+        s.device.page = DevicePage(page);
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/settings" + std::to_string(page) + "_left.ppm", panel.screens[0]);
+        WritePpm(folder + "/settings" + std::to_string(page) + "_right.ppm", panel.screens[1]);
+    }
+    s.overlay = Overlay::Goodbye, s.goodbye = Goodbye::Kept;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/goodbye_left.ppm", panel.screens[0]);
+    s.overlay = Overlay::NoCard;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/no_card_left.ppm", panel.screens[0]);
     s.overlay = Overlay::File;
     s.shiftHeld = true;
     CHECK(ui.Render(s, panel));
@@ -984,13 +1183,14 @@ int main(int argc, char** argv) {
     TestTouchedTitle();
     TestCost();
     TestMissingTitle();
-    std::thread random[15];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[15] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    std::thread random[17];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[17] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
-                                          Overlay::Erase, Overlay::Missing, Overlay::None};
+                                          Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
+                                          Overlay::None};
     // The last one has the Shift page.
-    for (unsigned i = 0; i < 15; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 14);
+    for (unsigned i = 0; i < 17; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");

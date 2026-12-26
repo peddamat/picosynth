@@ -8,7 +8,9 @@
 #include "engine/Params.h"
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
+#include "ui/DeviceState.h"
 #include "ui/SamplerState.h"
+#include "ui/SamplingState.h"
 #include "ui/SnapshotState.h"
 
 namespace monad {
@@ -19,7 +21,15 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Mute = 11, Solo = 12,  // only while their button is held
                                Snapshot = 13, Automation = 14,
                                Copy = 15, Erase = 16,  // only while their button is held
-                               Missing = 17 };
+                               Missing = 17,
+                               NoCard = 18,  // a message, see ui/MessageView.h
+                               Export = 19,    // a part of FILE
+                               Settings = 20,
+                               Goodbye = 21,  // a message too
+                               Arpeggio, Sampling };
+constexpr int kNumOverlays = int(Overlay::Sampling) + 1;
+// What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
+enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
@@ -31,6 +41,7 @@ inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages)
 enum class Action : uint8_t {
     None, Play, Engine, Mute, OpenProject, SaveProject, MakeBundle, SaveAsNew, MixPatterns,
     CopyStep, PasteStep, ClearStep, CloseStep,
+    SavePattern, LoadPattern, ShowExport, ExportMidi, ExportStems, CloseExport,
     StoreScene, CopyScene, ClearScene, PlaySong,
     NewProject, ShowVersions, OpenVersion, BackToFiles,
     AllOn, ChangeNow, ChangeNextBar,
@@ -40,6 +51,10 @@ enum class Action : uint8_t {
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
+    UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
+    TestTone, DefaultSettings, ShutDown, CloseSettings,
+    KeepTake, DiscardTake, CloseSampling,
+    Lead,  // the pads choose the chord that the tracks follow
     Count
 };
 
@@ -61,12 +76,18 @@ struct CopyState {
     int8_t asks = -1;     // the track whose sound is only replaced after a second press
 };
 
+// Which knob of the track an encoder turns. DAISY VA has a second page of them on the left of the SOUND view.
+inline int SoundSlot(View view, EngineId engine, int soundPage, int encoder) {
+    const bool second = view == View::Sound && engine == EngineId::DaisyVa && soundPage == 1 && encoder < 4;
+    return second ? kEnvAmt + encoder : encoder;
+}
+
 // The knob or fader of a track that ERASE + this knob clears the recording of, -1 if it does nothing of the kind.
 // under: the overlay below the page of ERASE.
-inline int EraseSlotOf(View view, Overlay under, EngineId engine, int knob) {
+inline int EraseSlotOf(View view, Overlay under, EngineId engine, int soundPage, int knob) {
     if (under != Overlay::None || view == View::Seq || knob < 0 || knob >= 8) return -1;
     if (view == View::Sampler && engine != EngineId::Sampler && engine != EngineId::SoundFont) return -1;
-    if (view != View::Mix) return knob;
+    if (view != View::Mix) return SoundSlot(view, engine, soundPage, knob);
     constexpr int kMixSlots[4] = {kLockLevel, kLockPan, kFxSend, kLockSendB};
     return knob < 4 ? kMixSlots[knob] : -1;
 }
@@ -91,6 +112,7 @@ struct UiState {
     bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
+    int soundPage = 0;  // of the knobs of DAISY VA, 0 or 1
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP
     Overlay overlay = Overlay::None;
@@ -110,10 +132,12 @@ struct UiState {
     RepeatRate repeatRate = RepeatRate::Sixteenth;
     float repeatGate = 0.65f;
     float repeatVel = 0.88f;
+    ArpSettings arp{};
     StripMode stripMode = StripMode::Pitch;
     float stripPos = -1.0f;
     bool perform = false;    // the right screen shows the pad effects
-    uint16_t throwHeld = 0;  // bit per ThrowId
+    uint32_t throwHeld = 0;  // bit per ThrowId. By a pad or by the lane
+    uint8_t throwPage = 0;
     float throwAmount = kThrowAmount;
     float masterVolume = 1.0f;
     uint8_t transportFocus = 0;
@@ -132,9 +156,12 @@ struct UiState {
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
+    DeviceState device{};
+    Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};
     const PatternState* pattern = nullptr;
     const SamplerState* sampler = nullptr;
+    const SamplingState* sampling = nullptr;
     const AudioSnapshot* audio = nullptr;
 };
 

@@ -1,4 +1,5 @@
-// What every track has after its engine: SVF low-pass filter, decay envelope, mute, FX send level.
+// What every track has after its engine: SVF low-pass filter with an envelope of its own, decay envelope, mute,
+// FX send level.
 #pragma once
 #include <cstddef>
 
@@ -15,7 +16,7 @@ public:
     void SnapTargets() { JumpToTargets(); }
     void NoteOn(float velocity);
     void NoteOff();
-    void SetParam(int slot, float value01);  // slots kCutoff..kFxSend
+    void SetParam(int slot, float value01);  // slots kCutoff and up
     void SetMuted(bool muted);
     void SetModOffset(float offset01);  // Smart Strip cutoff offset, clamped to [-1, 1]
     void Process(float* buffer, size_t frames) { Process(buffer, nullptr, frames); }  // in place
@@ -39,6 +40,9 @@ private:
     float gain_ = 1.0f;
     float modOffset_ = 0.0f;
     float fxSend_ = 0.0f;
+    // The filter envelope. It opens the cutoff by envAmt_ and, by velocity, by up to velAmt_ more.
+    float envAmt_ = 0.0f, velAmt_ = 0.0f, velocity_ = 0.0f;
+    float filterEnv_ = 0.0f, filterEnvSeconds_ = 0.6f;
 };
 
 }  // namespace monad

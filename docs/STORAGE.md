@@ -10,6 +10,12 @@ in [PROJECT_FORMAT.md](PROJECT_FORMAT.md). For the threads see [ARCHITECTURE.md]
 | Projects | `/mnt/sd/PROJECTS` | `--projects` |
 | Bundles | `/mnt/sd/BUNDLES` | `--bundles` |
 
+## Recorded samples
+
+`Recorder` (`src/engine`) writes into a block of the sample pool, from the audio thread for the output and the tracks, and from
+the thread of the input card for the line input. Only one of them writes at a time. `KEEP` hands the block to the loader,
+which writes `TAKES/take_NNN.wav` through a temporary file and gives it the next free number.
+
 ## Sample RAM
 
 `SamplePool` limits what all samples and SoundFonts together may take, 28 MB by default. The board has no swap, so a
@@ -116,6 +122,33 @@ A bundle is made in a hidden folder and renamed when it is complete. If the powe
 replace an older bundle, the next bundle of that name repairs it.
 
 When the program stops, a save that is still waiting is done. A bundle is not.
+
+### Unsaved work
+
+`Recovery.cpp` keeps a copy of unsaved work in `PROJECTS/.recovery`, so that a power cut costs a few seconds and not the
+song. Projects are never written by this.
+
+- **When:** 3 s after the last change, and every 30 s while changes go on. Also when the program stops. The input thread
+  compares the state once a second and hands a copy of it to the loader thread, which makes the text and writes it.
+- **What:** one line `monad-recovery 1 same  NAME`, then a normal project. `newer ` instead of `same  ` means that the
+  project's file holds more than this version can read. `NAME` is where `SAVE` would put it, empty for a new project.
+- **At the start** it is opened instead of the last project, as unsaved changes of its project.
+- **It goes** when `SAVE` is done, when another project is opened, and when the state is again what was saved.
+- **If opening it makes the program fail,** the start script would try for ever. So each opening gives the file the next
+  name: `.recovery`, `.recovery.1`, `.recovery.2`. The next copy starts from the front again. After three starts that
+  never got that far it is `.recovery.bad`, which is not opened any more. A copy that cannot be read goes there at once.
+
+### Settings of the device
+
+They are not in the project. `DeviceSettings.cpp` reads and writes a small text file (`--settings`), one value per line
+between `monad-settings 1` and `end`. A damaged or cut file means the defaults. An unknown name is skipped, so an older
+version can read a newer file. It is written like a project, by the loader thread, and also without a card.
+
+### Without a card
+
+With `--require-mount` the program looks at the start whether the folder for projects is on another file system than `/`
+(`Card.h`). If not, the page `No card` says so, and the loader writes nothing. Otherwise a save would go into the board's
+flash, under the place where the card will be mounted.
 
 ## How to
 

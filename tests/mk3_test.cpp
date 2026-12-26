@@ -1,5 +1,6 @@
 #include "check.h"
 #include "hal/linux/Mk3Protocol.h"
+#include "hal/linux/Mk3Watch.h"
 #include "ui/ShiftButtons.h"
 
 #include <array>
@@ -406,19 +407,20 @@ void TestControlReports() {
         CHECK(ev.size() == 1 && ev[0].index == uint8_t(monad::Button::Duplicate) && Near(ev[0].value, 0.0f));
     }
 
-    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10. MACRO is bit 0x01 of byte 7.
+    // 5d. BROWSER is bit 0x04 of byte 8, and FILE bit 0x10. MACRO is bit 0x01 of byte 7, and SETTINGS 0x02.
     {
         dec.Reset();
         auto r = MakeControlReport();
         dec.Feed(r.data(), r.size(), false, ev);
-        r[7] = 0x01;
+        r[7] = 0x01 | 0x02;
         r[8] = 0x04 | 0x10 | 0x20;
         ev.clear();
         dec.Feed(r.data(), r.size(), false, ev);
-        CHECK(ev.size() == 4 && ev[0].index == uint8_t(monad::Button::Browser));
+        CHECK(ev.size() == 5 && ev[0].index == uint8_t(monad::Button::Browser));
         CHECK(ev[1].index == uint8_t(monad::Button::File));
-        CHECK(ev[2].index == uint8_t(monad::Button::Auto));
-        CHECK(ev[3].index == uint8_t(monad::Button::Macro));
+        CHECK(ev[2].index == uint8_t(monad::Button::Settings));
+        CHECK(ev[3].index == uint8_t(monad::Button::Auto));
+        CHECK(ev[4].index == uint8_t(monad::Button::Macro));
     }
 
     // 6. Short 0x01 report (< 42 bytes) is ignored.
@@ -649,7 +651,6 @@ struct Reports {
             else
                 CHECK(buttons[i] == 0 || buttons[i] == 16 || buttons[i] == 127);
         }
-        CHECK(buttons[10] == 0, "SETTINGS does nothing");
     }
     int Pad(int pad) const { return pads[PadByte(pad)]; }
     int Strip(int i) const { return pads[1 + i]; }
@@ -760,6 +761,12 @@ void TestStripLights() {
     for (int pad = 0; pad < 16; ++pad) CHECK(r.Pad(pad) == (pad == kStutter4 ? Bright(kWhite) : Dim(kTracks[0])));
     CHECK(lit(3) == 0x1FFFu, "without a finger on the strip");
     CHECK(r.buttons[28] == 127);
+
+    s.throwPage = 1;
+    s.throwHeld = 1u << kStutter4 | 1u << (kRestThrows + kCut);
+    const Reports second(s);
+    for (int pad = 0; pad < 16; ++pad)
+        CHECK(second.Pad(pad) == (pad == 8 + kCut ? Bright(kWhite) : Dim(kTracks[0])), "the second page, pad %d", pad);
 }
 
 void TestButtonLights() {
@@ -881,9 +888,72 @@ void TestButtonLights() {
     check(s, {55, 54, 30}, {31}, {7, 8, 42, 39});
 }
 
+// Waiting for an MK3 that is missing, slow, or on USB without answering.
+void TestWatch() {
+    using monad::Mk3Watch;
+    struct Seen {
+        int resets = 0, said = 0;
+    };
+    Mk3Watch watch;
+    Mk3Watch::Time now{};
+    const auto run = [&](bool onUsb, bool hidraw, double seconds) {
+        Seen seen;
+        for (int i = 0; i < int(seconds * 10); ++i) {
+            const Mk3Watch::Advice a = watch.Look(onUsb, hidraw, now);
+            seen.resets += a.reset;
+            seen.said += a.say != nullptr;
+            now += std::chrono::milliseconds(100);
+        }
+        return seen;
+    };
+
+    Seen s = run(false, false, 60);
+    CHECK(s.resets == 0 && s.said == 1, "%d resets, %d lines", s.resets, s.said);
+    s = run(true, false, 1.5);  // a normal start
+    CHECK(s.resets == 0 && s.said == 0, "%d resets, %d lines", s.resets, s.said);
+    s = run(true, true, 60);  // another reason, so no reset
+    CHECK(s.resets == 0 && s.said == 0, "%d resets, %d lines", s.resets, s.said);
+    watch.Opened();
+
+    s = run(true, false, 9.5);  // the kernel may still be trying
+    CHECK(s.resets == 0 && s.said == 1, "%d resets, %d lines", s.resets, s.said);
+    s = run(true, false, 1);
+    CHECK(s.resets == 1 && s.said == 1, "%d resets, %d lines", s.resets, s.said);
+    // A reset takes it off the bus for a moment. That must not start the count again.
+    run(false, false, 0.5);
+    s = run(true, false, 600);
+    CHECK(s.resets == Mk3Watch::kResets - 1, "%d resets", s.resets);
+    s = run(true, false, 600);  // given up, and quiet
+    CHECK(s.resets == 0 && s.said == 0, "%d resets, %d lines", s.resets, s.said);
+
+    run(false, false, 5);  // pulled and plugged in again
+    s = run(true, false, 600);
+    CHECK(s.resets == Mk3Watch::kResets, "%d resets", s.resets);
+}
+
+void TestBacklight() {
+    using monad::Mk3Backlight;
+    using monad::SetMk3Backlight;
+    uint8_t report[12] = {0xF8, 0xE0, 0x01, 0x10, 0x01, 5, 6, 7, 80, 9, 10, 11};
+    CHECK(Mk3Backlight(report, sizeof report) == 80 && Mk3Backlight(report, 8) == -1);
+    CHECK(!SetMk3Backlight(report, sizeof report, 101) && !SetMk3Backlight(report, sizeof report, -1) && report[0] == 0xF8);
+    CHECK(SetMk3Backlight(report, sizeof report, 30));
+    const uint8_t wanted[12] = {0xF9, 0xE0, 0x01, 0x10, 0x01, 5, 6, 7, 30, 9, 10, 11};
+    CHECK(std::memcmp(report, wanted, sizeof report) == 0, "only the number and byte 8 may change");
+    // Anything else must not be written back.
+    for (int byte = 0; byte < 5; ++byte) {
+        uint8_t other[12] = {0xF8, 0xE0, 0x01, 0x10, 0x01, 0, 0, 0, 80};
+        other[byte] ^= 1;
+        uint8_t before[12];
+        std::memcpy(before, other, sizeof other);
+        CHECK(!SetMk3Backlight(other, sizeof other, 50) && std::memcmp(before, other, sizeof other) == 0);
+    }
+}
+
 }  // namespace
 
 int main() {
+    TestBacklight();
     TestControlReports();
     TestPadReports();
     TestReleaseAll();
@@ -891,6 +961,7 @@ int main() {
     TestPadLights();
     TestStripLights();
     TestButtonLights();
+    TestWatch();
     std::printf("mk3_test ok\n");
     return 0;
 }

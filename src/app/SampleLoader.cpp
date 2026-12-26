@@ -20,6 +20,19 @@ constexpr const char* kProjectName = "PROJECT_";  // and a number
 constexpr const char* kBundleSamples = "samples";
 constexpr const char* kLastProject = ".last";  // holds the name of a project, hidden so that no list shows it
 constexpr size_t kMaxProjectBytes = 1 << 20;
+// Unsaved work. Opening it gives it the next name, and the next copy starts with the first name again. So a project that
+// makes the program fail at the start is tried three times and then left out, but not deleted.
+constexpr const char* kRecovery[] = {".recovery", ".recovery.1", ".recovery.2", ".recovery.bad"};
+constexpr int kRecoveryTries = 3;
+constexpr const char* kRecoveryHead = "monad-recovery 1 ";  // then "newer" or "same", a space, and the name
+
+FileCheck CheckOf(const std::string& text) {
+    FileCheck check;
+    check.known = true;
+    check.bytes = text.size();
+    check.crc = Crc32(0, text.data(), text.size());
+    return check;
+}
 
 char Lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; }
 
@@ -89,6 +102,9 @@ void SampleLoader::Stop() {
     Request request{};
     while (requests_.Pop(request)) {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
+        if (request.kind == Kind::StoreRecovery) delete request.recovery;  // App makes a newer one
+        if (request.kind == Kind::SaveSettings) SaveSettings(*std::unique_ptr<std::string>(request.text));
+        if (request.kind == Kind::SaveTake) SaveTake(request);  // and this one
         if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
 }
@@ -132,6 +148,15 @@ bool SampleLoader::RequestText(Kind kind, const char* name, std::string text) {
     return true;
 }
 
+bool SampleLoader::RequestSaveTake(std::shared_ptr<const Sample> sample, uint32_t frames, bool mono) {
+    auto take = std::make_unique<Take>(Take{std::move(sample), frames, mono});
+    Request request = Make(Kind::SaveTake);
+    request.take = take.get();
+    if (!requests_.Push(request)) return false;
+    take.release();
+    return true;
+}
+
 template <typename Ring, typename Result>
 bool SampleLoader::Deliver(Ring& ring, const Result& result) {
     while (!ring.Push(result)) {
@@ -148,9 +173,11 @@ bool SampleLoader::RequestPreview(const char* name, bool downmix) {
 
 void SampleLoader::Loop() {
     if (setup_) setup_();
+    if (!demoFolder_.empty() && !noCard_) demos_ = std::make_unique<DemoCopy>(demoFolder_, bundleFolder_, flush_);
     Request request{};
     while (running_) {
         if (!requests_.Pop(request)) {
+            if (demos_) CopyDemos();
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
             continue;
         }
@@ -163,11 +190,39 @@ void SampleLoader::Loop() {
             case Kind::SaveProject: SaveProject(request); break;
             case Kind::Bundle: MakeBundle(request); break;
             case Kind::LastProject: LoadLastProject(); break;
+            case Kind::Recovered:
+                if (!LoadRecovery()) LoadLastProject();
+                break;
+            case Kind::StoreRecovery: StoreRecovery(*std::unique_ptr<Recovery>(request.recovery)); break;
             case Kind::Versions: ReadVersions(request); break;
             case Kind::Rename: Rename(request); break;
             case Kind::Delete: Delete(request); break;
+            case Kind::Export: {
+                const std::unique_ptr<std::string> text(request.text);
+                const std::string name = request.name;
+                const size_t slash = name.rfind('/');
+                const std::string folder = exportFolder_ + "/" + name.substr(0, slash == std::string::npos ? 0 : slash);
+                const bool good = WriteWhole(folder, name.substr(slash + 1), *text);
+                exportDone_ = good ? 1 : -1;
+                break;
+            }
+            case Kind::SavePattern: SavePattern(request); break;
+            case Kind::LoadPattern: LoadPattern(request); break;
+            case Kind::SoundFile: {
+                const std::unique_ptr<std::string> text(request.text);
+                if (!WriteWhole(soundFolder_, request.name, *text)) writeFailed_ = true;
+                break;
+            }
+            case Kind::SaveSettings: SaveSettings(*std::unique_ptr<std::string>(request.text)); break;
+            case Kind::SaveTake: SaveTake(request); break;
         }
     }
+}
+
+void SampleLoader::CopyDemos() {
+    if (demos_->Step()) return;
+    if (demos_->Added() > 0) ListProjects();
+    demos_.reset();
 }
 
 namespace {
@@ -303,15 +358,83 @@ void SampleLoader::LoadProject(const Request& request, bool atStart) {
         result.error = ReadProject(text, *project);
     if (result.error == LoadError::None) result.project = project.get();
     if (Deliver(projectsDone_, result) && result.project) project.release();
-    if (result.error == LoadError::None) RememberProject(result.name);  // last, because the card may be slow
+    if (result.error != LoadError::None) return;
+    if (!atStart) RemoveRecovery();  // the user gave those changes up
+    RememberProject(result.name);  // last, because the card may be slow
+}
+
+namespace {
+// Of a project or bundle, from a file that anybody may have edited.
+bool IsListName(const std::string& name) {
+    const std::string plain = IsBundleName(name) ? name.substr(0, name.size() - 1) : name;
+    return name.size() < size_t(kMaxFileName) && IsPlainFileName(plain) && (IsBundleName(name) || IsProjectFile(name));
+}
+}  // namespace
+
+bool SampleLoader::LoadRecovery() {
+    const fs::path folder = fs::u8path(projectFolder_);
+    std::error_code error;
+    for (int n = 0; n < kRecoveryTries; ++n) {
+        std::string text;
+        if (!fs::is_regular_file(folder / kRecovery[n], error) || !ReadText(folder / kRecovery[n], text)) continue;
+        const size_t head = std::strlen(kRecoveryHead), end = text.find('\n');
+        auto project = std::make_unique<ProjectData>();
+        const bool good = text.compare(0, head, kRecoveryHead) == 0 && end != std::string::npos && end >= head + 6 &&
+                          ReadProject(text.substr(end + 1), *project) == LoadError::None;
+        fs::rename(folder / kRecovery[n], folder / kRecovery[good ? n + 1 : kRecoveryTries], error);
+        if (flush_) flush_();
+        if (!good) continue;
+        project->fromNewer = project->fromNewer || text.compare(head, 6, "newer ") == 0;
+        const std::string name = text.substr(head + 6, end - head - 6);
+        ProjectResult result{false, LoadError::None, {}, project.get(), false, true};
+        result.recovered = true;
+        if (IsListName(name)) std::memcpy(result.name, name.c_str(), name.size() + 1);
+        if (Deliver(projectsDone_, result)) project.release();
+        return true;
+    }
+    return false;
+}
+
+bool SampleLoader::RequestStoreRecovery(std::unique_ptr<Recovery> recovery) {
+    Request request = Make(Kind::StoreRecovery);
+    request.recovery = recovery.get();
+    if (!requests_.Push(request)) return false;
+    recovery.release();
+    return true;
+}
+
+SampleLoader::Kept SampleLoader::StoreRecovery(const Recovery& recovery) {
+    const std::string text = WriteProject(recovery.project);
+    const FileCheck check = CheckOf(text);
+    if (text == recovery.saved || (projectKept_.known && check == projectKept_)) {
+        RemoveRecovery();
+        return Kept::NotNeeded;
+    }
+    if (recoveryKept_.known && check == recoveryKept_) return Kept::Yes;  // spares the card
+    const std::string head =
+        std::string(kRecoveryHead) + (recovery.project.fromNewer ? "newer " : "same  ") + recovery.name + "\n";
+    if (!WriteWhole(projectFolder_, kRecovery[0], head + text)) return Kept::Failed;
+    recoveryKept_ = check;
+    std::error_code error;
+    for (int n = 1; n < kRecoveryTries; ++n) fs::remove(fs::u8path(projectFolder_) / kRecovery[n], error);
+    return Kept::Yes;
+}
+
+void SampleLoader::RemoveRecovery() {
+    if (noCard_) return;
+    recoveryKept_ = {};
+    bool removed = false;
+    std::error_code error;
+    for (int n = 0; n < kRecoveryTries; ++n)
+        removed = fs::remove(fs::u8path(projectFolder_) / kRecovery[n], error) || removed;
+    if (removed && flush_) flush_();
 }
 
 void SampleLoader::LoadLastProject() {
     std::string name;
     ReadText(fs::u8path(projectFolder_) / kLastProject, name);
     while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();  // edited by hand
-    const std::string plain = IsBundleName(name) ? name.substr(0, name.size() - 1) : name;
-    if (name.size() >= size_t(kMaxFileName) || !IsPlainFileName(plain) || (!IsBundleName(name) && !IsProjectFile(name))) {
+    if (!IsListName(name)) {
         Deliver(projectsDone_, ProjectResult{false, LoadError::None, {}, nullptr, false, true});
         return;
     }
@@ -364,9 +487,17 @@ std::string SampleLoader::NextProjectName() const {
 // Writes a new file next to the old one and then renames it. If the power fails or the card is pulled
 // out in between, the old file is still whole.
 bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name, const std::string& text) {
-    const fs::path path = fs::u8path(folder) / fs::u8path(name), unfinished = fs::u8path(folder) / fs::u8path(name + ".tmp");
+    if (noCard_) return false;
     std::error_code error;
     fs::create_directories(fs::u8path(folder), error);
+    return WriteFile(folder + "/" + name, text);
+}
+
+bool SampleLoader::SaveSettings(const std::string& text) { return !settingsFile_.empty() && WriteFile(settingsFile_, text); }
+
+bool SampleLoader::WriteFile(const std::string& utf8, const std::string& text) {
+    const fs::path path = fs::u8path(utf8), unfinished = fs::u8path(utf8 + ".tmp");
+    std::error_code error;
     std::ofstream out(unfinished, std::ios::binary | std::ios::trunc);
     out.write(text.data(), std::streamsize(text.size()));
     out.close();
@@ -374,7 +505,17 @@ bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name
     if (good) {
         if (flush_) flush_();
         error.clear();
-        fs::rename(unfinished, path, error);
+        // Windows refuses while another program, such as a virus scanner, has the old file open for a moment.
+#ifdef _WIN32
+        constexpr int kRenameTries = 20;
+#else
+        constexpr int kRenameTries = 1;
+#endif
+        for (int i = 0; i < kRenameTries; ++i) {
+            if (i > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            fs::rename(unfinished, path, error);
+            if (!error) break;
+        }
         good = !error;
         if (flush_) flush_();
     }
@@ -398,17 +539,95 @@ void SampleLoader::KeepVersion(const std::string& name, const std::string& next)
     WriteWhole(history, path(1).filename().u8string(), old);
 }
 
+namespace {
+// The pattern files of a folder, by name.
+std::vector<std::string> PatternFiles(const std::string& folder) {
+    std::vector<std::string> found;
+    std::error_code error;
+    fs::directory_iterator it(fs::u8path(folder), fs::directory_options::skip_permission_denied, error);
+    for (; !error && it != fs::directory_iterator() && found.size() < size_t(kMaxFiles); it.increment(error)) {
+        const std::string name = it->path().filename().u8string();
+        if (it->path().extension() == ".pattern" && name[0] != '.' && name.size() < size_t(kMaxFileName))
+            found.push_back(name);
+    }
+    std::sort(found.begin(), found.end());
+    return found;
+}
+}  // namespace
+
+void SampleLoader::SavePattern(const Request& request) {
+    const std::unique_ptr<std::string> text(request.text);
+    std::error_code error;
+    char name[32];
+    int n = 1;
+    do std::snprintf(name, sizeof name, "PATTERN_%03d.pattern", n++);
+    while (n <= 1000 && fs::exists(fs::u8path(patternFolder_) / name, error));
+    PatternResult result{true, n <= 1000 && WriteWhole(patternFolder_, name, *text), {}, nullptr};
+    std::snprintf(result.name, sizeof result.name, "%s", name);
+    Deliver(patternsDone_, result);
+}
+
+void SampleLoader::LoadPattern(const Request& request) {
+    const std::vector<std::string> files = PatternFiles(patternFolder_);
+    PatternResult result{false, false, {}, nullptr};
+    if (!files.empty()) {
+        auto next = std::upper_bound(files.begin(), files.end(), std::string(request.name));
+        if (next == files.end()) next = files.begin();
+        std::snprintf(result.name, sizeof result.name, "%s", next->c_str());
+        auto text = std::make_unique<std::string>();
+        result.ok = ReadText(fs::u8path(patternFolder_) / fs::u8path(*next), *text);
+        if (result.ok) result.text = text.release();
+    }
+    if (!Deliver(patternsDone_, result)) delete result.text;
+}
+
 void SampleLoader::SaveProject(const Request& request) {
     const std::unique_ptr<std::string> text(request.text);
     const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
     if (request.name[0]) KeepVersion(name, *text);
     const bool good = WriteWhole(projectFolder_, name, *text);
-    if (good) RememberProject(name);
+    if (good) {
+        RememberProject(name);
+        projectKept_ = CheckOf(*text);
+        RemoveRecovery();  // after the save, so that one of the two is always there
+    }
 
     ListProjects();
-    ProjectResult result{true, good ? LoadError::None : LoadError::WriteFailed, {}, nullptr, false};
+    const LoadError failed = noCard_ ? LoadError::NoCard : LoadError::WriteFailed;
+    ProjectResult result{true, good ? LoadError::None : failed, {}, nullptr, false};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
     Deliver(projectsDone_, result);
+}
+
+void SampleLoader::SaveTake(const Request& request) {
+    std::unique_ptr<Take> take(request.take);
+    const fs::path folder = fs::u8path(folder_) / "TAKES";
+    std::error_code error;
+    fs::create_directories(folder, error);
+    char file[32];
+    int number = 0;
+    do {
+        std::snprintf(file, sizeof file, "take_%03d.wav", ++number);
+    } while (fs::exists(folder / file, error) && number < 100000);
+    // As in WriteWhole: a file with a good name is a whole file.
+    const fs::path path = folder / file, unfinished = folder / (std::string(file) + ".tmp");
+    std::ofstream out(unfinished, std::ios::binary | std::ios::trunc);
+    bool good = WriteWav(out, *take->sample, take->frames, take->mono);
+    out.close();
+    good = good && !out.fail();
+    if (good) {
+        if (flush_) flush_();
+        error.clear();
+        fs::rename(unfinished, path, error);
+        good = !error;
+        if (flush_) flush_();
+    }
+    if (!good) fs::remove(unfinished, error);
+    take.reset();  // the memory first, because the answer makes the file load
+    TakeResult result{good ? LoadError::None : LoadError::WriteFailed, {}};
+    std::snprintf(result.name, sizeof result.name, "TAKES/%s", file);
+    if (good) ListFolder();
+    Deliver(takesDone_, result);
 }
 
 namespace {
@@ -473,6 +692,7 @@ LoadError SampleLoader::CopyFile(const std::string& name, const FileCheck& check
 
 // Everything goes into a hidden folder first, which then gets its name. So a bundle in the list is complete.
 LoadError SampleLoader::WriteBundle(const std::string& name, const std::string& text) {
+    if (noCard_) return LoadError::NoCard;
     const auto project = std::make_unique<ProjectData>();
     const LoadError bad = ReadProject(text, *project);
     if (bad != LoadError::None) return bad;

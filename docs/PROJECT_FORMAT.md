@@ -85,10 +85,16 @@ end
 ```
 
 `pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64. `patch 1 dx7=...` holds the 128
-bytes of a DX7 voice. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
+bytes of a DX7 voice. `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
+off. `order=`, `octaves=`, `hold=`, `strum=` (ms) and `strumorder=` on the `repeat` record are the arpeggio and
+the strum, each written only if it is not the default. `trick=` on a `step` is `octave`, `inkey`, `loudness`, `skipnext`,
+`tostart` or `turnback`. `lane length=16 solo=1 drums=1,2` and
+`throw 5 amount=0.7 on=repeat8,drums.cut` are the recorded pad effects: what is held at step 5 of the lane, and which tracks
+some of them are for. Both are left out if nothing is recorded. `trim=-3` on a `track` record is the level trim of the track's sound in dB, -12 to 12. It is
 written only when it is not 0. A `macro` line has one field per knob that it moves, `NAME=TRACK:DEPTH:REST`, with the names
 that `param`, `track` and `lock.` use. `DEPTH` is -1 to 1. `REST` is where the knob goes with all macros at 0, and
-can lie outside 0 to 1. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
+can lie outside 0 to 1. `DAISY VA` also has `envamt`, `envdecay`, `glide` and `vel` in `param`,
+written only where they are not at their default, and `lock.` and `macro` use the same names. `param` and `track` hold the knobs where the macros have put them. Without `REST`, it follows
 from those. The names of the first four knobs depend on the engine, as on the screen.
 
 ### Rules
@@ -192,8 +198,29 @@ Demos are ordinary bundles, so they need no format of their own.
 | ZIP with samples inside | One file to share | Needs a ZIP library, and each save would rewrite the samples |
 | DAWproject as native format | Opens in some DAWs | Has no model of our engines, step conditions or scenes without custom extensions |
 
-For use in a DAW, export standard MIDI files and WAV stems later. That works with far more software than any
+For use in a DAW there are standard MIDI files and WAV stems (below). That works with far more software than any
 project format.
+
+## Pattern files
+
+`SAVE FILE` on the `PATTERN` page writes the open pattern of the selected track to the next free
+`PATTERNS/PATTERN_001.pattern`. `LOAD FILE` reads the file after the last one, by name and round and round, into the
+open pattern, and `UNDO` brings the old notes back. So files can be renamed and copied on a PC. A pattern file is a
+project file of which only pattern 1 of track 1 counts.
+
+## Export
+
+`EXPORT` on the `FILE` page (`SHIFT` + the first key) has `BUNDLE`, `MIDI` and `STEMS`. They go to
+`EXPORT/<project name>/`, or `EXPORT/UNTITLED/`. With `SONG` on, the song is the scenes in the chain, once each. Otherwise
+it is what plays now, four times through the longest pattern.
+
+- **MIDI:** format 1, 96 ticks per quarter, a track and a channel for each of the 8 tracks. Swing, lengths, ratchets and
+  conditions are as played. Steps with a probability are all written. Locks are not.
+- **Stems:** `track1.wav` to `track8.wav`, 48 kHz 16-bit stereo, for the tracks with notes. Each is the song rendered
+  with only that track heard, so it has that track's effects, the pump and the limiter as they act on it alone, and 4 s
+  of tail. The master volume and the pad effects are not in it.
+
+On the device the folders are on the card, `/mnt/sd/PATTERNS` and `/mnt/sd/EXPORT`.
 
 ## Decisions
 
