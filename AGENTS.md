@@ -18,6 +18,7 @@ Owner: Sam (`@peddamat`). Licence: GPL-3.0-only as a whole, MIT for every file o
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |
 | `docs/UI_PLAN.md` | Before any UI work. Rules for pages, buttons and lights, and the tasks of Milestone 11 |
+| `docs/WORKFLOWS.md` | Before changing what a button or page does. The 20 things users do, step by step, and what is in their way. The plan for it, `docs/WORKFLOW_PLAN.md`, is approved |
 | `boardtest/README.md` | Before changing the board test. The owner runs it himself |
 | `docs/UI_TESTING.md` | Before reviewing or testing the UI. How to see and drive it on the board |
 | `docs/PARALLEL_AGENTS.md` | Before starting agents, or when you are one of several |
@@ -91,6 +92,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test`, and on Linux `mk3_test` and `web_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
+| `tools/make_manual.py` | Writes `docs/MANUAL.md` and its pictures from `tools/manual_lessons.py`, by playing every step on the real program (`tools/panel.py` drives it and draws the controller). Do not edit the manual by hand. After a change to a button or page, run it with `--check`: it names the step that no longer works |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
 | `tools/worktree.sh` | Makes and removes the worktree of a task |

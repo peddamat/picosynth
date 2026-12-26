@@ -19,11 +19,11 @@ struct ActionKey {
     char name[16] = {};
 };
 
-// A page without actions of its own has PLAY, ENGINE and MUTE.
+// Each view has its own, and so have most pages. The others have PLAY, ENGINE and MUTE. view only counts without a page.
 bool HasOwnActions(Overlay overlay);
 // With SHIFT, a page has four other actions or the same ones.
-bool HasShiftActions(Overlay overlay);
-Action ActionOf(Overlay overlay, int key, bool shift);
+bool HasShiftActions(Overlay overlay, View view);
+Action ActionOf(Overlay overlay, View view, int key, bool shift);
 
 ActionKey ActionKeyOf(const UiState& s, int key);
 

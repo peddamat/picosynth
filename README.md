@@ -10,6 +10,7 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 
 | File | Contents |
 |---|---|
+| [`docs/MANUAL.md`](docs/MANUAL.md) | **New here? Your first hour**, step by step with pictures, from the first beat to a finished song |
 | `docs/ROADMAP.md` | Status, next tasks, open questions |
 | `docs/ARCHITECTURE.md` | How the program works: layers, threads, data flows, memory. Start here to work on the code |
 | `docs/AUDIO_ENGINE.md` | Sequencer, engines, mixer and effects |
@@ -18,6 +19,8 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 | `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
+| `docs/WORKFLOWS.md` | The 20 things people do with it, how, and where they get stuck |
+| `docs/WORKFLOW_PLAN.md` | Plan to make these shorter, tasks L1 to L10 |
 | `docs/IMAGE_PLAN.md` | Plan for the auto-boot image (Milestone 6b) |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
 | `AGENTS.md` | Instructions for coding agents |
@@ -38,14 +41,14 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 
 | Control | What it does |
 |---|---|
-| `A W S E D F T G Y H U J K` | Play notes, like a piano |
+| `A W S E D F T G Y H U J K` | Play notes, like a piano. With `EVENTS`, a held step, or `REC` while stopped, they set the note of the chosen step |
 | `Z` / `X` | Octave down / up. On the controller and the web page: `<` and `>`, with `SHIFT` where they turn pages. The screen shows it as `OCT` |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
 | `M` (hold) | The page of all eight tracks. In the simulator, `1`-`8` are then pads 1 to 8 |
 | `Space` | Start or stop the sequencer |
-| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
-| `N` | Next engine on the track |
+| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages. `F8` is `UNDO` in `SOUND` and `SAMPLER` (the sound, with `Shift` `REDO`) and in `SEQ` (the pattern) |
+| `N` | Open or close the sound page, as `B`. The next engine is `F6` in `SOUND` |
 | `L` | Solo, held as `M` (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | Octave down / up. In `SEQ`, or with step pads: the 16 steps before or after, in longer patterns |
@@ -54,13 +57,13 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Ctrl`+`C`, `Ctrl`+`V` | Copy the pattern, and paste it into any track. On the step page: the step |
 | `Ctrl`+arrow keys | Left / Right: move the pattern by a step. Up / Down: move its notes by a semitone, with `Shift` by an octave |
 | `Ctrl`+`Delete` | Clear the notes of the pattern, with `Shift` the knobs locked to its steps |
-| Click a step in `SEQ` | Switch it on or off (left screen) |
+| Click a step in `SEQ` | Switch it on or off (left screen). A new one gets the note that was played last on the track |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |
 | `F10` | `NOTE REPEAT`. `Shift`+`F10`: as an arpeggio |
 | `B` | Open or close the sound page. `Shift`+`B` in it: play the preview again |
-| `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
+| `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project, without leaving the page |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
@@ -95,8 +98,8 @@ such as `KITS`, `BASS`, `STRINGS` or `BELLS`, and `ENGINE` narrows them to one e
 `.syx` banks in the sample folder, `FILES` the WAV files and SoundFonts. Turning to a sound puts it on the track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
 and so does leaving the page without keeping it. Files are played as a preview and loaded by `USE IT`. Left / Right
 changes the tab. `docs/PRESETS.md` has the rest.
-The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
-selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
+The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` does
+nothing there, `M` mutes the selected track. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
 for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
 `PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
@@ -154,9 +157,9 @@ A scene is a pattern for each track, the muted tracks and a length in bars. `SCE
 order they play, and pads 1-8 play them. The page is about the scene with the white frame. Up / Down or the `SCENE` knob
 picks another one without playing it, and `Enter` plays it. The other knobs change its bars, whether it is in the song,
 the pattern and mute of each track, and with `MOVE TO` its place in the song. `STORE NOW` puts what plays now into the
-scene, `COPY` adds a copy after it and `CLEAR` empties it. If something would be lost, the key wants a second press.
-`DUPLICATE` + a pad stores in any scene at once, and `ERASE` + a pad empties one. `SONG`, or the button `SELECT`, plays all
-scenes that are in the song, one after another.
+scene, `COPY` adds a copy after it, with the same patterns, and `CLEAR` empties it. If something would be lost, the key wants a second press.
+`DUPLICATE` + a pad stores in any scene at once, and `ERASE` + a pad empties one. `SONG` plays all scenes
+that are in the song, one after another. The button `SELECT` opens and closes the page, like `SCENE`.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. If a file is

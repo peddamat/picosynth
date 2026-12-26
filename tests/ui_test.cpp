@@ -243,6 +243,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     break;
                 case 9:
                     s.selectedStep = random(kSeqSteps);
+                    s.newNote = random(4) - 1 + random(2) * 36;
                     s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
@@ -357,11 +358,15 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.dupHeld = !s.dupHeld;
                     s.shiftHeld = random(3) == 0;
                     s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
+                    s.notice = Notice(random(4));
+                    s.noticeScene = random(kNumScenes);
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
                     break;
                 case 22: {
                     const int t = random(kNumTracks);
+                    s.bank.undoCount = uint8_t(random(2)), s.bank.redoCount = uint8_t(random(2));
+                    s.bank.soundUndoCount = uint8_t(random(2)), s.bank.soundRedoCount = uint8_t(random(2));
                     s.bank.activePat[t] = uint8_t(random(kPatternSlots));
                     s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
                     s.bank.filledMask[t] = uint8_t(random(16));

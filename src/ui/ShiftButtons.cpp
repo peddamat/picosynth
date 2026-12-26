@@ -34,8 +34,6 @@ const ShiftButton& ShiftButtonAt(int i) {
         {Button::Browser, "BROWSER", "hear the file", InBrowser},
         {Button::PagePrev, "< >", "octave", [](const UiState& s) { return Pages(s) && s.octave > 0; }},
         {Button::PageNext, "< >", "octave", [](const UiState& s) { return Pages(s) && s.octave < 7; }},
-        {Button::NavPush, "4D PUSH", "solo the track",
-         [](const UiState& s) { return s.overlay == Overlay::None && s.view == View::Mix; }},
         {Button::NavPush, "4D PUSH", "load as mono",
          [](const UiState& s) {
              const SamplerState& p = sampler::StateOf(s);

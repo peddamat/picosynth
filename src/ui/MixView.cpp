@@ -135,9 +135,8 @@ void DrawChannel(Framebuffer& fb, const UiState& s, int track) {
 }
 
 void DrawPages(Framebuffer& fb, const UiState& s, int) {
-    static const char* const names[kNumFxPages] = {"CLOUDS 1", "CLOUDS 2", "DELAY", "MASTER", "PUMP"};
-    fb.Fill(kPages, kBlack);
-    Segments(fb, kPages, names, kNumFxPages, s.fxPage, Accent(s));
+    fb.Fill(kPages, kBlack);  // the keys above say which page it is
+    if (s.fxPage < kDelayPage) Hint(fb, kPages.x, kPages.y + 16, "CLOUDS", "again for its other four knobs");
 }
 
 // Shows what the knobs do, not the real grains. Those would have to be redrawn and sent all the time.

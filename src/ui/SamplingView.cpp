@@ -75,7 +75,8 @@ Title TitleOf(const UiState& s, int screen) {
     std::snprintf(t.text, sizeof t.text, "SAMPLING");
     const char* detail = "REC starts and stops";
     if (r.room == 0 && !HasTake(r) && !Busy(r)) detail = "no sample memory left", t.color = kNotice;
-    if (r.source == RecordSource::LineIn && r.inputFailed) detail = "no line input found", t.color = kNotice;
+    if (r.source == RecordSource::LineIn && r.inputFailed)
+        detail = "no line input: turn FROM to OUTPUT", t.color = kNotice;
     if (r.take == Take::Waiting) {
         t.color = kNotice;
         detail = r.start == RecordStart::AtBar ? "waits for a bar" : "waits for a sound";

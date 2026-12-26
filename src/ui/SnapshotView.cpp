@@ -43,7 +43,7 @@ void FormatKnob(const UiState& s, int track, EngineId engine, int slot, const fl
 // The banks and presets of a SoundFont are only known for the selected track, so there the position decides.
 bool KnobMoved(const UiState& s, int track, int slot) {
     const EngineId engine = s.knobs.engine[track];
-    if (IsEngineKnob(slot) && s.stored.engine[track] != engine) return false;
+    if (GoesWithEngine(slot) && s.stored.engine[track] != engine) return false;
     if (Near(s.stored.knobs[track][slot], s.knobs.knobs[track][slot])) return false;
     if (engine == EngineId::SoundFont && slot < 2) return true;
     char then[24], now[24];

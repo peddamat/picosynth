@@ -62,6 +62,7 @@ struct PatternBankSummary {
     WeaveMode weave = WeaveMode::Notes;
     float mutateAmount = 0.25f;
     uint8_t undoCount = 0, redoCount = 0;  // changes of the selected track that can be taken back, or done again
+    uint8_t soundUndoCount = 0, soundRedoCount = 0;  // the same for its sound
     bool canPaste = false;                 // a copied pattern that is not the same as this one
     uint8_t sceneFilledMask = 0x0F;
     uint8_t sceneInSong = 0x0F;  // one bit per scene
@@ -124,6 +125,12 @@ struct SeqStep {
     bool active = false;
     StepTrick trick = StepTrick::None;
 };
+
+// What a step gets when it is added. played: the note that was played last, or -1. held: what the step has.
+inline uint8_t NoteForNewStep(EngineId engine, int played, uint8_t held) {
+    if (played >= 0) return uint8_t(played);
+    return engine == EngineId::Kit && held == SeqStep{}.note ? uint8_t(36) : held;  // a kit starts with its kick
+}
 
 struct SeqTrackPattern {
     SeqStep steps[kSeqSteps];

@@ -35,7 +35,23 @@ void App::ToggleSamplingPage() {
     const auto relaxed = std::memory_order_relaxed;
     const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Sampling;
     if (!open && sampling_.take == Take::None) sampling_.track = uint8_t(model_.track.load(relaxed) & 7);
+    if (!open) takeKept_ = -1;
     model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Sampling), relaxed);
+}
+
+// DONE. If a take was kept, one wants to play it, so this goes to its track, with the slices on the pads.
+void App::CloseSampling() {
+    const auto relaxed = std::memory_order_relaxed;
+    model_.overlay.store(uint8_t(Overlay::None), relaxed);
+    const int track = takeSaving_ ? int(sampling_.track) : takeKept_;
+    if (track < 0) return;
+    takeKept_ = -1;
+    SelectTrack(track);
+    model_.view.store(int(View::Sampler), relaxed);
+    if (sampling_.slices > 1) {
+        model_.padMode.store(uint8_t(PadMode::Pad), relaxed);
+        model_.noteMode.store(uint8_t(PadMode::Pad), relaxed);
+    }
 }
 
 void App::RecordTake() {
@@ -191,6 +207,7 @@ void App::ServiceSampling() {
         takeTrack_ = r.track;
         takeSerial_ = loads_[r.track].serial;
         takeSlices_ = r.slices;
+        if (open) takeKept_ = r.track;
     }
 
     if (!open && r.take == Take::None && !recorder.Busy()) {

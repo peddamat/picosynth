@@ -39,19 +39,17 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
     fb.Text(kFontBody, x + numberW + 2, baseline, text + split, unitColor);
 }
 
-// These pages are not about a track.
-bool AboutProjects(const UiState& s) {
-    return s.overlay == Overlay::File || s.overlay == Overlay::Export || s.overlay == Overlay::Versions || s.overlay == Overlay::Name ||
-           s.overlay == Overlay::Missing;
-}
+bool AboutProjects(const UiState& s) { return theme::AboutProjects(s.overlay); }
 
 struct Chip {
     char text[20];
     Color fill, ink;
 };
+constexpr int kMaxChips = 7;
 
 // The modes that are on, the most important one last.
-int Chips(const UiState& s, Chip chips[6]) {
+int Chips(const UiState& s, Chip chips[kMaxChips]) {
+    if (ShowsNotice(s)) return 0;  // it is short, and needs their room
     int n = 0;
     const auto add = [&](Color fill, Color ink, const char* format, int value) {
         std::snprintf(chips[n].text, sizeof chips[n].text, format, value);
@@ -59,6 +57,7 @@ int Chips(const UiState& s, Chip chips[6]) {
         chips[n].ink = ink;
         ++n;
     };
+    if (s.bank.songChain && s.overlay != Overlay::Song && !AboutProjects(s)) add(kRaised, kPlay, "SONG", 0);
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
     const bool held = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;  // the pads are tracks
     if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !held && !AboutProjects(s))
@@ -87,6 +86,13 @@ uint64_t Hash(uint64_t hash, const char* text) {
 }
 
 }  // namespace
+
+bool AboutProjects(Overlay page) {
+    return page == Overlay::File || page == Overlay::Export || page == Overlay::Versions || page == Overlay::Name ||
+           page == Overlay::Missing;
+}
+
+bool ShowsNotice(const UiState& s) { return s.notice != Notice::None && !AboutProjects(s.overlay); }
 
 int AnchorX(int column, int width) {
     const int space = kInnerW - width;
@@ -183,7 +189,7 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
         fb.TextCentered(kFontTitle, kLeft + 10, kBase, number, ink);
         fb.Text(kFontLabel, kLeft + 20, kBase - 1, engine, ink);
         left += badge + 9;
-        Chip chips[6];
+        Chip chips[kMaxChips];
         for (int i = Chips(s, chips) - 1; i >= 0; --i) {
             const int w = TextWidth(kFontLabel, chips[i].text) + 11;
             right -= w;
@@ -210,7 +216,7 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
 uint64_t TitleState(const UiState& s, int screen) {
     uint64_t hash = 14695981039346656037ull;
     if (screen == 0) {
-        Chip chips[6];
+        Chip chips[kMaxChips];
         const int n = Chips(s, chips);
         for (int i = 0; i < n; ++i) hash = Hash(hash, chips[i].text) + chips[i].fill;
         return (hash * 31 + uint64_t(s.track * 2 + int(s.muted))) * 31 + uint64_t(s.engine);
@@ -245,6 +251,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
             case ActionKey::On: {
                 const Color fill = k.action == Action::RestoreSnapshot                        ? kNotice
                                    : k.action == Action::Play || k.action == Action::PlaySong ? kPlay
+                                   : k.action >= Action::FxClouds && k.action <= Action::FxPump ? Accent(s)
                                                                                               : kText;
                 key(i, k.name, fill, kBlack);
                 break;
@@ -258,7 +265,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
 
 uint64_t KeysState(const UiState& s, int screen) {
     if (screen == 1) {
-        uint64_t hash = HasOwnActions(s.overlay);
+        uint64_t hash = uint64_t(HasOwnActions(s.overlay)) | uint64_t(s.track) << 1;
         for (int i = 0; i < kActionKeys; ++i) {
             const ActionKey k = ActionKeyOf(s, i);
             hash = (hash * 31 + uint64_t(k.action)) * 31 + k.state;

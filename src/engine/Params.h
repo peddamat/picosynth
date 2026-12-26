@@ -8,6 +8,9 @@ namespace monad {
 
 enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Kit, Poly, Count };
 constexpr int kNumEngines = int(EngineId::Count);
+// As the pages show them. The last one is only for old songs.
+constexpr EngineId kEngineOrder[kNumEngines] = {EngineId::Kit,     EngineId::Poly,      EngineId::DaisyVa, EngineId::Plaits,
+                                                EngineId::MsfaDx7, EngineId::SoundFont, EngineId::Sampler, EngineId::DaisyDrum};
 
 // The last four are on the second knob page, of the engines that have one. They have no effect on the others.
 enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kEnvAmt, kEnvDecay, kGlide, kVel,
@@ -15,6 +18,8 @@ enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, 
 
 // Knobs that mean something else on another engine.
 constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && slot < kNumParams); }
+// Knobs that are part of a sound, and so are kept for each engine. A hi-hat needs another filter than a bass.
+constexpr bool GoesWithEngine(int slot) { return IsEngineKnob(slot) || (slot >= kCutoff && slot <= kDecay); }
 
 const char* EngineName(EngineId engine);
 constexpr bool NeedsFile(EngineId engine) { return engine == EngineId::Sampler || engine == EngineId::SoundFont; }

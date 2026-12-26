@@ -55,6 +55,8 @@ enum class Action : uint8_t {
     TestTone, DefaultSettings, ShutDown, CloseSettings,
     KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
+    OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
+    FxClouds, FxDelay, FxMaster, FxPump,
     Count
 };
 
@@ -96,6 +98,9 @@ inline int EraseSlotOf(View view, Overlay under, EngineId engine, int soundPage,
 constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ? uint8_t(~solo) : muted; }
 
 // Everything the screens depend on. The same state always gives the same pixels.
+// Something that was done and has no page of its own to say so. Stands in the title for a moment.
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns };
+
 struct UiState {
     View view = View::Sound;
     int track = 0;
@@ -122,6 +127,7 @@ struct UiState {
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;
+    int newNote = -1;  // that a new step of the track gets. -1: the one it holds
     int seqPage = 0;  // the 16 steps that the step grid, the matrix and the pads show
     bool rec = false;
     bool follow = true;
@@ -156,6 +162,8 @@ struct UiState {
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
+    Notice notice = Notice::None;
+    int noticeScene = 0;  // of SamePatterns: the scene that was copied
     DeviceState device{};
     Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};

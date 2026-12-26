@@ -31,9 +31,14 @@ namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
-    // The knobs that belong to an engine and not to the track: 0-3, and those of the second page.
-    static constexpr int kNumEngineKnobs = 8;
-    static constexpr int EngineKnob(int i) { return i < 4 ? i : kEnvAmt + i - 4; }
+    // The knobs that each engine keeps while another one is on the track, see GoesWithEngine: 0-3, those of the
+    // second page, and the filter with its decay.
+    static constexpr int kNumEngineKnobs = 11;
+    static constexpr int EngineKnob(int i) { return i < 4 ? i : i < 8 ? kEnvAmt + i - 4 : kCutoff + i - 8; }
+    static constexpr int EngineKnobIndex(int slot) {
+        return slot < 4 ? slot : slot >= kEnvAmt ? 4 + slot - kEnvAmt : 8 + slot - kCutoff;
+    }
+    static constexpr uint8_t kRepeatFocus = 3;  // of transportFocus: NOTE REPEAT opened the page
 
 public:
     explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
@@ -108,6 +113,7 @@ private:
         std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<uint16_t> newNote[kNumTracks];  // see SetNewNote
         std::atomic<int> seqPage{0};
         std::atomic<uint8_t> padMode{0};
         std::atomic<uint8_t> overlay{0};
@@ -127,7 +133,7 @@ private:
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
-        std::atomic<uint8_t> transportFocus{0};
+        std::atomic<uint8_t> transportFocus{0};  // TEMPO, SWING, VOLUME or kRepeatFocus: who opened the page
         std::atomic<bool> lockActive{false};
         std::atomic<int> snapshotRow{0}, snapshotRowTrack{0};  // the list of another track starts at its top
         std::atomic<bool> eventsMode{false};
@@ -138,6 +144,8 @@ private:
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> asked{0};  // Action
+        std::atomic<uint8_t> notice{0};  // Notice
+        std::atomic<uint8_t> noticeScene{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -270,6 +278,11 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    // The note that new steps of a track get: the last one played there. -1: none yet, so steps get what they held.
+    static constexpr uint16_t kNoNewNote = 0xFFFF, kOnDrums = 0x80;
+    int NewNote(int track) const;
+    void SetNewNote(int track, int note);
+    void NewStepsTakeNote(int track, const SeqTrackPattern& before);
     SeqStep& SelectedStep(int track);
     void StepPadDown(int pad);
     void StepPadUp(int pad);
@@ -306,6 +319,14 @@ private:
         FileCheck check;
         bool changed = false, downmix = false;  // as in TrackSource
     };
+    // For UNDO. The file only by its name, because the sample RAM is small: going back loads it again.
+    using SoundStep = TrackSound;  // with `loaded` empty
+    SoundStep SoundStepOf(int track) const;
+    static bool SameStep(const SoundStep& a, const SoundStep& b);
+    void KeepSounds(const InputEvent* event);
+    void ForgetSounds(int track);
+    void UndoTrackSound(bool redo);
+    void RestoreSound(int track, const SoundStep& step);
     struct Audition {
         bool open = false;
         int track = 0;
@@ -352,6 +373,7 @@ private:
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
     void CycleEngine();
+    void SetEngine(int track, EngineId engine);
     std::string ExportName() const;
     void ExportMidi();
     void ExportStems();
@@ -423,6 +445,11 @@ private:
     void MissingAction(Action action);
     const char* PreviewFile() const;
     bool Confirmed(Action action);
+    void ShowNotice(Notice notice, std::chrono::milliseconds time);
+    void ServiceNotice();
+    void SaveFromAnywhere();
+    void SelectTrack(int track);
+    void CloseSampling();
     void MixPatterns();
     void ServiceProjects();
     void PublishProject();
@@ -607,6 +634,9 @@ private:
     Snapshot<SamplingState> uiSampling_;
     std::shared_ptr<Sample> takeRam_;  // while the page is open or there is a take
     bool takeSaving_ = false, takeDropped_ = false;
+    int takeKept_ = -1;  // the track of the last one since the page was opened
+    bool quietSave_ = false;  // SHIFT + FILE: the title says how it went
+    std::chrono::steady_clock::time_point noticeEnds_{};
     int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
     uint32_t takeSerial_ = 0;
     uint8_t takeSlices_ = 1;
@@ -625,11 +655,12 @@ private:
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
+    History<SoundStep> soundHistory_[kNumTracks];
+    SoundStep seenSound_[kNumTracks];
     uint8_t seenSource_[kNumTracks] = {};
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;
     bool patternCopied_ = false;
-    uint8_t drumNote_[kNumTracks] = {36, 36, 36, 36, 36, 36, 36, 36};  // what a pad played last, for new steps of a kit
     float engineKnobs_[kNumTracks][kNumEngines][kNumEngineKnobs] = {};
     bool engineKept_[kNumTracks][kNumEngines] = {};
     SceneSlot scenes_[kNumScenes];
@@ -670,6 +701,10 @@ private:
     int pageTrack_ = 0;  // the track that seqPage was last shown for
     float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
+    // What the track had when EUCLID or ROTATE began to turn, so that turning back brings all of its notes back.
+    SeqTrackPattern beforeEuclid_;
+    int euclidTrack_ = -1;
+    uint32_t euclidRevision_ = 0;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad

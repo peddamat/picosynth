@@ -469,7 +469,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 - **The 4D encoder chooses a scene without playing it, and a push plays it.** Before, it changed the view underneath.
 - **A song also moves on with `CHANGE AT` = `OFF`**, at a bar line. Before, it stayed in its scene for ever. `OFF` is about
   what one changes by hand.
-- **`SELECT` opens the Song page**, and on it and the `PATTERN` page it is the same switch as `SONG`.
+- **`SELECT` opens the Song page**, and closes it. Until 25 December 2026 it was also the switch `SONG` there, see "Traps".
 
 ## Mute and solo, held (Milestone 11i, 24 December 2026)
 
@@ -887,9 +887,75 @@ are not five sounds in many copies, and allowed GPL code. The rest was decided w
 - **Kinds first, engine second.** Sixteen kinds, as the controller has sixteen pads. The tabs scroll, because 21 names do
   not fit.
 - **The 24 bare models of `PLAITS` are no longer in the list.** The `MODEL` knob has them, and `START` has a plain sound.
+- **Together with the workflow plan:** the bar in `SOUND`, the key `ENGINE` and knob 8 of the pad page have the same order,
+  `KIT`, `POLY`, `ANALOG`, `PLAITS`, `DX7`, `SF2`, `SAMPLER` (`kEngineOrder`). `DRUM` shows only on a track that has it. A new
+  step of a kit is its kick until a pad was hit.
 - **All tracks share a limit for notes** (`AudioCore::LimitNotes`, the owner's yes on 26 December 2026). One track may play
   eight notes of `POLY`, but chords with a long release pile up on several tracks, and then the sound card runs dry. Each
   engine says what its notes cost. Above 45 % of the audio time the quietest `POLY` notes that fade out already end within
   20 ms, on whatever track they are. Held notes never end, so very many of them can still be too much. The cost is an
   estimate from the board test and not a clock, so a song always sounds the same. Corner Suite would take 57 % on average
   and takes 42 % with it. Its loudness changes by 0.01 dB, and 95 % of all tenths of a second stay within 2.5 dB.
+
+## Traps (L1 of the workflow plan, 25 December 2026)
+
+The presses in `WORKFLOWS.md` that left one somewhere else than expected. The owner approved the list with the plan.
+
+- **Each engine keeps its own cutoff, resonance and decay**, like its other knobs (`GoesWithEngine`). A track that goes to
+  `DRUM` starts at 10.2 kHz and not with the filter of the bass before it. Level, pan, sends and macros stay with the
+  track. So `RESTORE` of `LOCK` no longer moves the filter of another engine: the locked one waits for its own engine.
+- **`SHIFT` + `FILE` saves and stays.** The title of the left screen says `Saving` and then the name, in green, for 2.5
+  seconds. The File page opens only if saving failed, because it says why. A sound that is only being tried stays on the
+  track, and is not saved.
+- **`Notice` in `UiState` is for such short messages**: something was done, and no page of its own says so. It takes the
+  place of the detail in the left title, and of the chips. There is one at a time, and the pages about projects do not show it.
+- **A button closes the page that it opened.** `NOTE REPEAT` off closes `TEMPO & LEVEL`, but not if `TEMPO`, `SWING` or
+  `VOLUME` opened it. `SELECT` closes the Song page and no longer switches the song.
+- **A chip `SONG` in the title** says that the scenes follow each other. Before, only the light of `SELECT` did.
+- **A push of the 4D encoder does nothing in `MIX / FX`**, also with `SHIFT`. Turning it only looks through the effect
+  pages. `MUTE` and `SOLO` have buttons of their own.
+- **`DONE` on the Sampling page goes to the last take** that was kept since the page was opened: its track, the view
+  `SAMPLER`, and the slices on the pads if there are any. `SAMPLING` closes the page and changes nothing.
+- **Keys write a step only where one was chosen on purpose**: with `EVENTS`, a held step, or `REC` while stopped, in any
+  view. These are the piano keys of the simulator and a MIDI keyboard on the web page. Playing along in `SEQ` changed the
+  chosen step before. They are still not recorded while the pattern plays. Notes over the USB MIDI port of the board never
+  wrote steps, and still do not.
+- **`COPY` of a scene says `shares its patterns with scene 1`** for 6 seconds. L6 will give a scene its own patterns.
+- **`NEW` chooses track 1.** It still leaves the File page open, until L7 has a page for it.
+
+## New steps take the last note (L2 of the workflow plan, 25 December 2026)
+
+Every new step was a kick, or `C3`. The owner approved that it takes the note that was played last, on all tracks.
+
+- **Each track has its own**, from its pads and the keys of the simulator and the web page. Of a chord it is the first
+  note, as with `REC`. Before anything was played, a new step keeps what it held, as before. A new or another project
+  starts afresh, and nothing of this is saved. Notes over the USB MIDI port of the board do not count: they go straight
+  to the audio thread.
+- **The title of `SEQ` says it**: `new steps: SNARE` on an empty step. On a step that is on, its own note comes first,
+  and the new one only if it is another.
+- **A step that was removed is a new step too.** `Undo` brings its old note back.
+- **On the Step page an empty step shows the note it would get.** Turning `NOTE` there chooses it, also for the next ones.
+  On a step that is on, `NOTE` corrects this step and nothing else.
+- **`EUCLID`, `ROTATE` and `VARIATION` do the same for the steps they add.** What was there keeps its notes. Turning
+  `EUCLID` up and back gives the old pattern again, as long as nothing else was played or changed in between.
+- **A drum is no note, and a note is no drum.** After changing between `KIT` or `DRUM` and another engine, the last note
+  does not count until something is played, or the engine comes back.
+
+## Keys per view, and undo for sounds (L3 of the workflow plan, 26 December 2026)
+
+- **Each view has keys of its own**, in `Actions.cpp`. `PLAY` and `MUTE` have larger buttons nearer to the hand. Only pages
+  without actions (tempo, macros, arpeggio) still have `PLAY`, `ENGINE` and `MUTE`.
+- **`UNDO` is about what the view shows**: the sound in `SOUND` and `SAMPLER`, the pattern in `SEQ`. One history for both
+  would take back notes that cannot be seen. `SHIFT` + pad 1 is the pattern everywhere, as before.
+- **`REDO` is `SHIFT` + `UNDO`** where there is no key left for it.
+- **A step is** an engine, a sound that was taken, a file, a copied sound, `RESTORE` of `LOCK`, or the turn of one knob.
+  Each track keeps its last 16. `App::KeepSounds` compares after each event, like `KeepHistory`, so nothing that changes a
+  sound has to know about it. A sound that is only tried is no step, and neither is what a macro moves.
+- **Files are kept by name and loaded again.** Holding them would fill the 28 MB of sample RAM. The track is silent until
+  the file is there, and a file that was deleted meanwhile is missing.
+- **`FX SEND` is undone too**, since its knob is on the page. Level, pan and send B are not: `MIX / FX` has no `UNDO`.
+- **Copying a sound still asks**, because its `UNDO` is on the other track.
+- **`CHANNEL` changes nothing**, however often it is pressed. The key `MORE KNOBS` shows the other knobs of `KIT`, `POLY`,
+  `ANALOG` and `PLAITS`.
+- **The keys of `MIX / FX` replace the row of page names.** `CLOUDS` again shows its other four knobs. The 4D encoder still
+  turns through the pages.

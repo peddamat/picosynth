@@ -316,8 +316,9 @@ float PadOverlayEncoderValue(int slot, const BrainState& brain, int track, int o
             return ((brain.followMask >> t) & 1u) != 0 ? 1.0f : 0.0f;
         }
         case 7: {
-            const int e = ClampInt(int(engine), 0, kNumEngines - 1);
-            return kNumEngines > 1 ? Clamp01(float(e) / float(kNumEngines - 1)) : 0.0f;
+            int place = 0;
+            while (place < kNumEngines - 1 && kEngineOrder[place] != engine) ++place;
+            return float(place) / float(kNumEngines - 1);
         }
         default:
             return 0.0f;

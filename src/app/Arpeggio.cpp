@@ -70,11 +70,13 @@ void App::ToggleRepeat(bool arp) {
     if (stop) {
         r.enabled = r.arp.on = false;
         r.noteCount = 0;
-        if (open) model_.overlay.store(uint8_t(Overlay::None), relaxed);
+        const bool opened = Overlay(model_.overlay.load(relaxed)) == Overlay::Transport &&
+                            model_.transportFocus.load(relaxed) == kRepeatFocus;
+        if (open || opened) model_.overlay.store(uint8_t(Overlay::None), relaxed);
     } else {
         r.enabled = true;
         r.arp.on = arp;
-        if (!arp) model_.transportFocus.store(3, relaxed);
+        if (!arp) model_.transportFocus.store(kRepeatFocus, relaxed);
         model_.overlay.store(uint8_t(arp ? Overlay::Arpeggio : Overlay::Transport), relaxed);
     }
     PublishArp();

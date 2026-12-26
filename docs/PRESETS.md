@@ -55,7 +55,7 @@ flowchart LR
 | `SHIFT` + `BROWSER` | Plays the highlighted sound again |
 | `UNDO` | The sound the track had when the page opened, also after `USE IT` |
 | `DONE`, or leaving in any other way | Closes. A sound that was not kept goes back: engine, knobs, DX7 voice and macro rest positions |
-| `SHIFT` + `FILE` while auditioning | The old sound comes back first, so a project never stores an audition |
+| `SHIFT` + `FILE` while auditioning | Saves the old sound and stays on the page, so a project never stores an audition |
 | Knob `KIND`, or 4D encoder to the sides | The tabs: `ALL`, sixteen kinds from `KITS` to `FX`, `START` (a plain sound of each engine), `MINE`, `BANKS`, `FILES` |
 | Knob `ENGINE` | `ALL`, or only the sounds of one engine. Kinds that it does not have are dim, and `KIND` skips them |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |

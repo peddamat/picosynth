@@ -124,9 +124,17 @@ Knob KnobOf(const UiState& s, int encoder) {
 
 void DrawEngines(Framebuffer& fb, const UiState& s, int) {
     const char* names[kNumEngines];
-    for (int i = 0; i < kNumEngines; ++i) names[i] = EngineLabel(EngineId(i));
+    const unsigned available = AvailableEngines(s);
+    unsigned places = 0;
+    int now = 0;
+    for (int i = 0; i < kNumEngines; ++i) {
+        names[i] = EngineLabel(kEngineOrder[i]);
+        places |= (available >> int(kEngineOrder[i]) & 1u) << i;
+        if (kEngineOrder[i] == s.engine) now = i;
+    }
+    const int count = s.engine == EngineId::DaisyDrum ? kNumEngines : kNumEngines - 1;  // that one is for old songs
     fb.Fill(kEngines, kBlack);
-    Segments(fb, kEngines, names, kNumEngines, int(s.engine), Accent(s), AvailableEngines(s));
+    Segments(fb, kEngines, names, count, now, Accent(s), places);
 }
 
 void DrawScope(Framebuffer& fb, const UiState& s, int) {

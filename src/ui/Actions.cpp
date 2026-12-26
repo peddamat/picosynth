@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "ui/MixView.h"
 #include "ui/SamplerView.h"
 #include "ui/SamplingView.h"
 #include "ui/SnapshotView.h"
@@ -16,6 +17,13 @@ struct Page {
     Action shifted[kActionKeys];
 };
 
+// UNDO is always the last key, so that it can be hit without looking.
+constexpr Page kSoundKeys = {{Action::OpenSounds, Action::Engine, Action::MoreKnobs, Action::UndoTrackSound},
+                             {Action::None, Action::None, Action::None, Action::RedoTrackSound}};
+constexpr Page kSeqKeys = {{Action::DoubleSteps, Action::ClearNotes, Action::RedoChange, Action::UndoChange}, {}};
+constexpr Page kSamplerKeys = {{Action::RecordSample, Action::None, Action::None, Action::UndoTrackSound},
+                               {Action::None, Action::None, Action::None, Action::RedoTrackSound}};
+constexpr Page kMixKeys = {{Action::FxClouds, Action::FxDelay, Action::FxMaster, Action::FxPump}, {}};
 constexpr Page kDefault = {{Action::Play, Action::Engine, Action::Mute, Action::None}, {}};
 constexpr Page kPad = {{Action::Play, Action::Engine, Action::Mute, Action::Lead}, {}};
 constexpr Page kFile = {{Action::OpenProject, Action::SaveProject, Action::NewProject, Action::ShowVersions},
@@ -43,7 +51,9 @@ constexpr Page kSounds = {{Action::UseSound, Action::SaveSound, Action::UndoSoun
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
 
-const Page& PageOf(Overlay overlay) {
+const Page& PageOf(Overlay overlay, View view) {
+    if (overlay == Overlay::None)
+        return view == View::Seq ? kSeqKeys : view == View::Sampler ? kSamplerKeys : view == View::Mix ? kMixKeys : kSoundKeys;
     if (overlay == Overlay::Copy) return kHeldCopy;
     if (overlay == Overlay::Erase) return kHeldErase;
     if (overlay == Overlay::Pad) return kPad;
@@ -130,6 +140,18 @@ const char* NameOf(Action action) {
         case Action::KeepTake: return "KEEP";
         case Action::DiscardTake: return "DISCARD";
         case Action::CloseSampling: return "DONE";
+        case Action::OpenSounds: return "SOUNDS";
+        case Action::MoreKnobs: return "MORE KNOBS";
+        case Action::UndoTrackSound: return "UNDO";
+        case Action::RedoTrackSound:
+        case Action::RedoChange: return "REDO";
+        case Action::DoubleSteps: return "DOUBLE";
+        case Action::ClearNotes: return "CLEAR";
+        case Action::RecordSample: return "RECORD";
+        case Action::FxClouds: return "CLOUDS";
+        case Action::FxDelay: return "DELAY";
+        case Action::FxMaster: return "MASTER";
+        case Action::FxPump: return "PUMP";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -139,22 +161,23 @@ const char* NameOf(Action action) {
 
 }  // namespace
 
-bool HasOwnActions(Overlay overlay) { return &PageOf(overlay) != &kDefault; }
+bool HasOwnActions(Overlay overlay) { return &PageOf(overlay, View::Sound) != &kDefault; }
 
-bool HasShiftActions(Overlay overlay) {
-    for (const Action action : PageOf(overlay).shifted)
+bool HasShiftActions(Overlay overlay, View view) {
+    for (const Action action : PageOf(overlay, view).shifted)
         if (action != Action::None) return true;
     return false;
 }
 
-Action ActionOf(Overlay overlay, int key, bool shift) {
-    const Page& page = PageOf(overlay);
-    return (shift && HasShiftActions(overlay) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
+Action ActionOf(Overlay overlay, View view, int key, bool shift) {
+    const Page& page = PageOf(overlay, view);
+    return (shift && HasShiftActions(overlay, view) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
 }
 
 ActionKey ActionKeyOf(const UiState& s, int key) {
     ActionKey k;
-    k.action = ActionOf(s.overlay, key, s.shiftHeld);
+    k.action = ActionOf(s.overlay, s.view, key, s.shiftHeld);
+    if (k.action == Action::MoreKnobs && !HasSecondPage(s.engine)) k.action = Action::None;
     std::snprintf(k.name, sizeof k.name, "%s", NameOf(k.action));
     bool works = k.action != Action::None, on = false;
     switch (k.action) {
@@ -163,6 +186,8 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::CopySound:
         case Action::BackToFiles:
         case Action::Engine:
+        case Action::OpenSounds:
+        case Action::RecordSample:
         case Action::TestTone:
         case Action::ShutDown:
         case Action::CloseSettings:
@@ -201,6 +226,23 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
             works = b.tab == BrowserState::Mine && b.count > 0 && b.mine;
             break;
         }
+        case Action::MoreKnobs: on = s.soundPage == 1; break;
+        case Action::UndoTrackSound: works = s.bank.soundUndoCount > 0; break;
+        case Action::RedoTrackSound: works = s.bank.soundRedoCount > 0; break;
+        case Action::RedoChange: works = s.bank.redoCount > 0; break;
+        case Action::DoubleSteps: works = theme::PatternOf(s).tracks[s.track].length * 2 <= kSeqSteps; break;
+        case Action::ClearNotes: {
+            SeqTrackPattern tried = theme::PatternOf(s).tracks[s.track];
+            works = ClearNotes(tried);
+            break;
+        }
+        case Action::FxClouds:
+            on = s.fxPage < mix::kDelayPage;
+            if (on) std::snprintf(k.name, sizeof k.name, "CLOUDS %d", s.fxPage + 1);
+            break;
+        case Action::FxDelay: on = s.fxPage == mix::kDelayPage; break;
+        case Action::FxMaster: on = s.fxPage == mix::kReturnsPage; break;
+        case Action::FxPump: on = s.fxPage == mix::kPumpPage; break;
         case Action::Play: on = theme::Playing(s); break;
         case Action::Lead: on = s.brain.leading; break;
         // One press is enough: the page shows what it does, and it is used while playing.
