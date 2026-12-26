@@ -454,7 +454,7 @@ static void TestProjects() {
             waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
 
             // Now spoil it. The first push only warns.
-            PressEngine(mk3, -1);  // from the FILE page
+            PressEngine(mk3, -2);  // from the FILE page, to DX7: SF2 has no file
             waitFor("another engine", [&] { return mk3.engine != int(EngineId::Sampler); });
             const int changed = mk3.engine;
             mk3.Press(Button::NavPush);
