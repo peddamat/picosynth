@@ -26,8 +26,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Export = 19,    // a part of FILE
                                Settings = 20,
                                Goodbye = 21,  // a message too
-                               Arpeggio, Sampling };
-constexpr int kNumOverlays = int(Overlay::Sampling) + 1;
+                               Arpeggio, Sampling, Engines };
+constexpr int kNumOverlays = int(Overlay::Engines) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -56,7 +56,7 @@ enum class Action : uint8_t {
     KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
     OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
-    FxClouds, FxDelay, FxMaster, FxPump,
+    FxClouds, FxDelay, FxMaster, FxPump, CancelEngine,
     Count
 };
 
@@ -106,6 +106,9 @@ struct UiState {
     int track = 0;
     EngineId engine = EngineId::DaisyVa;
     EngineId engines[kNumTracks] = {};
+    // The page of the engines: opened by holding the 4D encoder, what is marked, and what the track had.
+    bool pickHeld = false;
+    EngineId pickChoice = EngineId::DaisyVa, pickBefore = EngineId::DaisyVa;
     int touchedEncoder = -1;
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;

@@ -125,7 +125,7 @@ def main():
     sub.add_parser("page", help="save the whole page, which shows the lights").add_argument("file")
     c = sub.add_parser("press", help="press buttons one after another, by MK3 name")
     c.add_argument("buttons", nargs="+", choices=sorted(BUTTONS), metavar="BUTTON")
-    holdable = ["shift", "erase", "duplicate", "perform", "mute", "solo"]
+    holdable = ["nav-push", "shift", "erase", "duplicate", "perform", "mute", "solo"]
     pads = [f"pad{i + 1}" for i in range(16)]
     held = dict(dest="held", choices=holdable, help="hold this meanwhile")
     c.add_argument("--with", **held)

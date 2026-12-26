@@ -1,7 +1,7 @@
 # LEAN: fewer steps, no way to get lost
 
 Status: **approved by the owner on 25 December 2026, with all ten recommendations of section 4.** Written against
-`c6fffb1`. The reasons are in [`WORKFLOWS.md`](WORKFLOWS.md): the 20 things people do, played on the program. **L1 to L3 are
+`c6fffb1`. The reasons are in [`WORKFLOWS.md`](WORKFLOWS.md): the 20 things people do, played on the program. **L1 to L4 are
 done.** What they do in detail is at the end of [`DECISIONS.md`](DECISIONS.md).
 
 **Proposal:** one rule for all buttons (*tap goes there, hold borrows*), one meaning for the 4D encoder (*turn moves,
@@ -158,7 +158,7 @@ the test of these workflows.
 | **L1. Traps** (done) | `DRUM` starts with drum settings. `NOTE REPEAT` off closes its page. `SHIFT` + `FILE` saves without opening the page. `NEW` chooses track 1. **SELECT** again closes the Song page. A push of the 4D encoder does nothing in `MIX / FX`. `SAMPLING` without a line input says `turn FROM to OUTPUT`. `DONE` there goes to the track of the last take. Notes from keys (simulator, web page) change a step only with `REC`, `EVENTS` or a held step. `COPY` of a scene says that the patterns are shared. The cut-off tiles in the sound page | M |
 | **L2. Last pad** (done) | New steps take the last note played. Title of `SEQ` | S |
 | **L3. Keys and undo** (done) | Keys per view. `UNDO` for sounds and engines, one step per track. `CHANNEL` no longer switches the knobs | M |
-| **L4. Engine popup** | Page, held 4D encoder, `ENGINE`, `PLUG-IN`, short push opens the sounds | M |
+| **L4. Engine popup** (done) | Page, held 4D encoder, `ENGINE`, `PLUG-IN`, short push opens the sounds | M |
 | **L5. Tap and hold** | The table in section 2. `ButtonHold` for more buttons, which must report that they are let go (`Mk3Protocol.cpp`, `WebUiHtml.h`, `SdlMk3.cpp`) | L |
 | **L6. Own patterns** | A scene gets its own pattern at the first change. `ARRANGER` | M |
 | **L7. Bands** | The `NEW SONG` page. The bands as text in `presets/`. Needs the owner's ears | M |

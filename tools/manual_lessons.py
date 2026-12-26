@@ -204,6 +204,11 @@ LESSONS = [
              The key `UNDO` takes back one knob after the other, and new sounds and engines too.""",
              tap("Track2"), tap("ViewSound"), expect(view="sound", track=2), turn(5, -0.12), turn(6, 0.2), tap("Action4"),
              after=[turn(6, 0.2)]),
+        Step("""Want another kind of sound altogether? Hold the 4D encoder down. The six engines appear. Still holding it,
+             turn to `PLAITS` and play a pad. Let go to take what you hear, or press the key `CANCEL` to leave the bass
+             as it was. If you took it, `UNDO` brings the bass back.""",
+             hold("NavPush"), do("wait", 0.2), expect(page="engines"), nav(1), pad(1),
+             after=[let_go("NavPush"), expect(page="none", engine="PLAITS"), tap("Action4"), expect(engine="ANALOG")]),
         Step("""**LOCK** remembers how all knobs are, on all tracks. Press it, then turn everything as wildly as you like.
              Press **LOCK** again: the page lists what has moved. The key `RESTORE` brings all of it back, `KEEP` keeps the
              new sound.""",
@@ -331,7 +336,7 @@ AFTER = """
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
 | New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
-| The key `ENGINE` changed the sound | It goes to the next engine at once | Press `UNDO`, the last key. The sound page (**BROWSER**) is the better way to change sounds |
+| Six large tiles have appeared | The 4D encoder was held down, or **PLUG-IN** pressed. They are the engines | The key `CANCEL`. The track stays as it was |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
 | While stopped, every hit replaces the last one | **REC** is on and writes to the chosen step | **REC** off, or **PLAY** |
 
@@ -342,6 +347,7 @@ AFTER = """
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, 4D encoder, push, **BROWSER** |
+| change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
 | give a step another note | **EVENTS**, 4D encoder, pad |

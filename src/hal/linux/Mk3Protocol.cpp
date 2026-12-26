@@ -242,7 +242,8 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r7 & 0x04u) != 0) PushButton(Button::PageNext, out);
 
     // 4D directional push encoder.
-    if ((r1 & 0x01u) != 0) PushButton(Button::NavPush, out);
+    if ((r1 & 0x01u) != 0) PushButton(Button::NavPush, out, 1.0f);
+    if ((f1 & 0x01u) != 0) PushButton(Button::NavPush, out, 0.0f);
     if ((r1 & 0x20u) != 0) PushButton(Button::PrevTrack, out);
     if ((r1 & 0x08u) != 0) PushButton(Button::NextTrack, out);
     if ((r1 & 0x04u) != 0) PushButton(Button::OctaveUp, out);

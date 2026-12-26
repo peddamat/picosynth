@@ -1108,11 +1108,7 @@ bool App::StartEngineSwap(int track, EngineId engine) {
 EngineId App::NextEngine(int track, EngineId current) const {
     for (int step = 1; step <= kNumEngines; ++step) {
         const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
-        const LoadedFile& file = trackFile_[track];
-        if (candidate == EngineId::Sampler     ? file.sample != nullptr
-            : candidate == EngineId::SoundFont ? file.font != nullptr
-                                               : EngineAvailable(candidate))
-            return candidate;
+        if (HasEngine(track, candidate)) return candidate;
     }
     return current;
 }
@@ -1156,6 +1152,7 @@ void App::SetTrim(int track, float db) {
 
 void App::SetTrackEngine(int track, EngineId engine) {
     if (audition_.open && audition_.track == track) audition_.haveBase = audition_.pending = false;
+    if (pick_.open && pick_.track == track) CloseEngines();
     model_.engine[track] = uint8_t(engine);
     soundName_[track][0] = 0;
     SetTrim(track, 0.0f);  // it belongs to the sound that goes
@@ -1544,10 +1541,11 @@ ProjectData App::CollectProject() const {
         std::copy(patternBank_[t], patternBank_[t] + kPatternSlots, track.patterns);
         track.patterns[track.activePattern] = pattern_.tracks[t];
     }
-    // A sound that is only tried out is not part of the project.
-    if (audition_.open && audition_.haveBase && audition_.pending) {
-        ProjectTrack& track = p.tracks[audition_.track];
-        const TrackSound& kept = audition_.kept;
+    // A sound or an engine that is only tried out is not part of the project.
+    const bool sound = audition_.open && audition_.haveBase && audition_.pending, engine = pick_.open && pick_.changed;
+    if (sound || engine) {
+        ProjectTrack& track = p.tracks[sound ? audition_.track : pick_.track];
+        const TrackSound& kept = sound ? audition_.kept : pick_.before.sound;
         track.engine = kept.engine;
         for (int i = 0; i < kNumParams; ++i)
             if (i != kFxSend) track.params[i] = kept.params[i];
@@ -1562,6 +1560,8 @@ ProjectData App::CollectProject() const {
 // Stops the music, replaces everything a project holds, and leaves the files to the loader.
 void App::ApplyProject(const ProjectData& p) {
     audition_.haveBase = audition_.pending = audition_.wanted = false;  // nothing to go back to
+    if (pick_.open) CloseEngines();
+    encoderDown_ = false;
     const auto relaxed = std::memory_order_relaxed;
     DropPreview();
     preview_.wanted = false;
@@ -2015,7 +2015,9 @@ PadMode App::PadModeNow() const {
     // The pads of the Automation page are steps, whatever they were before.
     if (Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Automation) return PadMode::Step;
     const PadMode mode = PadMode(model_.padMode.load(std::memory_order_relaxed));
-    return mode == PadMode::Step && PadsChoose() ? PadMode(model_.noteMode.load(std::memory_order_relaxed)) : mode;
+    // An engine is heard on the pads, also while they are steps.
+    const bool notes = PadsChoose() || Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Engines;
+    return mode == PadMode::Step && notes ? PadMode(model_.noteMode.load(std::memory_order_relaxed)) : mode;
 }
 
 // An empty step is added at once, so that it is heard in time. Whether an existing one is removed is only known when
@@ -2548,7 +2550,7 @@ void App::RunAction(Action action) {
     switch (action) {
         case Action::None: break;
         case Action::Play: press(Button::Play); break;
-        case Action::Engine: CycleEngine(); break;
+        case Action::Engine: ToggleEngines(); break;
         case Action::Mute: ToggleNow(model_.track.load(std::memory_order_relaxed), false); break;
         case Action::OpenSounds: ToggleSoundPage(); break;
         case Action::MoreKnobs: {
@@ -2709,7 +2711,7 @@ void App::Handle(const InputEvent& e) {
     WatchKnobTap(e);  // first, it looks at what was asked
     if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
-    if (HandleHold(e)) return;
+    if (HandleEngines(e) || HandleHold(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             OpenHeldStep();
@@ -3293,44 +3295,9 @@ void App::Handle(const InputEvent& e) {
                 RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), View(model_.view.load(relaxed)),
                                    e.index - int(Button::Action1), shiftHeld_));
             } else if (e.index == uint8_t(Button::NavPush)) {
-                const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-                if (overlay == Overlay::Name) {
-                    NameAction(Action::NameOk);
-                } else if (overlay == Overlay::Macro || overlay == Overlay::Automation ||
-                           overlay == Overlay::Settings) {
-                    // Nothing. What is under this page must not change unseen.
-                } else if (overlay == Overlay::Song) {
-                    model_.asked.store(uint8_t(Action::None), relaxed);
-                    RequestScene(bank_.editScene & 7);
-                } else if (overlay == Overlay::Step) {
-                    if (!model_.stepHeld.load(relaxed)) ToggleStep(track, model_.selectedStep[track].load(relaxed));
-                } else if (overlay == Overlay::Pad) {
-                    model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
-                } else if (overlay == Overlay::Transport) {
-                    Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
-                } else if (overlay == Overlay::Sampling) {
-                    RunAction(Action::KeepTake);
-                } else if (overlay == Overlay::Arpeggio) {
-                    TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
-                } else if (overlay == Overlay::File) {
-                    RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
-                } else if (overlay == Overlay::Versions) {
-                    RunAction(Action::OpenVersion);
-                } else if (overlay == Overlay::Missing) {
-                    RunAction(Action::UseFile);
-                } else if (overlay == Overlay::Browser) {
-                    UseSound();
-                } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                    ToggleStep(track, model_.selectedStep[track].load(relaxed));
-                } else if (model_.view.load(relaxed) == int(View::Sampler)) {
-                    if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
-                } else if (model_.view.load(relaxed) == int(View::Mix)) {
-                    // Nothing. Turning it only looks through the effects, so a push must not mute.
-                } else {
-                    CycleEngine();
-                }
+                PushEncoder();
             } else if (e.index == uint8_t(Button::Engine)) {
-                ToggleSoundPage();
+                ToggleEngines();
             } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
                 SelectTrack(e.index - int(Button::Track1));
             }
@@ -3341,14 +3308,61 @@ void App::Handle(const InputEvent& e) {
             break;
     }
     SyncSoundPage();  // that may have left the page
+    SyncEngines();
 }
 
-// ENGINE: the next engine, each with the knobs and the filter it had before, or its own at the first time.
-void App::CycleEngine() {
+// A push of the 4D encoder. Over a view it comes when the encoder is let go, see HandleEngines.
+void App::PushEncoder() {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
+    const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    if (overlay == Overlay::Name) {
+        NameAction(Action::NameOk);
+    } else if (overlay == Overlay::Macro || overlay == Overlay::Automation ||
+               overlay == Overlay::Settings) {
+        // Nothing. What is under this page must not change unseen.
+    } else if (overlay == Overlay::Song) {
+        model_.asked.store(uint8_t(Action::None), relaxed);
+        RequestScene(bank_.editScene & 7);
+    } else if (overlay == Overlay::Step) {
+        if (!model_.stepHeld.load(relaxed)) ToggleStep(track, model_.selectedStep[track].load(relaxed));
+    } else if (overlay == Overlay::Pad) {
+        model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
+    } else if (overlay == Overlay::Transport) {
+        Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+    } else if (overlay == Overlay::Sampling) {
+        RunAction(Action::KeepTake);
+    } else if (overlay == Overlay::Arpeggio) {
+        TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
+    } else if (overlay == Overlay::File) {
+        RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
+    } else if (overlay == Overlay::Versions) {
+        RunAction(Action::OpenVersion);
+    } else if (overlay == Overlay::Missing) {
+        RunAction(Action::UseFile);
+    } else if (overlay == Overlay::Browser) {
+        UseSound();
+    } else if (model_.view.load(relaxed) == int(View::Seq)) {
+        ToggleStep(track, model_.selectedStep[track].load(relaxed));
+    } else if (model_.view.load(relaxed) == int(View::Sampler)) {
+        if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
+    } else if (model_.view.load(relaxed) == int(View::Mix)) {
+        // Nothing. Turning it only looks through the effects, so a push must not mute.
+    } else {
+        ToggleSoundPage();
+    }
+    SyncSoundPage();
+}
+
+void App::CycleEngine() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    SetEngine(track, NextEngine(track, EngineId(model_.engine[track].load(std::memory_order_relaxed))));
+}
+
+// Each engine comes with the knobs and the filter it had before, or with its own at the first time.
+void App::SetEngine(int track, EngineId next) {
+    const auto relaxed = std::memory_order_relaxed;
     const EngineId current = EngineId(model_.engine[track].load(relaxed));
-    const EngineId next = NextEngine(track, current);
     if (next != current) {
         model_.engine[track].store(uint8_t(next), relaxed);
         soundName_[track][0] = 0;
@@ -3428,7 +3442,11 @@ void App::ReadUi(UiState& s) {
     s.eventsMode = model_.eventsMode.load(relaxed);
     s.stepHeld = model_.stepHeld.load(relaxed);
     s.stepCopied = model_.stepCopied.load(relaxed);
-    if (monad::PadsChoose(s) && s.padMode == PadMode::Step) s.padMode = PadMode(model_.noteMode.load(relaxed));
+    s.pickHeld = model_.pickHeld.load(relaxed);
+    s.pickChoice = EngineId(model_.pickChoice.load(relaxed));
+    s.pickBefore = EngineId(model_.pickBefore.load(relaxed));
+    if ((monad::PadsChoose(s) || s.overlay == Overlay::Engines) && s.padMode == PadMode::Step)
+        s.padMode = PadMode(model_.noteMode.load(relaxed));
     s.automation = model_.automation.load(relaxed);
     s.autoSlot = model_.autoSlot.load(relaxed);
     s.stepFull = model_.stepFull.load(relaxed);
@@ -3482,6 +3500,13 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listDown = b.selected + 1 < b.count;
         panel.listLeft = b.tab > 0;
         panel.listRight = b.tab + 1 < BrowserState::kTabs;
+    } else if (s.overlay == Overlay::Engines) {
+        const int choice = int(s.pickChoice);
+        panel.listOpen = panel.listSideways = true;
+        panel.listLeft = choice > 0;
+        panel.listRight = choice + 1 < kNumEngines;
+        panel.listUp = choice >= 3;
+        panel.listDown = choice + 3 < kNumEngines;
     } else if (s.overlay == Overlay::Snapshot) {
         const int first = snapshot::FirstRow(s);
         panel.listOpen = true;

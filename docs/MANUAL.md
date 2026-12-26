@@ -167,21 +167,25 @@ lit then do something.
 
    ![Shape the sound, step 1](manual/05-01.png)
 
-2. **LOCK** remembers how all knobs are, on all tracks. Press it, then turn everything as wildly as you like. Press **LOCK** again: the page lists what has moved. The key `RESTORE` brings all of it back, `KEEP` keeps the new sound.
+2. Want another kind of sound altogether? Hold the 4D encoder down. The six engines appear. Still holding it, turn to `PLAITS` and play a pad. Let go to take what you hear, or press the key `CANCEL` to leave the bass as it was. If you took it, `UNDO` brings the bass back.
 
    ![Shape the sound, step 2](manual/05-02.png)
 
-3. Make it move by itself. Press **AUTO**, turn `CUTOFF` up and down while the bar goes round, and press **AUTO** again. The movement repeats. The white dot beside `CUTOFF` says that the pattern moves this knob.
+3. **LOCK** remembers how all knobs are, on all tracks. Press it, then turn everything as wildly as you like. Press **LOCK** again: the page lists what has moved. The key `RESTORE` brings all of it back, `KEEP` keeps the new sound.
 
    ![Shape the sound, step 3](manual/05-03.png)
 
-4. Enough of it? Hold **ERASE** and turn the same knob a little. The movement is gone, and so is the dot.
+4. Make it move by itself. Press **AUTO**, turn `CUTOFF` up and down while the bar goes round, and press **AUTO** again. The movement repeats. The white dot beside `CUTOFF` says that the pattern moves this knob.
 
    ![Shape the sound, step 4](manual/05-04.png)
 
-5. Now a single note. Press **STEP** and hold pad 11. While you hold it, the screens are about this step alone. Turn `REPEATS` (knob 6) to 2 or 3 for a small roll. `CHANCE` (knob 4) makes a step play only sometimes.
+5. Enough of it? Hold **ERASE** and turn the same knob a little. The movement is gone, and so is the dot.
 
    ![Shape the sound, step 5](manual/05-05.png)
+
+6. Now a single note. Press **STEP** and hold pad 11. While you hold it, the screens are about this step alone. Turn `REPEATS` (knob 6) to 2 or 3 for a small roll. `CHANCE` (knob 4) makes a step play only sometimes.
+
+   ![Shape the sound, step 6](manual/05-06.png)
 
 **Try this:** go to `SOUND` with **CHANNEL** while the pads are steps, hold a step and turn `CUTOFF`. Only this step gets the new value.
 
@@ -312,7 +316,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
 | New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
-| The key `ENGINE` changed the sound | It goes to the next engine at once | Press `UNDO`, the last key. The sound page (**BROWSER**) is the better way to change sounds |
+| Six large tiles have appeared | The 4D encoder was held down, or **PLUG-IN** pressed. They are the engines | The key `CANCEL`. The track stays as it was |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
 | While stopped, every hit replaces the last one | **REC** is on and writes to the chosen step | **REC** off, or **PLAY** |
 
@@ -323,6 +327,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, 4D encoder, push, **BROWSER** |
+| change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
 | give a step another note | **EVENTS**, 4D encoder, pad |

@@ -1,4 +1,4 @@
-// The sound page (BROWSER and PLUG-IN) and the sound that each track has. See docs/PRESETS.md.
+// The sound page (BROWSER) and the sound that each track has. See docs/PRESETS.md.
 //
 // Turning to a sound puts it on the track, so it is heard through the pattern, the filter and the effects. It is
 // only kept after USE IT: leaving the page in any other way brings the old one back.
@@ -664,8 +664,9 @@ void App::KeepSounds(const InputEvent* event) {
     const bool macro = turned && Overlay(model_.overlay.load(relaxed)) == Overlay::Macro;
     bool added = false;
     for (int t = 0; t < kNumTracks; ++t) {
-        // Not while a sound is only tried, and not between choosing a file and its arrival.
+        // Not while a sound or an engine is only tried, and not between choosing a file and its arrival.
         if (audition_.open && audition_.track == t && audition_.pending) continue;
+        if (pick_.open && pick_.track == t) continue;
         if ((loads_[t].wanted || loadingTrack_ == t) && !loads_[t].keepEngine) continue;
         const SoundStep now = SoundStepOf(t);
         if (SameStep(seenSound_[t], now)) {

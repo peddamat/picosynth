@@ -584,7 +584,11 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     AddTarget(macro, {uint8_t(random(8)), uint8_t(random(kNumLockSlots)), depth, rest});
                     break;
                 }
-                case 49: s.autoSlot = random(kNumLockSlots); break;
+                case 49:
+                    s.autoSlot = random(kNumLockSlots);
+                    s.pickHeld = random(2) != 0;
+                    s.pickChoice = EngineId(random(kNumEngines)), s.pickBefore = EngineId(random(kNumEngines));
+                    break;
                 case 47:
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
@@ -1188,14 +1192,14 @@ int main(int argc, char** argv) {
     TestTouchedTitle();
     TestCost();
     TestMissingTitle();
-    std::thread random[17];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[17] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    std::thread random[18];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[18] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
                                           Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
-                                          Overlay::None};
-    // The last one has the Shift page.
-    for (unsigned i = 0; i < 17; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16);
+                                          Overlay::None, Overlay::Engines};
+    // The one before the last has the Shift page.
+    for (unsigned i = 0; i < 18; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16);
     for (std::thread& t : random) t.join();
     if (argc > 1) WritePictures(argv[1]);
     std::puts("ui_test ok");
