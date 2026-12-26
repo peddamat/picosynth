@@ -10,6 +10,7 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 
 | File | Contents |
 |---|---|
+| [`docs/MANUAL.md`](docs/MANUAL.md) | **New here? Your first hour**, step by step with pictures, from the first beat to a finished song |
 | `docs/ROADMAP.md` | Status, next tasks, open questions |
 | `docs/ARCHITECTURE.md` | How the program works: layers, threads, data flows, memory. Start here to work on the code |
 | `docs/AUDIO_ENGINE.md` | Sequencer, engines, mixer and effects |
@@ -18,6 +19,8 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 | `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
+| `docs/WORKFLOWS.md` | The 20 things people do with it, how, and where they get stuck |
+| `docs/WORKFLOW_PLAN.md` | Plan to make these shorter, tasks L1 to L10 |
 | `docs/IMAGE_PLAN.md` | Plan for the auto-boot image (Milestone 6b) |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
 | `AGENTS.md` | Instructions for coding agents |
