@@ -19,9 +19,9 @@ the way of the rest:
    goes from the steps to the pads and back for each drum (L5).
 2. **Buttons that should only change the pads also open a page.** `KEYBOARD` has to be pressed twice, every time.
 3. **The same control does unlike things.** A push of the 4D encoder takes a sound, writes a step, loads a file or
-   replaces the engine, depending on the page. The last one surprises and cannot be undone.
+   replaces the engine, depending on the page. The last one surprises. Since L3 it can be undone.
 4. **The keys above the right screen are wasted in the four views.** `PLAY` and `MUTE` have buttons of their own, `ENGINE`
-   changes the sound without asking, and the fourth is empty. Undo, needed most, is on no key.
+   changes the sound without asking, and the fourth is empty. Undo, needed most, is on no key. *Solved by L3.*
 5. **Starting is empty.** `NEW` gives eight times the same synth, so a beginner has nine actions before the first drum.
 
 ## 2. The goals
@@ -55,7 +55,7 @@ the way of the rest:
 
 | # | Goal | Today | Actions |
 |---|---|---|---|
-| 7 | Take back a mistake | Hold **SHIFT**, pad 1 | 2 |
+| 7 | Take back a mistake | `UNDO`, the last key in `SOUND`, `SEQ` and `SAMPLER`. Notes also: hold **SHIFT**, pad 1 | 1 (2 before L3) |
 | 8 | Shape a sound without fear | **LOCK**, turn, **LOCK**, `RESTORE` or `KEEP` | 3 and the knobs |
 | 9 | Change one step | **STEP**, hold the pad, turn | 3 |
 | 10 | Record a knob movement | **AUTO**, turn, **AUTO** | 3 |
@@ -63,8 +63,8 @@ the way of the rest:
 | 12 | Rolls and arpeggios | **NOTE REPEAT**, hold a pad, **NOTE REPEAT** | 3 |
 | 13 | Record a sample and chop it | **SAMPLING**, **REC**, `KEEP`, `DONE` | 4 and the settings |
 
-7. **Undo.** Covers notes, patterns and copies. It does not cover the engine, and a sound only inside the sound page. A
-   key `UNDO` in the views that covers sounds too makes trying things safe (L3).
+7. **Undo.** Covers notes, patterns and copies. Since L3 it covers sounds, engines, files and knobs too, and is a key in
+   the views. That makes trying things safe.
 8. **LOCK** is excellent and hard to find. No change but a hint in the manual.
 9. **One step.** Holding the pad is the best way. **EVENTS** does the same without holding, and keeps locking after you
    leave its page. That is on purpose, and the title says `LOCK STEP 5`. Both ways stay.
@@ -121,7 +121,7 @@ What people do after each other, and what is in the way:
 | Playing | Steps | **STEP** | Good. It also brings `SEQ`, which is right |
 | Notes | Knob of one step | Hold the step, turn | Good, also on `SOUND` and `MIX / FX` |
 | Notes | Mute, copy, erase | Hold, pad, let go | The best there is |
-| `SOUND` | `SOUND` | **CHANNEL** again | On `ANALOG` it changes what knobs 1 to 4 are. Pressing the "I am lost" button must never change anything (L3) |
+| `SOUND` | `SOUND` | **CHANNEL** again | Good. Since L3 it changes nothing. The other knobs of `ANALOG` have the key `MORE KNOBS` |
 | Loop | Song | **SCENE** | Fine, but the scenes that `COPY` makes share their notes (L6) |
 | Mix | Sound of a track | **CHANNEL** | Good. The track stays chosen |
 | Any | Tempo, swing, volume | Page opens over what you did | A page for one turn of one knob (L5) |
@@ -130,10 +130,10 @@ What people do after each other, and what is in the way:
 
 | Screen | Choices offered | Verdict |
 |---|---|---|
-| `SOUND` | 8 knobs, `PLAY` `ENGINE` `MUTE` | The tabs look as if one could choose them. Keys to be replaced (L3) |
+| `SOUND` | 8 knobs, `SOUNDS` `ENGINE` `MORE KNOBS` `UNDO` | The tabs look as if one could choose them (L4) |
 | `SEQ` | 8 knobs, all tracks, the circle | Good overview. Since L2 the title says what a new step will be |
-| `SAMPLER` | Sample, file list | The list is also in the sound page. Keep both: here one sees the wave. Key `RECORD` instead of `ENGINE` (L3) |
-| `MIX / FX` | Track strip, five effect pages | Good. Pages on keys (L3) |
+| `SAMPLER` | Sample, file list | The list is also in the sound page. Keep both: here one sees the wave. The key `RECORD` is there since L3 |
+| `MIX / FX` | Track strip, five effect pages | Good. Since L3 each page has its key |
 | Sounds (**BROWSER**, **PLUG-IN**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right fit since L1 |
 | Pads (**PAD MODE** …) | Key, scale, chord, octave, `LEAD` | Good page, opened too often (L5). `LEAD` is found nowhere else and ends with the page. That is right for a mode this strange |
 | Step (**EVENTS**, held pad) | All of one step, four locks | Good. `HIT A PAD` is the kind of hint every page should have |
@@ -154,7 +154,7 @@ Ordered by how much harm it does. All seen in the program, except number 7. **L1
 parts of 2, 5 and 8.** They stay in the list, so that nobody builds them again.
 
 1. The key `ENGINE`, and a push of the 4D encoder on `SOUND`, replace the engine at once. The name of the sound is gone.
-   Going round once more brings the knobs back, but neither undo nor the screen says so.
+   Going round once more brings the knobs back, but neither undo nor the screen says so. *`UNDO` does since L3. L4 ends the rest.*
 2. A change in a scene made with `COPY` changes the other scene too. *Since L1 the title says so. L6 will end it.*
 3. `DRUM` chosen with `ENGINE` keeps the filter of a synth (`CUTOFF` 2.7 kHz instead of 10.2). That is far too low for
    hi-hats.
@@ -164,4 +164,4 @@ parts of 2, 5 and 8.** They stay in the list, so that nobody builds them again.
 6. A push of the 4D encoder in `MIX / FX` mutes the track.
 7. *From the code:* in `SEQ`, a key of a MIDI keyboard on the web page, or of the simulator, changes the note of the
    chosen step, also without **REC**.
-8. A second press of **SELECT** starts the song (*until L1*), a second press of **CHANNEL** changes the knobs (L3).
+8. A second press of **SELECT** starts the song (*until L1*), a second press of **CHANNEL** changes the knobs (*until L3*).

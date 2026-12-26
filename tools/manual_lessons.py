@@ -149,10 +149,10 @@ LESSONS = [
              tap("PadMode", 2), expect(pads="pad", page="none"), tap("Rec"), expect(rec=True),
              play_along([(3, 6), (7, 6), (15, 6)]), expect(steps=[1, 3, 5, 7, 9, 11, 13, 15]),
              after=[tap("Rec"), expect(rec=False)]),
-        Step("""Not what you wanted? Hold **SHIFT**. The pads that light up are the ones whose small word works now. Pad 1,
-             `Undo`, takes back all you played in since **REC**, and pad 2, `Redo`, puts it in again.""",
-             hold("Shift"), pad(1), expect(steps=[1, 5, 9, 11, 13]),
-             after=[pad(2), expect(steps=[1, 3, 5, 7, 9, 11, 13, 15]), let_go("Shift")]),
+        Step("""Not what you wanted? The last key above the right screen is `UNDO`. It takes back all you played in since
+             **REC**, and `REDO` beside it puts it in again.""",
+             tap("Action4"), expect(steps=[1, 5, 9, 11, 13]),
+             after=[tap("Action3"), expect(steps=[1, 3, 5, 7, 9, 11, 13, 15])]),
         Step("""Press **TEMPO**, turn the 4D encoder until it feels right, and press **TEMPO** again.""",
              tap("Tempo"), expect(page="transport"), nav(-6), after=[tap("Tempo"), expect(page="none")]),
     ], """**Good to know:** one step of a track holds one note. If a hi-hat lands on a kick, the kick is replaced. For both
@@ -200,8 +200,10 @@ LESSONS = [
 
     Lesson("Shape the sound", 7, "Knobs, a safety net for them, and movement.", [
         Step("""Press **B** and **CHANNEL**. Every knob is right under its name. Turn `CUTOFF` (knob 5) down until the bass is
-             dark, then give it some `RESO` (knob 6). The picture shows what the filter does.""",
-             tap("Track2"), tap("ViewSound"), expect(view="sound", track=2), turn(5, -0.12), turn(6, 0.2)),
+             dark, then give it some `RESO` (knob 6). The picture shows what the filter does.
+             The key `UNDO` takes back one knob after the other, and new sounds and engines too.""",
+             tap("Track2"), tap("ViewSound"), expect(view="sound", track=2), turn(5, -0.12), turn(6, 0.2), tap("Action4"),
+             after=[turn(6, 0.2)]),
         Step("""**LOCK** remembers how all knobs are, on all tracks. Press it, then turn everything as wildly as you like.
              Press **LOCK** again: the page lists what has moved. The key `RESTORE` brings all of it back, `KEEP` keeps the
              new sound.""",
@@ -329,7 +331,7 @@ AFTER = """
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
 | New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
-| The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs and filter were kept. The sound page (**BROWSER**) is the better way to change sounds |
+| The key `ENGINE` changed the sound | It goes to the next engine at once | Press `UNDO`, the last key. The sound page (**BROWSER**) is the better way to change sounds |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
 | While stopped, every hit replaces the last one | **REC** is on and writes to the chosen step | **REC** off, or **PLAY** |
 
@@ -344,9 +346,10 @@ AFTER = """
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
 | give a step another note | **EVENTS**, 4D encoder, pad |
 | record | **REC** while it plays |
-| undo, redo | **SHIFT** + pad 1, **SHIFT** + pad 2 |
+| undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
+| undo a sound, an engine or a knob, redo | In `SOUND` or `SAMPLER`: the key `UNDO`, **SHIFT** + the same key |
 | remove notes | hold **ERASE** + pads |
-| empty the pattern | **SHIFT** + pad 9 |
+| empty the pattern | In `SEQ`: the key `CLEAR`. Anywhere: **SHIFT** + pad 9 |
 | copy to another pattern, to another track | hold **DUPLICATE** + pad 1 to 4, + group button |
 | make it twice as long | **SHIFT** + **DUPLICATE**. **<** and **>** turn the pages |
 | move notes in time, in pitch | **SHIFT** + pads 7 and 8, **SHIFT** + pads 13 to 16 |

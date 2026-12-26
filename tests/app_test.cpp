@@ -26,6 +26,7 @@
 #include "hal/Lights.h"
 #include "ui/CopyView.h"
 #include "ui/EraseView.h"
+#include "ui/MixView.h"
 #include "ui/SamplingView.h"
 #include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
@@ -1947,6 +1948,7 @@ struct AppProbe {
         app->ServicePerform();
         const InputEvent event{type, uint8_t(index), value};
         app->KeepHistory(&event);
+        app->KeepSounds(&event);
         app->ServicePatternQueue();
         app->KeepHistory(nullptr);
         app->ServicePage();
@@ -2109,6 +2111,15 @@ struct AppProbe {
         }
         if (holds) m.copyWhat.store(uint8_t(s.variant % 3), relaxed);
         if (holds) Press(HeldFor(s.overlay));
+        // The knobs were put there from outside. Some setups can undo a sound, and do it again.
+        for (int t = 0; t < kNumTracks; ++t) {
+            app->ForgetSounds(t);
+            if (s.variant == 0) continue;
+            App::SoundStep step = app->SoundStepOf(t);
+            for (int i = 0; i < 2; ++i) app->soundHistory_[t].Add(step, PatternHistory::kNoGesture, {});
+            app->soundHistory_[t].Undo(step);
+        }
+        app->PublishBank();
     }
 
     static Button HeldFor(Overlay page) {
@@ -2131,6 +2142,7 @@ struct AppProbe {
     static ProjectState::Status StatusOf(App& app) { return app.sampler_.project.status; }  // after Stop
     static void TestTraps();
     static void TestNewSteps();
+    static void TestViewKeys();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -2180,6 +2192,7 @@ struct AppProbe {
             a.browserLists_[0].selected, a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
             m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
+            m.soundPage, m.fxPage,
             int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, int(a.favourites_.size())};
         // What LOCK has kept.
         float kept = 0.0f;
@@ -2198,7 +2211,8 @@ struct AppProbe {
             for (int p = 0; p < kNumParams; ++p) sound = sound * 31.0f + m.params[t][p];
             s.insert(s.end(), {int(std::hash<float>{}(sound)), int(std::hash<std::string>{}(a.sources_[t].file)),
                                m.engine[t], m.selectedStep[t], a.bank_.activePat[t], a.bank_.queuedPat[t],
-                               a.history_[t].UndoCount(), a.history_[t].RedoCount(), pattern.length});
+                               a.history_[t].UndoCount(), a.history_[t].RedoCount(), a.soundHistory_[t].UndoCount(),
+                               a.soundHistory_[t].RedoCount(), pattern.length});
             for (const SeqStep& step : pattern.steps) s.push_back((step.active ? step.note : -1) * 8 + LockCount(step));
         }
         return s;
@@ -4160,11 +4174,14 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     CHECK(app.engineKnobs_[0][int(engine)][0] == knob);
     CHECK(app.engineKnobs_[0][int(engine)][App::EngineKnobIndex(kCutoff)] == cutoff);
 
-    // SOUND once more shows the second knobs of DAISY VA, and ENGINE keeps them like the first ones.
+    // MORE KNOBS shows the second knobs of DAISY VA, and ENGINE keeps them like the first ones.
     probe.Press(Button::Track1);
     while (int(m.engine[0]) != int(EngineId::DaisyVa)) app.CycleEngine();
     probe.Press(Button::ViewSound);
-    CHECK(m.soundPage == 0);
+    probe.Press(Button::ViewSound);
+    CHECK(m.soundPage == 0, "going home changes nothing");
+    key(2);
+    CHECK(m.soundPage == 1);
     probe.Press(Button::ViewSound);
     CHECK(m.soundPage == 1);
     probe.Turn(0, 0.5f);
@@ -4174,7 +4191,7 @@ void monad::AppProbe::TestLock(const std::string& folder) {
     CHECK(app.Knob(0, kEnvAmt) == 0.0f && app.Knob(0, kGlide) == 0.0f);
     while (int(m.engine[0]) != int(EngineId::DaisyVa)) app.CycleEngine();
     CHECK(app.Knob(0, kEnvAmt) > 0.4f && app.Knob(0, kGlide) > 0.2f);
-    probe.Press(Button::ViewSound);
+    key(2);
     CHECK(m.soundPage == 0);
 
     // What the page counts, and what its keys do.
@@ -5500,6 +5517,216 @@ static void TestAudioFallback() {
     CHECK(!audio.Start(callback, nullptr) && running == 0);
 }
 
+// The keys of the four views, and UNDO for sounds.
+void AppProbe::TestViewKeys() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_vkeys_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    app.NewProject();
+    if (m.asked != uint8_t(Action::None)) app.NewProject();
+    probe.Press(Button::ViewSound);
+    const auto key = [&](int i) { probe.Press(Button(int(Button::Action1) + i)); };
+    const auto redo = [&] {
+        probe.Press(Button::Shift);
+        key(3);
+        probe.Press(Button::Shift, false);
+    };
+    const auto names = [&] {
+        UiState s;
+        app.ReadUi(s);
+        std::string all;
+        for (int i = 0; i < kActionKeys; ++i) all += std::string(ActionKeyOf(s, i).name) + "|";
+        return all;
+    };
+    const auto state = [&](int i) { return probe.Panel().keys[i].state; };
+
+    // SOUND. The turn of a knob is one step, another knob is another.
+    CHECK(names() == "SOUNDS|ENGINE|MORE KNOBS|UNDO|", "%s", names().c_str());
+    CHECK(state(3) == ActionKey::Off, "a new song has nothing to undo");
+    const float cutoff = app.Knob(0, kCutoff), reso = app.Knob(0, kReso), send = app.Knob(0, kFxSend);
+    for (int i = 0; i < 5; ++i) probe.Turn(kCutoff, -0.05f);
+    const float turned = app.Knob(0, kCutoff);
+    probe.Turn(kReso, 0.2f);
+    probe.Turn(kFxSend, 0.3f);
+    CHECK(state(3) == ActionKey::Ready && app.soundHistory_[0].UndoCount() == 3);
+    key(3);
+    CHECK(app.Knob(0, kFxSend) == send && app.Knob(0, kReso) != reso);
+    key(3);
+    CHECK(app.Knob(0, kReso) == reso && app.Knob(0, kCutoff) == turned);
+    key(3);
+    CHECK(app.Knob(0, kCutoff) == cutoff && state(3) == ActionKey::Off);
+    redo();
+    CHECK(app.Knob(0, kCutoff) == turned && app.Knob(0, kReso) == reso);
+
+    // An engine comes back with its knobs, and the one that goes keeps its own.
+    key(1);
+    const int next = m.engine[0];
+    CHECK(next != int(EngineId::DaisyVa) && names() == "SOUNDS|ENGINE||UNDO|", "%s", names().c_str());
+    probe.Turn(0, 0.3f);
+    const float knob = app.Knob(0, 0);
+    key(3);
+    key(3);
+    CHECK(m.engine[0] == int(EngineId::DaisyVa) && app.Knob(0, kCutoff) == turned);
+    redo();
+    redo();
+    CHECK(m.engine[0] == next && app.Knob(0, 0) == knob);
+    key(3);
+    key(3);
+
+    // A sound that is only tried is no step, one that is taken is.
+    const int steps = app.soundHistory_[0].UndoCount();
+    const float before = app.Knob(0, kCutoff);
+    const std::string name = app.soundName_[0];
+    const auto trySound = [&] {
+        key(0);
+        CHECK(m.overlay == uint8_t(Overlay::Browser));
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        app.AuditionNow();
+        app.KeepSounds(nullptr);
+        CHECK(app.audition_.pending && app.soundHistory_[0].UndoCount() == steps);
+    };
+    trySound();
+    probe.Press(Button::ViewSound);
+    CHECK(app.soundHistory_[0].UndoCount() == steps && app.Knob(0, kCutoff) == before);
+    trySound();
+    probe.Press(Button::NavPush);
+    probe.Press(Button::ViewSound);
+    const std::string taken = app.soundName_[0];
+    CHECK(app.soundHistory_[0].UndoCount() == steps + 1 && taken != name);
+    key(3);
+    CHECK(app.soundName_[0] == name && app.Knob(0, kCutoff) == before);
+    redo();
+    CHECK(app.soundName_[0] == taken);
+
+    // Each track has its own steps. A copied sound is one of the track that got it. Macros are none.
+    probe.Press(Button(int(Button::Track1) + 1));
+    CHECK(state(3) == ActionKey::Off);
+    app.CopySoundTo(0, 1);
+    app.KeepSounds(nullptr);
+    CHECK(app.soundHistory_[1].UndoCount() == 1 && app.soundName_[1] == taken);
+    app.macros_.macros[0].count = 1;
+    app.macros_.macros[0].targets[0] = {1, kCutoff, 1.0f, app.Knob(1, kCutoff)};
+    probe.Press(Button::Macro);
+    probe.Turn(0, 0.3f);
+    CHECK(app.soundHistory_[1].UndoCount() == 1);
+    probe.Press(Button::ViewSound);
+    key(3);
+    CHECK(app.soundName_[1][0] == 0);
+
+    // SEQ
+    probe.Press(Button::ViewSeq);
+    CHECK(names() == "DOUBLE|CLEAR|REDO|UNDO|", "%s", names().c_str());
+    SeqTrackPattern& track = app.pattern_.tracks[1];
+    CHECK(state(1) == ActionKey::Off && state(2) == ActionKey::Off, "nothing to clear, and nothing to do again");
+    app.ToggleStep(1, 2);
+    app.KeepHistory(nullptr);
+    key(0);
+    CHECK(track.length == 32 && track.steps[18].active);
+    key(0);
+    CHECK(track.length == 64 && state(0) == ActionKey::Off);
+    key(1);
+    CHECK(!track.steps[2].active && !track.steps[18].active);
+    key(3);
+    CHECK(track.steps[2].active && track.length == 64);
+    key(3);
+    key(3);
+    CHECK(track.length == 16);
+    key(2);
+    CHECK(track.length == 32);
+    CHECK(app.soundHistory_[1].RedoCount() > 0, "the sound is not touched by that");
+
+    // SAMPLER, and MIX / FX: a page on each key, and CLOUDS has two.
+    probe.Press(Button::ViewSampler);
+    CHECK(names() == "RECORD|||UNDO|", "%s", names().c_str());
+    key(0);
+    CHECK(m.overlay == uint8_t(Overlay::Sampling));
+    probe.Press(Button::ViewMix);
+    const struct { int key, page; const char* names; } pages[] = {
+        {1, mix::kDelayPage, "CLOUDS|DELAY|MASTER|PUMP|"}, {2, mix::kReturnsPage, "CLOUDS|DELAY|MASTER|PUMP|"},
+        {3, mix::kPumpPage, "CLOUDS|DELAY|MASTER|PUMP|"},  {0, 0, "CLOUDS 1|DELAY|MASTER|PUMP|"},
+        {0, 1, "CLOUDS 2|DELAY|MASTER|PUMP|"},             {0, 0, "CLOUDS 1|DELAY|MASTER|PUMP|"}};
+    for (const auto& page : pages) {
+        key(page.key);
+        CHECK(m.fxPage == page.page && names() == page.names && state(page.key) == ActionKey::On, "%s", names().c_str());
+    }
+}
+
+// UNDO loads the file again that was on the track. There is room for one of them only.
+static void TestUndoFiles() {
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("monad_undo_files_" + std::to_string(std::random_device()()));
+    std::filesystem::create_directories(folder);
+    constexpr uint32_t kFrames = 100000;
+    WriteLevelWav(folder / "1_up.wav", 12000, kFrames);
+    WriteLevelWav(folder / "2_down.wav", -12000, kFrames);
+    QueueMk3 mk3;
+    auto app = std::make_unique<App>(mk3, size_t(kFrames) * 2 * 3 / 2);
+    app->SetSampleFolder(folder.u8string());
+    std::atomic<bool> running{true};
+    std::atomic<float> last{0.0f};
+    std::thread audio([&] {
+        float out[kAudioFrames * 2];
+        while (running) {
+            App::AudioCallback(app.get(), out, kAudioFrames);
+            last = out[0];
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    app->Start();
+    const auto waitFor = [&](const char* what, auto done) {
+        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s", what);
+    };
+    const auto hear = [&](const char* what, float sign) {
+        for (int i = 0; i < 200; ++i) {
+            mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
+            for (int k = 0; k < 40; ++k) {
+                if (last * sign > 0.1f) return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        }
+        CHECK(false, "never heard: %s", what);
+    };
+    const auto key = [&](bool redo) {
+        if (redo) mk3.Press(Button::Shift);
+        mk3.Press(Button::Action4);
+        if (redo) mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    };
+    mk3.Press(Button::ViewSampler);
+    waitFor("the first file", [&] {
+        if (mk3.engine == int(EngineId::Sampler)) return true;
+        mk3.Press(Button::NavPush);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        return false;
+    });
+    hear("the first file", 1.0f);
+    waitFor("one step", [&] { return mk3.key[3] == ActionKey::Ready; });
+    mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+    mk3.Press(Button::NavPush);
+    hear("the second file", -1.0f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    key(false);
+    hear("the first file again", 1.0f);
+    key(false);
+    waitFor("the engine from before", [&] { return mk3.engine == int(EngineId::DaisyVa) && mk3.key[3] == ActionKey::Off; });
+    key(true);
+    waitFor("the sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
+    hear("the first file, done again", 1.0f);
+    key(true);
+    hear("the second file, done again", -1.0f);
+    key(false);  // back and forth, faster than a file loads
+    key(false);
+    key(true);
+    hear("the first file at last", 1.0f);
+    app->Stop();
+    running = false;
+    audio.join();
+    app.reset();
+    RemoveAll(folder);
+}
+
 // A new step gets the note that was played last on its track.
 void AppProbe::TestNewSteps() {
     const std::string folder =
@@ -5929,7 +6156,7 @@ int main(int argc, char** argv) {
         {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps},
+        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"undo files", TestUndoFiles},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};

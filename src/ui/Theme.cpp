@@ -251,6 +251,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
             case ActionKey::On: {
                 const Color fill = k.action == Action::RestoreSnapshot                        ? kNotice
                                    : k.action == Action::Play || k.action == Action::PlaySong ? kPlay
+                                   : k.action >= Action::FxClouds && k.action <= Action::FxPump ? Accent(s)
                                                                                               : kText;
                 key(i, k.name, fill, kBlack);
                 break;
@@ -264,7 +265,7 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
 
 uint64_t KeysState(const UiState& s, int screen) {
     if (screen == 1) {
-        uint64_t hash = HasOwnActions(s.overlay);
+        uint64_t hash = uint64_t(HasOwnActions(s.overlay)) | uint64_t(s.track) << 1;
         for (int i = 0; i < kActionKeys; ++i) {
             const ActionKey k = ActionKeyOf(s, i);
             hash = (hash * 31 + uint64_t(k.action)) * 31 + k.state;

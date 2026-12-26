@@ -86,8 +86,8 @@ page or function has to be added to its setups and to `LightsFor`, or the test f
 
 ### 11b. Action keys (done)
 
-A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Pages without any keep `PLAY`,
-`ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
+A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Since L3 of
+`WORKFLOW_PLAN.md` the four views have their own too, and only pages without any keep `PLAY`, `ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
 `VERSIONS` came with 11f, `RENAME` and `DELETE` in 11g. `PATTERN` has a key for mixing two patterns, so that `DUPLICATE`
 is free for 11d. The reasons are under "Action keys" in `docs/DECISIONS.md`.
 

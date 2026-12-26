@@ -55,6 +55,8 @@ enum class Action : uint8_t {
     TestTone, DefaultSettings, ShutDown, CloseSettings,
     KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
+    OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
+    FxClouds, FxDelay, FxMaster, FxPump,
     Count
 };
 

@@ -903,3 +903,21 @@ Every new step was a kick, or `C3`. The owner approved that it takes the note th
   `EUCLID` up and back gives the old pattern again, as long as nothing else was played or changed in between.
 - **A drum is no note, and a note is no drum.** After changing between `DRUM` and another engine, the last note does not
   count until something is played, or the engine comes back.
+
+## Keys per view, and undo for sounds (L3 of the workflow plan, 26 December 2026)
+
+- **Each view has keys of its own**, in `Actions.cpp`. `PLAY` and `MUTE` have larger buttons nearer to the hand. Only pages
+  without actions (tempo, macros, arpeggio) still have `PLAY`, `ENGINE` and `MUTE`.
+- **`UNDO` is about what the view shows**: the sound in `SOUND` and `SAMPLER`, the pattern in `SEQ`. One history for both
+  would take back notes that cannot be seen. `SHIFT` + pad 1 is the pattern everywhere, as before.
+- **`REDO` is `SHIFT` + `UNDO`** where there is no key left for it.
+- **A step is** an engine, a sound that was taken, a file, a copied sound, `RESTORE` of `LOCK`, or the turn of one knob.
+  Each track keeps its last 16. `App::KeepSounds` compares after each event, like `KeepHistory`, so nothing that changes a
+  sound has to know about it. A sound that is only tried is no step, and neither is what a macro moves.
+- **Files are kept by name and loaded again.** Holding them would fill the 28 MB of sample RAM. The track is silent until
+  the file is there, and a file that was deleted meanwhile is missing.
+- **`FX SEND` is undone too**, since its knob is on the page. Level, pan and send B are not: `MIX / FX` has no `UNDO`.
+- **Copying a sound still asks**, because its `UNDO` is on the other track.
+- **`CHANNEL` changes nothing**, however often it is pressed. The key `MORE KNOBS` shows the other knobs of `ANALOG`.
+- **The keys of `MIX / FX` replace the row of page names.** `CLOUDS` again shows its other four knobs. The 4D encoder still
+  turns through the pages.

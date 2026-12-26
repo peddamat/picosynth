@@ -38,7 +38,7 @@ bool App::HandleCopyErase(const InputEvent& e) {
             hold_.Use();
             const int key = e.index - int(Button::Action1), group = e.index - int(Button::Track1);
             if (key >= 0 && key < kActionKeys) {
-                RunAction(ActionOf(page, key, false));
+                RunAction(ActionOf(page, View::Sound, key, false));
                 done = true;
             } else if (copy && group >= 0 && group < kNumTracks) {
                 CopyToTrack(group);
@@ -126,7 +126,8 @@ void App::CopyToTrack(int to) {
     const bool sound = what != CopyWhat::Pattern && !SameSound(from, to);
     const bool pattern = what != CopyWhat::Sound && !SamePattern(PatternIn(from, slot), PatternIn(to, slot));
     if (!sound && !pattern) return;
-    // A sound has no UNDO, so one that somebody has worked on wants a second press.
+    // Its UNDO is on that other track, where nobody may look for it. So one that somebody has worked on wants a
+    // second press.
     const bool again = Action(model_.asked.load(relaxed)) == Action::CopySound && model_.copyAsks.load(relaxed) == to;
     if (sound && !PlainSound(to) && !again) {
         model_.copyAsks.store(int8_t(to), relaxed);

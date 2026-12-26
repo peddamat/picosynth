@@ -101,7 +101,7 @@ lit then do something.
 
    ![A beat, step 6](manual/02-06.png)
 
-7. Not what you wanted? Hold **SHIFT**. The pads that light up are the ones whose small word works now. Pad 1, `Undo`, takes back all you played in since **REC**, and pad 2, `Redo`, puts it in again.
+7. Not what you wanted? The last key above the right screen is `UNDO`. It takes back all you played in since **REC**, and `REDO` beside it puts it in again.
 
    ![A beat, step 7](manual/02-07.png)
 
@@ -163,7 +163,7 @@ lit then do something.
 
 *7 minutes.* Knobs, a safety net for them, and movement.
 
-1. Press **B** and **CHANNEL**. Every knob is right under its name. Turn `CUTOFF` (knob 5) down until the bass is dark, then give it some `RESO` (knob 6). The picture shows what the filter does.
+1. Press **B** and **CHANNEL**. Every knob is right under its name. Turn `CUTOFF` (knob 5) down until the bass is dark, then give it some `RESO` (knob 6). The picture shows what the filter does. The key `UNDO` takes back one knob after the other, and new sounds and engines too.
 
    ![Shape the sound, step 1](manual/05-01.png)
 
@@ -312,7 +312,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
 | New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
-| The key `ENGINE` changed the sound | It goes to the next engine at once, and undo does not cover it | Press it until the old engine is back. Its knobs and filter were kept. The sound page (**BROWSER**) is the better way to change sounds |
+| The key `ENGINE` changed the sound | It goes to the next engine at once | Press `UNDO`, the last key. The sound page (**BROWSER**) is the better way to change sounds |
 | Changing a scene also changed another one | They use the same pattern | Copy the pattern first: hold **DUPLICATE** and hit a free pad |
 | While stopped, every hit replaces the last one | **REC** is on and writes to the chosen step | **REC** off, or **PLAY** |
 
@@ -327,9 +327,10 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
 | give a step another note | **EVENTS**, 4D encoder, pad |
 | record | **REC** while it plays |
-| undo, redo | **SHIFT** + pad 1, **SHIFT** + pad 2 |
+| undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
+| undo a sound, an engine or a knob, redo | In `SOUND` or `SAMPLER`: the key `UNDO`, **SHIFT** + the same key |
 | remove notes | hold **ERASE** + pads |
-| empty the pattern | **SHIFT** + pad 9 |
+| empty the pattern | In `SEQ`: the key `CLEAR`. Anywhere: **SHIFT** + pad 9 |
 | copy to another pattern, to another track | hold **DUPLICATE** + pad 1 to 4, + group button |
 | make it twice as long | **SHIFT** + **DUPLICATE**. **<** and **>** turn the pages |
 | move notes in time, in pitch | **SHIFT** + pads 7 and 8, **SHIFT** + pads 13 to 16 |
