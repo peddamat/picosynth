@@ -1,5 +1,6 @@
 // What a sound of the POLY engine holds beside its 11 knobs. tools/factory_sounds/poly.py reads the names from here.
 #pragma once
+#include "engine/Colour.h"
 #include "engine/EnginePatch.h"
 
 namespace monad {
@@ -66,8 +67,6 @@ enum class PolyMode : uint8_t { Poly, Mono, Legato, Count };
 enum class PolyWave : uint8_t { Saw, Pulse, Triangle, Sine, Saws, Table1, Table2, Noise, Count };
 enum class PolySub : uint8_t { Sine, Square, Sine2, Square2, Count };  // one octave down, or two
 enum class PolyFilter : uint8_t { Low24, Low12, Band, High, Acid, Notch, Off, Count };
-enum class PolyLfo : uint8_t { Sine, Triangle, Fall, Square, Steps, Wander, Count };
-enum class PolyEffect : uint8_t { None, Chorus, Chorus2, Ensemble, Rotary, Phaser, Flanger, AutoPan, Count };
 
 void LimitPoly(EnginePatch& patch);
 const EnginePatch& DefaultPoly();

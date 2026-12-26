@@ -6,28 +6,12 @@
 
 namespace monad {
 
+using namespace shapes;
+
 namespace {
-constexpr float kRate = float(kSampleRate);
-constexpr float kPi = 3.14159265f;
 constexpr float kSilence = 0.0001f;
 constexpr int kTailBlocks = 600;  // 200 ms for what is still in the effect
 
-float Clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
-float FallTo60(float seconds, size_t frames) { return std::exp(-6.9078f * float(frames) / (std::max(0.001f, seconds) * kRate)); }
-
-inline float Sine(float turns) {  // any phase
-    turns -= std::floor(turns);
-    float y = 4.0f * turns;
-    y = y > 3.0f ? y - 4.0f : y > 1.0f ? 2.0f - y : y;
-    const float z = y * y;
-    return y * (1.5707963f - z * (0.6459640f - z * (0.0796926f - z * 0.0046817f)));
-}
-inline float Clip(float x) {  // close to tanh
-    if (x > 3.0f) return 1.0f;
-    if (x < -3.0f) return -1.0f;
-    const float z = x * x;
-    return x * (27.0f + z) / (27.0f + 9.0f * z);
-}
 // What a jump of 2 downwards at the end of a wave has to be corrected by, one sample before and after it.
 inline float Step(float phase, float inc) {
     if (phase < inc) {
@@ -41,25 +25,10 @@ inline float Step(float phase, float inc) {
     return 0.0f;
 }
 
-// Where the seven saws stand at full SPREAD, in the uneven steps that keep them from beating together.
-constexpr float kSawPlaces[7] = {0.0f, -0.18f, 0.18f, -0.57f, 0.56f, -1.0f, 0.97f};
+// Where the saws stand at full SPREAD, in the uneven steps that keep them from beating together, and their levels.
+constexpr float kSawPlaces[8] = {0.0f, -0.18f, 0.18f, -0.57f, 0.56f, -1.0f, 0.97f, -0.36f};
+constexpr float kSawLevels[8] = {0.55f, 0.36f, 0.36f, 0.36f, 0.36f, 0.33f, 0.33f, 0.24f};
 
-// Three or four resonances that make a mouth or the body of an instrument: Hz, sharpness, level.
-struct Body {
-    float hz[4], q[4], level[4];
-};
-constexpr Body kBodies[] = {
-    {{700, 1150, 2700, 3400}, {7, 9, 12, 12}, {1.0f, 0.65f, 0.28f, 0.16f}},   // ah
-    {{420, 1750, 2500, 3400}, {6, 11, 13, 12}, {1.0f, 0.42f, 0.32f, 0.15f}},  // eh
-    {{290, 2150, 2950, 3600}, {5, 13, 14, 12}, {1.0f, 0.32f, 0.26f, 0.12f}},  // ee
-    {{430, 820, 2650, 3300}, {6, 8, 12, 12}, {1.0f, 0.55f, 0.13f, 0.07f}},    // oh
-    {{330, 700, 2400, 3300}, {5, 7, 11, 12}, {1.0f, 0.30f, 0.06f, 0.04f}},    // oo
-    {{285, 520, 1150, 2900}, {4, 4, 2.2f, 1.8f}, {0.75f, 0.8f, 0.7f, 0.75f}}, // violin
-    {{110, 230, 420, 1700}, {4, 4, 3, 1.4f}, {0.8f, 0.9f, 0.7f, 0.5f}},       // cello
-    {{480, 1250, 1900, 2600}, {2.2f, 2, 2, 2}, {0.8f, 1.0f, 0.5f, 0.3f}},     // brass
-    {{1050, 1700, 2600, 900}, {2.5f, 2, 2, 2}, {1.0f, 0.8f, 0.5f, 0.6f}},     // small speaker
-};
-constexpr int kNumBodies = int(sizeof kBodies / sizeof kBodies[0]);
 }  // namespace
 
 float PolyAttackSeconds(float v) { return 0.001f * std::pow(4000.0f, v); }
@@ -102,29 +71,58 @@ const EnginePatch& DefaultPoly() {
     return patch;
 }
 
-float PolyVoice::Chance() {  // -1 .. 1
-    random_ ^= random_ << 13;
-    random_ ^= random_ >> 17;
-    random_ ^= random_ << 5;
-    return float(int32_t(random_)) * (1.0f / 2147483648.0f);
-}
-
 void PolyVoice::Init(float) {
     LimitPoly(patch_);
     mode_ = PolyMode(patch_.bytes[kPolyMode]);
     filter_ = PolyFilter(patch_.bytes[kPolyFilter]);
+    const auto saws = [this](int field) { return PolyWave(patch_.bytes[field]) == PolyWave::Saws; };
+    limit_ = saws(kPolyWave1) && saws(kPolyWave2) ? 6 : kVoices;
     for (Voice& v : voices_) v = {};
     for (Voice& v : voices_) {
-        for (float& p : v.phase) p = 0.5f + 0.5f * Chance();
-        for (float& p : v.phase2) p = 0.5f + 0.5f * Chance();
-        v.pwmPhase = 0.5f + 0.5f * Chance();
+        for (float& p : v.phase) p = 0.5f + 0.5f * dice_.Next();
+        for (float& p : v.phase2) p = 0.5f + 0.5f * dice_.Next();
+        v.pwmPhase = 0.5f + 0.5f * dice_.Next();
     }
-    std::memset(line_, 0, sizeof line_);
+    for (Voice& v : voices_) v.lfo.Init(PolyLfo(patch_.bytes[kPolyLfoWave]), Unit(kPolyLfoRate), Unit(kPolyLfoDelay));
+    ColourSettings colour;
+    colour.effect = PolyEffect(patch_.bytes[kPolyEffect]);
+    colour.mix = Unit(kPolyEffectMix);
+    colour.rate = Unit(kPolyEffectRate);
+    colour.vowel = Unit(kPolyVowel);
+    colour.vowelMix = Unit(kPolyVowelMix);
+    colour.vowelMove = Middle(kPolyVowelMove) * (1.0f / 32.0f);
+    colour.highPass = Unit(kPolyHighPass);
+    colour.heat = Unit(kPolyHeat);
+    colour.crush = Unit(kPolyCrush);
+    colour_.Init(colour);
     BuildTables();
     blend_.Reset(0.5f);
     spread_.Reset(0.3f);
     cutoff_.Reset(0.7f);
     reso_.Reset(0.1f);
+    SetRates();
+}
+
+void PolyVoice::SetRates() {
+    constexpr size_t n = kControlFrames;
+    constexpr float seconds = float(n) / kRate;
+    Rates& r = rates_;
+    r.pitchFall = FallTo60(0.005f * std::pow(400.0f, Unit(kPolyPitchDecay)), n);
+    r.fadeFall = patch_.bytes[kPolyFade2] ? FallTo60(4.0f * std::pow(0.005f, Unit(kPolyFade2)), n) : 1.0f;
+    r.clickFall = FallTo60(0.012f, n);
+    r.pwmStep = 0.05f * std::pow(160.0f, Unit(kPolyPwmRate)) * seconds;
+    r.filterRise = patch_.bytes[kPolyFilterAttack] ? seconds / PolyAttackSeconds(Unit(kPolyFilterAttack)) : 1.0f;
+    r.rise = seconds / PolyAttackSeconds(attack_);
+    r.fall = FallTo60(PolyDecaySeconds(decay_), n);
+    r.filterFall = FallTo60(PolyDecaySeconds(envDecay_), n);
+    colour_.SetMoveFall(r.filterFall);
+    r.releaseFall = FallTo60(PolyReleaseSeconds(release_), n);
+    r.filterReleaseFall = FallTo60(std::max(PolyReleaseSeconds(release_), 0.05f), n);
+    r.cutFall = FallTo60(0.02f, n);
+    r.drive = 0.5f * (1.0f + 9.0f * Unit(kPolyDrive) * Unit(kPolyDrive));
+    r.makeup = 2.0f * std::pow(2.0f * r.drive, -0.7f);
+    const float glide = GlideSeconds(glide_);
+    r.glide = glide > 0.0f ? 1.0f - std::exp(-3.0f * seconds / glide) : 1.0f;
 }
 
 void PolyVoice::BuildTables() {
@@ -155,14 +153,14 @@ void PolyVoice::SetParam(int slot, float v) {
     switch (slot) {
         case 0: set(blend_); break;
         case 1: set(spread_); break;
-        case 2: attack_ = v; break;
-        case 3: release_ = v; break;
+        case 2: attack_ = v; SetRates(); break;
+        case 3: release_ = v; SetRates(); break;
         case kCutoff: set(cutoff_); break;
         case kReso: set(reso_); break;
-        case kDecay: decay_ = v; break;
+        case kDecay: decay_ = v; SetRates(); break;
         case kEnvAmt: envAmount_ = v; break;
-        case kEnvDecay: envDecay_ = v; break;
-        case kGlide: glide_ = v; break;
+        case kEnvDecay: envDecay_ = v; SetRates(); break;
+        case kGlide: glide_ = v; SetRates(); break;
         case kVel: vel_ = v; break;
         default: break;
     }
@@ -174,8 +172,8 @@ void PolyVoice::Start(Voice& v, uint8_t key, float note, float velocity, bool sl
         for (float& p : v.pole) p = 0.0f;
         v.g = 0.0f;
         v.held2 = 0.0f;
-        v.drift = Chance();
-        v.driftTo = Chance();
+        v.drift = dice_.Next();
+        v.driftTo = dice_.Next();
         if (spread_.Target() < 0.1f) {  // two waves in tune start together, or some notes would cancel each other
             std::memset(v.phase, 0, sizeof v.phase);
             std::memset(v.phase2, 0, sizeof v.phase2);
@@ -190,18 +188,13 @@ void PolyVoice::Start(Voice& v, uint8_t key, float note, float velocity, bool sl
     v.on = v.gate = v.rising = v.filterRising = true;
     v.cut = false;
     v.pitchEnv = v.fade2 = v.click = 1.0f;
-    const PolyLfo lfo = PolyLfo(patch_.bytes[kPolyLfoWave]);
-    const bool inTime = lfo == PolyLfo::Fall || lfo == PolyLfo::Square || lfo == PolyLfo::Steps;
-    v.lfoPhase = inTime ? 0.0f : 0.5f + 0.5f * Chance();
-    v.lfoIn = patch_.bytes[kPolyLfoDelay] == 0 ? 1.0f : 0.0f;
-    v.lfoFrom = Chance();
-    v.lfoTo = Chance();
+    v.lfo.Start(dice_);
     // The voices take turns between left and right, so that chords are wide and single notes are not far out.
     const float side = Unit(kPolyPan) * (0.35f + 0.65f * float(notes_ / 2 % 3) * 0.5f) * (notes_ & 1 ? 1.0f : -1.0f);
     v.left = std::sqrt(0.5f * (1.0f - 0.8f * side)) * 1.4142f;
     v.right = std::sqrt(0.5f * (1.0f + 0.8f * side)) * 1.4142f;
     if (mode_ != PolyMode::Poly) v.left = v.right = 1.0f;
-    vowelEnv_ = 1.0f;
+    colour_.NoteOn();
     tailBlocks_ = kTailBlocks;
 }
 
@@ -209,7 +202,8 @@ PolyVoice::Voice& PolyVoice::FreeVoice(uint8_t key, float note) {
     Voice* best = nullptr;
     for (Voice& v : voices_)
         if (v.on && v.key == key && v.target == note) return v;  // the same key again
-    for (Voice& v : voices_) {
+    for (int i = 0; i < limit_; ++i) {
+        Voice& v = voices_[i];
         if (!v.on) return v;
         if (!best || (best->gate && !v.gate) || (best->gate == v.gate && v.started < best->started)) best = &v;
     }
@@ -264,29 +258,6 @@ void PolyVoice::Panic() {
     for (Voice& v : voices_) v.gate = false, v.cut = true;
 }
 
-float PolyVoice::Lfo(Voice& v, size_t frames) {
-    const float hz = 0.05f * std::pow(400.0f, Unit(kPolyLfoRate));
-    v.lfoPhase += hz * float(frames) / kRate;
-    if (v.lfoPhase >= 1.0f) {
-        v.lfoPhase -= 1.0f;
-        v.lfoFrom = v.lfoTo;
-        v.lfoTo = Chance();
-    }
-    if (v.lfoIn < 1.0f) {
-        const float seconds = 0.05f + 3.0f * Unit(kPolyLfoDelay);
-        v.lfoIn = std::min(1.0f, v.lfoIn + float(frames) / (seconds * kRate));
-    }
-    const float in = v.lfoIn * v.lfoIn, p = v.lfoPhase;
-    switch (PolyLfo(patch_.bytes[kPolyLfoWave])) {
-        case PolyLfo::Triangle: return in * (p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p);
-        case PolyLfo::Fall: return in * (1.0f - 2.0f * p);
-        case PolyLfo::Square: return in * (p < 0.5f ? 1.0f : -1.0f);
-        case PolyLfo::Steps: return in * v.lfoFrom;
-        case PolyLfo::Wander: return in * (v.lfoFrom + (v.lfoTo - v.lfoFrom) * p * p * (3.0f - 2.0f * p));
-        default: return in * Sine(p);
-    }
-}
-
 inline float PolyVoice::WaveAt(PolyWave wave, float phase, float inc, float width) const {
     switch (wave) {
         case PolyWave::Pulse: {
@@ -313,22 +284,31 @@ inline float PolyVoice::WaveAt(PolyWave wave, float phase, float inc, float widt
 void PolyVoice::Oscillate(PolyWave wave, float* phases, float inc, float width, float spread, const float* fm, float* out,
                           float* wraps, size_t frames) {
     if (wave == PolyWave::Noise) {
-        for (size_t i = 0; i < frames; ++i) out[i] = Chance();
+        for (size_t i = 0; i < frames; ++i) out[i] = dice_.Next();
         return;
     }
     if (wave == PolyWave::Saws) {
-        std::memset(out, 0, frames * sizeof(float));
+        // The correction of Step without a branch: (1 - t)^2 before the jump and after it, 0 where t would be over 1.
+        // All saws of a sample at once, so that the compiler can use NEON.
+        float own[kSaws], over[kSaws], p[kSaws];
         for (int s = 0; s < kSaws; ++s) {
-            const float own = std::min(0.45f, inc * (1.0f + spread * kSawPlaces[s]));
-            const float level = s == 0 ? 0.55f : 0.36f;
-            float p = phases[s];
-            for (size_t i = 0; i < frames; ++i) {
-                p += own;
-                if (p >= 1.0f) p -= 1.0f;
-                out[i] += level * (2.0f * p - 1.0f - Step(p, own));
-            }
-            phases[s] = p;
+            own[s] = std::min(0.45f, inc * (1.0f + spread * kSawPlaces[s]));
+            over[s] = 1.0f / own[s];
+            p[s] = phases[s];
         }
+        for (size_t i = 0; i < frames; ++i) {
+            float y[kSaws];
+            for (int s = 0; s < kSaws; ++s) {
+                const float moved = p[s] + own[s];
+                const float now = moved >= 1.0f ? moved - 1.0f : moved;
+                const float a = now * over[s], b = (1.0f - now) * over[s];
+                const float after = 1.0f - (a < 1.0f ? a : 1.0f), before = 1.0f - (b < 1.0f ? b : 1.0f);
+                p[s] = now;
+                y[s] = kSawLevels[s] * (2.0f * now - 1.0f + after * after - before * before);
+            }
+            out[i] = (y[0] + y[1] + y[2] + y[3]) + (y[4] + y[5] + y[6] + y[7]);
+        }
+        for (int s = 0; s < kSaws; ++s) phases[s] = p[s];
         return;
     }
     float p = phases[0];
@@ -376,23 +356,22 @@ void PolyVoice::Synced(PolyWave wave, Voice& v, float inc, float width, const fl
     v.held2 = held;
 }
 
-void PolyVoice::RenderVoice(Voice& v, float* left, float* right, size_t frames) {
-    const float seconds = float(frames) / kRate;
+void PolyVoice::RenderVoice(Voice& v, Quad& quad, int lane, size_t frames) {
+    const Rates& rates = rates_;
     v.letGo = false;
 
     // ---- What moves, once per control block
     if (v.note != v.target) {
-        const float time = GlideSeconds(glide_);
-        v.note += (v.target - v.note) * (time > 0.0f ? 1.0f - std::exp(-3.0f * seconds / time) : 1.0f);
+        v.note += (v.target - v.note) * rates.glide;
         if (std::fabs(v.target - v.note) < 0.01f) v.note = v.target;
     }
-    const float lfo = Lfo(v, frames);
+    const float lfo = v.lfo.Step(dice_);
     v.drift += (v.driftTo - v.drift) * 0.0006f;
-    if (std::fabs(v.driftTo - v.drift) < 0.05f) v.driftTo = Chance();
+    if (std::fabs(v.driftTo - v.drift) < 0.05f) v.driftTo = dice_.Next();
     const float drift = v.drift * Unit(kPolyDrift);
-    v.pitchEnv *= FallTo60(0.005f * std::pow(400.0f, Unit(kPolyPitchDecay)), frames);
-    v.fade2 *= patch_.bytes[kPolyFade2] ? FallTo60(4.0f * std::pow(0.005f, Unit(kPolyFade2)), frames) : 1.0f;
-    v.click *= FallTo60(0.012f, frames);
+    v.pitchEnv *= rates.pitchFall;
+    v.fade2 *= rates.fadeFall;
+    v.click *= rates.clickFall;
 
     const float wobble = Unit(kPolyLfoPitch);
     const float pitch = v.note + bend_ + 0.15f * drift + 12.0f * wobble * wobble * wobble * lfo;
@@ -405,7 +384,7 @@ void PolyVoice::RenderVoice(Voice& v, float* left, float* right, size_t frames) 
     const float inc2 = step(pitch + swept + 0.5f * detune + Middle(kPolyInterval) + 0.005f * Middle(kPolyFine));
     const float saws = 0.03f * spreadNow_ * (0.3f + 0.7f * spreadNow_);
 
-    v.pwmPhase += (0.05f * std::pow(160.0f, Unit(kPolyPwmRate))) * seconds;
+    v.pwmPhase += rates.pwmStep;
     if (v.pwmPhase >= 1.0f) v.pwmPhase -= 1.0f;
     const float swing = 0.23f * Unit(kPolyPwm) * (1.0f + Sine(v.pwmPhase));
     const auto width = [&](int field) { return std::max(0.02f, 0.5f - 0.48f * Unit(field) - swing); };
@@ -448,7 +427,7 @@ void PolyVoice::RenderVoice(Voice& v, float* left, float* right, size_t frames) 
         const float tone = 0.02f + 0.98f * Unit(kPolyNoiseTone) * Unit(kPolyNoiseTone);
         const float level = hiss * (1.0f + 1.5f * (1.0f - tone));
         for (size_t i = 0; i < frames; ++i) {
-            v.noise += (Chance() - v.noise) * tone;
+            v.noise += (dice_.Next() - v.noise) * tone;
             x[i] += level * v.noise;
         }
     }
@@ -461,237 +440,101 @@ void PolyVoice::RenderVoice(Voice& v, float* left, float* right, size_t frames) 
     const float sustain = DecayHolds(decay_) ? 1.0f : Unit(kPolySustain);
     if (!v.gate) {
         v.rising = v.filterRising = false;
-        v.env *= FallTo60(v.cut ? 0.02f : PolyReleaseSeconds(release_), frames);
+        v.env *= v.cut ? rates.cutFall : rates.releaseFall;
     } else if (v.rising) {
-        v.env += seconds / PolyAttackSeconds(attack_);
+        v.env += rates.rise;
         if (v.env >= 1.0f) v.env = 1.0f, v.rising = false;
     } else {
-        v.env = sustain + (v.env - sustain) * FallTo60(PolyDecaySeconds(decay_), frames);
+        v.env = sustain + (v.env - sustain) * rates.fall;
     }
     const float filterSustain = Unit(kPolyFilterSustain);
     if (v.filterRising) {
-        v.filterEnv += patch_.bytes[kPolyFilterAttack] ? seconds / PolyAttackSeconds(Unit(kPolyFilterAttack)) : 1.0f;
+        v.filterEnv += rates.filterRise;
         if (v.filterEnv >= 1.0f) v.filterEnv = 1.0f, v.filterRising = false;
     } else {
         const float rest = v.gate ? filterSustain : 0.0f;
-        const float time = v.gate ? PolyDecaySeconds(envDecay_) : std::max(PolyReleaseSeconds(release_), 0.05f);
-        v.filterEnv = rest + (v.filterEnv - rest) * FallTo60(time, frames);
+        v.filterEnv = rest + (v.filterEnv - rest) * (v.gate ? rates.filterFall : rates.filterReleaseFall);
     }
     if (v.env < kSilence && !v.rising) v.env = 0.0f;
     const float soft = 1.0f - Unit(kPolyVelAmp) * (1.0f - v.velocity);
     const float tremolo = 1.0f - Unit(kPolyLfoAmp) * (0.5f + 0.5f * lfo);
     const float level = 0.30f * soft * tremolo;
 
-    // ---- Filter: four poles in a row with feedback around them. Mixing their outputs gives the other shapes.
+    // ---- Filter: how far it is open. The filter itself runs for four voices at once, see Filter.
+    float open = cutoffNow_ + modOffset_ + (envAmount_ + vel_ * v.velocity) * v.filterEnv;
+    open += Unit(kPolyKeyTrack) * (v.note - 60.0f) * (1.0f / 96.7f) + 0.5f * Unit(kPolyLfoCutoff) * lfo + 0.02f * drift;
+    const float tangent = std::tan(kPi * std::min(18000.0f, CutoffHz(Clamp01(open))) / kRate);
+    const float g = tangent / (1.0f + tangent), scale = 1.0f / (1.0f + quad.k * g * g * g * g);
+    if (v.g == 0.0f) v.g = g, v.scale = scale;
+    const float part = 1.0f / float(frames);
+    quad.voice[lane] = &v;
+    for (size_t i = 0; i < frames; ++i) quad.x[i][lane] = x[i];
+    quad.g[lane] = v.g, quad.gStep[lane] = (g - v.g) * part;
+    quad.scale[lane] = v.scale, quad.scaleStep[lane] = (scale - v.scale) * part;
+    quad.env[lane] = from * level, quad.envStep[lane] = (v.env - from) * level * part;
+    quad.left[lane] = v.left, quad.right[lane] = v.right;
+    for (int pole = 0; pole < 4; ++pole) quad.pole[pole][lane] = v.pole[pole];
+    v.g = g;
+    v.scale = scale;
+    if (v.env == 0.0f && (!v.gate || (!v.rising && sustain == 0.0f))) v.on = v.gate = false;
+}
+
+// Four poles in a row with feedback around them. Mixing their outputs gives the other shapes. The loops over the lanes
+// are written for NEON: no branches, and the same work for all four.
+void PolyVoice::Filter(Quad& quad, float* left, float* right, size_t frames) {
     float shape[5] = {0, 0, 0, 0, 1};
-    float bass = 0.45f;  // how much of the level that feedback takes away is given back
     const auto mix = [&](float a, float b, float c, float d, float e) {
         shape[0] = a, shape[1] = b, shape[2] = c, shape[3] = d, shape[4] = e;
     };
+    float bass = 0.45f;  // how much of the level that feedback takes away is given back
     switch (filter_) {
         case PolyFilter::Low12: mix(0, 0, 1, 0, 0); break;
         case PolyFilter::Band: mix(0, 2, -2, 0, 0); break;
         case PolyFilter::High: mix(1, -2, 1, 0, 0); bass = 0.1f; break;
-        case PolyFilter::Acid: mix(0, 0, 0, 1.0f, 0); bass = 0.8f; break;
+        case PolyFilter::Acid: mix(0, 0, 0, 1, 0); bass = 0.8f; break;
         case PolyFilter::Notch: mix(1, -2, 2, 0, 0); break;
         case PolyFilter::Off: mix(1, 0, 0, 0, 0); break;
         default: break;
     }
-    const float drive = 0.5f * (1.0f + 9.0f * Unit(kPolyDrive) * Unit(kPolyDrive));
-    const float makeup = 2.0f * std::pow(2.0f * drive, -0.7f);
-    float open = cutoffNow_ + modOffset_ + (envAmount_ + vel_ * v.velocity) * v.filterEnv;
-    open += Unit(kPolyKeyTrack) * (v.note - 60.0f) * (1.0f / 96.7f) + 0.5f * Unit(kPolyLfoCutoff) * lfo + 0.02f * drift;
-    const float hz = std::min(18000.0f, CutoffHz(Clamp01(open)));
-    const float tangent = std::tan(kPi * hz / kRate), g = tangent / (1.0f + tangent);
-    const float k = filter_ == PolyFilter::Off ? 0.0f : 4.1f * resoNow_ * (filter_ == PolyFilter::Acid ? 1.35f : 1.0f);
-    const float scale = 1.0f / (1.0f + k * g * g * g * g);
-    if (v.g == 0.0f) v.g = g, v.scale = scale;
-    const float gStep = (g - v.g) / float(frames), scaleStep = (scale - v.scale) / float(frames);
-    const float input = drive * (1.0f + bass * k), envStep = (v.env - from) / float(frames);
-    float env = from;
-    float z0 = v.pole[0], z1 = v.pole[1], z2 = v.pole[2], z3 = v.pole[3];
-    for (size_t i = 0; i < frames; ++i) {
-        v.g += gStep;
-        v.scale += scaleStep;
-        env += envStep;
-        const float G = v.g, rest = 1.0f - G;
-        const float state = rest * (z3 + G * (z2 + G * (z1 + G * z0)));
-        const float u = Clip((input * x[i] - k * state) * v.scale);
-        const float d0 = (u - z0) * G, y0 = d0 + z0;
-        const float d1 = (y0 - z1) * G, y1 = d1 + z1;
-        const float d2 = (y1 - z2) * G, y2 = d2 + z2;
-        const float d3 = (y2 - z3) * G, y3 = d3 + z3;
-        z0 = y0 + d0;
-        z1 = y1 + d1;
-        z2 = y2 + d2;
-        z3 = y3 + d3;
-        const float y = (shape[0] * u + shape[1] * y0 + shape[2] * y1 + shape[3] * y2 + shape[4] * y3) * makeup * env * level;
-        left[i] += y * v.left;
-        right[i] += y * v.right;
-    }
-    v.pole[0] = z0, v.pole[1] = z1, v.pole[2] = z2, v.pole[3] = z3;
-    v.g = g;
-    v.scale = scale;
-    if (v.env == 0.0f && !v.gate) v.on = false;
-    if (v.env == 0.0f && !v.rising && sustain == 0.0f) v.on = v.gate = false;
-}
-
-void PolyVoice::Vowel(float* left, float* right, size_t frames) {
-    const float mix = Unit(kPolyVowelMix);
-    if (mix <= 0.0f) return;
-    vowelEnv_ *= FallTo60(PolyDecaySeconds(envDecay_), frames);
-    const float place = Unit(kPolyVowel) * float(kNumBodies - 1) + Middle(kPolyVowelMove) * (1.0f / 32.0f) * vowelEnv_;
-    const float at = std::max(0.0f, std::min(float(kNumBodies) - 1.001f, place));
-    const Body &a = kBodies[int(at)], &b = kBodies[int(at) + 1];
-    const float part = at - float(int(at));
-    for (int n = 0; n < kBands; ++n) {
-        Svf& f = body_[n];
-        const float hz = a.hz[n] * std::pow(b.hz[n] / a.hz[n], part), q = a.q[n] + (b.q[n] - a.q[n]) * part;
-        const float g = std::tan(kPi * hz / kRate), k = 1.0f / q;
-        f.a1 = 1.0f / (1.0f + g * (g + k));
-        f.a2 = g * f.a1;
-        f.a3 = g * f.a2;
-        f.gain = k * (a.level[n] + (b.level[n] - a.level[n]) * part) * 2.6f;
+    const float k = quad.k, input = rates_.drive * (1.0f + bass * k), makeup = rates_.makeup;
+    const float s0 = shape[0] * makeup, s1 = shape[1] * makeup, s2 = shape[2] * makeup, s3 = shape[3] * makeup, s4 = shape[4] * makeup;
+    float z0[kLanes], z1[kLanes], z2[kLanes], z3[kLanes], g[kLanes], scale[kLanes], env[kLanes];
+    for (int l = 0; l < kLanes; ++l) {
+        z0[l] = quad.pole[0][l], z1[l] = quad.pole[1][l], z2[l] = quad.pole[2][l], z3[l] = quad.pole[3][l];
+        g[l] = quad.g[l], scale[l] = quad.scale[l], env[l] = quad.env[l];
     }
     for (size_t i = 0; i < frames; ++i) {
-        const float x = 0.5f * (left[i] + right[i]);
-        float y = 0.0f;
-        for (Svf& f : body_) {
-            const float v3 = x - f.s2, v1 = f.a1 * f.s1 + f.a2 * v3, v2 = f.s2 + f.a2 * f.s1 + f.a3 * v3;
-            f.s1 = 2.0f * v1 - f.s1;
-            f.s2 = 2.0f * v2 - f.s2;
-            y += v1 * f.gain;
+        const float* const x = quad.x[i];
+        float toLeft[kLanes], toRight[kLanes];
+        for (int l = 0; l < kLanes; ++l) {
+            g[l] += quad.gStep[l];
+            scale[l] += quad.scaleStep[l];
+            env[l] += quad.envStep[l];
+            const float G = g[l], rest = 1.0f - G;
+            const float state = rest * (z3[l] + G * (z2[l] + G * (z1[l] + G * z0[l])));
+            const float in = (input * x[l] - k * state) * scale[l];
+            const float held = in > 3.0f ? 3.0f : in < -3.0f ? -3.0f : in;
+            const float square = held * held;
+            const float u = held * (27.0f + square) / (27.0f + 9.0f * square);  // Clip
+            const float d0 = (u - z0[l]) * G, y0 = d0 + z0[l];
+            const float d1 = (y0 - z1[l]) * G, y1 = d1 + z1[l];
+            const float d2 = (y1 - z2[l]) * G, y2 = d2 + z2[l];
+            const float d3 = (y2 - z3[l]) * G, y3 = d3 + z3[l];
+            z0[l] = y0 + d0;
+            z1[l] = y1 + d1;
+            z2[l] = y2 + d2;
+            z3[l] = y3 + d3;
+            const float y = (s0 * u + s1 * y0 + s2 * y1 + s3 * y2 + s4 * y3) * env[l];
+            toLeft[l] = y * quad.left[l];
+            toRight[l] = y * quad.right[l];
         }
-        left[i] += (y - left[i]) * mix;
-        right[i] += (y - right[i]) * mix;
+        left[i] += toLeft[0] + toLeft[1] + toLeft[2] + toLeft[3];
+        right[i] += toRight[0] + toRight[1] + toRight[2] + toRight[3];
     }
-}
-
-inline float PolyVoice::Tap(float delay) const {
-    const int whole = int(delay);
-    const float part = delay - float(whole);
-    const float a = line_[(write_ - size_t(whole)) & (kLine - 1)], b = line_[(write_ - size_t(whole) - 1) & (kLine - 1)];
-    return a + (b - a) * part;
-}
-
-void PolyVoice::Effect(float* left, float* right, size_t frames) {
-    const PolyEffect effect = PolyEffect(patch_.bytes[kPolyEffect]);
-    const float mix = Unit(kPolyEffectMix);
-    if (effect == PolyEffect::None || mix <= 0.0f) return;
-    const float knob = Unit(kPolyEffectRate);
-    const float hz = effect == PolyEffect::Chorus     ? 0.25f + 1.2f * knob
-                     : effect == PolyEffect::Chorus2  ? 0.7f + 2.5f * knob
-                     : effect == PolyEffect::Ensemble ? 0.45f + 0.5f * knob
-                     : effect == PolyEffect::Rotary   ? 0.7f + 6.5f * knob
-                     : effect == PolyEffect::AutoPan  ? 0.3f + 9.0f * knob
-                                                      : 0.05f + 1.5f * knob * knob;
-    const float move = hz * float(frames) / kRate;
-    const float phase = effectPhase_;
-    effectPhase_ += move;
-    if (effectPhase_ >= 1.0f) effectPhase_ -= 1.0f;
-    const float phase2 = effectPhase2_;
-    effectPhase2_ += 5.9f * float(frames) / kRate;
-    if (effectPhase2_ >= 1.0f) effectPhase2_ -= 1.0f;
-    const float part = 1.0f / float(frames);
-    // Every moving value runs in a straight line from the start of the block to its end.
-    struct Line { float at, step; };
-    const auto between = [part](float from, float to) { return Line{from, (to - from) * part}; };
-    const auto wave = [&](float shift) { return between(Sine(phase + shift), Sine(phase + move + shift)); };
-
-    switch (effect) {
-        case PolyEffect::Chorus:
-        case PolyEffect::Chorus2: {
-            const float depth = effect == PolyEffect::Chorus ? 78.0f : 34.0f, middle = effect == PolyEffect::Chorus ? 190.0f : 120.0f;
-            Line w = wave(0.0f);
-            const float dry = 1.0f - 0.35f * mix, wet = 0.75f * mix;
-            for (size_t i = 0; i < frames; ++i) {
-                write_ = (write_ + 1) & (kLine - 1);
-                line_[write_] = 0.5f * (left[i] + right[i]);
-                w.at += w.step;
-                left[i] = dry * left[i] + wet * Tap(middle + depth * w.at);
-                right[i] = dry * right[i] + wet * Tap(middle - depth * w.at);
-            }
-            break;
-        }
-        case PolyEffect::Ensemble: {  // three taps a third of a turn apart, each with a slow and a fast swing
-            Line taps[3];
-            for (int n = 0; n < 3; ++n) {
-                const float shift = float(n) / 3.0f, fast = 5.9f * float(frames) / kRate;
-                taps[n] = between(230.0f + 85.0f * Sine(phase + shift) + 9.0f * Sine(phase2 + shift),
-                                  230.0f + 85.0f * Sine(phase + move + shift) + 9.0f * Sine(phase2 + fast + shift));
-            }
-            const float dry = 1.0f - 0.7f * mix, wet = 0.62f * mix;
-            for (size_t i = 0; i < frames; ++i) {
-                write_ = (write_ + 1) & (kLine - 1);
-                line_[write_] = 0.5f * (left[i] + right[i]);
-                float t[3];
-                for (int n = 0; n < 3; ++n) {
-                    taps[n].at += taps[n].step;
-                    t[n] = Tap(taps[n].at);
-                }
-                left[i] = dry * left[i] + wet * (t[0] + 0.6f * t[1]);
-                right[i] = dry * right[i] + wet * (t[2] + 0.6f * t[1]);
-            }
-            break;
-        }
-        case PolyEffect::Rotary: {  // a horn that turns: nearer is higher and louder
-            Line w = wave(0.0f), quarter = wave(0.25f);
-            for (size_t i = 0; i < frames; ++i) {
-                write_ = (write_ + 1) & (kLine - 1);
-                line_[write_] = 0.5f * (left[i] + right[i]);
-                w.at += w.step;
-                quarter.at += quarter.step;
-                const float horn = Tap(40.0f + 16.0f * mix * w.at), other = Tap(40.0f - 16.0f * mix * w.at);
-                left[i] = 0.75f * horn * (1.0f + 0.5f * mix * quarter.at) + 0.25f * other;
-                right[i] = 0.75f * other * (1.0f - 0.5f * mix * quarter.at) + 0.25f * horn;
-            }
-            break;
-        }
-        case PolyEffect::Phaser: {
-            for (int c = 0; c < 2; ++c) {
-                const float* const from = c == 0 ? left : right;
-                float* const to = c == 0 ? left : right;
-                const float notch = 320.0f * std::exp2(1.9f * (1.0f + Sine(phase + 0.18f * float(c))));
-                const float t = std::tan(kPi * notch / kRate), a = (t - 1.0f) / (t + 1.0f);
-                float last = feedback_[c];
-                for (size_t i = 0; i < frames; ++i) {
-                    float y = from[i] + 0.55f * last;
-                    for (float& s : allpass_[c]) {
-                        const float out = a * y + s;
-                        s = y - a * out;
-                        y = out;
-                    }
-                    last = y;
-                    to[i] = from[i] + (0.5f * (from[i] + y) * 1.2f - from[i]) * mix;
-                }
-                feedback_[c] = last;
-            }
-            break;
-        }
-        case PolyEffect::Flanger: {
-            Line w = wave(0.0f), late = wave(0.25f);
-            for (size_t i = 0; i < frames; ++i) {
-                w.at += w.step;
-                late.at += late.step;
-                write_ = (write_ + 1) & (kLine - 1);
-                line_[write_] = 0.0f;
-                const float a = Tap(100.0f + 88.0f * w.at), b = Tap(100.0f + 88.0f * late.at);
-                line_[write_] = 0.5f * (left[i] + right[i]) + 0.6f * a;
-                left[i] += (0.65f * (left[i] + a) - left[i]) * mix;
-                right[i] += (0.65f * (right[i] + b) - right[i]) * mix;
-            }
-            break;
-        }
-        case PolyEffect::AutoPan: {
-            Line w = wave(0.0f);
-            for (size_t i = 0; i < frames; ++i) {
-                w.at += w.step;
-                left[i] *= 1.0f - 0.5f * mix * (1.0f + w.at);
-                right[i] *= 1.0f - 0.5f * mix * (1.0f - w.at);
-            }
-            break;
-        }
-        default: break;
+    for (int l = 0; l < kLanes; ++l) {
+        if (!quad.voice[l]) continue;
+        float* const pole = quad.voice[l]->pole;
+        pole[0] = z0[l], pole[1] = z1[l], pole[2] = z2[l], pole[3] = z3[l];
     }
 }
 
@@ -703,42 +546,22 @@ void PolyVoice::ProcessStereo(float* left, float* right, size_t frames) {
     spreadNow_ = spread_.Step();
     cutoffNow_ = cutoff_.Step();
     resoNow_ = reso_.Step();
-    bool any = false;
-    for (Voice& v : voices_) {
-        if (!v.on) continue;
-        RenderVoice(v, left, right, frames);
-        any = true;
+    const float k = filter_ == PolyFilter::Off ? 0.0f : 4.1f * resoNow_ * (filter_ == PolyFilter::Acid ? 1.35f : 1.0f);
+    int next = 0;
+    while (next < kVoices) {
+        Quad quad = {};
+        quad.k = k;
+        int lane = 0;
+        for (; next < kVoices && lane < kLanes; ++next)
+            if (voices_[next].on) RenderVoice(voices_[next], quad, lane++, frames);
+        if (lane == 0) break;
+        Filter(quad, left, right, frames);
+        tailBlocks_ = kTailBlocks + 1;
     }
-    if (any) tailBlocks_ = kTailBlocks;
+    if (tailBlocks_ > kTailBlocks) tailBlocks_ = kTailBlocks;
     else --tailBlocks_;
 
-    Vowel(left, right, frames);
-    float* const sides[2] = {left, right};
-    const float crush = Unit(kPolyCrush), heat = Unit(kPolyHeat);
-    if (heat > 0.0f) {
-        const float gain = 1.0f + 24.0f * heat * heat, back = 0.35f / Clip(0.35f * gain) * std::pow(gain, -0.15f);
-        for (float* x : sides)
-            for (size_t i = 0; i < frames; ++i) x[i] = Clip(x[i] * gain) * back;
-    }
-    if (crush > 0.0f) {  // fewer samples and fewer steps, as in an early sampler
-        const float rate = std::pow(0.06f, crush), steps = 128.0f * std::pow(0.05f, crush);
-        for (size_t i = 0; i < frames; ++i) {
-            crushAt_ += rate;
-            if (crushAt_ >= 1.0f) {
-                crushAt_ -= 1.0f;
-                for (int c = 0; c < 2; ++c) crushed_[c] = std::floor(sides[c][i] * steps + 0.5f) / steps;
-            }
-            left[i] = crushed_[0];
-            right[i] = crushed_[1];
-        }
-    }
-    Effect(left, right, frames);
-    const float low = Unit(kPolyHighPass), cut = 2.0f * kPi * (4.0f + 900.0f * low * low) / kRate;
-    for (int c = 0; c < 2; ++c)
-        for (size_t i = 0; i < frames; ++i) {
-            high_[c] += (sides[c][i] - high_[c]) * cut;
-            sides[c][i] -= high_[c];
-        }
+    colour_.Process(left, right, frames);
 }
 
 void PolyVoice::Process(float* out, size_t frames) {

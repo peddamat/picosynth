@@ -923,6 +923,8 @@ static void TestPoly() {
         EnginePatch patch = DefaultPoly();
         patch.bytes[kPolyWave1] = patch.bytes[kPolyWave2] = uint8_t(PolyWave::Sine);
         patch.bytes[kPolyDrift] = patch.bytes[kPolyEffectMix] = patch.bytes[kPolyPan] = 0;
+        patch.bytes[kPolyWave2] = uint8_t(PolyWave::Saw);
+        params[0] = 0.0f;  // only the first
         params[kCutoff] = 1.0f;
         const int notes[9] = {48, 53, 58, 61, 66, 71, 75, 80, 85};
         Core c = poly(&patch);
@@ -945,6 +947,8 @@ static void TestPoly() {
         Render(*c, 4800);
         heard = Render(*c, 48000);
         CHECK(has(heard, hz(48)) > 0.01 && has(heard, hz(55)) > 0.01);
+        params[0] = 0.5f;
+        patch.bytes[kPolyWave2] = uint8_t(PolyWave::Sine);
         // Two equal waves in tune add up on every note. They must not cancel each other on some.
         patch.bytes[kPolyChord1] = 128;
         c = poly(&patch);
