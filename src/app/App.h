@@ -157,6 +157,7 @@ private:
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
         std::atomic<int> settingsPage{0};
+        std::atomic<int> settingsTurning{-1};  // the knob that the 4D encoder turns
         std::atomic<bool> shutDown{false};
         std::atomic<int> periods{0}, backlight{-1}, midiChannel{1};  // DeviceSettings
         // From the main thread.
@@ -449,6 +450,10 @@ private:
     void ServiceSettings();
     void SelectSettingsPage(int direction);
     void TurnSettingsKnob(int slot, float change);
+    void ChangeSetting(int slot, int steps);
+    bool HasSetting(int slot) const;
+    void PushSettings();
+    void TurnSettings(int direction);
     void SettingsAction(Action action);
     static void SendMidi(void* app, const AudioEvent& event);
     std::unique_ptr<Recovery> MakeRecovery() const;

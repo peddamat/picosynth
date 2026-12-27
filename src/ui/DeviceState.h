@@ -47,6 +47,7 @@ struct DeviceState {
     DeviceSettings settings;
     DeviceStatus status;
     int load = 0;  // percent of the time for the sound
+    int turning = -1;  // the knob that the 4D encoder turns, after a push
 };
 
 }  // namespace monad

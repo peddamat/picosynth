@@ -2135,6 +2135,7 @@ struct AppProbe {
     static void TestViewKeys();
     static void TestEnginePopup();
     static void TestListening();
+    static void TestSettingsEncoder();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -5122,6 +5123,49 @@ static void TestSettings() {
     RemoveAll(folder);
 }
 
+// SETTINGS with the 4D encoder alone: a push chooses a setting, turning changes it, and a push goes on.
+void AppProbe::TestSettingsEncoder() {
+    AppProbe probe;
+    App& app = *probe.app;
+    const auto turn = [&](int by) { probe.Send(InputEvent::Type::NavTurn, 0, float(by)); };
+    const auto page = [&] { return DevicePage(app.model_.settingsPage.load()); };
+    const auto turning = [&] { return app.model_.settingsTurning.load(); };
+    probe.Press(Button::Settings);
+    probe.Press(Button::NavPush);
+    CHECK(turning() == -1, "there is no sound card whose buffer can be set");
+    turn(1), turn(1);
+    CHECK(page() == DevicePage::Pads);
+    const DeviceSettings before = app.SettingsNow();
+    probe.Press(Button::NavPush);
+    UiState s;
+    app.ReadUi(s);
+    CHECK(turning() == 4 && s.touchedEncoder == 4 && s.device.turning == 4);
+    turn(1), turn(1), turn(-1);
+    CHECK(page() == DevicePage::Pads && app.SettingsNow().sensitivity == before.sensitivity + 5);
+    probe.Press(Button::Shift);
+    turn(1);
+    probe.Press(Button::Shift, false);
+    CHECK(app.SettingsNow().sensitivity == before.sensitivity + 6 && turning() == 4);
+    probe.Press(Button::NavPush);
+    turn(-1);
+    CHECK(turning() == 5 && app.SettingsNow().fixedVelocity == before.fixedVelocity - 5);
+    probe.Press(Button::NavPush);
+    turn(1);
+    CHECK(turning() == -1 && page() == DevicePage::Midi && app.SettingsNow().fixedVelocity == before.fixedVelocity - 5);
+    probe.Press(Button::NavPush);
+    turn(1);
+    CHECK(app.SettingsNow().midiChannel == before.midiChannel + 1);
+    probe.Turn(0, 0.05f);  // the knob for the pages
+    CHECK(page() == DevicePage::Memory && turning() == -1);
+    probe.Press(Button::NavPush);
+    CHECK(turning() == -1, "nothing can be set there");
+    probe.Turn(0, -0.05f);
+    probe.Press(Button::NavPush);
+    probe.Press(Button::Settings);
+    probe.Press(Button::Settings);
+    CHECK(turning() == -1, "it opens with the pages");
+}
+
 // MIDI from a computer: which channel plays which track, and that every note ends.
 static void TestMidi() {
     struct Log {
@@ -6693,6 +6737,7 @@ int main(int argc, char** argv) {
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
+        {"settings encoder", AppProbe::TestSettingsEncoder},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};

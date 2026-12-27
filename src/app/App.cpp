@@ -3110,7 +3110,7 @@ void App::Handle(const InputEvent& e) {
             } else if (overlay == Overlay::Snapshot) {
                 ScrollSnapshot(dir);
             } else if (overlay == Overlay::Settings) {
-                SelectSettingsPage(dir);
+                TurnSettings(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -3225,6 +3225,7 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Settings)) {
                 const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Settings;
                 model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Settings), relaxed);
+                model_.settingsTurning.store(-1, relaxed);
             } else if (e.index == uint8_t(Button::Events)) {
                 OpenHeldStep();
                 SetEventsMode(!PadsChoose());  // from another page it comes back first
@@ -3351,8 +3352,9 @@ void App::PushEncoder() {
     const Overlay overlay = Overlay(model_.overlay.load(relaxed));
     if (overlay == Overlay::Name) {
         NameAction(Action::NameOk);
-    } else if (overlay == Overlay::Macro || overlay == Overlay::Automation ||
-               overlay == Overlay::Settings) {
+    } else if (overlay == Overlay::Settings) {
+        PushSettings();
+    } else if (overlay == Overlay::Macro || overlay == Overlay::Automation) {
         // Nothing. What is under this page must not change unseen.
     } else if (overlay == Overlay::Song) {
         model_.asked.store(uint8_t(Action::None), relaxed);
@@ -3497,6 +3499,8 @@ void App::ReadUi(UiState& s) {
         s.macroKnobs[i] = Knob(macro.targets[i].track, macro.targets[i].slot);
     if (s.overlay == Overlay::Settings) {
         s.device.page = DevicePage(model_.settingsPage.load(relaxed));
+        s.device.turning = model_.settingsTurning.load(relaxed);
+        if (s.device.turning >= 0 && s.touchedEncoder < 0) s.touchedEncoder = s.device.turning;  // looks as if touched
         s.device.settings = SettingsNow();
         s.device.status = uiDevice_.Read();
         s.device.load = int(AudioLoad() * 100.0f + 0.5f);
