@@ -250,7 +250,7 @@ std::vector<LearnStep> FixAMistake() {
         LearnStep{"Press the key CLEAR", "The keys above the right screen belong to the page.\nThis one takes all notes. Go on, do it.",
                   Key(2), [](const F& f, const F&) { return f.on[kB] == 0; }}
             .Got("Oh no. All gone").Needs({kOnB, kInSeq}),
-        LearnStep{"Press the key UNDO", "It is always the last key. It goes back up to 100 changes.", Key(4),
+        LearnStep{"Press the key UNDO", "It is always the last key. It goes back up to 16 changes.", Key(4),
                   [](const F& f, const F&) { return f.on[kB] != 0; }}
             .Got("Nothing is ever lost").Needs({kOnB, kInSeq}),
         LearnStep{"Keep ERASE down and hit pad 9", "While you hold it, the pads are the steps.\nOn step 9 is a note too many.",
@@ -262,7 +262,7 @@ std::vector<LearnStep> FixAMistake() {
             .Needs({kOnB, {[](const F& f, const F&) { return f.events; }, Press(Button::Events), "Press EVENTS"}})
             .Aim([](const F& f, const F&) { return Nav(WayTo(f.step, 10)); }),
         LearnStep{"Hit pad 5", "The step takes the note of the pad that you hit.\nTry others too, and keep the one that fits.", Hit(Pads(5)),
-                  [](const F& f, const F& b) { return f.bassNote11 != b.bassNote11; }}
+                  [](const F& f, const F& b) { return f.wrote == 10 || f.bassNote11 != b.bassNote11; }}
             .Got("Now it is right")
             .Needs({kOnB, {[](const F& f, const F&) { return f.events; }, Press(Button::Events), "Press EVENTS"},
                     {[](const F& f, const F&) { return f.step == 10; }, Nav(1), "Turn the 4D encoder to step 11", -1,
@@ -301,7 +301,7 @@ std::vector<LearnStep> ShapeTheSound() {
 std::vector<LearnStep> MakeItMove() {
     const LearnWhen holdsRoll = [](const F& f, const F&) { return f.stepDown == 14; };
     return {
-        LearnStep{"Press PLAY", "So far every bar is the same. Now it gets alive.", Press(Button::Play), Playing},
+        LearnStep{"Press PLAY", "So far every bar is the same. Now it comes alive.", Press(Button::Play), Playing},
         LearnStep{"Press B, the bass", "Movements belong to one track.", Track(kB), On<kB>},
         LearnStep{"Press AUTO", "It writes down how you turn the knobs.", Press(Button::Auto), [](const F& f, const F&) { return f.automation; }}
             .Needs({kPlaying, kOnB}),
@@ -497,7 +497,7 @@ const LessonInfo kLessonInfo[kNumLessons] = {
      {{"CUTOFF", "how bright"}, {"RESO", "how sharp"}, {"LOCK", "remembers all knobs"}},
      {Track(kB), Press(Button::ViewSound), Turn(5, 0), Turn(6, 0), Press(Button::Lock), Key(1)}},
     {"MAKE IT MOVE", 4,
-     {"A loop gets alive when something in it changes.", "You record a filter movement, and turn a single", "hit into a roll."},
+     {"A loop comes alive when something in it changes.", "You record a filter movement, and turn a single", "hit into a roll."},
      {{"AUTO", "writes what knobs do"}, {"HOLD A STEP", "knobs for it alone"}, {"ERASE + KNOB", "takes a movement away"}},
      {Press(Button::Auto), Turn(5, 0), Press(Button::StepMode), Hit(Pads(15)), Turn(6, 0), kNothing}},
     {"A SECOND PATTERN", 4,
@@ -556,6 +556,8 @@ const char* WhatIsLost(int lesson, int step, const LearnFacts& now) {
     if (lesson == 0) return nullptr;  // that song is not made for the lesson
     if (!now.kit) return "Track A has no drums any more, and the lesson needs them.\nIt starts again with a fresh song.";
     if (!now.oneBar) return "The pattern has another length now, so the steps are elsewhere.\nThe lesson starts again with a fresh song.";
+    if (lesson == 4 && step <= 4 && now.on[kB] == 0 && !now.bassUndo)
+        return "The notes of the bass are gone, and UNDO does not go back that far.\nThe lesson starts again with a fresh song.";
     if (lesson == 7 && step <= 2 && (now.filled[kA] & 1) == 0)
         return "The beat is gone, so there is nothing to copy.\nThe lesson starts again with a fresh song.";
     if (lesson == 8 && step >= 6 && (now.scenes & now.inSong & 3) != 3)

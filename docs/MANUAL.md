@@ -5,6 +5,10 @@
 For somebody who has never touched a picosynth or a Maschine. In about an hour you make a beat, a bass line and chords,
 turn them into a short song, mix it, perform it and save it. Work through it with the controller in front of you.
 
+Would you rather learn on the instrument itself? Hold **SHIFT** and press **SELECT**. `LEARN` has ten short lessons, and
+what comes next blinks. At the very first start it opens by itself: turn the **4D encoder** to choose a lesson and push it to
+start, or press the key `DONE` to go on with this page.
+
 **Every picture is the real program after the step**, with its lights. The yellow numbers are what you pressed, in this
 order. A button marked `HOLD` stays down until the text says to let go.
 

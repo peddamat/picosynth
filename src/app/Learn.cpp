@@ -104,6 +104,8 @@ LearnFacts App::LearnNow() {
     f.saved = learn_.ownFile && !projectBusy_;
     f.hits = learn_.hits;
     f.moves = learn_.moves;
+    f.wrote = learn_.wrote;
+    f.bassUndo = history_[1].UndoCount() > 0;
     f.throwsDone = learn_.throwsDone;
     f.throwing = throwPads_ != 0;
     f.heard = learn_.heard;
@@ -352,6 +354,7 @@ void App::EnterStep(int step) {
     const std::vector<LearnStep>& steps = LessonAt(l.lesson).steps;
     l.hits = 0;
     l.moves = l.throwsDone = l.heard = 0;
+    l.wrote = -1;
     l.lastPosition = core_.SeqStep();
     l.start = LearnNow();
     while (step < int(steps.size()) &&
@@ -499,6 +502,8 @@ void App::WatchLearn(const InputEvent& e) {
     switch (e.type) {
         case InputEvent::Type::PadHit:
             if (e.value > 0.0f && !shiftHeld_) l.hits |= uint16_t(1u << (e.index & 15));
+            if (e.value > 0.0f && !shiftHeld_ && !eraseHeld_ && !dupHeld_ && PadsChoose() && model_.track == 1)
+                l.wrote = model_.selectedStep[1];
             if (e.value <= 0.0f && PerformActive()) ++l.throwsDone;
             break;
         case InputEvent::Type::NavTurn: ++l.moves;  // and a turn
