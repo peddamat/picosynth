@@ -1,6 +1,6 @@
 # Sound library: 40 sounds per engine, found by kind
 
-Status: **built**, 26 December 2026. Open: the owner's ears, and CPU on the board. The owner asked for it: *think big, we can pull things back later*. Everything
+Status: **built**, 26 December 2026. Open: the owner's ears, and the load of a whole song on the board. The owner asked for it: *think big, we can pull things back later*. Everything
 is on the branch `sound-library`. It replaces task 10h of [`PRESETS.md`](PRESETS.md) and does L8 of `WORKFLOW_PLAN.md`
 ([PR 107](https://github.com/peddamat/picosynth/pull/107)).
 
@@ -76,5 +76,7 @@ sounds are in the kinds above with everything else, and together they are a read
 
 - **The author cannot hear.** Loudness, pitch, length and likeness are measured. If a sound is *good* is for the owner to
   say, on the listening page.
-- **CPU on the board is estimated** until `boardtest` has run there. The old snare alone takes 11.0 % of a period. The Plaits
-  snare, which `KIT` uses, was measured at 2.1 %.
+- **Notes of `POLY` are what costs.** Measured on 26 December 2026 (`measurements/2026-12-26-boardtest-sounds.md`): a kit
+  with six drums at once takes 4.0 to 6.7 %, one note of `DAISY VA` or `PLAITS` about 4 %, eight of `DX7` 4.6 %, but eight
+  of `POLY` 15 to 22 %. So all tracks share a limit ("Sound library" in `DECISIONS.md`). No whole song has been measured on
+  the board yet, and `kMostNotesLoad` waits for that.

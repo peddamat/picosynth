@@ -56,6 +56,15 @@ public:
     // True when the engine manages multiple simultaneous voices internally (skips mono NoteOff
     // fallback re-triggering in AudioCore).
     virtual bool IsPolyphonic() const { return false; }
+
+    // What the notes that sound now cost, as a part of the audio time on the board. AudioCore adds up all tracks, and
+    // ends the quietest notes that fade out already when it is too much. An estimate: it must not come from a clock, or
+    // a song would sound different each time.
+    virtual float Load() const { return 0.05f; }
+    // How loud the quietest note is that was let go and still sounds, 0..1. -1 if there is none, or if the engine cannot
+    // end it on its own.
+    virtual float QuietestTail() const { return -1.0f; }
+    virtual void EndQuietestTail() {}  // within 20 ms. From now on Load is without it
 };
 
 }  // namespace monad

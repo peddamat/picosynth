@@ -31,6 +31,9 @@ public:
     bool HasOwnFilter() const override { return true; }
     bool IsActive() const override { return tailBlocks_ > 0; }
     bool IsPolyphonic() const override { return mode_ == PolyMode::Poly; }
+    float Load() const override;
+    float QuietestTail() const override;
+    void EndQuietestTail() override;
 
 private:
     static constexpr int kSaws = 8;  // a multiple of 4, for NEON
@@ -68,6 +71,8 @@ private:
     void BuildTables();
     void Start(Voice& v, uint8_t key, float note, float velocity, bool slide);
     Voice& FreeVoice(uint8_t key, float note);
+    const Voice* Quietest() const;
+    float VelocityGain(const Voice& v) const { return 1.0f - Unit(kPolyVelAmp) * (1.0f - v.velocity); }
     void Oscillate(PolyWave wave, float* phases, float inc, float width, float spread, const float* fm, float* out,
                    float* wraps, size_t frames);
     void Synced(PolyWave wave, Voice& v, float inc, float width, const float* wraps, float* out, size_t frames);
@@ -89,6 +94,7 @@ private:
     PolyFilter filter_ = PolyFilter::Low24;
     Voice voices_[kVoices];
     int limit_ = kVoices;  // fewer for the sounds that cost the most
+    float voiceLoad_ = 0.0f;  // of one note, see Load
     Rates rates_ = {};
     float tables_[2][kTableBands][kTableSize + 1];
     Smoother blend_, spread_, cutoff_, reso_;

@@ -1105,6 +1105,8 @@ bool App::StartEngineSwap(int track, EngineId engine) {
 }
 
 EngineId App::NextEngine(int track, EngineId current) const {
+    int place = 0;
+    while (place + 1 < kNumEngines && kEngineOrder[place] != current) ++place;
     for (int step = 1; step <= kNumEngines; ++step) {
         const EngineId candidate = kEngineOrder[(engines::PlaceOf(current) + step) % kNumEngines];
         if (HasEngine(track, candidate)) return candidate;

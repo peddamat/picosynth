@@ -28,6 +28,9 @@ void EnableFlushToZero() {
 
 namespace {
 constexpr float kMixGain = 0.7f;
+// What the notes of all tracks may cost, as a part of the audio time. The strips, the mixer and both effects take about
+// 0.34 on top of it, and the screens want 0.2 of what audio leaves over.
+constexpr float kMostNotesLoad = 0.45f;
 constexpr float kMeterFall = 0.99900f;  // per control block, 26 dB per second
 constexpr float kMeterFloor = 1e-3f;    // -60 dB
 constexpr int kMeterBlocks = kSampleRate / int(kControlFrames) / 30;  // between two publishes
@@ -287,6 +290,29 @@ void AudioCore::MixTrack(Track& tr, const float* left, const float* right) {
         tr.mixGainCur[c] = next;
     }
     if (peak * kMixGain > tr.meter) tr.meter = peak * kMixGain;
+}
+
+// Chords with a long release pile up: the old one still sounds while the new one plays, on every such track. Too much of
+// it and the sound card runs dry, which is far worse than a tail that ends early. Notes that are held are never ended.
+void AudioCore::LimitNotes() {
+    notesLoad_ = 0.0f;
+    for (const Track& tr : tracks_)
+        if (TrackActive(tr)) notesLoad_ += tr.slotPtr[tr.activeBank]->Load();
+    while (notesLoad_ > kMostNotesLoad) {
+        VoiceEngine* quietest = nullptr;
+        float level = 0.0f;
+        for (const Track& tr : tracks_) {
+            VoiceEngine* const engine = tr.slotPtr[tr.activeBank];
+            const float tail = TrackActive(tr) ? engine->QuietestTail() : -1.0f;
+            if (tail < 0.0f) continue;
+            const float heard = tr.strip.Muted() ? 0.0f : tail * (tr.mixGain[0].Target() + tr.mixGain[1].Target());
+            if (!quietest || heard < level) quietest = engine, level = heard;
+        }
+        if (!quietest) return;
+        const float before = quietest->Load();
+        quietest->EndQuietestTail();
+        notesLoad_ -= before - quietest->Load();
+    }
 }
 
 bool AudioCore::TrackActive(const Track& tr) {
@@ -618,6 +644,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             PlayLane(pat.lane);
             StepDucking();
             StepVibrato();
+            LimitNotes();
             std::memset(mix_, 0, sizeof mix_);
             std::memset(group_, 0, sizeof group_);
             for (int t = 0; t < kNumTracks; ++t) {

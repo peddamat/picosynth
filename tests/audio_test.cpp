@@ -1173,6 +1173,88 @@ static void TestKit() {
     CHECK(voice.engine == EngineId::MsfaDx7 && Peak(heard(*kit(&voice), 36)) > 0.1f);
 }
 
+// Many tracks with long releases: the quietest tails end early, so that the board keeps up. Held notes stay.
+static void TestNotesLimit() {
+    float params[kNumParams];
+    for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(EngineId::Poly, 0, p);
+    params[2] = 0.0f;  // at once
+    params[3] = 0.9f;  // a long release
+    EnginePatch patch = DefaultPoly();
+    patch.bytes[kPolyWave1] = uint8_t(PolyWave::Saws);
+    {
+        PolyVoice voice(patch);
+        voice.Init(float(kSampleRate));
+        for (int p = 0; p < kNumParams; ++p) voice.SetParam(p, params[p]);
+        float left[kControlFrames], right[kControlFrames];
+        const auto play = [&](int blocks) { while (blocks-- > 0) voice.ProcessStereo(left, right, kControlFrames); };
+        const float rest = voice.Load();
+        voice.NoteOn(48, 0.9f);
+        const float one = voice.Load() - rest;
+        CHECK(one > 0.01f && voice.QuietestTail() < 0.0f, "a held note is no tail");
+        for (int note : {52, 55, 60}) voice.NoteOn(uint8_t(note), 0.9f);
+        play(300);
+        voice.NoteOff(48);
+        play(600);
+        voice.NoteOff(52);
+        play(1);
+        const float quiet = voice.QuietestTail();
+        CHECK(std::fabs(voice.Load() - rest - 4.0f * one) < 1e-4f && quiet > 0.0f);
+        voice.EndQuietestTail();  // of 48, which has faded for longer
+        CHECK(std::fabs(voice.Load() - rest - 3.0f * one) < 1e-4f && voice.QuietestTail() > quiet);
+        voice.EndQuietestTail();
+        CHECK(voice.QuietestTail() < 0.0f && std::fabs(voice.Load() - rest - 2.0f * one) < 1e-4f);
+        voice.EndQuietestTail();  // nothing left to end
+        play(3000);
+        CHECK(std::fabs(voice.Load() - rest - 2.0f * one) < 1e-4f, "the held notes stay");
+        voice.NoteOn(48, 0.9f);
+        CHECK(std::fabs(voice.Load() - rest - 3.0f * one) < 1e-4f, "a voice that was ended plays again");
+    }
+    const auto tracks = [&](int count) {
+        Core c = std::make_unique<AudioCore>();
+        for (int t = 0; t < count; ++t) {
+            CHECK(c->SwapEngine(t, EngineId::Poly, params, &patch));
+            for (int p = 0; p < kNumParams; ++p) Param(*c, t, p, params[p]);
+        }
+        Render(*c, 4800);
+        while (c->DrainRetired() > 0) {}
+        return c;
+    };
+    constexpr int kRoots[4] = {48, 53, 50, 55};
+    // Chords of 4 that change, on every track. Says the most that all notes cost, and what they cost at the end.
+    const auto chords = [&](AudioCore& c, int count, float& most, size_t period = kAudioFrames) {
+        std::vector<float> heard;
+        most = 0.0f;
+        for (int bar = 0; bar < 6; ++bar)
+            for (int part = 0; part < 20; ++part) {
+                for (int t = 0; part == 0 && t < count; ++t)
+                    for (int i = 0; i < 4; ++i) {
+                        if (bar > 0) Note(c, t, kRoots[(bar - 1) % 4] + 4 * i, false);
+                        Note(c, t, kRoots[bar % 4] + 4 * i, true);
+                    }
+                const std::vector<float> now = Render(c, 960, period);
+                heard.insert(heard.end(), now.begin(), now.end());
+                most = std::max(most, c.NotesLoad());
+            }
+        return heard;
+    };
+    float most = 0.0f, alone = 0.0f;
+    Core c = tracks(1);
+    chords(*c, 1, alone);
+    PolyVoice full(patch);
+    full.Init(float(kSampleRate));
+    for (int i = 0; i < 8; ++i) full.NoteOn(uint8_t(40 + i), 0.9f);
+    CHECK(std::fabs(alone - full.Load()) < 1e-4f, "one track may use all its notes: %f of %f", double(alone), double(full.Load()));
+    c = tracks(4);
+    const std::vector<float> heard = chords(*c, 4, most);
+    const float held = 4.0f * (full.Load() - 4.0f * (full.Load() - 0.03f) / 8.0f);
+    CHECK(most <= 0.4501f && most >= held - 1e-4f && most > alone, "%f, held notes take %f", double(most), double(held));
+    CHECK(Peak(heard) > 0.05f && Peak(heard) <= 1.0f);
+    // It counts blocks and not time, so the card's buffer changes nothing.
+    float again = 0.0f;
+    c = tracks(4);
+    CHECK(chords(*c, 4, again, 37) == heard && again == most);
+}
+
 static void TestPoly() {
     float params[kNumParams];
     const auto defaults = [&] {
@@ -3299,6 +3381,7 @@ int main(int argc, char** argv) {
     TestDrumModels();
     TestKit();
     TestPoly();
+    TestNotesLimit();
     TestTone();
     TestRandomPatches();
     TestDx7();
