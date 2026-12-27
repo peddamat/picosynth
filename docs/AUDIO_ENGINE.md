@@ -76,14 +76,32 @@ Every engine implements `VoiceEngine` (`src/engine/VoiceEngine.h`), so any track
 
 | Engine | Class | Notes | Envelope | Output | Knobs 1 to 4 |
 |---|---|---|---|---|---|
-| DAISY VA | `DaisyVoice` | 1 | Strip | Mono | SHAPE, DETUNE, FOLD, SUB |
-| PLAITS | `PlaitsVoice` | 1 | Own | Mono | MODEL (24), HARMONICS, TIMBRE, MORPH |
-| DAISY DRUM | `DaisyDrumVoice` | Kick, snare and hat at once | Own | Mono | TUNE, DECAY, PUNCH, NOISE |
-| MSFA DX7 | `Dx7Voice` | 4 | Own | Mono | ALGO, RATIO, INDEX, FEEDBACK |
+| DAISY VA | `DaisyVoice` | 1 | Strip, or of its patch | Mono, or of its patch | SHAPE, DETUNE, FOLD, SUB |
+| PLAITS | `PlaitsVoice` | 1 | Own, or of its patch | Mono, or of its patch | MODEL (24), HARMONICS, TIMBRE, MORPH |
+| POLY | `PolyVoice` | 8, or 6 with two stacks of saws | Own | Stereo | BLEND, SPREAD, ATTACK, RELEASE |
+| KIT | `KitVoice` | 16 drums, one for each pad | Own | Stereo | TUNE, LENGTH, TONE, PUNCH |
+| DAISY DRUM | `DaisyDrumVoice` | Kick, snare and hat at once | Own | Mono | TUNE, DECAY, PUNCH, NOISE. For old songs, `ENGINE` does not offer it |
+| MSFA DX7 | `Dx7Voice` | 8 | Own | Mono | ALGO, RATIO, INDEX, FEEDBACK |
 | SAMPLER | `SampleVoice` | 4, plus 4 that fade out | Own | As the file | START, END, SLICES, PITCH |
 | SOUNDFONT | `SoundFontVoice` | 4, on 16 voices | Own | Stereo | BANK, PRESET, DETUNE, STEREO |
 
 Knobs 5 to 8 are the same everywhere: CUTOFF, RESO, DECAY and FX SEND (which is SEND A in the mixer).
+
+### Patches
+
+A knob is something to turn while playing. What makes a sound beyond the knobs is its `EnginePatch`: 128 bytes that travel
+with the track, the sound, the project, copies and undo. An engine gets it when it is made, so a new patch is an engine swap.
+
+| Engine | The patch holds | Fields |
+|---|---|---|
+| `DX7` | The voice as in a `.syx` bank | `Dx7Bank.h` |
+| `KIT` | 8 bytes for each pad: drum, tuning, length, tone, punch, level, pan, choke group and drive | `Kit.h` |
+| `POLY` | Two oscillators (interval, wave, sync, FM, ring, own tables), sub, noise, filter, envelopes, LFO, `Colour` | `Poly.h` |
+| `DAISY VA`, `PLAITS` | An envelope, filter type, LFO, envelopes for pitch and knobs, `Colour` | `Tone.h` |
+
+`Colour` is the end of a patched sound: the resonances of a vowel or a wooden body, drive, crush, one effect (chorus,
+ensemble, phaser, flanger, rotary, autopan) and a high-pass. `DAISY VA` and `PLAITS` without a patch play as they always did,
+through the filter of the strip.
 
 Details that are not obvious from the code:
 

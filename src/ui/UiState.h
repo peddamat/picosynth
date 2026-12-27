@@ -78,9 +78,9 @@ struct CopyState {
     int8_t asks = -1;     // the track whose sound is only replaced after a second press
 };
 
-// Which knob of the track an encoder turns. DAISY VA has a second page of them on the left of the SOUND view.
+// Which knob of the track an encoder turns. Some engines have a second page of them on the left of the SOUND view.
 inline int SoundSlot(View view, EngineId engine, int soundPage, int encoder) {
-    const bool second = view == View::Sound && engine == EngineId::DaisyVa && soundPage == 1 && encoder < 4;
+    const bool second = view == View::Sound && HasSecondPage(engine) && soundPage == 1 && encoder < 4;
     return second ? kEnvAmt + encoder : encoder;
 }
 
@@ -117,7 +117,7 @@ struct UiState {
     bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
-    int soundPage = 0;  // of the knobs of DAISY VA, 0 or 1
+    int soundPage = 0;  // of the knobs of an engine that has two, 0 or 1
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP
     Overlay overlay = Overlay::None;

@@ -126,6 +126,8 @@ install -m 755 "${MONAD_BIN}" "${OVERLAY_DST}/usr/local/bin/monad-pico"
 # monad-pico copies them to the card, each one once.
 mkdir -p "${OVERLAY_DST}/usr/share/picosynth"
 cp -r "${REPO_ROOT}/demos" "${OVERLAY_DST}/usr/share/picosynth/"
+# The factory sounds of SAMPLER and SF2 play from here, unless the card has SAMPLES/FACTORY.
+cp -r "${REPO_ROOT}/presets/samples" "${OVERLAY_DST}/usr/share/picosynth/"
 
 echo "==> Building U-Boot, kernel, and minimal Buildroot rootfs (skipping camera media/app)"
 # Buildroot rejects PATH entries containing whitespace (e.g. Windows Program Files on WSL2).

@@ -35,8 +35,9 @@ Title TitleOf(const UiState& s, int screen) {
     }
     static const char* const what[4] = {"NOTES", "NOTES IN KEY", "CHORDS", "STEPS"};
     std::snprintf(t.text, sizeof t.text, "%s",
-                  s.padMode == PadMode::Pad && s.engine == EngineId::DaisyDrum ? "DRUMS" : what[int(s.padMode) & 3]);
-    if (s.padMode != PadMode::Step) std::snprintf(t.detail, sizeof t.detail, "octave %d", s.octave);
+                  s.padMode == PadMode::Pad && IsKit(s.engine) ? "DRUMS" : what[int(s.padMode) & 3]);
+    const bool drums = s.padMode == PadMode::Pad && s.engine == EngineId::Kit;  // the octave does not move them
+    if (s.padMode != PadMode::Step && !drums) std::snprintf(t.detail, sizeof t.detail, "octave %d", s.octave);
     return t;
 }
 
@@ -145,7 +146,7 @@ void DrawPads(Framebuffer& fb, const UiState& s, int) {
         if (s.padMode == PadMode::Keyboard)
             lit = PadScaleNote(pad, s.octave, s.brain.root, s.brain.scale) % 12 == s.brain.root % 12;
         if (s.padMode == PadMode::Pad)
-            lit = s.engine != EngineId::DaisyDrum && PadScaleNote(pad, s.octave, 0, ScaleId::Chromatic) % 12 == 0;
+            lit = !IsKit(s.engine) && PadScaleNote(pad, s.octave, 0, ScaleId::Chromatic) % 12 == 0;
         if (s.padMode == PadMode::Step) {
             const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
             const int step = seq::FirstStep(s, track) + pad;

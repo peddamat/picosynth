@@ -41,7 +41,7 @@ bool SameFile(const ProjectTrack& a, const ProjectTrack& b) {
 }
 
 bool SamePatch(const ProjectTrack& a, const ProjectTrack& b) {
-    return a.hasPatch == b.hasPatch && (!a.hasPatch || std::memcmp(a.patch.bytes, b.patch.bytes, sizeof a.patch.bytes) == 0);
+    return a.hasPatch == b.hasPatch && (!a.hasPatch || a.patch == b.patch);
 }
 
 void DescribeTrack(const ProjectTrack& then, const ProjectTrack& now, char (&text)[80]) {
@@ -65,12 +65,12 @@ void DescribeTrack(const ProjectTrack& then, const ProjectTrack& now, char (&tex
     if (PlaysFile(then.engine) && then.file[0] && (!sameEngine || !SameFile(then, now))) {
         std::snprintf(sound, sizeof sound, "another sample: %.40s", FileNameOf(then.file));
         Add(text, sound);
-    } else if (then.engine == EngineId::MsfaDx7 && then.hasPatch && (!sameEngine || !SamePatch(then, now))) {
+    } else if (then.engine == EngineId::MsfaDx7 && then.hasPatch && then.patch.engine == then.engine && (!sameEngine || !SamePatch(then, now))) {
         char voice[11];
         Dx7PatchName(then.patch, voice);
         std::snprintf(sound, sizeof sound, "another sound: %s", voice);
         Add(text, sound);
-    } else if (!sameEngine || (then.engine == EngineId::MsfaDx7 && !SamePatch(then, now)) ||
+    } else if (!sameEngine || (TakesPatch(then.engine) && !SamePatch(then, now)) ||
                (PlaysFile(then.engine) && !SameFile(then, now))) {
         std::snprintf(sound, sizeof sound, "another sound: %s", theme::EngineTitle(then.engine));
         Add(text, sound);

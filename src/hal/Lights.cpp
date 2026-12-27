@@ -248,7 +248,7 @@ Light Pad(const PanelState& s, Held held, int pad) {
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
     if (s.padsChoose) {
         uint8_t notes[4] = {};
-        PadNotes(s.padMode, pad, s.octave, s.brain, notes);
+        PadNotes(s.padMode, pad, s.octave, s.brain, notes, s.engine);
         if (notes[0] == s.seqStepNote) return {track, Light::Bright};
     }
     return {track, Light::Dim};

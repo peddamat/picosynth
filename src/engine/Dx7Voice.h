@@ -1,4 +1,4 @@
-// 4-voice polyphonic FM synthesizer engine wrapping Google's MSFA (DX7) in fixed storage.
+// 8-voice polyphonic FM synthesizer engine wrapping Google's MSFA (DX7) in fixed storage.
 // MSFA headers stay out of this header because synth.h defines global N, min, and max.
 #pragma once
 #include <cstddef>
@@ -9,7 +9,7 @@
 
 namespace monad {
 
-constexpr int kDx7Voices = 4;
+constexpr int kDx7Voices = 8;
 
 class Dx7Voice final : public VoiceEngine {
 public:
@@ -35,7 +35,7 @@ private:
 
     void RebuildPatch();
 
-    static constexpr size_t kImplSize = 6144;
+    static constexpr size_t kImplSize = 12288;
     alignas(16) std::byte implStorage_[kImplSize] = {};
     Impl* impl_ = nullptr;
     bool custom_ = false;

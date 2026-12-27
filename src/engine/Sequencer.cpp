@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+#include "engine/Kit.h"
+
 namespace monad {
 
 namespace {
@@ -355,6 +357,10 @@ void FormatNoteName(uint8_t note, EngineId engine, char* text, size_t size) {
 
     const int n = int(note & 127);
     const int pc = n % 12;
+    if (engine == EngineId::Kit) {
+        std::snprintf(text, size, "%s", KitPadName(KitPadOf(n)));
+        return;
+    }
     if (engine == EngineId::DaisyDrum) {
         const char* label = "OH HAT";
         switch (pc) {

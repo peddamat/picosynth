@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "engine/Kit.h"
+
 namespace monad {
 namespace seq {
 
@@ -22,6 +24,8 @@ void FormatShortNote(uint8_t note, EngineId engine, char* text, size_t size) {
     static const char* const drums[12] = {"BD", "BD+", "SD", "SD+", "SD+", "CH", "CH", "CH", "CH", "OH", "OH", "OH"};
     if (engine == EngineId::DaisyDrum)
         std::snprintf(text, size, "%s", drums[(note & 127) % 12]);
+    else if (engine == EngineId::Kit)
+        std::snprintf(text, size, "%s", KitPadShortName(KitPadOf(note)));
     else
         FormatNoteName(note, engine, text, size);
 }
@@ -32,7 +36,7 @@ int FirstStep(const UiState& s, const SeqTrackPattern& track) {
 }
 
 int NoteOf(const UiState& s, const SeqStep& step) {
-    return step.active || s.newNote < 0 ? int(step.note) : s.newNote;
+    return step.active ? step.note : NoteForNewStep(s.engine, s.newNote, step.note);
 }
 
 int Hits(const SeqTrackPattern& track) {
@@ -54,7 +58,7 @@ Title TitleOf(const UiState& s, int screen) {
     std::snprintf(t.text, sizeof t.text, "STEP %d", Selected(s) + 1);
     char note[16], added[16], condition[12] = "", repeats[12] = "";
     FormatNoteName(step.note, s.engine, note, sizeof note);
-    FormatNoteName(uint8_t(s.newNote < 0 ? int(step.note) : s.newNote), s.engine, added, sizeof added);
+    FormatNoteName(NoteForNewStep(s.engine, s.newNote, step.note), s.engine, added, sizeof added);
     if (!step.active) {
         std::snprintf(t.detail, sizeof t.detail, "new steps: %s", added);
         return t;

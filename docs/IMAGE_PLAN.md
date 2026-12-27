@@ -38,7 +38,7 @@ Partitions, and what `df` showed on the board (25 December):
 | `userdata` | 6 MB | Under 1 MB usable (UBIFS overhead) |
 | `rootfs` | 85 MB | 71.6 MB, 25.8 MB used, 9.8 MB of that is test files in `/root` |
 
-`monad-pico` is 2.9 MB, `demos/` is 11 MB.
+`monad-pico` is 2.9 MB, `demos/` is 11 MB, `presets/samples` is 24 MB.
 
 ### The start script
 
@@ -149,7 +149,8 @@ message stays on its screens after `poweroff`.
 ## 6. Demo songs and presets
 
 - **Presets need nothing.** The factory sounds are built into the program (`cmake/embed_text.cmake`).
-- **Demos** (18 bundles, 11 MB) go to `/usr/share/picosynth/demos` in the image.
+- **Demos** (20 bundles, 11 MB) go to `/usr/share/picosynth/demos` in the image, and the files of the factory sounds
+  (`presets/samples`) to `/usr/share/picosynth/samples`. Those are not copied: `SAMPLES/FACTORY` on the card is asked first.
 - At the start, bundles that are missing are copied to `BUNDLES` on the card, into a hidden folder that is renamed when
   complete. A marker file on the card lists what was copied once, so a deleted demo stays deleted and a new image adds
   only new ones. A folder that exists is never touched.
@@ -158,7 +159,8 @@ message stays on its screens after `poweroff`.
 
 ## 7. Flash layout and updates
 
-**Keep the SDK's partitions** and call them final. Program and demos go into `rootfs`, which has 45 MB free.
+**Keep the SDK's partitions** and call them final. Program, demos and the files of the factory sounds go into `rootfs`: 38 of
+the 45 MB that are free there.
 `userdata` holds settings only. `oem` stays empty.
 
 | Update | How | Keeps | Needs |

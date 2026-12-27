@@ -19,7 +19,7 @@ int Steps(EngineId engine, int slot) {
 }
 
 bool Bipolar(EngineId engine, int slot) {
-    return (engine == EngineId::DaisyDrum && slot == 0) || (engine == EngineId::MsfaDx7 && slot == 1) ||
+    return (engine == EngineId::DaisyDrum && slot == 0) || (engine == EngineId::Kit && slot < 4) || (engine == EngineId::MsfaDx7 && slot == 1) ||
            (engine == EngineId::Sampler && slot == 3) || (engine == EngineId::SoundFont && slot == 2);
 }
 
@@ -78,7 +78,7 @@ Title TitleOf(const UiState& s, int screen) {
     for (int p = 0; named && files->soundKnown && p < kNumParams; ++p)
         edited |= p != kFxSend && std::fabs(files->soundParams[p] - s.params[p]) > 0.002f;
     const char* const star = edited ? " *" : "";
-    if (s.engine == EngineId::DaisyVa && s.view == View::Sound)
+    if (HasSecondPage(s.engine) && s.view == View::Sound)
         std::snprintf(t.detail, sizeof t.detail, "%s%s%s%d of 2", named ? files->soundName : "knobs ", star,
                       named ? "  " : "", s.soundPage + 1);
     else if (named)
@@ -124,9 +124,17 @@ Knob KnobOf(const UiState& s, int encoder) {
 
 void DrawEngines(Framebuffer& fb, const UiState& s, int) {
     const char* names[kNumEngines];
-    for (int i = 0; i < kNumEngines; ++i) names[i] = EngineLabel(EngineId(i));
+    const unsigned available = AvailableEngines(s);
+    unsigned places = 0;
+    int now = 0;
+    for (int i = 0; i < kNumEngines; ++i) {
+        names[i] = EngineLabel(kEngineOrder[i]);
+        places |= (available >> int(kEngineOrder[i]) & 1u) << i;
+        if (kEngineOrder[i] == s.engine) now = i;
+    }
+    const int count = s.engine == EngineId::DaisyDrum ? kNumEngines : kNumEngines - 1;  // that one is for old songs
     fb.Fill(kEngines, kBlack);
-    Segments(fb, kEngines, names, kNumEngines, int(s.engine), Accent(s), AvailableEngines(s));
+    Segments(fb, kEngines, names, count, now, Accent(s), places);
 }
 
 void DrawScope(Framebuffer& fb, const UiState& s, int) {

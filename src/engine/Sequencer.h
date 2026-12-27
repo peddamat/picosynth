@@ -126,6 +126,12 @@ struct SeqStep {
     StepTrick trick = StepTrick::None;
 };
 
+// What a step gets when it is added. played: the note that was played last, or -1. held: what the step has.
+inline uint8_t NoteForNewStep(EngineId engine, int played, uint8_t held) {
+    if (played >= 0) return uint8_t(played);
+    return engine == EngineId::Kit && held == SeqStep{}.note ? uint8_t(36) : held;  // a kit starts with its kick
+}
+
 struct SeqTrackPattern {
     SeqStep steps[kSeqSteps];
     uint8_t length = 16;

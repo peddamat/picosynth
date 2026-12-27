@@ -95,6 +95,7 @@ std::vector<float> Render(const fs::path& bundles, int steps, double stepFrames,
     DemoMk3 mk3;
     auto app = std::make_unique<App>(mk3);
     app->SetSampleFolder((bundles / "none").u8string());
+    app->SetFactoryFolder(MONAD_FACTORY_SAMPLES);
     app->SetProjectFolder((bundles / "none").u8string());
     app->SetBundleFolder(bundles.u8string());
     app->Start();
@@ -201,7 +202,27 @@ unsigned ModelsOf(const ProjectData& p) {
 
 }  // namespace
 
+// demo_test OUT bundles FOLDER: plays the bundles of a folder into WAV files, for tools/make_loops.py.
+static int RenderBundles(const fs::path& out, const fs::path& from) {
+    fs::create_directories(out);
+    for (const auto& entry : fs::directory_iterator(from)) {
+        const std::string name = entry.path().filename().u8string();
+        const auto projectMemory = std::make_unique<ProjectData>();  // too large for the stack on Windows
+        ProjectData& project = *projectMemory;
+        const std::string text = TextOf(entry.path() / fs::u8path(name + ".monad"));
+        CHECK(ReadProject(text, project) == LoadError::None && !project.fromNewer, "%s", name.c_str());
+        const fs::path card = fs::temp_directory_path() / ("monad_bundles_" + std::to_string(std::random_device()()));
+        fs::create_directories(card);
+        fs::copy(entry.path(), card / entry.path().filename(), fs::copy_options::recursive);
+        WriteWav(out / fs::u8path(name + ".wav"),
+                 Render(card, project.scenes[0].bars * 16, 48000.0 * 60.0 / double(project.bpm) / 4.0, nullptr));
+        fs::remove_all(card);
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 4 && std::strcmp(argv[2], "bundles") == 0) return RenderBundles(fs::u8path(argv[1]), fs::u8path(argv[3]));
     const std::string folder = argc > 1 ? argv[1] : "";
     const bool eachTrack = argc > 2 && std::strcmp(argv[2], "tracks") == 0;
     std::vector<fs::path> bundles;

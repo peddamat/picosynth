@@ -301,7 +301,8 @@ fs::path VersionPath(const std::string& projects, const std::string& name, int n
 void SampleLoader::ListFolder() {
     std::vector<SampleFile> samples, banks;
     const bool found = ForEachFile(folder_, true, &running_, [&](const std::string& name, const SampleFile& file) {
-        if (IsSampleFile(name)) samples.push_back(file);
+        // Those of the factory sounds are found by their kind.
+        if (IsSampleFile(name) && name.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) != 0) samples.push_back(file);
         if (IsBankFile(name)) banks.push_back(file);
     });
     ++revision_;
@@ -649,6 +650,11 @@ bool SampleLoader::FindMoved(const std::string& name, const FileCheck& check, Pl
         while (*a && Lower(*a) == Lower(*b)) ++a, ++b;
         return *a == *b;
     };
+    if (!factoryFolder_.empty() && name.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) == 0) {
+        // The card has got another version since then.
+        found = {name, factoryFolder_ + "/" + name.substr(std::strlen(kFactoryPrefix))};
+        if (Matches(fs::u8path(found.path), check, running_)) return true;
+    }
     ForEachFile(folder_, true, &running_, [&](const std::string& other, const SampleFile& file) {
         if (done || file.bytes != check.bytes || other == name || !same(FileNameOf(other.c_str()), FileNameOf(name.c_str())))
             return;
@@ -784,6 +790,14 @@ LoadedFile SampleLoader::Read(const Place& place, const Request& request, LoadRe
     LoadedFile file = ReadSampleFile(in, pool_, options, result.error, result.check);
     if (file && !error) known_.push_back({file.sample, file.font, place.path, downmix, size, modified, result.check});
     return file;
+}
+
+SampleLoader::Place SampleLoader::PlaceOf(const std::string& name) const {
+    const std::string own = folder_ + "/" + name;
+    std::error_code error;
+    if (factoryFolder_.empty() || name.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) != 0 || fs::exists(fs::u8path(own), error))
+        return {name, own};
+    return {name, factoryFolder_ + "/" + name.substr(std::strlen(kFactoryPrefix))};
 }
 
 void SampleLoader::Load(const Request& request) {

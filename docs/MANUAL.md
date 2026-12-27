@@ -81,11 +81,11 @@ lit then do something.
 
    ![A beat, step 1](manual/02-01.png)
 
-2. Give the track drums. Press **BROWSER** and turn knob 1 until `DRUM` is marked. Turn the 4D encoder to `Club Kit`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it, and press **BROWSER** to close.
+2. Give the track drums. Press **BROWSER** and turn knob 1 until `KITS` is marked. Turn the 4D encoder to `909 Classic`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it, and press **BROWSER** to close.
 
    ![A beat, step 2](manual/02-02.png)
 
-3. Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 6 a closed hi-hat and 10 an open one. Try them, and hit the kick last: **new steps get what you hit last.**
+3. Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 7 a closed hi-hat and 11 an open one. Try them, and hit the kick last: **new steps get what you hit last.**
 
    ![A beat, step 3](manual/02-03.png)
 
@@ -97,7 +97,7 @@ lit then do something.
 
    ![A beat, step 5](manual/02-05.png)
 
-6. Or play it in by hand. Press **PAD MODE** twice, then **REC**. Hit pad 6, the hi-hat, between the beats while the bar goes round. Press **REC** again. What you played is in the loop.
+6. Or play it in by hand. Press **PAD MODE** twice, then **REC**. Hit pad 7, the hi-hat, between the beats while the bar goes round. Press **REC** again. What you played is in the loop.
 
    ![A beat, step 6](manual/02-06.png)
 
@@ -115,7 +115,7 @@ lit then do something.
 
 *7 minutes.* The loop keeps running. You never have to stop it to work.
 
-1. Press **B** and then **BROWSER**. Turn the 4D encoder to `Rubber` and play it on the pads. Push to take it, and press **BROWSER** to close.
+1. Press **B** and then **BROWSER**. Turn knob 1 to `BASS` and the 4D encoder to `Rubber Line`, and play it on the pads. Push to take it, and press **BROWSER** to close.
 
    ![A bass line that is always in tune, step 1](manual/03-01.png)
 
@@ -141,7 +141,7 @@ lit then do something.
 
 *6 minutes.* Two ways: a sound that is a whole chord, and pads that are chords.
 
-1. Press **C** and **BROWSER**. Turn knob 1 to `PLAITS` and the 4D encoder to `Wide Chord`. Every single note of this sound is a chord. Take it and close the page.
+1. Press **C** and **BROWSER**. Turn knob 1 to `PAD` and the 4D encoder to `Wide Chord`. Every single note of this sound is a chord. Take it and close the page.
 
    ![Chords with one finger, step 1](manual/04-01.png)
 
@@ -153,7 +153,7 @@ lit then do something.
 
    ![Chords with one finger, step 3](manual/04-03.png)
 
-4. The other way: press **D**, take `Soft Tines` from the `DX7` tab of **BROWSER**, and press **CHORDS**. The right screen shows the chord on every pad, all from your key. Hold some. Knob 3 changes their kind. Press **CHORDS** to close the page.
+4. The other way: press **D**, take `Soft Tines` from the `KEYS` tab of **BROWSER**, and press **CHORDS**. The right screen shows the chord on every pad, all from your key. Hold some. Knob 3 changes their kind. Press **CHORDS** to close the page.
 
    ![Chords with one finger, step 4](manual/04-04.png)
 
@@ -247,7 +247,7 @@ lit then do something.
 
    ![Perform, step 1](manual/09-01.png)
 
-2. A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 6. Press **NOTE REPEAT** again to switch it off. That also closes its page.
+2. A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 7. Press **NOTE REPEAT** again to switch it off. That also closes its page.
 
    ![Perform, step 2](manual/09-02.png)
 
@@ -322,7 +322,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 |---|---|
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
-| choose a sound | **BROWSER**, 4D encoder, push, **BROWSER** |
+| choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push, **BROWSER** |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
 | give a step another note | **EVENTS**, 4D encoder, pad |
