@@ -740,7 +740,7 @@ private:
         uint16_t hits = 0;
         int moves = 0, throwsDone = 0, heard = 0;
         int wrote = -1;  // see LearnFacts
-        bool ownFile = false;  // this lesson has saved its song, so SAVE goes there again
+        bool ownFile = false;  // the open file is one that this lesson has made, so SAVE goes there again
 
         // SHOW ME. What it holds down is let go when it ends, or when the user does something.
         struct Show {

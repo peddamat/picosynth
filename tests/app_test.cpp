@@ -7075,14 +7075,16 @@ void AppProbe::TestLessons(int how) {
                 const int t = m.track.load();
                 std::printf("  sound page %d, events %d, step held %d, assigning %d, perform %d, automation %d, rec %d, playing %d, "
                             "pads %d, length %d, sampler %d, tab %d, filter %d, solo %d, lock %d, note %d, engine %d, fx page %d, "
-                            "A plays %d, comes %d, has %x, bpm %.0f, scenes %x, chain %d\n",
+                            "A plays %d, comes %d, has %x, bpm %.0f, scenes %x, chain %d, B plays %d, has %x, undo %d, redo %d\n",
                             m.soundPage.load(), int(m.eventsMode.load()), int(m.stepHeld.load()), int(app.macros_.assigning),
                             int(app.PerformActive()), int(m.automation.load()), int(m.rec.load()), int(app.pattern_.playing),
                             int(m.padMode.load()), int(app.pattern_.tracks[t].length), int(app.sampler_.browser.count),
                             int(app.sampler_.browser.tab), int(app.sampler_.browser.filter), int(m.solo.load()),
                             int(app.lockActive_), app.NewNote(t), int(m.engine[t].load()), m.fxPage.load(),
                             int(app.bank_.activePat[0]), int(app.bank_.queuedPat[0]), unsigned(app.bank_.filledMask[0]),
-                            double(app.pattern_.bpm), unsigned(app.bank_.sceneFilledMask), int(app.bank_.songChain));
+                            double(app.pattern_.bpm), unsigned(app.bank_.sceneFilledMask), int(app.bank_.songChain),
+                            int(app.bank_.activePat[1]), unsigned(app.bank_.filledMask[1]), int(app.history_[1].UndoCount()),
+                            int(app.history_[1].RedoCount()));
                 CHECK(false, "lesson %d stays at step %d: %s. Page %d, view %d, holds %d, did %s", lesson + 1, seen + 1, says,
                       int(page()), m.view.load(), button, trail.substr(0, 40).c_str());
             }
@@ -7097,6 +7099,24 @@ void AppProbe::TestLessons(int how) {
         std::printf("  %d. %s, %d steps\n", lesson + 1, kLessonInfo[lesson].title, steps);
     }
     CHECK(m.lessonsDone == (1 << kNumLessons) - 1);
+    // Lesson 1 can open a song of the user. SAVE does not go there, also not after the lesson has made a file of its own,
+    // and also not from the list.
+    const auto idle = [&] { return !app.projectBusy_; };
+    app.StartLesson(0);
+    app.SaveProject(false);
+    until("a file of its own", idle);
+    CHECK(learn.ownFile && std::strcmp(app.projectName_, "Mine.monad") != 0);
+    for (const bool list : {false, true}) {
+        std::strcpy(app.selectedProjectName_, "Mine.monad");
+        app.LoadSelectedProject();
+        until("opening", idle);
+        CHECK(std::strcmp(app.projectName_, "Mine.monad") == 0 && app.InLesson());
+        app.SetKnob(0, kCutoff, list ? 0.11f : 0.22f);
+        if (list) app.FinishLesson(false);
+        app.SaveProject(false);
+        until("saving in a lesson", idle);
+        CHECK(std::strcmp(app.projectName_, "Mine.monad") != 0 && fileOf("Mine.monad") == file && fileOf(".last") == last);
+    }
     tap(Button::Action4);  // DONE
     until("the song comes back", [&] { return learn.phase == LearnState::Phase::Off; });
     CHECK(page() == Overlay::None && !learn.kept);

@@ -211,7 +211,10 @@ std::vector<LearnStep> ChooseASound() {
                   [](const F& f, const F&) { return f.bassNamed && !f.trying; }}
             .Got("The bass has a new sound")
             .Needs({kOnB, kInBrowser,
-                    {[](const F& f, const F&) { return f.trying || f.bassNamed || f.bassSounds; }, Turn(3, -1), "Turn ENGINE to ALL"},
+                    {[](const F& f, const F&) { return f.trying || f.bassNamed || f.bassSounds; }, Turn(3, -1), "Turn ENGINE to ALL", -1,
+                     allEngines.aim},
+                    {[](const F& f, const F&) { return f.trying || f.bassNamed || f.tab == BrowserState::Bass; }, Turn(1, 1),
+                     "Turn KIND to BASS", -1, toBass},
                     {[](const F& f, const F&) { return f.trying || f.bassNamed; }, Nav(1), "Turn the 4D encoder to a sound you like"}}),
         LearnStep{"Press BROWSER to close the page", "Every track can have any sound, at any time.", Press(Button::Browser), NoPage}
             .Needs({{[](const F& f, const F&) { return f.page == Overlay::Browser || f.page == Overlay::None; },
@@ -557,7 +560,7 @@ const char* WhatIsLost(int lesson, int step, const LearnFacts& now) {
     if (!now.kit) return "Track A has no drums any more, and the lesson needs them.\nIt starts again with a fresh song.";
     if (!now.oneBar) return "The pattern has another length now, so the steps are elsewhere.\nThe lesson starts again with a fresh song.";
     if (lesson == 4 && step <= 4 && now.on[kB] == 0 && !now.bassUndo)
-        return "The notes of the bass are gone, and UNDO does not go back that far.\nThe lesson starts again with a fresh song.";
+        return "The notes of the bass are gone, and UNDO cannot bring them back.\nThe lesson starts again with a fresh song.";
     if (lesson == 7 && step <= 2 && (now.filled[kA] & 1) == 0)
         return "The beat is gone, so there is nothing to copy.\nThe lesson starts again with a fresh song.";
     if (lesson == 8 && step >= 6 && (now.scenes & now.inSong & 3) != 3)

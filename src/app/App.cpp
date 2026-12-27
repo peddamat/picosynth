@@ -1754,9 +1754,9 @@ void App::SelectProject(int direction) {
 void App::SaveProject(bool asNew) {
     if (projectBusy_) return;
     savingProject_ = WriteProject(CollectProject());
-    // A bundle stays as it was made. Changes to it go into a project of their own. So does the song of a lesson, which
-    // must never go over one of the user.
-    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_) || (InLesson() && !learn_.ownFile);
+    // A bundle stays as it was made. Changes to it go into a project of their own. So does what a lesson leaves, also while
+    // the list of lessons shows, because lesson 1 can have opened a song of the user.
+    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_) || (learn_.kept && !learn_.ownFile);
     projectBusy_ = loader_.RequestSaveProject(newFile ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
     PublishSampler();
@@ -1949,12 +1949,13 @@ void App::ServiceProjects() {
         if (result.saved) {
             savedProject_ = savingProject_;
             projectFromNewer_ = false;  // that went into a file of its own
-            learn_.ownFile = InLesson();
+            learn_.ownFile = learn_.kept != nullptr;
             if (quiet) ShowNotice(Notice::Saved, std::chrono::milliseconds(2500));
         } else {
             ApplyProject(*project);
             savedProject_ = WriteProject(CollectProject());
             listen_.plays = plays;
+            learn_.ownFile = false;
         }
         state.status = result.saved        ? ProjectState::Status::Saved
                        : projectFromNewer_ ? ProjectState::Status::LoadedPart
