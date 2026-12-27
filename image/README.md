@@ -154,7 +154,7 @@ once. Or put the content of `presets/samples` into `SAMPLES/FACTORY` on the card
 scp -O -r presets/samples root@172.32.0.93:/usr/share/picosynth/
 ```
 
-With no computer on the port, only over the serial console (about 3 minutes):
+With no computer on the port, only over the serial console (about 3 minutes, and it goes on by itself if the link stalls):
 
 ```sh
 python3 tools/serial_send.py monad-pico /root/monad-pico.new    # strip it first: arm-linux-gnueabihf-strip
