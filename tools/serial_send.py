@@ -17,13 +17,15 @@ import hashlib
 import posixpath
 import re
 import shlex
+import signal
 import socket
+import sys
 import time
 
 PART = 24000  # bytes of gzip data, about 32 KB as text and 3 seconds
 FOLDER = ".serial_send"
 STALLS_IN_A_ROW, STALLS = 5, 12
-MEMORY_KB = 6000  # that must be available. 10 MB are with the groovebox running (docs/ROADMAP.md)
+MEMORY_KB = 8000  # that must be available. 10 MB are with the groovebox running (docs/ROADMAP.md)
 AT_ONCE = 8  # checksums in one command
 
 
@@ -127,6 +129,9 @@ def main():
     parser.add_argument("--host", default="192.168.1.112")
     parser.add_argument("--port", type=int, default=6638)
     args = parser.parse_args()
+    if not args.target.startswith("/"):  # Git Bash on Windows turns /root/x into C:/Program Files/Git/root/x
+        parser.error(f"{args.target} is no full path on the board. In Git Bash, set MSYS_NO_PATHCONV=1")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))  # so that it logs out, also under "timeout"
 
     with open(args.file, "rb") as f:
         data = f.read()
