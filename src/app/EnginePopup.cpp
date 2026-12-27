@@ -103,6 +103,7 @@ void App::TakeEngine() {
     SetSoundTab(BrowserState::All);
     for (int i = 1; i < BrowserState::kFilters; ++i)
         if (browser::FilterEngine(i) == choice) SetSoundFilter(i);
+    AuditionSoon(std::chrono::milliseconds(0));  // the engine was asked for, so it is heard
 }
 
 void App::ToggleEngines() {

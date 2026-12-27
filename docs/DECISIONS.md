@@ -890,6 +890,10 @@ are not five sounds in many copies, and allowed GPL code. The rest was decided w
 - **Together with the workflow plan:** the page of the engines, the bar in `SOUND` and knob 8 of the pad page have the same
   order, `KIT`, `POLY`, `ANALOG`, `PLAITS`, `DX7`, `SF2`, `SAMPLER` (`kEngineOrder`). `DRUM` shows only on a track that has
   it. A new step of a kit is its kick until a pad was hit.
+- **What is highlighted is what one hears** (the owner, 27 December 2026). Changing `KIND` or `ENGINE` used to change nothing
+  on the track, so the first sound of a list was heard only after turning away and back. Now everything that moves the
+  highlight tries out the new sound. A sound that the track has already keeps the knobs that were turned. Only opening
+  the page still changes nothing, or a sound made by hand would be gone before `SAVE MINE` could save it.
 - **All tracks share a limit for notes** (`AudioCore::LimitNotes`, the owner's yes on 26 December 2026). One track may play
   eight notes of `POLY`, but chords with a long release pile up on several tracks, and then the sound card runs dry. Each
   engine says what its notes cost. Above 45 % of the audio time the quietest `POLY` notes that fade out already end within

@@ -5755,6 +5755,7 @@ void AppProbe::TestEnginePopup() {
     const BrowserState& sounds = app.sampler_.browser;
     CHECK(page() == Overlay::Browser && sounds.tab == BrowserState::All &&
           browser::FilterEngine(sounds.filter) == EngineId::SoundFont && sounds.count > 0 && same());
+    CHECK(app.audition_.wanted, "its first sound is heard at once");
     probe.Press(Button::Browser);
 
     // A track of an old song shows its DRUM, and keeps it when that is taken.
@@ -6216,6 +6217,7 @@ void AppProbe::TestSoundPage() {
     key(1);
     probe.Press(Button::Shift, false);
     CHECK(app.mine_.sounds.empty() && app.SoundCount(BrowserState::Mine) == 1);
+    CHECK(app.audition_.wanted, "the next one is highlighted now");
     {
         AppProbe other;
         CHECK(onCard(other) == 0 && other.app->favourites_ == app.favourites_);
@@ -6276,7 +6278,7 @@ void AppProbe::TestSoundKinds() {
     probe.Press(Button::Browser);
     CHECK(b.tab == BrowserState::All && b.name == chosen->name);
 
-    // The first sound of a tab is highlighted when it opens. A push takes it, without turning away and back.
+    // The first sound of a tab is highlighted when it opens. A push takes it, without waiting until it is heard.
     const auto onTrack = [&](const Sound* s) { return app.soundName_[0] == s->name && EngineId(app.model_.engine[0].load()) == s->engine; };
     const auto use = [&] {
         UiState s;
@@ -6285,7 +6287,7 @@ void AppProbe::TestSoundKinds() {
     };
     app.SetSoundTab(BrowserState::Kits);
     const Sound* const kit = app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())];
-    CHECK(app.SelectedEntry() == 0 && !onTrack(kit) && !app.audition_.pending, "opening a tab changes nothing");
+    CHECK(app.SelectedEntry() == 0 && !onTrack(kit) && !app.audition_.pending, "it has to rest first");
     CHECK(use() == ActionKey::Ready);
     probe.Press(Button::NavPush);
     CHECK(onTrack(kit) && !app.audition_.pending && b.canUndo && use() == ActionKey::Off);
@@ -6296,14 +6298,64 @@ void AppProbe::TestSoundKinds() {
     probe.Press(Button::Browser);
     probe.Press(Button::Shift, false);
     CHECK(onTrack(bell) && app.audition_.pending && app.audition_.hear);
-    // Another tab: SAVE MINE is about the track, USE IT about the highlighted one.
-    app.SetSoundTab(BrowserState::Organ);
+    // Kept, and then USE IT on another tab.
     app.KeepSound();
     CHECK(onTrack(bell) && !app.audition_.pending);
+    app.SetSoundTab(BrowserState::Organ);
     probe.Press(Button::Action1);
     CHECK(onTrack(app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())]) && !app.audition_.pending);
     probe.Press(Button(int(Button::Action1) + 2));  // UNDO
     CHECK(onTrack(chosen));
+
+    // What is highlighted is heard, whatever has moved the highlight. First KIND, past other lists.
+    const auto highlighted = [&] { return app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())]; };
+    const auto rest = [&] {
+        CHECK(app.audition_.wanted);
+        std::this_thread::sleep_for(app.audition_.due - std::chrono::steady_clock::now());
+        app.ServiceSounds();
+        return !app.audition_.wanted && onTrack(highlighted());
+    };
+    app.SetSoundTab(BrowserState::Bells);
+    app.ServiceSounds();
+    CHECK(onTrack(chosen), "turning past a list is quiet");
+    app.SetSoundTab(BrowserState::Lead);
+    CHECK(rest() && app.audition_.pending && (app.audition_.hear || app.audition_.noteOn));
+    // ENGINE: only if the highlight had to move.
+    const Sound* const lead = highlighted();
+    int same = 1;
+    while (browser::FilterEngine(same) != lead->engine) ++same;
+    app.SetSoundFilter(same);
+    CHECK(highlighted() == lead && !app.audition_.wanted && onTrack(lead));
+    int other = 1;
+    const auto has = [&](int filter) {
+        for (const Sound& s : app.factory_.sounds)
+            if (s.engine == browser::FilterEngine(filter) && browser::TabOfCategory(s.category.c_str()) == b.tab) return true;
+        return false;
+    };
+    while (!has(other) || browser::FilterEngine(other) == lead->engine) ++other;
+    app.SetSoundFilter(other);
+    CHECK(rest() && highlighted()->engine == browser::FilterEngine(other));
+    app.SetSoundFilter(0);
+    // A sound that the track has already keeps the knobs that were turned.
+    app.KeepSound();
+    const Sound* const mine = highlighted();
+    app.SetKnob(0, 0, app.Knob(0, 0) > 0.5f ? 0.1f : 0.9f);
+    const float knob = app.Knob(0, 0);
+    app.SetSoundTab(BrowserState::Mine);
+    CHECK(app.SoundCount(b.tab) == 0 && !app.audition_.wanted, "nothing to hear");
+    app.SetSoundTab(BrowserState::Lead);
+    CHECK(highlighted() == mine && rest() && app.Knob(0, 0) == knob && !app.audition_.pending);
+    // Leaving before it was heard, and after.
+    app.SetSoundTab(BrowserState::Organ);
+    probe.Press(Button::Browser);
+    app.ServiceSounds();
+    CHECK(onTrack(mine) && !app.audition_.wanted);
+    probe.Press(Button::Browser);
+    CHECK(!app.audition_.wanted && onTrack(mine), "opening the page changes nothing");
+    app.SetSoundTab(BrowserState::Organ);
+    CHECK(rest() && !onTrack(mine));
+    probe.Press(Button::Browser);
+    CHECK(onTrack(mine) && app.Knob(0, 0) == knob);
 }
 
 // Factory sounds that bring a file: from the program's own folder, or from the card if that has one of the name.

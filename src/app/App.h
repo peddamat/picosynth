@@ -382,6 +382,7 @@ private:
     const Sound* FindSound(EngineId engine, const char* name) const;
     bool IsFavourite(const Sound& sound) const;
     void ChooseBank();
+    void AuditionSoon(std::chrono::milliseconds rest);
     void ToggleSoundPage();
     void SyncSoundPage();
     void EndAudition();
