@@ -236,7 +236,8 @@ Light Pad(const PanelState& s, Held held, int pad) {
 
     const bool slots = s.overlay == Overlay::Pattern || OnSceneScreen(s), step = s.padMode == PadMode::Step;
     const bool chooses = slots && pad < (OnSceneScreen(s) ? kNumScenes : kPatternSlots);
-    if (held == Held::Shift) return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : Light::Off};
+    if (held == Held::Shift)
+        return {Light::kWhite, (s.shiftPads >> pad & 1) != 0 ? Light::Bright : (s.shiftOffered >> pad & 1) != 0 ? Light::Dim : Light::Off};
     if (chooses) return SlotPad(s, pad);
     if (s.overlay == Overlay::Pad && s.brain.leading) {  // the chords of the scale
         if (pad >= ScaleSize(s.brain.scale)) return {};

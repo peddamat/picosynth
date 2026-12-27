@@ -523,7 +523,7 @@ uint64_t PerformPadKey(const UiState& s, int pad) {
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
 uint64_t ShiftButtonsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftButtons(s)); }
-uint64_t ShiftPadsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftPads(s)); }
+uint64_t ShiftPadsKey(const UiState& s, int) { return Key().Add(s.track).Add(OfferedShiftPads(s)).Add(WorkingShiftPads(s)); }
 
 KnobFn KnobsOf(const UiState& state);
 // The Shift page covers the pictures only. The knobs stay those of the page below.

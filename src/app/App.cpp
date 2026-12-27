@@ -98,6 +98,8 @@ void App::PublishBank() {
     const PatternHistory* const history = HistoryOf(track);
     bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
     bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
+    bank_.noteUndoCount = uint8_t(history ? notes_[track].UndoCount() : 0);
+    bank_.noteRedoCount = uint8_t(history ? notes_[track].RedoCount() : 0);
     bank_.soundUndoCount = uint8_t(soundHistory_[track].UndoCount());
     bank_.soundRedoCount = uint8_t(soundHistory_[track].RedoCount());
     bank_.canPaste = patternCopied_ && !SamePattern(patternClipboard_, pattern_.tracks[track]);
@@ -174,9 +176,10 @@ void App::KeepHistory(const InputEvent* event) {
         seenSource_[t] = pattern_.source[t];
         if (!other) {
             const uint8_t slot = bank_.activePat[t] & 3u;
-            if (history_[t].slot != slot) history_[t].Clear();
+            if (history_[t].slot != slot) history_[t].Clear(), notes_[t].Clear();
             history_[t].slot = slot;
             history_[t].Add(seen_[t], gesture, Clock::now());
+            KeepNotes(t, recording && gesture == PatternHistory::kRecording);
             added = true;
         }
         seen_[t] = pattern_.tracks[t];
@@ -184,9 +187,37 @@ void App::KeepHistory(const InputEvent* event) {
     if (added) PublishBank();
 }
 
+// Every note of a recording can be taken back on its own, as long as the pattern is what the recording has made of it.
+void App::KeepNotes(int track, bool recorded) {
+    const SeqTrackPattern &before = seen_[track], &now = pattern_.tracks[track];
+    bool notes = false, locks = false;
+    for (int i = 0; i < kSeqSteps; ++i) {
+        const SeqStep &a = before.steps[i], &b = now.steps[i];
+        notes |= a.active != b.active || a.note != b.note || a.velocity != b.velocity;
+        locks |= !SameLocks(a, b);
+    }
+    if (!recorded || locks)
+        notes_[track].Clear();
+    else if (notes)  // otherwise a pad was let go, which only gives the note its length
+        notes_[track].Add(before, PatternHistory::kNoGesture, Clock::now());
+}
+
 void App::Undo(int track, bool redo) {
     PatternHistory* const history = HistoryOf(track);
-    if (!history || !(redo ? history->Redo(pattern_.tracks[track]) : history->Undo(pattern_.tracks[track]))) return;
+    SeqTrackPattern& pattern = pattern_.tracks[track];
+    // More than one, if all notes of a recording were taken back one by one: then it has nothing left to undo.
+    do {
+        if (!history || !(redo ? history->Redo(pattern) : history->Undo(pattern))) return;
+    } while (SamePattern(pattern, seen_[track]) && (redo ? history->RedoCount() : history->UndoCount()) > 0);
+    notes_[track].Clear();
+    seen_[track] = pattern;
+    PublishPattern();
+}
+
+void App::UndoNote(int track, bool redo) {
+    if (!HistoryOf(track)) return;
+    PatternHistory& notes = notes_[track];
+    if (!(redo ? notes.Redo(pattern_.tracks[track]) : notes.Undo(pattern_.tracks[track]))) return;
     seen_[track] = pattern_.tracks[track];
     PublishPattern();
 }
@@ -194,10 +225,20 @@ void App::Undo(int track, bool redo) {
 // The words printed on the pads. The lights of the pads come from WorkingShiftPads.
 void App::ShiftPadHit(int pad) {
     const int track = model_.track.load(std::memory_order_relaxed);
-    const bool step = Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Step;
+    const PadEdits about = PadEditsOn(Overlay(model_.overlay.load(std::memory_order_relaxed)));
+    const bool step = about == PadEdits::Step;
+    const PadEdit edit = ShiftPadOf(pad).edit;
     SeqTrackPattern& pattern = pattern_.tracks[track];
-    switch (const PadEdit edit = ShiftPadOf(pad).edit) {
+    if (about == PadEdits::Nothing) return;
+    if (about == PadEdits::Scene) {
+        if (edit == PadEdit::Copy) RunAction(Action::CopyScene);
+        if (edit == PadEdit::Clear) RunAction(Action::ClearScene);
+        return;
+    }
+    switch (edit) {
         case PadEdit::None: break;
+        case PadEdit::NoteUndo: UndoNote(track); break;
+        case PadEdit::NoteRedo: UndoNote(track, true); break;
         case PadEdit::Undo: Undo(track); break;
         case PadEdit::Redo: Undo(track, true); break;
         case PadEdit::Copy:
@@ -218,17 +259,23 @@ void App::ShiftPadHit(int pad) {
             }
             break;
         case PadEdit::ClearAuto: StopAutomation(); [[fallthrough]];
-        default:
-            if (!EditPattern(edit, pattern)) break;
+        default: {
+            const int selected = model_.selectedStep[track].load(std::memory_order_relaxed);
+            const int by = edit == PadEdit::Earlier ? -1 : edit == PadEdit::Later ? 1 : 0;
+            if (step && by != 0 && model_.stepHeld.load(std::memory_order_relaxed)) break;  // its pad is its place
+            if (!(step ? EditStep(edit, pattern, selected) : EditPattern(edit, pattern))) break;
             model_.stepFull.store(false, std::memory_order_relaxed);
+            const int length = std::max(1, int(pattern.length));
+            if (step && by != 0) SelectStep(track, (selected + by + length) % length);
             PublishPattern();
             break;
+        }
     }
 }
 
 // Another pattern was put into a slot. What was undoable there is gone. The active slot keeps its pattern.
 void App::SlotOverwritten(int track, int slot) {
-    if (slot == history_[track].slot && slot != (bank_.activePat[track] & 3)) history_[track].Clear();
+    if (slot == history_[track].slot && slot != (bank_.activePat[track] & 3)) history_[track].Clear(), notes_[track].Clear();
 }
 
 // Without PublishPattern, so that several tracks can change together.
@@ -1635,6 +1682,7 @@ void App::ApplyProject(const ProjectData& p) {
         pattern_.tracks[t] = patternBank_[t][track.activePattern];
         ++pattern_.source[t];
         history_[t].Clear();
+        notes_[t].Clear();
         model_.selectedStep[t].store(0, relaxed);
         model_.newNote[t].store(kNoNewNote, relaxed);
 
@@ -2742,7 +2790,9 @@ void App::Handle(const InputEvent& e) {
     if (Overlay(model_.overlay.load(relaxed)) == Overlay::Goodbye) return;
     const int track = model_.track.load(relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
-    if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);
+    // SHIFT + the pad for clearing asks about a scene, so it is also the answer.
+    const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
+    if (Declines(e) && !AnswersCopy(e) && !clears) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
     if (HandleEngines(e) || HandleHold(e)) return;
     switch (e.type) {
@@ -3655,6 +3705,7 @@ PanelState App::PanelFor(const UiState& s) {
     if (s.overlay == Overlay::Name) panel.namePad = int8_t(NamePadOf(s.sampler->naming));
     if (s.shiftHeld) {
         panel.shiftPads = WorkingShiftPads(s);
+        panel.shiftOffered = OfferedShiftPads(s);
         panel.shiftButtons = WorkingShiftButtons(s);
     }
     ListLights(s, panel);

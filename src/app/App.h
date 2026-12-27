@@ -233,6 +233,8 @@ private:
     void KeepHistory(const InputEvent* event);
     PatternHistory* HistoryOf(int track);  // null if it belongs to another pattern slot
     void Undo(int track, bool redo = false);
+    void UndoNote(int track, bool redo = false);
+    void KeepNotes(int track, bool recorded);
     void ShiftPadHit(int pad);
     void SlotOverwritten(int track, int slot);
     void TakePatternSlot(int track, int slot);
@@ -703,6 +705,7 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
+    PatternHistory notes_[kNumTracks];  // the notes of the last recording one by one, until anything else changes
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
     History<SoundStep> soundHistory_[kNumTracks];
     SoundStep seenSound_[kNumTracks];

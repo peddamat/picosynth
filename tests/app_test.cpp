@@ -2706,7 +2706,10 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
         for (int input = 0; input < kButtons + 16; ++input) {
             if (input == int(Button::NavPush) || input == int(Button::Shift) || input == int(held)) continue;
             const Light light = lightOf(*together, input);
-            const bool on = light.level != Light::Off, selected = isGroup(input) && light.level == Light::Bright;
+            // With SHIFT, a dim pad has a function with nothing to do now.
+            const bool padEdit = held == Button::Shift && input >= kButtons;
+            const bool on = padEdit ? light.level == Light::Bright : light.level != Light::Off;
+            const bool selected = isGroup(input) && light.level == Light::Bright;
             const bool changes = together->after[input] != together->before;
             // The key of what is copied is bright because it is chosen, so it is still lit with nothing left to do.
             const int chosen = int(Button::Action1);  // PATTERN, as at the start
@@ -3728,7 +3731,8 @@ void monad::AppProbe::TestShiftPads(const std::string& folder) {
             probe.Press(Button::Shift);
             const int level = LightsFor(probe.Panel()).pads[pad].level;
             probe.Press(Button::Shift, false);
-            return level != Light::Off;
+            CHECK((level == Light::Off) == (ShiftPadOf(pad).edit == PadEdit::None), "pad %d", pad);
+            return level == Light::Bright;
         };
         // Does it, takes it back and does it again.
         const auto check = [&](int pad, auto expected) {
@@ -3755,7 +3759,7 @@ void monad::AppProbe::TestShiftPads(const std::string& folder) {
         check(14, [&] { return track.steps[0].note == 28 && track.steps[11].note == 48; });
         check(15, [&] { return track.steps[0].note == 52 && track.steps[11].note == 72; });
         for (int pad = 2; pad < 6; ++pad) {
-            CHECK(!lit(pad), "nothing is made for pad %d", pad);
+            CHECK(!lit(pad), "pads 3 and 4 have no recording, and 5 and 6 are not made: %d", pad);
             probe.Shifted(pad);
             CHECK(SamePattern(track, start) && app.padHeldCount_[pad] == 0);
         }
@@ -3821,11 +3825,102 @@ void monad::AppProbe::TestShiftPads(const std::string& folder) {
     CHECK(!track.steps[1].active && !app.patternCopied_);
     probe.Shifted(11);
     CHECK(track.steps[1].active && track.steps[1].note == track.steps[0].note);
+    // So are the others: step 2 moves on, and what it has goes back and forth with its neighbour.
+    const int note = track.steps[1].note;
+    const SeqTrackPattern was = track;
+    probe.Shifted(7);
+    CHECK(app.model_.selectedStep[0].load() == 2 && track.steps[2].active && track.steps[2].note == note);
+    CHECK(track.steps[0].active == was.steps[0].active && track.steps[1].active == was.steps[2].active);
+    probe.Shifted(6);
+    CHECK(app.model_.selectedStep[0].load() == 1 && SamePattern(track, was));
+    probe.Shifted(13);
+    CHECK(track.steps[1].note == note + 1 && track.steps[0].note == was.steps[0].note);
+    probe.Shifted(14);
+    CHECK(track.steps[1].note == note - 11);
+    SetLock(track.steps[1], kCutoff, 0.3f);
+    SetLock(track.steps[0], kCutoff, 0.3f);
+    app.PublishPattern();
+    probe.Shifted(9);
+    CHECK(LockCount(track.steps[1]) == 0 && LockCount(track.steps[0]) == 1);
+    probe.Shifted(8);
+    CHECK(!track.steps[1].active && track.steps[0].active);
+    // Where the music is not on the screens, nothing can be changed unseen. On the page of the scenes it is one of them.
+    const SeqTrackPattern kept = track;
+    for (const Overlay page : {Overlay::File, Overlay::Settings, Overlay::Browser, Overlay::Sampling}) {
+        app.model_.overlay.store(uint8_t(page));
+        for (int pad = 0; pad < 16; ++pad) {
+            probe.Press(Button::Shift);
+            CHECK(LightsFor(probe.Panel()).pads[pad].level == Light::Off, "page %d, pad %d", int(page), pad);
+            probe.Press(Button::Shift, false);
+            probe.Shifted(pad);
+        }
+        CHECK(SamePattern(track, kept));
+    }
+    app.model_.overlay.store(uint8_t(Overlay::Song));
+    for (int pad = 0; pad < 16; ++pad)
+        if (pad != 8 && pad != 10) probe.Shifted(pad);
+    CHECK(SamePattern(track, kept));
+    app.StoreScene(0);
+    app.bank_.editScene = 0;
+    probe.Shifted(10);
+    CHECK(SceneUsed(app.scenes_[1]) && app.bank_.editScene == 1, "a copy right after it, as with the key COPY");
+    probe.Shifted(8);
+    CHECK(SceneUsed(app.scenes_[1]), "it asks");
+    probe.Shifted(8);
+    CHECK(!SceneUsed(app.scenes_[1]) && SamePattern(track, kept));
+
+    // The notes of a recording one by one, and then all of it at once.
+    {
+        AppProbe recorder({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+        App& a = *recorder.app;
+        SeqTrackPattern& to = a.pattern_.tracks[0];
+        to = {};
+        a.PublishPattern();
+        a.KeepHistory(nullptr);
+        a.history_[0].Clear();
+        a.model_.rec = true;
+        a.pattern_.playing = true;
+        const SeqTrackPattern empty = to;
+        const InputEvent hit{InputEvent::Type::PadHit, 0, 0.9f}, release{InputEvent::Type::PadHit, 0, 0.0f};
+        SeqTrackPattern after[3];
+        for (int i = 0; i < 3; ++i) {
+            to.steps[i * 4].active = true;
+            a.PublishPattern();
+            a.KeepHistory(&hit);
+            to.steps[i * 4].gate = 24;
+            a.PublishPattern();
+            a.KeepHistory(&release);
+            after[i] = to;
+        }
+        CHECK(a.history_[0].UndoCount() == 1 && a.bank_.noteUndoCount == 3);
+        recorder.Shifted(2);
+        CHECK(SamePattern(to, after[1]) && a.bank_.noteRedoCount == 1);
+        recorder.Shifted(2);
+        recorder.Shifted(3);
+        CHECK(SamePattern(to, after[1]));
+        recorder.Shifted(0);
+        CHECK(SamePattern(to, empty) && a.bank_.noteUndoCount == 0 && a.bank_.noteRedoCount == 0);
+        recorder.Shifted(1);
+        CHECK(SamePattern(to, after[1]));
+        // Something else has changed the pattern since: going back would lose that.
+        to.steps[9].active = true;
+        a.PublishPattern();
+        a.KeepHistory(&hit);
+        CHECK(a.bank_.noteUndoCount == 1);
+        recorder.Send(InputEvent::Type::StepToggle, 2, 1.0f);
+        CHECK(a.bank_.noteUndoCount == 0);
+    }
+
+    app.model_.overlay.store(uint8_t(Overlay::Step));
+    track.steps[3].active = true;
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    const int changes = app.history_[0].UndoCount();
     // ERASE and DUPLICATE decide what a pad does if they are held too. PERFORM as well.
     probe.Press(Button::Shift);
     probe.Press(Button::Erase);
     probe.Hit(3);
-    CHECK(!track.steps[3].active && app.history_[0].UndoCount() == 2, "it erased one step");
+    CHECK(!track.steps[3].active && app.history_[0].UndoCount() == changes + 1, "it erased one step");
 }
 
 // What counts as one change.
