@@ -42,6 +42,8 @@ private:
     Overlay shownOverlay_ = Overlay::None;
     bool shownPerform_ = false;
     bool shownShift_ = false;
+    int shownCard_ = -1;  // the screen with the card of a lesson
+    uint64_t cardKey_ = 0;
     bool sentValid_ = false;
 };
 

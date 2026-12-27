@@ -22,6 +22,8 @@ constexpr Entry kEntries[] = {
     {"pad_sensitivity", &DeviceSettings::sensitivity, 0, 100, 0},
     {"midi_channel", &DeviceSettings::midiChannel, 1, kMaxMidiChannel, 1},
     {"fixed_velocity", &DeviceSettings::fixedVelocity, kMinFixedVelocity, 127, 127},
+    {"lessons_done", &DeviceSettings::lessonsDone, 0, kAllLessons, 0},
+    {"learn_shown", &DeviceSettings::learnShown, 0, 1, 0},
 };
 
 }  // namespace

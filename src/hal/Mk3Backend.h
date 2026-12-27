@@ -72,6 +72,9 @@ struct PanelState {
     bool listOpen = false, listSideways = false;
     bool listUp = false, listDown = false, listLeft = false, listRight = false;  // there is something to go to
     bool canPreview = false;  // the browser has a file to play
+    // A lesson of LEARN: what it waits for, whether that is lit right now, and whether SELECT shows its keys.
+    bool learning = false, learnKeys = false, learnBlink = false;
+    LearnTarget learnTarget;
     uint8_t activePat = 0;
     int8_t queuedPat = -1;
     uint8_t filledPats = 0;  // bit per slot

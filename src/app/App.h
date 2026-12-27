@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "app/ButtonHold.h"
+#include "app/Lessons.h"
 #include "app/MidiInput.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
@@ -26,6 +27,7 @@
 #include "hal/AudioBackend.h"
 #include "hal/AudioInput.h"
 #include "hal/Mk3Backend.h"
+#include "ui/Actions.h"
 #include "ui/Ui.h"
 
 namespace monad {
@@ -73,6 +75,9 @@ public:
     // Before Start only: reads the settings of the device from a file, and keeps them there. False if there is none that
     // can be read, and then they are the defaults.
     bool SetSettingsFile(const std::string& utf8);
+    // LEARN opens by itself at the first start without a project, once. Only for a controller with pads, which the lessons
+    // need, and only with a settings file, or it would open every time.
+    void SetWelcome(bool on) { welcome_ = on; }
     // Writes down what is done and shown, and lets SHIFT + SETTINGS mark a moment. See UseLog.h. version: its first line.
     void SetUseLog(const std::string& file, const std::string& marks, const std::string& version);
 
@@ -164,6 +169,8 @@ private:
         std::atomic<int> settingsTurning{-1};  // the knob that the 4D encoder turns
         std::atomic<bool> shutDown{false};
         std::atomic<int> periods{0}, backlight{-1}, midiChannel{1};  // DeviceSettings
+        std::atomic<int> lessonsDone{0};       // a bit per lesson
+        std::atomic<bool> learnShown{false};  // LEARN has been open once
         // From the main thread.
         std::atomic<int> deviceBacklight{-1};
         std::atomic<bool> setsBuffer{false};
@@ -176,6 +183,7 @@ private:
     };
 
     void InputLoop();
+    void Service();
     void UiLoop();
     void ReadUi(UiState& s);
     PanelState PanelFor(const UiState& s);
@@ -186,6 +194,37 @@ private:
     // The Shift page, see ShiftPage.cpp.
     void WatchShift(const InputEvent& e);
     void ServiceShift();
+
+    // LEARN: Learn.cpp. What the user is asked to do now:
+    struct LearnHint {
+        LearnTarget target;
+        const char* say;
+        const char* why;
+        int held;  // the Button that has to be held with it, or -1
+    };
+    bool InLesson() const { return learn_.phase == LearnState::Phase::Do || learn_.phase == LearnState::Phase::Done; }
+    bool LessonAllows(Action action) const { return !InLesson() || AllowedInLesson(action, learn_.lesson); }
+    LearnFacts LearnNow();
+    LearnHint HintNow(const LearnFacts& now) const;
+    void PublishLearn(const LearnFacts* now);
+    std::unique_ptr<ProjectData> LessonSong(int lesson) const;
+    void KeepSong();
+    void RestoreSong();
+    void QuietModes();
+    void StartLesson(int lesson);
+    void EnterStep(int step);
+    void FinishLesson(bool finished);
+    void OpenLearn();
+    void SelectLesson(int direction);
+    void LearnAction(Action action);
+    bool HandleLearn(const InputEvent& event);
+    void WatchLearn(const InputEvent& event);
+    void ServiceLearn();
+    void Pretend(const InputEvent& event);
+    void StopShow();
+    void ShowStep(const LearnHint& hint);
+    // Of the song that is the user's own, which waits during a lesson.
+    bool SongUnsaved() const;
 
     // DUPLICATE and ERASE, held: CopyHold.cpp.
     Overlay HeldPage() const;
@@ -448,6 +487,7 @@ private:
     void ServiceListening();
     void PlayFromTop();
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
+    bool MayLose() const { return !InLesson() && Unsaved(); }  // the song of a lesson is no loss
     void NewProject();
     void ServiceRecovery();
     // SETTINGS, see SettingsPage.cpp.
@@ -657,7 +697,7 @@ private:
     };
     RecoveryState recovery_;
     Goodbye goodbye_ = Goodbye::Saved;  // since Stop
-    bool keepSettings_ = false;
+    bool keepSettings_ = false, welcome_ = false;
     UseLog useLog_;
     int marks_ = 0;  // the number of the last one
     std::unique_ptr<std::string> mark_;  // waits for the loader
@@ -688,6 +728,44 @@ private:
     PreviewRequest preview_;
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
+    struct Learning {
+        using Time = std::chrono::steady_clock::time_point;
+        LearnState::Phase phase = LearnState::Phase::Off;
+        int lesson = 0, step = 0;
+        bool keys = false, after = false;
+        LearnFacts start;  // when the step began
+        Time doneAt{}, turnedAt{};
+        uint32_t lastPosition = 0;
+        // Since the step began, see LearnFacts.
+        uint16_t hits = 0;
+        int moves = 0, throwsDone = 0, heard = 0;
+        bool ownFile = false;  // this lesson has saved its song, so SAVE goes there again
+
+        // SHOW ME. What it holds down is let go when it ends, or when the user does something.
+        struct Show {
+            bool on = false;
+            int button = -1, pad = -1;            // held for the step
+            int tapButton = -1, tapPad = -1;      // down for a moment
+            Time next{}, up{};
+            int turns = 0;
+        } show;
+
+        // The song of the user, as it was before the first lesson.
+        struct Kept {
+            ProjectData project;
+            char name[kMaxFileName] = {};
+            std::string saved;
+            bool fromNewer = false;
+            uint8_t skipped = 0;
+            int view = 0, track = 0, fxPage = 0, soundPage = 0, octave = 2;
+            uint8_t padMode = 0, noteMode = 0, stripMode = 0, solo = 0, copyWhat = 0;
+            bool follow = true, mixAtBar = false, lockActive = false;
+            KnobState lock;
+        };
+        std::unique_ptr<Kept> kept;
+    };
+    Learning learn_;
+    Snapshot<LearnState> uiLearn_;
     AudioInput* audioInput_ = nullptr;
     bool inputOpen_ = false;
     SamplingState sampling_;

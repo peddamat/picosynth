@@ -365,6 +365,7 @@ void SampleLoader::LoadProject(const Request& request, bool atStart) {
     if (result.error == LoadError::None) result.project = project.get();
     if (Deliver(projectsDone_, result) && result.project) project.release();
     if (result.error != LoadError::None) return;
+    if (aside_.load(std::memory_order_relaxed)) return;
     if (!atStart) RemoveRecovery();  // the user gave those changes up
     RememberProject(result.name);  // last, because the card may be slow
 }
@@ -646,7 +647,7 @@ void SampleLoader::SaveProject(const Request& request) {
     const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
     if (request.name[0]) KeepVersion(name, *text);
     const bool good = WriteWhole(projectFolder_, name, *text);
-    if (good) {
+    if (good && !aside_.load(std::memory_order_relaxed)) {
         RememberProject(name);
         projectKept_ = CheckOf(*text);
         RemoveRecovery();  // after the save, so that one of the two is always there

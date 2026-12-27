@@ -14,16 +14,23 @@ struct DeviceSettings {
     int sensitivity = int(kDefaultPadSensitivity * 100.0f + 0.5f);  // of the pads, percent
     int fixedVelocity = 110;                                        // MIDI
     int midiChannel = 1;  // of track 1. Tracks 2 to 8 follow
+    // Not on the page: which lessons of LEARN are done, a bit for each, and whether it has opened by itself.
+    int lessonsDone = 0, learnShown = 0;
 
     bool operator==(const DeviceSettings& o) const {
+        return Same(o) && lessonsDone == o.lessonsDone && learnShown == o.learnShown;
+    }
+    bool operator!=(const DeviceSettings& o) const { return !(*this == o); }
+    // What the page shows, and what DEFAULTS puts back.
+    bool Same(const DeviceSettings& o) const {
         return periods == o.periods && backlight == o.backlight && sensitivity == o.sensitivity &&
                fixedVelocity == o.fixedVelocity && midiChannel == o.midiChannel;
     }
-    bool operator!=(const DeviceSettings& o) const { return !(*this == o); }
 };
 constexpr int kMinPeriods = 2, kMaxPeriods = 4;
 constexpr int kMinBacklight = 10;  // the page must stay legible
 constexpr int kMinFixedVelocity = 13;
+constexpr int kAllLessons = 0xFFFF;
 constexpr int kMaxMidiChannel = 16 - kNumTracks + 1;
 
 // From the main thread, which has the sound card and the controller. -1: not known here.

@@ -34,6 +34,8 @@ DeviceSettings App::SettingsNow() const {
     s.sensitivity = int(model_.padSensitivity.load(relaxed) * 100.0f + 0.5f);
     s.fixedVelocity = std::max(kMinFixedVelocity, int(model_.fixedVelocity.load(relaxed) * 127.0f + 0.5f));
     s.midiChannel = model_.midiChannel.load(relaxed);
+    s.lessonsDone = model_.lessonsDone.load(relaxed);
+    s.learnShown = model_.learnShown.load(relaxed);
     return s;
 }
 
@@ -44,6 +46,8 @@ void App::ApplySettings(const DeviceSettings& s) {
     model_.padSensitivity.store(float(s.sensitivity) / 100.0f, relaxed);
     model_.fixedVelocity.store(float(s.fixedVelocity) / 127.0f, relaxed);
     model_.midiChannel.store(s.midiChannel, relaxed);
+    model_.lessonsDone.store(s.lessonsDone, relaxed);
+    model_.learnShown.store(s.learnShown != 0, relaxed);
 }
 
 void App::SetDevice(const DeviceStatus& status) {
@@ -178,7 +182,11 @@ void App::SettingsAction(Action action) {
     } else if (action == Action::CloseSettings) {
         model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed);
     } else if (action == Action::DefaultSettings) {
-        ApplySettings({});
+        const DeviceSettings now = SettingsNow();
+        DeviceSettings defaults;
+        defaults.lessonsDone = now.lessonsDone;  // what somebody has learned is not a setting
+        defaults.learnShown = now.learnShown;
+        ApplySettings(defaults);
     } else if (action == Action::TestTone && Overlay(model_.overlay.load()) == Overlay::Settings) {
         ++tones_;
         SendToAudio({AudioEvent::Type::TestTone, 0, 0, kToneSeconds});

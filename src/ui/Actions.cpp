@@ -49,6 +49,9 @@ constexpr Page kSettings = {{Action::TestTone, Action::DefaultSettings, Action::
 constexpr Page kSounds = {{Action::UseSound, Action::SaveSound, Action::UndoSound, Action::CloseSounds},
                           {Action::FavouriteSound, Action::DeleteSound, Action::None, Action::None}};
 
+constexpr Page kLearn = {{Action::StartLesson, Action::None, Action::None, Action::CloseLearn}, {}};
+constexpr Action kLesson[kActionKeys] = {Action::ShowStep, Action::SkipStep, Action::RestartLesson, Action::EndLesson};
+
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
 
@@ -74,6 +77,7 @@ const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::Automation) return kAutomation;
     if (overlay == Overlay::Browser) return kSounds;
     if (overlay == Overlay::Sampling) return kSampling;
+    if (overlay == Overlay::Learn) return kLearn;
     return kDefault;
 }
 
@@ -155,6 +159,12 @@ const char* NameOf(Action action) {
         case Action::FxDelay: return "DELAY";
         case Action::FxMaster: return "MASTER";
         case Action::FxPump: return "PUMP";
+        case Action::StartLesson: return "START";
+        case Action::CloseLearn: return "DONE";
+        case Action::ShowStep: return "SHOW ME";
+        case Action::SkipStep: return "SKIP";
+        case Action::RestartLesson: return "START OVER";
+        case Action::EndLesson: return "END LESSON";
         case Action::CopySound:
         case Action::None:
         case Action::Count: break;
@@ -177,9 +187,24 @@ Action ActionOf(Overlay overlay, View view, int key, bool shift) {
     return (shift && HasShiftActions(overlay, view) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
 }
 
+Action LessonKey(int key) { return kLesson[key & (kActionKeys - 1)]; }
+
+bool AllowedInLesson(Action action, int lesson) {
+    switch (action) {
+        case Action::NewProject:
+        case Action::ShowVersions:
+        case Action::OpenVersion:
+        case Action::RenameProject:
+        case Action::DeleteProject: return false;
+        case Action::OpenProject: return lesson == 0;  // which is about opening one
+        default: return true;
+    }
+}
+
 ActionKey ActionKeyOf(const UiState& s, int key) {
     ActionKey k;
-    k.action = ActionOf(s.overlay, s.view, key, s.shiftHeld);
+    const bool lesson = s.learn.On() && s.learn.keys;
+    k.action = lesson ? LessonKey(key) : ActionOf(s.overlay, s.view, key, s.shiftHeld);
     if (k.action == Action::MoreKnobs && !HasSecondPage(s.engine)) k.action = Action::None;
     std::snprintf(k.name, sizeof k.name, "%s", NameOf(k.action));
     bool works = k.action != Action::None, on = false;
@@ -195,8 +220,14 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::ShutDown:
         case Action::CloseSettings:
         case Action::CloseSampling:
-        case Action::CloseAutomation: break;
-        case Action::DefaultSettings: works = s.device.settings != DeviceSettings{}; break;
+        case Action::CloseAutomation:
+        case Action::CloseLearn:
+        case Action::SkipStep:
+        case Action::RestartLesson:
+        case Action::EndLesson: break;
+        case Action::StartLesson: on = true; break;
+        case Action::ShowStep: on = true, works = s.learn.phase == LearnState::Phase::Do; break;
+        case Action::DefaultSettings: works = !s.device.settings.Same({}); break;
         case Action::KeepTake: works = on = sampling::StateOf(s).take == SamplingState::Take::Taken; break;
         case Action::DiscardTake: {
             const SamplingState::Take take = sampling::StateOf(s).take;

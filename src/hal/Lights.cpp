@@ -119,7 +119,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Events, s.eventsMode);
     light(Button::Variation);
     light(Button::Duplicate);
-    light(Button::Select, s.overlay == Overlay::Song);
+    light(Button::Select, s.learning ? s.learnKeys : s.overlay == Overlay::Song || s.overlay == Overlay::Learn);
     light(Button::Shift);
     light(Button::Engine, s.overlay == Overlay::Engines);
     light(Button::Mute, (s.mutedTracks & track) != 0);
@@ -288,6 +288,35 @@ void LightStrip(const PanelState& s, Held held, PanelLights& l) {
 
 }  // namespace
 
+namespace {
+
+// What a lesson asks for blinks in white over whatever its light says otherwise. A knob has no light, so the screen
+// shows it. The 4D encoder has its four arrows.
+void LightLearn(const PanelState& s, PanelLights& l) {
+    const LearnTarget& t = s.learnTarget;
+    const Light light{Light::kWhite, s.learnBlink ? Light::Bright : Light::Off};
+    using Kind = LearnTarget::Kind;
+    switch (t.kind) {
+        case Kind::None:
+        case Kind::Turn: break;
+        case Kind::Press:
+        case Kind::Hold:
+        case Kind::LetGo: l[t.button] = light; break;
+        case Kind::Hit:
+        case Kind::HoldPad:
+        case Kind::LetGoPad:
+            for (int pad = 0; pad < 16; ++pad)
+                if ((t.pads >> pad & 1) != 0) l.pads[pad] = light;
+            break;
+        case Kind::TurnNav:
+        case Kind::PushNav:
+            for (Button b : {Button::PrevTrack, Button::NextTrack, Button::OctaveUp, Button::OctaveDown}) l[b] = light;
+            break;
+    }
+}
+
+}  // namespace
+
 PanelLights LightsFor(const PanelState& s) {
     PanelLights l;
     if (s.overlay == Overlay::NoCard) {  // nothing else works
@@ -304,6 +333,13 @@ PanelLights LightsFor(const PanelState& s) {
     if (s.holding == Overlay::Copy) LightCopyTargets(s, l);
     for (int pad = 0; pad < 16; ++pad) l.pads[pad] = Pad(s, held, pad);
     LightStrip(s, held, l);
+    if (s.learning) {
+        // The way to the keys of the lesson, also while something is held.
+        l[Button::Select] = {Light::kWhite, s.learnKeys ? Light::Bright : Light::Dim};
+        if (s.learnKeys)
+            for (int k = 0; k < kActionKeys; ++k) l[Button(int(Button::Action1) + k)] = KeyLight(s, k, Light::Dim);
+        LightLearn(s, l);
+    }
     return l;
 }
 

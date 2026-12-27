@@ -47,6 +47,8 @@ std::string PageOf(const UiState& s) {
     static constexpr const char* kPads[] = {"pads", "keyboard", "chords", "steps"};
     page += std::string(", ") + kPads[int(s.padMode) & 3];
     if (s.view == View::Mix) page += ", fx page " + std::to_string(s.fxPage + 1);
+    if (s.overlay == Overlay::Learn || s.learn.On()) page += ", lesson " + std::to_string(int(s.learn.lesson) + 1);
+    if (s.learn.On()) page += " step " + std::to_string(int(s.learn.step) + 1);
     if (s.overlay == Overlay::Settings) page += ", settings page " + std::to_string(int(s.device.page) + 1);
     if (s.overlay == Overlay::Browser) {
         const int row = p.browser.selectedRow;
@@ -126,7 +128,7 @@ const char* NameOf(Overlay page) {
     static constexpr const char* kNames[kNumOverlays] = {
         "",         "pad",    "transport", "pattern", "sounds", "file",  "macro",   "step",     "song",    "versions", "name",     "mute",
         "solo",     "snapshots", "automation", "duplicate", "erase", "missing", "no card", "export", "settings", "goodbye",  "arpeggio", "sampling",
-        "engines"};
+        "engines",  "learn"};
     return kNames[int(page) % kNumOverlays];
 }
 

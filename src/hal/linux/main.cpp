@@ -251,6 +251,7 @@ int main(int argc, char** argv) {
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
     app->SetSettingsFile(settings);
+    app->SetWelcome(true);
     if (!log.empty()) app->SetUseLog(log, marks, "start of version " MONAD_VERSION ", commit " MONAD_COMMIT);
     if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.

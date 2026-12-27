@@ -28,6 +28,7 @@
 #include "ui/CopyView.h"
 #include "ui/EngineView.h"
 #include "ui/EraseView.h"
+#include "ui/LearnView.h"
 #include "ui/MixView.h"
 #include "ui/SamplingView.h"
 #include "ui/SeqView.h"
@@ -1922,11 +1923,9 @@ struct AppProbe {
     std::unique_ptr<App> app = std::make_unique<App>(mk3);
 
     void Send(InputEvent::Type type, int index, float value) {
-        app->Handle({type, uint8_t(index), value});
-        app->ServicePerform();
         const InputEvent event{type, uint8_t(index), value};
-        app->KeepHistory(&event);
-        app->KeepSounds(&event);
+        if (!app->HandleLearn(event)) app->Pretend(event);
+        app->ServicePerform();
         app->ServicePatternQueue();
         app->KeepHistory(nullptr);
         app->ServicePage();
@@ -2057,6 +2056,10 @@ struct AppProbe {
             app->ServiceMissing();
         }
         if (s.overlay == Overlay::Engines) app->OpenEngines(false);
+        if (s.overlay == Overlay::Learn) {
+            app->OpenLearn();
+            app->SelectLesson(s.variant * 5);  // at the ends of the list, and in the middle
+        }
         if (s.overlay == Overlay::Snapshot) {  // the page is only there with a snapshot
             app->LockKnobs();
             app->SetLockActive(true);
@@ -2135,6 +2138,7 @@ struct AppProbe {
     static void TestViewKeys();
     static void TestEnginePopup();
     static void TestListening();
+    static void TestLessons(int how);
     static void TestSettingsEncoder();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
@@ -2186,7 +2190,7 @@ struct AppProbe {
             int(a.sampler_.project.status), a.projectBusy_, a.preview_.wanted, a.sampler_.browser.tab,
             a.browserLists_[0].selected, a.SelectedEntry(), a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
-            m.settingsPage, a.SettingsNow() == DeviceSettings{}, a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
+            int(a.learn_.phase), a.learn_.lesson, a.learn_.keys, m.settingsPage, a.SettingsNow().Same({}), a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
             m.soundPage, m.fxPage, a.pick_.open, int(a.pick_.choice),
             int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, a.audition_.hear, int(a.favourites_.size())};
         // What LOCK has kept.
@@ -2835,7 +2839,7 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
         s.canMark = place.overlay == Overlay::None;  // twelve lines at most
         shift::Cell cells[kNumShiftButtons];
         const int count = shift::ButtonCells(s, cells);
-        CHECK(count <= (s.canMark ? 12 : 10), "two columns of five, or of six with the mark");
+        CHECK(count <= 12, "two columns of six");
         for (int i = 0; i < kNumShiftButtons; ++i) {
             const ShiftButton& row = ShiftButtonAt(i);
             const bool here = (row.button != Button::NavPush && row.button != Button::Settings) || row.works(s);
@@ -6886,6 +6890,301 @@ void AppProbe::TestListening() {
     RemoveAll(folder);
 }
 
+static unsigned lessonSeed = 20261227u;  // app_test "lessons in a mess" 7 is another mess
+
+// LEARN, played by somebody who does nothing but what blinks. how: 0 = just that, 1 = and presses all kinds of things in
+// between, 2 = lets SHOW ME do everything. All ten lessons, and then the song from before has to be there again.
+void AppProbe::TestLessons(int how) {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_learn_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "projects");
+    fs::create_directories(folder / "bundles");
+    fs::copy(fs::u8path(MONAD_DEMOS) / "Tidal Shelf", folder / "bundles" / "Tidal Shelf", fs::copy_options::recursive);
+    std::ofstream(folder / "projects" / "Mine.monad", std::ios::binary)
+        << "monad-project 2\ntempo bpm=93 swing=0\ntrack 1 engine=drum\nstep 1 1 1 note=36\nstep 1 1 7 note=38\n"
+           "track 3 engine=poly\nstep 3 1 1 note=48\nend\n";
+
+    AppProbe probe;
+    App& app = *probe.app;
+    App::Learning& learn = app.learn_;
+    App::Model& m = app.model_;
+    app.SetSampleFolder(folder.u8string());
+    app.SetProjectFolder((folder / "projects").u8string());
+    app.SetBundleFolder((folder / "bundles").u8string());
+    app.savedProject_ = WriteProject(app.CollectProject());  // as Start does
+    app.loader_.Start();
+    app.loader_.RequestProjectList();
+    float out[kAudioFrames * 2];
+    // The clocks of the lesson run faster than the music.
+    const auto tick = [&] {
+        App::AudioCallback(&app, out, kAudioFrames);
+        const auto faster = std::chrono::milliseconds(how == 2 ? 40 : 60);
+        for (auto* time : {&learn.doneAt, &learn.turnedAt, &learn.show.next, &learn.show.up}) *time -= faster;
+        app.Service();
+        if (app.projectBusy_ || app.sampler_.project.count == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    const auto page = [&] { return Overlay(m.overlay.load()); };
+    const auto until = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) tick();
+        CHECK(done(), "timed out: %s. Page %d, lesson %d, step %d", what, int(page()), learn.lesson + 1, learn.step + 1);
+    };
+    const auto tap = [&](Button b) {
+        probe.Send(InputEvent::Type::Button, int(b), 1.0f);
+        tick();
+        probe.Send(InputEvent::Type::Button, int(b), 0.0f);
+        tick();
+    };
+
+    // A song that is saved, and then changed.
+    until("the list", [&] { return app.sampler_.project.count == 2; });
+    std::snprintf(app.selectedProjectName_, sizeof app.selectedProjectName_, "Mine.monad");
+    app.LoadSelectedProject();
+    until("the song", [&] { return std::strcmp(app.projectName_, "Mine.monad") == 0 && !app.projectBusy_; });
+    app.SelectTrack(2);
+    probe.Turn(4, -0.2f);
+    tap(Button::ViewSeq);
+    until("the knob", [&] { return app.Unsaved(); });
+    const auto fileOf = [&](const char* name) {
+        std::ifstream in(folder / "projects" / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string before = WriteProject(app.CollectProject()), file = fileOf("Mine.monad");
+    const std::string last = fileOf(".last");
+
+    // SHIFT + SELECT opens the page. Only that: SELECT alone means something else.
+    probe.Press(Button::Shift);
+    tap(Button::Select);
+    probe.Press(Button::Shift, false);
+    CHECK(page() == Overlay::Learn && learn.phase == LearnState::Phase::Choose && !learn.kept);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(learn.lesson == 1);
+    tap(Button::OctaveUp);
+    CHECK(learn.lesson == 0 && m.octave == 2, "the arrows choose here");
+    CHECK(WriteProject(app.CollectProject()) == before, "the page alone changes nothing");
+
+    int button = -1, pad = -1, wave = 0;  // what the hands hold
+    std::mt19937 random(lessonSeed);
+    const auto below = [&](int n) { return int(random() % unsigned(n)); };
+    // What blinks, and nothing else. Returns what it was.
+    const auto follow = [&] {
+        PanelState panel = probe.Panel();
+        CHECK(panel.learning);
+        const LearnTarget t = panel.learnTarget;
+        using Kind = LearnTarget::Kind;
+        const App::LearnHint hint = app.HintNow(app.LearnNow());
+        CHECK(TextWidth(kFontTitle, hint.say) <= learn::kWordsWidth, "too wide: %s", hint.say);
+        for (bool lit : {true, false}) {
+            panel.learnBlink = lit;
+            const PanelLights lights = LightsFor(panel);
+            const Light want{Light::kWhite, lit ? Light::Bright : Light::Off};
+            const auto shows = [&](const Light& l) { return l.color == want.color && l.level == want.level; };
+            if (t.kind == Kind::Press || t.kind == Kind::Hold || t.kind == Kind::LetGo)
+                CHECK(shows(lights[t.button]), "button %d, lesson %d, step %d", int(t.button), learn.lesson + 1, learn.step + 1);
+            for (int i = 0; i < 16; ++i)
+                if ((t.pads >> i & 1) != 0) CHECK(shows(lights.pads[i]));
+        }
+        int first = 0;
+        while (first < 15 && (t.pads >> first & 1) == 0) ++first;
+        const bool pads = t.kind == Kind::Hit || t.kind == Kind::HoldPad || t.kind == Kind::LetGoPad;
+        CHECK(pads == (t.pads != 0), "a pad to hit, lesson %d, step %d", learn.lesson + 1, learn.step + 1);
+        switch (t.kind) {
+            case Kind::None: break;
+            case Kind::Press: tap(t.button); break;
+            case Kind::Hold:
+                probe.Press(t.button);
+                button = int(t.button);
+                break;
+            case Kind::LetGo:
+                probe.Press(t.button, false);
+                button = -1;
+                break;
+            case Kind::Hit:
+                probe.Hit(first);
+                tick();
+                probe.Release(first);
+                break;
+            case Kind::HoldPad:
+                probe.Hit(first);
+                pad = first;
+                break;
+            case Kind::LetGoPad:
+                probe.Release(first);
+                pad = -1;
+                break;
+            case Kind::Turn: probe.Turn(t.knob, 0.03f * float(t.way ? t.way : wave++ / 12 % 2 ? -1 : 1)); break;
+            case Kind::TurnNav: probe.Send(InputEvent::Type::NavTurn, 0, t.way < 0 ? -1.0f : 1.0f); break;
+            case Kind::PushNav: tap(Button::NavPush); break;
+        }
+        return t;
+    };
+    const auto wander = [&] {
+        for (int n = 1 + below(12); n > 0 && app.InLesson(); --n) {
+            const int b = below(kButtons), p = below(16);
+            switch (below(6)) {
+                case 0:
+                case 1:
+                case 2:
+                    if (Button(b) == Button::Select || page() == Overlay::Settings) break;  // its own test
+                    probe.Press(Button(b));
+                    tick();
+                    if (below(8) != 0 || button >= 0) probe.Press(Button(b), false);
+                    else button = b;
+                    break;
+                case 3:
+                    probe.Hit(p);
+                    tick();
+                    probe.Release(p);
+                    break;
+                case 4: probe.Turn(below(kNumEncoders), float(below(9) - 4) * 0.05f); break;
+                case 5: probe.Send(InputEvent::Type::NavTurn, 0, below(2) ? 1.0f : -1.0f); break;
+            }
+            tick();
+        }
+        if (page() == Overlay::Settings) tap(Button::Settings);
+    };
+
+    for (int lesson = 0; lesson < kNumLessons; ++lesson) {
+        CHECK(page() == Overlay::Learn && learn.lesson == lesson, "lesson %d, but it is %d", lesson + 1, learn.lesson + 1);
+        tap(lesson % 2 ? Button::NavPush : Button::Action1);
+        CHECK(app.InLesson() && learn.lesson == lesson && page() != Overlay::Learn);
+        const int steps = int(LessonAt(lesson).steps.size());
+        int seen = -1, actions = 0, ticks = 0, again = 0;
+        std::string trail;
+        while (app.InLesson()) {
+            if (learn.step != seen) {
+                if (how == 1 && learn.step == 0) CHECK(++again < 7, "START OVER, again and again");
+                else CHECK(learn.step > seen && learn.step < steps);
+                seen = learn.step;
+                actions = ticks = 0;
+                trail.clear();
+                if (how == 1 && learn.phase == LearnState::Phase::Do && again < 5) wander();
+                if (how == 2) {
+                    tap(Button::Select);
+                    CHECK(learn.keys);
+                    tap(Button::Action1);
+                    CHECK(!learn.keys);
+                }
+            } else if (how != 2 && learn.phase == LearnState::Phase::Do && ticks % 40 < 20) {
+                const LearnTarget t = follow();
+                ++actions;
+                trail += std::to_string(int(t.kind)) + ":" + std::to_string(int(t.button)) + "/" + std::to_string(t.pads) + " ";
+            }
+            tick();
+            const char* const says = learn.phase == LearnState::Phase::Do ? app.HintNow(app.LearnNow()).say : "";
+            if (++ticks >= 9000) {
+                const int t = m.track.load();
+                std::printf("  sound page %d, events %d, step held %d, assigning %d, perform %d, automation %d, rec %d, playing %d, "
+                            "pads %d, length %d, sampler %d, tab %d, filter %d, solo %d, lock %d, note %d, engine %d, fx page %d, "
+                            "A plays %d, comes %d, has %x, bpm %.0f, scenes %x, chain %d\n",
+                            m.soundPage.load(), int(m.eventsMode.load()), int(m.stepHeld.load()), int(app.macros_.assigning),
+                            int(app.PerformActive()), int(m.automation.load()), int(m.rec.load()), int(app.pattern_.playing),
+                            int(m.padMode.load()), int(app.pattern_.tracks[t].length), int(app.sampler_.browser.count),
+                            int(app.sampler_.browser.tab), int(app.sampler_.browser.filter), int(m.solo.load()),
+                            int(app.lockActive_), app.NewNote(t), int(m.engine[t].load()), m.fxPage.load(),
+                            int(app.bank_.activePat[0]), int(app.bank_.queuedPat[0]), unsigned(app.bank_.filledMask[0]),
+                            double(app.pattern_.bpm), unsigned(app.bank_.sceneFilledMask), int(app.bank_.songChain));
+                CHECK(false, "lesson %d stays at step %d: %s. Page %d, view %d, holds %d, did %s", lesson + 1, seen + 1, says,
+                      int(page()), m.view.load(), button, trail.substr(0, 40).c_str());
+            }
+            if (how == 0) CHECK(actions < 3000);
+        }
+        // Only what the last step needs, such as SHIFT.
+        if (how == 0) CHECK(button == LessonAt(lesson).steps.back().held && pad < 0, "lesson %d ends with %d", lesson + 1, button);
+        if (button >= 0) probe.Press(Button(button), false);
+        button = -1;
+        CHECK((m.lessonsDone.load() >> lesson & 1) != 0 && page() == Overlay::Learn && learn.kept);
+        CHECK(fileOf("Mine.monad") == file && fileOf(".last") == last, "lesson %d touched the files of the user", lesson + 1);
+        std::printf("  %d. %s, %d steps\n", lesson + 1, kLessonInfo[lesson].title, steps);
+    }
+    CHECK(m.lessonsDone == (1 << kNumLessons) - 1);
+    tap(Button::Action4);  // DONE
+    until("the song comes back", [&] { return learn.phase == LearnState::Phase::Off; });
+    CHECK(page() == Overlay::None && !learn.kept);
+    CHECK(WriteProject(app.CollectProject()) == before, "the song from before");
+    CHECK(std::strcmp(app.projectName_, "Mine.monad") == 0 && app.Unsaved() && m.track == 2 && m.view == int(View::Seq));
+    app.SaveProject(false);
+    until("saving", [&] { return !app.projectBusy_; });
+    CHECK(fileOf("Mine.monad") == before, "SAVE goes to its own file again");
+    app.loader_.Stop();
+    RemoveAll(folder);
+}
+
+// LEARN with all threads: it opens at the very first start, and a song that was never saved survives the lessons, also when
+// the power goes in the middle of one.
+static void TestLearnSessions() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_welcome_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder);
+    const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); };
+    int number = 0;
+    const auto session = [&](auto use, bool powerCut = false) {
+        ++number;
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetSampleFolder(folder.u8string());
+        app->SetProjectFolder(folder.u8string());
+        app->SetBundleFolder((folder / "bundles").u8string());
+        app->SetContinueLast(true);
+        app->SetSettingsFile((folder / "settings.txt").u8string());
+        app->SetWelcome(true);
+        AppProbe::KeepUnsavedFast(*app);
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "session %d, timed out: %s, page %d, muted %d", number, what, mk3.overlay.load(), mk3.muted.load());
+        };
+        use(mk3, waitFor);
+        const fs::path asItWas = folder.u8string() + "_cut";
+        if (powerCut) {
+            settle();  // the loader must not rename anything meanwhile
+            fs::copy(folder, asItWas, fs::copy_options::recursive);
+        }
+        app->Stop();
+        if (powerCut) {
+            RemoveAll(folder);
+            fs::rename(asItWas, folder);
+        }
+    };
+    const auto key = [](QueueMk3& mk3, int i) { mk3.Press(Button(int(Button::Action1) + i)); };
+    const auto shiftSelect = [](QueueMk3& mk3) {
+        mk3.Press(Button::Shift);
+        mk3.Press(Button::Select);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    };
+    const auto intoLesson = [&](QueueMk3& mk3, auto& waitFor) {
+        shiftSelect(mk3);
+        waitFor("the page", [&] { return mk3.overlay == int(Overlay::Learn); });
+        key(mk3, 0);
+        waitFor("the song of the lesson", [&] { return mk3.overlay == int(Overlay::None) && mk3.muted == 0; });
+    };
+
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the page, by itself", [&] { return mk3.overlay == int(Overlay::Learn); });
+        key(mk3, 3);
+        waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
+    });
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        settle();
+        CHECK(mk3.overlay == int(Overlay::None), "only once");
+        mk3.Tap(Button::Mute);
+        waitFor("muted", [&] { return mk3.muted == 1; });
+        intoLesson(mk3, waitFor);
+    }, true);
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the song after a power cut", [&] { return mk3.muted == 1; });
+        intoLesson(mk3, waitFor);
+    });
+    session([&](QueueMk3& mk3, auto& waitFor) {
+        waitFor("the song after the end", [&] { return mk3.muted == 1; });
+        intoLesson(mk3, waitFor);
+        shiftSelect(mk3);
+        waitFor("the end of the lesson", [&] { return mk3.overlay == int(Overlay::Learn) && mk3.muted == 0; });
+        key(mk3, 3);
+        waitFor("the song after the page", [&] { return mk3.overlay == int(Overlay::None) && mk3.muted == 1; });
+    });
+    RemoveAll(folder);
+}
+
 int main(int argc, char** argv) {
     std::set_terminate(WhatEnded);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -6897,9 +7196,12 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
+        {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
+        {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
+    if (argc > 2 && std::atoi(argv[2]) > 0) lessonSeed = unsigned(std::atoi(argv[2]));
     for (const auto& test : tests) {
         if (argc > 1 && std::find(argv + 1, argv + argc, std::string(test.first)) == argv + argc) continue;
         const auto start = std::chrono::steady_clock::now();

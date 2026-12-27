@@ -12,6 +12,7 @@
 #include "ui/EngineView.h"
 #include "ui/EraseView.h"
 #include "ui/FileView.h"
+#include "ui/LearnView.h"
 #include "ui/MacroView.h"
 #include "ui/MessageView.h"
 #include "ui/MissingView.h"
@@ -102,7 +103,7 @@ template <KnobFn Of>
 uint64_t KnobKey(const UiState& s, int slot) {
     const theme::Knob k = Of(s, slot);
     return Key().Add(k.name).Add(k.text).Add(k.value).Add(k.steps).Add(k.bipolar).Add(k.locked)
-        .Add(s.track).Add(s.touchedEncoder == slot);
+        .Add(s.track).Add(s.touchedEncoder == slot).Add(theme::Wanted(s, slot));
 }
 uint64_t KeysKey(const UiState& s, int screen) { return theme::KeysState(s, screen); }
 uint64_t FixedKey(const UiState&, int) { return Key(); }
@@ -127,6 +128,9 @@ Page MakePage(int screen, std::initializer_list<Widget> picture) {
     return page;
 }
 
+uint64_t LearnListKey(const UiState& s, int) {
+    return Key().Add(s.learn.lessons != nullptr).Add(s.learn.lesson).Add(s.learn.finished).Add(s.learn.songKept);
+}
 uint64_t EnginesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.engine).Add(sound::AvailableEngines(s));
 }
@@ -683,6 +687,10 @@ const Page& PageFor(const UiState& state, int screen) {
         }(),
         MakePage<engines::TitleOf, engines::KnobOf>(1, {{pad::kPads, pad::DrawPads, PadsKey, 0}}),
     };
+    static const Page learnPages[2] = {
+        MakePage<learn::TitleOf, NoKnob>(0, {{learn::kList, learn::DrawList, LearnListKey, 0}}),
+        MakePage<learn::TitleOf, NoKnob>(1, {{learn::kAbout, learn::DrawAbout, LearnListKey, 0}}),
+    };
     static const Page erasePages[2] = {
         MakePage<erase::TitleOf, erase::KnobOf>(0, {{erase::kPicture, erase::DrawSteps, EraseKey, 0}}),
         MakePage<erase::TitleOf, erase::KnobOf>(1, {{erase::kPicture, erase::DrawPads, EraseKey, 0}}),
@@ -751,6 +759,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Arpeggio: return arpPages[screen];
         case Overlay::Sampling: return samplingPages[screen];
         case Overlay::Engines: return enginePages[screen];
+        case Overlay::Learn: return learnPages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -785,6 +794,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Arpeggio: return arp::KnobOf;
         case Overlay::Sampling: return sampling::KnobOf;
         case Overlay::Engines: return engines::KnobOf;
+        case Overlay::Learn: return NoKnob;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }
@@ -803,19 +813,24 @@ void Ui::Invalidate() {
 }
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
+    const int card = learn::CardScreen(state);
     const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
                          state.fxPage != shownFxPage_ || state.perform != shownPerform_ ||
-                         state.shiftPage != shownShift_;
+                         state.shiftPage != shownShift_ || card != shownCard_;  // what was under it comes back
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
     shownFxPage_ = state.fxPage;
     shownPerform_ = state.perform;
     shownShift_ = state.shiftPage;
+    shownCard_ = card;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
         const Page& page = PageFor(state, screen);
         DirtyRects dirty;
+        Rect drawn[kMaxWidgets + 1];
+        int drawnCount = 0;
+        bool covered = newView;  // something under the card was drawn
 
         if (newView) {
             now.ResetClip();
@@ -828,8 +843,21 @@ bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
             keys_[screen][i] = key;
             now.SetClip(w.area);
             w.draw(now, state, w.index);
-            if (!newView && sentValid_) dirty.Add(ChangedArea(now, sent, w.area));
+            drawn[drawnCount++] = w.area;
+            covered = covered || !Intersect(w.area, learn::kCard).Empty();
         }
+        // The card of a lesson lies on top. What it covers is only compared after it is there again.
+        if (screen == card) {
+            const uint64_t key = learn::CardKey(state);
+            if (covered || key != cardKey_) {
+                cardKey_ = key;
+                now.SetClip(learn::kCard);
+                learn::DrawCard(now, state);
+                drawn[drawnCount++] = learn::kCard;
+            }
+        }
+        if (!newView && sentValid_)
+            for (int i = 0; i < drawnCount; ++i) dirty.Add(ChangedArea(now, sent, drawn[i]));
         if (!sentValid_)
             dirty.Add(kFullScreen);
         else if (newView)
