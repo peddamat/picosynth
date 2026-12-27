@@ -51,13 +51,13 @@ track 4 MSFA DX7 pattern 1, ALGO ALG 4, RATIO 1.00x, INDEX 50%, FEEDBACK FB 6, C
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0
   pattern 4 length 16 euclid 0 0
-track 5 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+track 5 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY FULL, FX SEND 0%
   level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
   pattern 1 length 16 euclid 0 0
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0
   pattern 4 length 16 euclid 0 0
-track 6 SOUNDFONT pattern 1, BANK 0%, PRESET 20%, DETUNE +0ct, STEREO 100%, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+track 6 SOUNDFONT pattern 1, BANK 0%, PRESET 20%, DETUNE +0ct, STEREO 100%, CUTOFF 16.0kHz, RESO 0%, DECAY FULL, FX SEND 0%
   level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
   pattern 1 length 16 euclid 0 0
   pattern 2 length 16 euclid 0 0

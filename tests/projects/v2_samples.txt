@@ -27,19 +27,19 @@ fx DLY>CLDS 0%
 fx FREEZE OFF
 fx SOURCE TRK 1
 fx RELEASE 224ms
-track 1 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+track 1 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY FULL, FX SEND 0%
   level 0.0dB pan C send b 0.000 pump 0.000 file 'breaks/amen.wav' mono 0 bytes 1058444 crc 8c1f02aa patch 0 00000000
   pattern 1 length 16 euclid 0 0
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0
   pattern 4 length 16 euclid 0 0
-track 2 SOUNDFONT pattern 1, BANK 0%, PRESET 0%, DETUNE +0ct, STEREO 100%, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+track 2 SOUNDFONT pattern 1, BANK 0%, PRESET 0%, DETUNE +0ct, STEREO 100%, CUTOFF 16.0kHz, RESO 0%, DECAY FULL, FX SEND 0%
   level 0.0dB pan C send b 0.000 pump 0.000 file 'keys/old/Grand Piano.sf2' mono 0 bytes 5000000000 crc 0000000a patch 0 00000000
   pattern 1 length 16 euclid 0 0
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0
   pattern 4 length 16 euclid 0 0
-track 3 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY HOLD, FX SEND 0%
+track 3 SAMPLER pattern 1, START 0%, END 100%, SLICES 1 SL, PITCH +0st, CUTOFF 16.0kHz, RESO 0%, DECAY FULL, FX SEND 0%
   level 0.0dB pan C send b 0.000 pump 0.000 file 'kick.wav' mono 1 patch 0 00000000
   pattern 1 length 16 euclid 0 0
   pattern 2 length 16 euclid 0 0
