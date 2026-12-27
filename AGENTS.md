@@ -93,6 +93,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `tools/make_manual.py` | Writes `docs/MANUAL.md` and its pictures from `tools/manual_lessons.py`, by playing every step on the real program (`tools/panel.py` drives it and draws the controller). Do not edit the manual by hand. After a change to a button or page, run it with `--check`: it names the step that no longer works |
+| `tools/make_reference.py` | Writes `docs/REFERENCE.md` and its pictures from `tools/reference_pages.py`, by opening every screen. Do not edit the reference by hand. After a change to a page, run it with `--check` |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
 | `tools/worktree.sh` | Makes and removes the worktree of a task |
