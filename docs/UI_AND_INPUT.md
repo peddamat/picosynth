@@ -30,7 +30,7 @@ Only `Shift`, `Erase`, `Duplicate`, `StripPerform`, `Mute`, `Solo`, `NavPush` an
 
 `App::Handle` is the only place that decides what a control means. `App::HandleEngines` (`EnginePopup.cpp`) looks first:
 over a view and the pad page, a push of the 4D encoder works when it is let go, and after 0.35 s it opens the page of the
-engines instead. While `MUTE` or `SOLO` is held, `App::HandleHold`
+engines instead. On `FILE`, `App::ServiceListening` (`ProjectAudition.cpp`) does the same for playing a project. While `MUTE` or `SOLO` is held, `App::HandleHold`
 comes first: pads 1 to 8 are the tracks, and knobs do nothing. While `DUPLICATE` is held, the group buttons copy and
 knobs do nothing, and while `ERASE` is held, only the knobs that clear a recording work (`CopyHold.cpp`). Otherwise a knob turn goes to the first of these that
 applies:

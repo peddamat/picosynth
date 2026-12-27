@@ -55,7 +55,7 @@ the way of the rest:
 
 | # | Goal | Today | Actions |
 |---|---|---|---|
-| 7 | Take back a mistake | `UNDO`, the last key in `SOUND`, `SEQ` and `SAMPLER`. Notes also: hold **SHIFT**, pad 1 | 1 (2 before L3) |
+| 7 | Take back a mistake | `UNDO`, the last key in `SOUND`, `SEQ` and `SAMPLER`. Notes also: hold **SHIFT**, pad 1. One recorded note: pad 3 | 1 (2 before L3) |
 | 8 | Shape a sound without fear | **LOCK**, turn, **LOCK**, `RESTORE` or `KEEP` | 3 and the knobs |
 | 9 | Change one step | **STEP**, hold the pad, turn | 3 |
 | 10 | Record a knob movement | **AUTO**, turn, **AUTO** | 3 |

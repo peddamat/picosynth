@@ -63,15 +63,16 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |
 | `F10` | `NOTE REPEAT`. `Shift`+`F10`: as an arpeggio |
 | `B` | Open or close the sound page. `Shift`+`B` in it: play the preview again |
-| `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project, without leaving the page |
+| `P` | Open or close the project list. Knob 1 or the 4D encoder chooses a project, and a push opens it. Holding the push plays it too, and while something plays, turning opens and plays the next one. `Shift`+`P` at any time: save the project, without leaving the page |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
-| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS` |
+| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS`, where a push of the 4D encoder takes a setting and turning changes it |
 | `Tab` | Show the areas sent to the screens |
 
-DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs. It says `FULL` for
+engines whose sounds end by themselves, such as samples and drums.
 The step page (`I`, on the controller `EVENTS`) has everything about one step: its note, velocity, length and chance, in
 which passes of the pattern it plays, its repeats, a trick, and the knobs that are different on it. A trick changes the note
 every time (`OCTAVE`, `ANY NOTE` of the scale, `LOUDNESS`) or moves on differently after it (`SKIP NEXT`, `TO START`,
@@ -80,7 +81,8 @@ Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX 
 again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
 knobs with the other hand. A short hit adds or removes the step.
 On the controller and the web page, `SHIFT` + a pad does what is printed on the pad. The `Ctrl` keys above are the same
-functions. Lit pads do something now. Hold `SHIFT` for half a second on the controller or the web page, and the screens
+functions. They are about what the screens show: the pattern, or the step or scene on its page. Bright pads do something
+now, dim ones have nothing to do at the moment. Hold `SHIFT` for half a second on the controller or the web page, and the screens
 list what it does with the buttons and pads. What does nothing now is dim. The page goes when `SHIFT` is let go, or as
 soon as you use one of the functions.
 The factory sounds of `SAMPLER` and `SF2` have files, which are in `presets/samples`. Start the simulator from the main folder of

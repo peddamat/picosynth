@@ -431,8 +431,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 ## Printed words (Milestone 11d, 24 December 2026)
 
 - **`SHIFT` + a button or pad does what is printed on it, or nothing.** So `SHIFT` + `VARIATION` (printed: Navigate) no
-  longer undoes, and `SHIFT` + `ERASE` (Replace) no longer clears the pattern. Pads 1 and 9 do that. It works on every
-  page and in every pad mode. `PERFORM`, `ERASE` and `DUPLICATE` come first if they are held too.
+  longer undoes, and `SHIFT` + `ERASE` (Replace) no longer clears the pattern. Pads 1 and 9 do that. It works in every
+  pad mode, and is about what the page shows (see "`SHIFT` + pad on every page"). `PERFORM`, `ERASE` and `DUPLICATE` come first if they are held too.
 - **One table has the words and functions of the pads** (`src/ui/ShiftPads.cpp`). `App` and the lights use it, and
   `web_test` compares it with the words on the web page. A pad is lit if it would change something now. To find that out,
   the edit is tried on a copy, so light and function cannot disagree.
@@ -450,8 +450,7 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   melody. Steps that are off keep their note. On a drum track it changes the drums, because their notes are the drums.
 - **`Nudge` moves whole steps**, with their locks and lengths. The first and last step join. A Euclidean pattern keeps
   its knobs, because `ROTATE` moves along.
-- **`Copy` takes a pattern to any track or slot.** On the Step page it takes the step, like the key there. `Clear` is about
-  the pattern there too, because the key `CLEAR` already does the step.
+- **`Copy` takes a pattern to any track or slot.** On the Step page it takes the step, like the key there.
 
 ## Song page (Milestone 11e, 24 December 2026)
 
@@ -983,3 +982,60 @@ Every new step was a kick, or `C3`. The owner approved that it takes the note th
   pad page, which shows the name while it turns.
 - **The controllers report when the encoder is let go**: the MK3, the web page and `Enter` in the simulator.
 - **Open until somebody tries it on the MK3:** whether 0.35 s is right, and whether the encoder turns well while pushed.
+
+## Listening to projects (26 December 2026)
+
+Asked for by the owner, so that a hand on the 4D encoder is enough to go through the songs.
+
+- **A push that is held for 0.35 s opens the highlighted project and plays it from the top**, once its samples are there.
+  The time is the one of the engine popup. A short push opens it as before and does not start anything.
+- **While something plays, turning to another project opens and plays that one**, after 0.4 s of rest. Turning past ten
+  projects does not read ten projects.
+- **Turning never drops work that is not saved.** The open song then plays on, and the title says `Yours is not saved, so
+  it plays on.` A held push asks first, as opening always did.
+- **What was opened by listening stays open** when the page is closed. Going back to the song from before would need a
+  second song in RAM, and the sound page, where leaving without `USE IT` goes back, only has to keep one sound.
+- **The page for missing files does not come up by itself while listening.** It would end the tour. The number of missing
+  files is shown as before.
+- The code is in `src/app/ProjectAudition.cpp`.
+
+## Settings with the 4D encoder (26 December 2026)
+
+- **A push takes the first setting of the page, turning changes it, and the next push goes to the next setting.** After the
+  last one, turning chooses pages again. The chosen setting is highlighted and the title says what to do.
+- **One click is 5, or 1 with `SHIFT`**, and one entry in a list. The knobs work as before.
+
+## The sample on the `SOUND` view, and `FULL` (26 December 2026)
+
+- **With `SAMPLER` on the track, the left picture of `SOUND` is the sample with its slices**, not the output of the
+  groovebox. `START`, `END` and `SLICES` are right below it, and one sees what they do.
+- **`START` and `END` are about all slices.** They mark a range, and `SLICES` divides it evenly. The titles say so while
+  one of the knobs is touched, and the slice of a pad that is held is brighter. Moving the ends of one slice is not
+  possible. Projects would have to store positions for that.
+- **`DECAY` fully up says `FULL` where nothing can be held.** At `HOLD`, only the envelope of the track holds. A sample, a
+  drum, many DX7 voices and many instruments of a SoundFont end by themselves, which looked like a fault. `EndsByItself` in
+  `Params.cpp` decides it for each engine. In `PLAITS`, 8 of the 42 factory sounds are struck or plucked and end too, but
+  still say `HOLD`, because the others hold.
+
+## `SHIFT` + pad on every page (27 December 2026)
+
+- **The pads are about what the screens show**: the step on the Step page, the scene on the Song page (copy and clear),
+  the pattern elsewhere. The Shift page says which of them. Before, `Clear` on the Step page emptied the whole pattern.
+- **They are off where no music is shown**: sounds, projects, versions, export, settings and sampling. An edit would not be
+  seen there. Letters stay letters on the Name page.
+- **While `SHIFT` is held, a bright pad does something now, and a dim one has nothing to do here now**, such as `Paste`
+  before a copy. A dark one has no function on this page.
+- **Pads 3 and 4 (Step Undo, Step Redo) take back one recorded note at a time.** Pad 1 takes back the whole recording. Any
+  other change to the pattern ends the list of notes, because its places would no longer fit.
+- **On the Step page, a step that is nudged changes places with the one beside it**, and the page goes along. Not while its
+  pad is held, because that pad is its place.
+- **Pads 5 and 6 (Quantize) stay dark.** Every recorded note is on a step already. They need recording between the steps.
+
+## The log and the marks (27 December 2026)
+
+- **For matching a remark of the owner with what was on the screens.** `docs/USE_LOG.md` says how to use and read them.
+- **`SHIFT` + `SETTINGS` marks a moment.** The button has no printed word for `SHIFT`, it is far from everything that is
+  played, and both hands are free enough for it. It changes nothing else, not even a question that waits for an answer.
+- **The log is in RAM, the marks are on the card.** A log on the card would wear it, and a mark that is gone after switching
+  off would be of no use the next morning.
+- **A mark has the pictures as pixels**, not the state. A state would need the same version of the program to show it.
