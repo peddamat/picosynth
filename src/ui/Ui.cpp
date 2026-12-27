@@ -128,8 +128,10 @@ Page MakePage(int screen, std::initializer_list<Widget> picture) {
 uint64_t EnginesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.engine).Add(sound::AvailableEngines(s));
 }
+uint64_t WaveKey(const UiState& s, int);
 uint64_t ScopeKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
+    if (s.engine == EngineId::Sampler) return WaveKey(s, sampler::kInSound);
+    return Key().Add(s.engine).Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
 }
 uint64_t FilterKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kCutoff]).Add(s.params[kReso])
@@ -283,7 +285,7 @@ uint64_t WaveKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     Key k;
     k.Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[0]).Add(s.params[1]).Add(s.params[2])
-        .Add(p.frames).Add(p.overview).Add(p.font.count);
+        .Add(s.engine == EngineId::Sampler ? sampler::HeldSlices(s) : uint16_t(0)).Add(p.frames).Add(p.overview).Add(p.font.count);
     if (p.font.count > 0) {
         const sampler::PresetRows rows = sampler::VisiblePresets(s);
         for (int i = rows.first; i < rows.end; ++i)

@@ -3428,6 +3428,7 @@ void App::ReadUi(UiState& s) {
     s.track = model_.track.load(relaxed);
     s.engine = EngineId(model_.engine[s.track].load(relaxed));
     s.touchedEncoder = model_.touched.load(relaxed);
+    s.padsHeld = model_.padsHeld.load(relaxed);
     const uint8_t muted = model_.muted.load(relaxed);
     const uint8_t solo = model_.solo.load(relaxed);
     s.muted = muted >> s.track & 1;

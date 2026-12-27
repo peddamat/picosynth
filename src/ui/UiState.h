@@ -110,6 +110,7 @@ struct UiState {
     bool pickHeld = false;
     EngineId pickChoice = EngineId::DaisyVa, pickBefore = EngineId::DaisyVa;
     int touchedEncoder = -1;
+    uint16_t padsHeld = 0;  // bit per pad that plays a note
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
     uint8_t mutedTracks = 0;
