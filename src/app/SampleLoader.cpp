@@ -363,9 +363,11 @@ void SampleLoader::LoadProject(const Request& request, bool atStart) {
     else
         result.error = ReadProject(text, *project);
     if (result.error == LoadError::None) result.project = project.get();
+    // Before it is delivered, because from then on a lesson can begin or end.
+    const bool aside = aside_.load(std::memory_order_relaxed);
     if (Deliver(projectsDone_, result) && result.project) project.release();
     if (result.error != LoadError::None) return;
-    if (aside_.load(std::memory_order_relaxed)) return;
+    if (aside) return;
     if (!atStart) RemoveRecovery();  // the user gave those changes up
     RememberProject(result.name);  // last, because the card may be slow
 }

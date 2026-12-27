@@ -6948,6 +6948,9 @@ void AppProbe::TestLessons(int how) {
         std::ifstream in(folder / "projects" / name, std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(in), {});
     };
+    // The loader notes the last song after it has handed it over.
+    for (int i = 0; i < 4000 && fileOf(".last") != "Mine.monad"; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(fileOf(".last") == "Mine.monad");
     const std::string before = WriteProject(app.CollectProject()), file = fileOf("Mine.monad");
     const std::string last = fileOf(".last");
 
