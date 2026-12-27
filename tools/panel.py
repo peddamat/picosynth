@@ -204,7 +204,8 @@ class Program:
             [program, "--web", "--no-audio", "--port", str(port), *(["--new"] if fresh else []),
              "--samples", samples or at("samples"), "--projects", at("projects"), "--bundles", bundles or at("bundles"),
              "--sounds", at("sounds"), "--patterns", at("patterns"), "--export", at("export"),
-             "--settings", at("picosynth.conf"), "--demos", at("none")],
+             "--settings", at("picosynth.conf"), "--demos", at("none"),
+             "--log", at("use.log"), "--marks", at("marks")],
             stdout=self.log, stderr=self.log, stdin=subprocess.DEVNULL)
         for _ in range(100):
             try:

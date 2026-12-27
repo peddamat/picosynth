@@ -20,6 +20,7 @@
 #include "app/SampleLoader.h"
 #include "app/StemRender.h"
 #include "app/Sounds.h"
+#include "app/UseLog.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
@@ -72,6 +73,8 @@ public:
     // Before Start only: reads the settings of the device from a file, and keeps them there. False if there is none that
     // can be read, and then they are the defaults.
     bool SetSettingsFile(const std::string& utf8);
+    // Writes down what is done and shown, and lets SHIFT + SETTINGS mark a moment. See UseLog.h. version: its first line.
+    void SetUseLog(const std::string& file, const std::string& marks, const std::string& version);
 
     // Main thread: what the settings ask of the sound card and the controller, and how these are.
     int WantedPeriods() const { return model_.periods.load(std::memory_order_relaxed); }
@@ -148,6 +151,7 @@ private:
         std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> notice{0};  // Notice
         std::atomic<uint8_t> noticeScene{0};
+        std::atomic<int> noticeMark{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -654,6 +658,11 @@ private:
     RecoveryState recovery_;
     Goodbye goodbye_ = Goodbye::Saved;  // since Stop
     bool keepSettings_ = false;
+    UseLog useLog_;
+    int marks_ = 0;  // the number of the last one
+    std::unique_ptr<std::string> mark_;  // waits for the loader
+    void MarkMoment();
+    void ServiceUseLog();
     DeviceSettings settingsKept_, settingsSeen_;  // in the file, and at the last look
     std::chrono::steady_clock::time_point settingsChanged_{};
     float settingsTurn_ = 0.0f;  // movement of a knob that has not made a full step yet

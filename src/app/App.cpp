@@ -1102,6 +1102,10 @@ void App::Stop() {
     if (inputOpen_) audioInput_->Stop();
     inputOpen_ = false;
     loader_.Stop();
+    if (const auto lines = useLog_.TakeLines()) loader_.WriteLog(*lines);
+    if (!mark_) mark_ = useLog_.TakeMark();
+    if (mark_) loader_.WriteMark(UseLog::NumberOf(*mark_), *mark_);
+    mark_.reset();
     // Not while the last project was still being read: what is here then is only the greeting.
     if (ran && !opening_) {
         // Without a card, or with a project that is not to be continued, unsaved work has nowhere to go.
@@ -2224,6 +2228,7 @@ void App::InputLoop() {
     InputEvent event;
     while (running_) {
         if (mk3_.ReadInput(event, strumCount_ > 0 || audition_.slices > 0 ? 1 : 20)) {
+            useLog_.Input(event);
             Handle(event);
             KeepHistory(&event);
             KeepSounds(&event);
@@ -2250,6 +2255,7 @@ void App::InputLoop() {
         ServiceRecovery();
         ServiceSettings();
         ServiceNotice();
+        ServiceUseLog();
     }
 }
 
@@ -2599,6 +2605,26 @@ void App::ShowNotice(Notice notice, std::chrono::milliseconds time) {
     noticeEnds_ = Clock::now() + time;
 }
 
+void App::SetUseLog(const std::string& file, const std::string& marks, const std::string& version) {
+    loader_.SetLog(file, marks);
+    useLog_.Enable(version);
+}
+
+void App::MarkMoment() {
+    marks_ = std::max(marks_, loader_.LastMark()) + 1;
+    useLog_.WantMark(marks_);
+    model_.noticeMark.store(marks_, std::memory_order_relaxed);
+    ShowNotice(Notice::Marked, std::chrono::seconds(3));
+}
+
+void App::ServiceUseLog() {
+    if (!useLog_.On()) return;
+    if (!loader_.LogBusy())
+        if (auto lines = useLog_.TakeLines()) loader_.RequestLog(std::move(*lines));
+    if (!mark_) mark_ = useLog_.TakeMark();
+    if (mark_ && loader_.RequestMark(UseLog::NumberOf(*mark_), *mark_)) mark_.reset();
+}
+
 void App::ServiceNotice() {
     if (Notice(model_.notice.load(std::memory_order_relaxed)) != Notice::None && Clock::now() >= noticeEnds_)
         model_.notice.store(uint8_t(Notice::None), std::memory_order_relaxed);
@@ -2789,6 +2815,11 @@ void App::Handle(const InputEvent& e) {
     }
     if (Overlay(model_.overlay.load(relaxed)) == Overlay::Goodbye) return;
     const int track = model_.track.load(relaxed);
+    if (e.type == InputEvent::Type::Button && e.index == uint8_t(Button::Settings) && shiftHeld_ && useLog_.On()) {
+        WatchShift(e);  // which only puts its page away. Nothing else changes, not even what was asked
+        if (e.value >= 0.5f) MarkMoment();
+        return;
+    }
     WatchKnobTap(e);  // first, it looks at what was asked
     // SHIFT + the pad for clearing asks about a scene, so it is also the answer.
     const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
@@ -3542,6 +3573,8 @@ void App::ReadUi(UiState& s) {
     s.asked = Action(model_.asked.load(relaxed));
     s.notice = Notice(model_.notice.load(relaxed));
     s.noticeScene = model_.noticeScene.load(relaxed);
+    s.noticeMark = model_.noticeMark.load(relaxed);
+    s.canMark = useLog_.On();
     s.macros = uiMacros_.Read();
     if (s.lockActive) FillSnapshot(s);
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
@@ -3766,6 +3799,7 @@ void App::UiLoop() {
 
         UiState s;
         ReadUi(s);
+        useLog_.Frame(s);
         // Without a controller every transfer would fail, and every frame would be drawn in full.
         if (connection != 0) ui_.Render(s, mk3_);
         mk3_.ShowPanel(PanelFor(s));

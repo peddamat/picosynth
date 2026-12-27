@@ -2831,13 +2831,14 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
         probe.app->sampler_.fileCount = 1;
         probe.app->uiSampler_.Back() = probe.app->sampler_;
         probe.app->uiSampler_.Publish();
-        const UiState s = state(probe);
+        UiState s = state(probe);
+        s.canMark = place.overlay == Overlay::None;  // twelve lines at most
         shift::Cell cells[kNumShiftButtons];
         const int count = shift::ButtonCells(s, cells);
-        CHECK(count <= 10, "two columns of five");
+        CHECK(count <= (s.canMark ? 12 : 10), "two columns of five, or of six with the mark");
         for (int i = 0; i < kNumShiftButtons; ++i) {
             const ShiftButton& row = ShiftButtonAt(i);
-            const bool here = row.button != Button::NavPush || row.works(s);
+            const bool here = (row.button != Button::NavPush && row.button != Button::Settings) || row.works(s);
             bool on = false;
             for (int c = 0; c < count; ++c)
                 on |= !std::strcmp(cells[c].key, row.key) && !std::strcmp(cells[c].name, row.name) &&
@@ -5218,6 +5219,69 @@ static void TestSettings() {
     RemoveAll(folder);
 }
 
+// The log of what is done, and SHIFT + SETTINGS, which keeps a picture of the screens and changes nothing else.
+static void TestUseLog() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_log_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "marks");
+    std::ofstream(folder / "marks" / "mark_007.mark") << "an older one";
+    const auto read = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto mark = [&](QueueMk3& mk3) {
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 1.0f);
+        mk3.Press(Button::Settings);
+        mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
+    };
+    for (const bool card : {true, false}) {
+        QueueMk3 mk3;
+        auto app = std::make_unique<App>(mk3);
+        app->SetProjectFolder((folder / "projects").u8string());
+        if (!card) app->SetCardCheck([](const std::string&) { return false; });
+        app->SetUseLog((folder / "use.log").u8string(), (folder / "marks").u8string(), "start of the test");
+        app->Start();
+        const auto waitFor = [&](const char* what, auto done) {
+            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CHECK(done(), "timed out: %s", what);
+        };
+        if (!card) {
+            waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
+            mk3.Press(Button::Play);
+        }
+        waitFor("the first page", [&] { return mk3.overlay == int(Overlay::None); });
+        mk3.Press(Button::ViewSeq);
+        mk3.Press(Button(int(Button::Track1) + 2));
+        waitFor("the track", [&] { return mk3.track == 2; });
+        mk3.Turn(1, -0.25f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));  // a hand is not faster than a few frames
+        mk3.Press(Button::File);
+        waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
+        const fs::path file = card ? folder / "marks" / "mark_008.mark" : folder / "mark_001.mark";
+        // The number goes on from the last one, which the loader has to look up first. Without a card there is none.
+        waitFor("the marks", [&] { return Exists(folder / "use.log"); });
+        mark(mk3);
+        waitFor("the mark", [&] { return Exists(file); });
+        CHECK(mk3.overlay == int(Overlay::File), "nothing else has changed");
+        const std::string text = read(file);
+        CHECK(text.rfind(card ? "picosynth mark 8\n" : "picosynth mark 1\n", 0) == 0);
+        const size_t picture = text.find("picture 480 272\n");
+        CHECK(picture != std::string::npos);
+        for (const char* line : {" group C\n", " knob 2 VELOCITY ", " = SEQ/file, track 3 ", " MARK "})
+            CHECK(text.substr(0, picture).find(line) != std::string::npos, "%s is not in\n%s", line, text.substr(0, picture).c_str());
+        size_t pixels = 0;
+        for (size_t i = picture + 16; i + 2 < text.size(); i += 3) pixels += size_t(uint8_t(text[i])) + 1;
+        CHECK(pixels == 2 * 480 * 272 && (text.size() - picture - 16) % 3 == 0 && text.size() < 200000, "%d bytes", int(text.size()));
+        mk3.Press(Button::Settings);  // without SHIFT it is the page
+        waitFor("SETTINGS", [&] { return mk3.overlay == int(Overlay::Settings); });
+        app->Stop();
+        const std::string log = read(folder / "use.log");
+        CHECK(log.find("start of the test") != std::string::npos && log.rfind("SETTINGS") != std::string::npos, "%s", log.c_str());
+    }
+    CHECK(read(folder / "marks" / "mark_007.mark") == "an older one");
+    RemoveAll(folder);
+}
+
 // SETTINGS with the 4D encoder alone: a push chooses a setting, turning changes it, and a push goes on.
 void AppProbe::TestSettingsEncoder() {
     AppProbe probe;
@@ -6832,7 +6896,7 @@ int main(int argc, char** argv) {
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
-        {"settings encoder", AppProbe::TestSettingsEncoder},
+        {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};

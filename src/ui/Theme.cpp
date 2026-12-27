@@ -92,7 +92,9 @@ bool AboutProjects(Overlay page) {
            page == Overlay::Missing;
 }
 
-bool ShowsNotice(const UiState& s) { return s.notice != Notice::None && !AboutProjects(s.overlay); }
+bool ShowsNotice(const UiState& s) {
+    return s.notice == Notice::Marked || (s.notice != Notice::None && !AboutProjects(s.overlay));
+}
 
 int AnchorX(int column, int width) {
     const int space = kInnerW - width;

@@ -70,9 +70,11 @@ using KnobFn = theme::Knob (*)(const UiState&, int slot);
 
 theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
     if (screen != 0 || !theme::ShowsNotice(s)) return t;
-    t.color = s.notice == Notice::Saved ? theme::kPlay : theme::kNotice;
+    t.color = s.notice == Notice::Saved || s.notice == Notice::Marked ? theme::kPlay : theme::kNotice;
     if (s.notice == Notice::Saving) {
         std::snprintf(t.detail, sizeof t.detail, "Saving");
+    } else if (s.notice == Notice::Marked) {
+        std::snprintf(t.detail, sizeof t.detail, "This is mark %d", s.noticeMark);
     } else if (s.notice == Notice::Saved) {
         const char* const name = sampler::StateOf(s).project.name;
         const char* const end = std::strrchr(name, '.');
