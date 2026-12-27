@@ -20,6 +20,9 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
   5 s, then for a computer for 10 s, and so on. A computer gets a network device, a 48 kHz stereo sound card, MIDI and ADB,
   all named `picosynth`, and finds the groovebox at `http://picosynth.local` or `http://172.32.0.93`. On 25 December 2026
   Windows showed all four and the page answered at the address. The name did not resolve, the MK3 side is not yet tried. `--usb-mode host` and `--usb-mode peripheral` build an image for one side only.
+- Until 27 December 2026 the search left one `udhcpd` behind every 17 s. After 86 minutes without an MK3 or a computer
+  there were 303, and later the kernel ended the groovebox for lack of memory. `pidof udhcpd | wc -w` must say 0 or 1. On a
+  board with an older image, restart it, or replace `/etc/init.d/S50usbdevice` with the one in `image/overlay`.
 - To hear the sound card on Windows, open `mmsys.cpl` → **Recording** → **picosynth** → **Properties** → **Listen** → check
   **Listen to this device**. (`S98hosttest` supports unattended Part 2 host-mode logging to `/userdata/host_test.txt` when
   armed with `/userdata/run_host_test`.)

@@ -7,7 +7,6 @@
 
 CONFIGFS="${PICOSYNTH_CONFIGFS:-/sys/kernel/config}"
 SYS="${PICOSYNTH_SYS:-/sys}"
-RUN="${PICOSYNTH_RUN:-/var/run}"
 FFS="${PICOSYNTH_FFS:-/dev/usb-ffs}"
 DR_MODE="${PICOSYNTH_DR_MODE:-/proc/device-tree/usbdrd/usb@ffb00000/dr_mode}"
 CPUINFO="${PICOSYNTH_CPUINFO:-/proc/cpuinfo}"
@@ -112,12 +111,19 @@ bind() {
     return 1
 }
 
+# By name: the image's BusyBox writes no pid files (FEATURE_PIDFILE is off), and nothing else here uses udhcpd. usb-port
+# calls start and stop every 17 s until it finds something, so one that is left each time fills the memory.
+stop_dhcp() {
+    pids="$(pidof udhcpd)" && kill $pids 2>/dev/null
+}
+
 network() {
     for _ in 1 2 3 4 5; do
         ifconfig usb0 "$ADDRESS" netmask 255.255.255.0 up 2>/dev/null && break
         sleep 1
     done
     # An image from before this script has no udhcpd. The computer then needs a fixed address, as before.
+    stop_dhcp  # one that is left would be for a usb0 that is gone
     udhcpd -S "$DHCP_CONF" 2>/dev/null
 }
 
@@ -132,7 +138,7 @@ start)
     network
     ;;
 stop)
-    [ -r "$RUN/udhcpd.pid" ] && kill "$(cat "$RUN/udhcpd.pid")" 2>/dev/null
+    stop_dhcp
     [ -z "$(cat "$G/UDC" 2>/dev/null)" ] || put none "$G/UDC"
     ;;
 restart)
