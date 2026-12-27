@@ -6,19 +6,25 @@
 About 3 minutes for the program. The file goes to the board gzipped and as base64, in parts whose checksums are checked.
 The link can stall in the middle. Then it connects again and goes on with the parts that are missing, also when it is
 started again later. The file at the target is only written when all of them are there.
+
+The parts wait next to the target and not in /tmp, which is memory: a board that is short of it ends the groovebox. With
+too little memory left it does not even begin.
 """
 import argparse
 import base64
 import gzip
 import hashlib
+import posixpath
 import re
 import shlex
 import socket
 import time
 
 PART = 24000  # bytes of gzip data, about 32 KB as text and 3 seconds
-FOLDER = "/tmp/xfer"  # in the memory of the board
-STALLS = 6  # in a row, without one part that arrives
+FOLDER = ".serial_send"
+STALLS_IN_A_ROW, STALLS = 5, 12
+MEMORY_KB = 6000  # that must be available. 10 MB are with the groovebox running (docs/ROADMAP.md)
+AT_ONCE = 8  # checksums in one command
 
 
 class Stalled(Exception):
@@ -97,12 +103,21 @@ def send_part(console, part, path):
         raise Stalled("a part arrived with faults")
 
 
-def missing(console, parts):
+def check_memory(console):
+    found = re.search(r"MemAvailable:\s+(\d+) kB", console.run("grep MemAvailable /proc/meminfo"))
+    if found and int(found.group(1)) < MEMORY_KB:
+        raise SystemExit(f"only {found.group(1)} KB of memory are available on the board, so nothing was sent. Restart it first")
+
+
+def missing(console, parts, folder):
     """The numbers of the parts that the board does not have yet."""
-    console.run(f"mkdir -p {FOLDER}")
-    there = dict(re.findall(rf"([0-9a-f]{{64}})\s+{FOLDER}/(\d{{4}})\b", console.run(f"sha256sum {FOLDER}/* 2>/dev/null")))
-    there = {name: check for check, name in there.items()}
-    return [n for n, part in enumerate(parts) if there.get(f"{n:04d}") != hashlib.sha256(part).hexdigest()]
+    console.run(f"mkdir -p {folder}")
+    there = {}
+    for first in range(0, len(parts), AT_ONCE):
+        names = " ".join(f"{folder}/{n:04d}" for n in range(first, min(first + AT_ONCE, len(parts))))
+        for check, name in re.findall(r"([0-9a-f]{64})\s+\S*/(\d{4})\b", console.run(f"sha256sum {names} 2>/dev/null")):
+            there[int(name)] = check
+    return [n for n, part in enumerate(parts) if there.get(n) != hashlib.sha256(part).hexdigest()]
 
 
 def main():
@@ -117,34 +132,34 @@ def main():
         data = f.read()
     packed = gzip.compress(data, 9, mtime=0)  # the same parts each time
     parts = [packed[i:i + PART] for i in range(0, len(packed), PART)]
-    names = " ".join(f"{FOLDER}/{n:04d}" for n in range(len(parts)))
     target = shlex.quote(args.target)
-
-    stalls, started = 0, time.time()
+    folder = shlex.quote(posixpath.join(posixpath.dirname(args.target), FOLDER))
+    stalls, in_a_row, started = 0, 0, time.time()
     while True:
         console = None
         try:
             console = Console(args.host, args.port)
             console.login()
-            wanted = missing(console, parts)
+            check_memory(console)
+            wanted = missing(console, parts, folder)
             print(f"{len(parts) - len(wanted)} of {len(parts)} parts are there", flush=True)
             for n in wanted:
-                send_part(console, parts[n], f"{FOLDER}/{n:04d}")
-                stalls = 0
+                send_part(console, parts[n], f"{folder}/{n:04d}")
+                in_a_row = 0
                 print(f"\r{n + 1}/{len(parts)}, {time.time() - started:.0f} s ", end="", flush=True)
-            # A line of a console holds no more than about 4000 letters.
-            assert len(names) < 3500, "too many parts for one line"
-            answer = console.run(f"cat {names} | gzip -d > {target} && sha256sum {target}", 120)
+            # By name, because parts of an older and longer file may be there too. A line there holds about 4000 letters.
+            names = " ".join(f"{n:04d}" for n in range(len(parts)))
+            answer = console.run(f"(cd {folder} && cat {names}) | gzip -d > {target} && sha256sum {target}", 120)
             if hashlib.sha256(data).hexdigest() not in answer:
                 raise SystemExit("\nthe checksum on the board differs")
-            console.run(f"rm -rf {FOLDER}")
+            console.run(f"rm -rf {folder}")
             print(f"\n{args.target} arrived intact")
             return
         except (Stalled, OSError) as why:
-            stalls += 1
+            stalls, in_a_row = stalls + 1, in_a_row + 1
             print(f"\nafter {time.time() - started:.0f} s: {why}", flush=True)
-            if stalls == STALLS:
-                raise SystemExit(f"{STALLS} stalls in a row. Start it again later: what has arrived stays until the board restarts")
+            if stalls == STALLS or in_a_row == STALLS_IN_A_ROW:
+                raise SystemExit("too many stalls. What has arrived stays there, so it goes on when started again")
         finally:
             if console:
                 console.close()
