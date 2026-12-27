@@ -147,6 +147,11 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Sam is an experienced electronics and embedded engineer. Be precise and skip basics.
 - He approves plans before big work. For anything larger than one roadmap task, open a draft PR
   with the plan in its description and wait for his answer before writing the code.
+- The reference guide is updated in the same PR as the change it describes. After any change to a screen, button, knob,
+  pad or light: edit `tools/reference_pages.py` (a new page gets a new `Screen`), run `tools/make_reference.py` after
+  `tools/check.sh quick`, look at the changed pictures, and commit `docs/REFERENCE.md` with `docs/reference`. The script
+  checks only the page shown and the names of the four keys, so read the descriptions of knobs and pads yourself. Run
+  `tools/make_manual.py --check` too.
 - Every task that changes files: its own worktree, a PR, then remove the worktree. Never push to `main`.
   1. `tools/worktree.sh new BRANCH` prints the folder. Work there, not in the main checkout.
   2. Test, commit, push, `gh pr create`.
