@@ -1581,7 +1581,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.throwHeld.store(0, relaxed);
     SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
 
-    pattern_.playing = false;
+    pattern_.playing = listen_.plays = false;
     pattern_.bpm = p.bpm;
     pattern_.swing = p.swing;
     pattern_.repeat = {};
@@ -1694,6 +1694,7 @@ void App::SelectProject(int direction) {
     selectedProject_ = std::min(list.count - 1, std::max(0, selectedProject_ + direction));
     std::memcpy(selectedProjectName_, list.files[selectedProject_].name, sizeof selectedProjectName_);
     if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+    ListenSoon();
     PublishSampler();
 }
 
@@ -1724,14 +1725,25 @@ void App::MakeBundle() {
 
 void App::LoadSelectedProject() {
     if (projectBusy_ || selectedProjectName_[0] == 0) return;
-    if (Unsaved() && !Confirmed(Action::OpenProject)) return;
+    listen_.wanted = false;
+    const bool unsaved = Unsaved();
+    if (!unsaved && MusicOn() && HighlightedIsOpen()) {  // turning has opened it already, and it must not start again
+        sampler_.project.status = projectFromNewer_ ? ProjectState::Status::LoadedPart : ProjectState::Status::Loaded;
+        PublishSampler();
+        return;
+    }
+    if (unsaved && !Confirmed(Action::OpenProject)) return;
     projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
-    if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
+    if (projectBusy_) {
+        listen_.next = MusicOn();
+        sampler_.project.status = ProjectState::Status::Loading;
+    }
     PublishSampler();
 }
 
 // Opens something that has no file of its own yet, so that SAVE makes one.
 void App::StartUnnamed(const ProjectData& project, ProjectState::Status status) {
+    StopListening();
     ApplyProject(project);
     projectName_[0] = 0;
     savedProject_ = WriteProject(CollectProject());
@@ -1830,7 +1842,9 @@ void App::ServiceProjects() {
     ProjectResult result{};
     while (loader_.PopProject(result)) {
         const std::unique_ptr<ProjectData> project(result.project);
-        projectBusy_ = false;
+        const bool plays = listen_.next;
+        projectBusy_ = listen_.next = false;
+        state.stays = false;
         changed = true;
         const bool quiet = quietSave_;
         quietSave_ = false;
@@ -1864,6 +1878,7 @@ void App::ServiceProjects() {
             continue;
         }
         if (result.error != LoadError::None) {
+            listen_.down = false;
             state.status = ProjectState::Status::Error;
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
             if (quiet) model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // says why
@@ -1880,12 +1895,15 @@ void App::ServiceProjects() {
         } else {
             ApplyProject(*project);
             savedProject_ = WriteProject(CollectProject());
+            listen_.plays = plays;
         }
         state.status = result.saved        ? ProjectState::Status::Saved
                        : projectFromNewer_ ? ProjectState::Status::LoadedPart
                                            : ProjectState::Status::Loaded;
         std::memcpy(projectName_, result.name, sizeof projectName_);
-        std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+        // Who has turned on while it was read stays there.
+        if (result.saved || result.atStart) std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+        else if (!HighlightedIsOpen()) ListenSoon();
         seenProjects_ = 0;  // find the new selection in the list
     }
     const FileList& list = loader_.Projects();
@@ -2176,6 +2194,7 @@ void App::InputLoop() {
         ServiceLoader();
         ServiceSampling();
         ServiceProjects();
+        ServiceListening();
         ServiceVersions();
         ServiceSounds();
         KeepSounds(nullptr);  // a file that has arrived
@@ -3144,14 +3163,14 @@ void App::Handle(const InputEvent& e) {
                 }
                 if (e.index == uint8_t(Button::ViewSampler)) loader_.RequestList();  // files may have changed
             } else if (e.index == uint8_t(Button::Play)) {
+                StopListening();
                 pattern_.playing = !pattern_.playing;
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Restart)) {
-                ++pattern_.restartCounter;
-                sceneStartStep_ = 0;
-                pattern_.playing = true;
-                PublishPattern();
+                StopListening();
+                PlayFromTop();
             } else if (e.index == uint8_t(Button::Stop)) {
+                StopListening();
                 const auto now = Clock::now();
                 const bool doubleTap =
                     hasLastStop_ &&
@@ -3350,6 +3369,8 @@ void App::PushEncoder() {
         TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
     } else if (overlay == Overlay::File) {
         RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
+        listen_.down = ReadingProject();
+        listen_.since = Clock::now();
     } else if (overlay == Overlay::Versions) {
         RunAction(Action::OpenVersion);
     } else if (overlay == Overlay::Missing) {

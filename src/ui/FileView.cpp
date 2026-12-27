@@ -44,6 +44,7 @@ Title TitleOf(const UiState& s, int screen) {
         case ProjectState::Status::Recovered: status = "Unsaved changes are back. SAVE keeps them.", t.color = kNotice; break;
         case ProjectState::Status::Error: status = p.message, t.color = kRecord; break;
     }
+    if (p.stays) status = "Yours is not saved, so it plays on.", t.color = kNotice;
     if (s.asked == Action::OpenProject) status = "Changes are not saved! Press OPEN again.", t.color = kNotice;
     if (s.asked == Action::NewProject) status = "Changes are not saved! Press NEW again.", t.color = kNotice;
     std::snprintf(t.detail, sizeof t.detail, "%s", status);
@@ -105,7 +106,7 @@ void DrawHelp(Framebuffer& fb, const UiState&, int) {
     fb.Fill(kHelp, kBlack);
     fb.Fill({kLeft, kHelp.y + 8, kWidth, 1}, kRaised);
     Caption(fb, kLeft, kHelp.y + 28, "THE KEYS WITH SHIFT");
-    Hint(fb, kLeft + 2 * kColumnW, kHelp.y + 28, "TAP KNOB 1", "opens the project");
+    Hint(fb, kLeft + 2 * kColumnW, kHelp.y + 28, "HOLD 4D", "opens and plays");
     ShiftKeys(fb, kHelp.y + 49, Overlay::File);
 }
 

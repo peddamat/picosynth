@@ -432,6 +432,14 @@ private:
     void SaveProject(bool asNew);
     void MakeBundle();
     void LoadSelectedProject();
+    // ProjectAudition.cpp
+    bool MusicOn() const;
+    bool HighlightedIsOpen() const;
+    bool ReadingProject() const;
+    void ListenSoon();
+    void StopListening();
+    void ServiceListening();
+    void PlayFromTop();
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
     void NewProject();
     void ServiceRecovery();
@@ -569,6 +577,14 @@ private:
     int selectedFile_ = 0;
     char selectedName_[kMaxFileName] = {};
     uint32_t seenList_ = 0;
+    // Listening to projects on the FILE page.
+    struct Listening {
+        bool wanted = false;  // the highlighted project is opened once it has rested
+        bool next = false;    // the project that is being read will play
+        bool plays = false;   // the open project starts when its files are there
+        bool down = false;    // the 4D encoder was pushed to open one, and nobody knows yet for how long
+        std::chrono::steady_clock::time_point due{}, since{};
+    } listen_;
     enum class MissingCheck : uint8_t { None, Applied, Reading, Known };  // of the files of the last project
     MissingCheck missingState_ = MissingCheck::None;
     int missingView_ = 0;  // what was shown when it arrived

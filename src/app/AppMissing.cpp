@@ -68,8 +68,10 @@ bool App::ServiceMissing() {
     if (missingState_ == MissingCheck::Reading) {
         for (int t = 0; t < kNumTracks; ++t)
             if (loads_[t].wanted || loadingTrack_ == t) return false;
+        if (listen_.down) return false;  // it may become listening
         missingState_ = MissingCheck::Known;
-        open = BrokenTracks() != 0 && view == missingView_ && overlay == missingOver_ && !hold_.Any();
+        open = BrokenTracks() != 0 && view == missingView_ && overlay == missingOver_ && !hold_.Any() &&
+               !listen_.plays;  // it would be in the way of the next project. Knob 2 of FILE opens it
     }
     if (missingState_ != MissingCheck::Known) return false;
 

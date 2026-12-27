@@ -95,6 +95,7 @@ struct ProjectState {
     int selectedRow = 0;
     Track tracks[8];
     bool hasVersions = false;  // VERSIONS has a project to show
+    bool stays = false;        // the open one plays on, because it is not saved, although another one is highlighted
     uint8_t missing = 0;       // tracks whose file is not there or not the same, once everything has been read
 };
 

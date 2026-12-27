@@ -138,6 +138,7 @@ bool App::HandleEngines(const InputEvent& e) {
     const bool button = e.type == InputEvent::Type::Button, down = e.value >= 0.5f;
     const Button b = Button(e.index);
     if (button && b == Button::NavPush) {
+        if (!down) listen_.down = false;
         if (down) {
             if (pick_.open) {
                 TakeEngine();
@@ -155,7 +156,7 @@ bool App::HandleEngines(const InputEvent& e) {
         return true;
     }
     // A push can slip into a turn. Neither is meant then until the page is there.
-    if (encoderDown_ && e.type == InputEvent::Type::NavTurn) return true;
+    if ((encoderDown_ || listen_.down) && e.type == InputEvent::Type::NavTurn) return true;
     if (encoderDown_ && button && down) encoderDown_ = false;
     if (!pick_.open) return false;
 

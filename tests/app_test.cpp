@@ -2134,6 +2134,7 @@ struct AppProbe {
     static void TestNewSteps();
     static void TestViewKeys();
     static void TestEnginePopup();
+    static void TestListening();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
     static void TestShiftPads(const std::string& folder);
@@ -6551,6 +6552,137 @@ void AppProbe::TestFiles() {
     std::filesystem::remove_all(folder);
 }
 
+// FILE: holding the 4D encoder plays what it opens, and turning goes on to the next one while something plays.
+void AppProbe::TestListening() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("monad_listening_test_" + std::to_string(std::random_device()()));
+    fs::create_directories(folder / "projects");
+    WriteLevelWav(folder / "up.wav", 12000, 48000);
+    const auto project = [&](const char* name, int bpm, const std::string& track) {
+        std::ofstream(folder / "projects" / name, std::ios::binary)
+            << "monad-project 2\ntempo bpm=" << bpm << " swing=0\n" << track << "end\n";
+    };
+    project("A.monad", 100, "track 1 engine=drum\nstep 1 1 1 note=36\n");
+    project("B.monad", 110, "track 1 engine=sampler\nfile 1 path=\"up.wav\" mono=off\nstep 1 1 1 note=48\n");
+    project("C.monad", 120, "track 1 engine=sampler\nfile 1 path=\"gone.wav\" mono=off\ntrack 2 engine=drum\nstep 1 1 1 note=36\n");
+    project("D.monad", 130, "track 1 engine=poly\nstep 1 1 1 note=48\n");
+    std::ofstream(folder / "projects" / "E.monad", std::ios::binary) << "this is no project\n";
+
+    AppProbe probe;
+    App& app = *probe.app;
+    app.SetSampleFolder(folder.u8string());
+    app.SetProjectFolder((folder / "projects").u8string());
+    app.savedProject_ = WriteProject(app.CollectProject());  // as Start does
+    app.loader_.Start();
+    float out[kAudioFrames * 2];
+    const auto service = [&] {
+        App::AudioCallback(&app, out, kAudioFrames);
+        app.ServiceHold();
+        app.ServiceEngineSwaps();
+        app.ServiceLoader();
+        app.ServiceProjects();
+        app.ServiceListening();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    const auto until = [&](const char* what, auto done) {
+        for (int i = 0; i < 4000 && !done(); ++i) service();
+        CHECK(done(), "timed out: %s. Open %s, highlighted %s, status %d, busy %d", what, app.projectName_,
+              app.selectedProjectName_, int(app.sampler_.project.status), int(app.projectBusy_));
+    };
+    const auto during = [&](int ms) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        while (std::chrono::steady_clock::now() < end) service();
+    };
+    const auto open = [&](const char* name) { return std::strcmp(app.projectName_, name) == 0; };
+    const auto playing = [&] { return app.pattern_.playing; };
+    const auto page = [&] { return Overlay(app.model_.overlay.load()); };
+    const auto turn = [&](int by) { probe.Send(InputEvent::Type::NavTurn, 0, by > 0 ? 1.0f : -1.0f); };
+    const auto push = [&](bool down) { probe.Send(InputEvent::Type::Button, int(Button::NavPush), down ? 1.0f : 0.0f); };
+
+    probe.Press(Button::File);
+    until("the list", [&] { return app.sampler_.project.count == 5 && app.selectedProjectName_[0]; });
+    // A push opens, and is quiet. Turning is quiet as well then.
+    push(true);
+    push(false);
+    until("A", [&] { return open("A.monad") && !app.projectBusy_; });
+    during(500);
+    CHECK(!playing());
+    turn(1);
+    during(600);
+    CHECK(open("A.monad") && !playing() && !app.MusicOn());
+    // Held, it opens and plays, but only once the sample is there.
+    push(true);
+    turn(1);  // the push has slipped
+    CHECK(std::strcmp(app.selectedProjectName_, "B.monad") == 0);
+    until("B plays", playing);
+    CHECK(open("B.monad") && app.trackFile_[0].sample && app.pattern_.bpm == 110.0f);
+    push(false);
+    CHECK(playing() && page() == Overlay::File);
+    // Another push takes it as it is.
+    const auto starts = app.pattern_.restartCounter;
+    probe.Press(Button::NavPush);
+    during(100);
+    CHECK(playing() && !app.projectBusy_ && app.pattern_.restartCounter == starts);
+
+    // Turning: the next one, although a sample is missing. The page for that does not come in between.
+    turn(1);
+    CHECK(app.listen_.wanted && open("B.monad") && playing(), "it rests first");
+    until("C plays", [&] { return open("C.monad") && playing(); });
+    during(100);
+    CHECK(page() == Overlay::File && app.sampler_.project.missing == 1);
+    // Past it and back: nothing starts again.
+    const auto again = app.pattern_.restartCounter;
+    turn(1);
+    turn(-1);
+    during(600);
+    CHECK(open("C.monad") && playing() && app.pattern_.restartCounter == again);
+    // On while the project is still being read: the highlight stays, and that one plays in the end.
+    turn(-1);
+    app.listen_.due = {};
+    app.ServiceListening();
+    CHECK(app.ReadingProject());
+    turn(1);
+    turn(1);
+    until("D plays", [&] { return open("D.monad") && playing(); });
+    CHECK(std::strcmp(app.selectedProjectName_, "D.monad") == 0);
+    // One that cannot be read: the music goes on.
+    turn(1);
+    until("an error", [&] { return app.sampler_.project.status == ProjectState::Status::Error; });
+    during(50);
+    CHECK(open("D.monad") && playing() && !app.listen_.next && !app.listen_.plays);
+
+    // Changes that are not saved stay, and the page says so. A push asks, and then the next one plays too.
+    app.SetKnob(0, 0, app.Knob(0, 0) > 0.5f ? 0.1f : 0.9f);
+    turn(-1);
+    turn(-1);
+    during(600);
+    CHECK(open("D.monad") && playing() && app.sampler_.project.stays && app.Unsaved());
+    probe.Press(Button::NavPush);
+    during(50);
+    CHECK(open("D.monad") && playing() && !app.projectBusy_);
+    probe.Press(Button::NavPush);
+    until("C again", [&] { return open("C.monad") && playing(); });
+    CHECK(!app.sampler_.project.stays);
+
+    // STOP before it has started, and NEW, end it.
+    turn(-1);
+    app.listen_.due = {};
+    app.ServiceListening();
+    CHECK(app.ReadingProject() && app.listen_.next);
+    probe.Press(Button::Stop);
+    until("B", [&] { return open("B.monad") && app.missingState_ == App::MissingCheck::Known; });
+    during(100);
+    CHECK(!playing() && !app.MusicOn());
+    // Closing the page in time leaves everything as it is.
+    probe.Press(Button::Play);
+    turn(1);
+    probe.Press(Button::File);
+    during(600);
+    CHECK(open("B.monad") && playing() && !app.listen_.wanted);
+    app.loader_.Stop();
+    RemoveAll(folder);
+}
+
 int main(int argc, char** argv) {
     std::set_terminate(WhatEnded);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -6560,7 +6692,7 @@ int main(int argc, char** argv) {
         {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles},
+        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
