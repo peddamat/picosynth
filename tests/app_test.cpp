@@ -1921,10 +1921,15 @@ static void TestPerform() {
 // An App whose threads do not run, so a press has its whole effect at once.
 namespace monad {
 struct AppProbe {
+    struct RecordingTake;
+    static void TestRecording();
+
     QueueMk3 mk3;
     std::unique_ptr<App> app = std::make_unique<App>(mk3);
+    bool ownTime = false;  // the test sets App::eventAt_ itself
 
     void Send(InputEvent::Type type, int index, float value) {
+        if (!ownTime) app->eventAt_ = std::chrono::steady_clock::now();
         const InputEvent event{type, uint8_t(index), value};
         if (!app->HandleLearn(event)) app->Pretend(event);
         app->ServicePerform();
@@ -6480,10 +6485,10 @@ void AppProbe::TestTraps() {
         CHECK(app.pattern_.revision == revision, "playing along changes nothing");
         probe.Press(Button::Rec);
         note(71);
-        CHECK(app.SelectedStep(0).note == 71 && app.SelectedStep(0).active);
+        CHECK(app.pattern_.revision == revision, "REC is for the pads");
         app.pattern_.playing = true;
         note(72);
-        CHECK(app.SelectedStep(0).note == 71, "nor while it plays");
+        CHECK(app.pattern_.revision == revision, "also while it plays");
         app.pattern_.playing = false;
         probe.Press(Button::Rec);
 
@@ -7599,6 +7604,251 @@ static void TestLearnSessions() {
     RemoveAll(folder);
 }
 
+// REC with a clock of the test: the sound card asks for a period when its time has come, and a pad is hit at an exact
+// moment. A second sequencer plays the same patterns, to see which notes are heard.
+struct AppProbe::RecordingTake {
+    using Clock = SeqTime::Clock;
+    static constexpr double kStep = 6000.0;  // samples at 120 BPM
+    struct Heard {
+        double step;
+        int track, note;
+    };
+    AppProbe probe;
+    App& app = *probe.app;
+    std::unique_ptr<Sequencer> beside = std::make_unique<Sequencer>();
+    std::vector<Heard> heard;
+    std::vector<float> out;
+    Clock::time_point zero = Clock::now();
+    size_t frames;
+    double now = 0.0;       // samples
+    double nextCall = 0.0;  // of the sound card
+    double started = -1.0;  // the call that computed step 1
+
+    explicit RecordingTake(const std::string& folder, View view = View::Seq, size_t frames = kAudioFrames)
+        : probe({view, Overlay::None, PadMode::Pad, 0}, folder), out(frames * 2), frames(frames) {
+        for (SeqTrackPattern& track : app.pattern_.tracks) track = {}, track.length = 16;
+        app.pattern_.bpm = 120.0f, app.pattern_.swing = 0.0f;
+        app.devicePeriods_ = 3;
+        probe.ownTime = true;
+        app.eventAt_ = zero;
+        app.PublishPattern();
+        nextCall = 77.0;  // not when a pad is hit
+        Until(1000.0);
+    }
+    Clock::time_point At(double samples) const {
+        return zero + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(samples / kSampleRate));
+    }
+    void Until(double samples) {
+        for (; nextCall <= samples; nextCall += double(frames)) {
+            app.eventAt_ = At(nextCall);
+            app.ServiceRecording();
+            app.ServicePatternQueue();
+            for (size_t i = 0; i < frames; i += kControlFrames) {
+                const double at = beside->Position();  // the end of the block before is the start of this one
+                beside->AdvanceBlock(app.pattern_, app.nextSwitch_, kControlFrames, [&](const Sequencer::Trigger& t) {
+                    if (t.noteOn) heard.push_back({at, t.track, t.note});
+                });
+            }
+            app.core_.Process(out.data(), frames, At(nextCall));
+            if (started < 0.0 && beside->Playing()) started = nextCall;
+            app.ServicePatternQueue();
+        }
+        now = samples;
+        app.eventAt_ = At(now);
+    }
+    // When one hears a position of the pattern.
+    double Sounds(double step) {
+        if (started < 0.0) Until(now + 2.0 * double(frames));
+        CHECK(started >= 0.0, "nothing plays");
+        return started + step * kStep + double(3 * kAudioFrames + Limiter::kLatency) - double(frames);
+    }
+    void Pad(int pad, bool down) { down ? probe.Hit(pad) : probe.Release(pad); }
+    SeqStep& Step(int step, int track = 0) { return app.pattern_.tracks[track].steps[step]; }
+    int Count(int track = 0) const {
+        int n = 0;
+        for (const SeqStep& s : app.pattern_.tracks[track].steps) n += s.active;
+        return n;
+    }
+    int TimesHeard(int note, double from, double to) const {
+        return int(std::count_if(heard.begin(), heard.end(), [&](const Heard& h) {
+            return h.note == note && h.step >= from && h.step < to;
+        }));
+    }
+};
+
+void AppProbe::TestRecording() {
+    const std::string folder = (std::filesystem::temp_directory_path() / "picosynth-recording").string();
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    // The first pad starts it, in all views and with all buffers. Its note is on step 1, exactly, and is heard once.
+    for (View view : {View::Sound, View::Seq, View::Sampler, View::Mix})
+        for (size_t frames : {size_t(64), size_t(128), size_t(256), size_t(480)}) {
+            RecordingTake take(folder, view, frames);
+            take.app.ShowNotice(Notice::Pads, std::chrono::seconds(5));
+            take.probe.Press(Button::Rec);
+            CHECK(take.app.model_.rec && !take.app.pattern_.playing && take.Count() == 0);
+            CHECK(take.app.model_.notice == uint8_t(Notice::None), "it would cover what REC waits for");
+            take.Until(3000.0);
+            take.Pad(0, true);
+            CHECK(take.app.pattern_.playing && take.Count() == 1 && take.Step(0).active && take.Step(0).offset == 0);
+            const int note = take.Step(0).note;
+            take.Until(3000.0 + 8 * 6000.0);
+            CHECK(take.TimesHeard(note, 0.0, 15.5) == 0, "the pad has played it");
+            take.Until(3000.0 + 20 * 6000.0);
+            CHECK(take.TimesHeard(note, 15.5, 17.0) == 1, "from the second round on the pattern plays it, %d",
+                  take.TimesHeard(note, 15.5, 17.0));
+        }
+
+    // REC twice, or STOP: nothing. PLAY starts without a note. Pads that are steps, and pads with SHIFT, start nothing.
+    {
+        RecordingTake take(folder);
+        for (Button end : {Button::Rec, Button::Stop}) {
+            take.probe.Press(Button::Rec);
+            take.probe.Press(end);
+            CHECK(!take.app.model_.rec);
+            take.Pad(2, true), take.Pad(2, false);
+            CHECK(!take.app.pattern_.playing && take.Count() == 0);
+        }
+        take.probe.Press(Button::Rec);
+        take.app.model_.selectedStep[0] = 5;
+        take.probe.Send(InputEvent::Type::NoteOn, 60, 0.8f);
+        take.probe.Send(InputEvent::Type::NoteOff, 60, 0.0f);
+        CHECK(!take.app.pattern_.playing && take.Count() == 0, "a key of the computer is not recorded");
+        take.app.model_.padMode = uint8_t(PadMode::Step);
+        take.Pad(3, true), take.Pad(3, false);
+        CHECK(!take.app.pattern_.playing && take.Count() == 1, "it sets a step, and nothing starts");
+        take.app.model_.padMode = uint8_t(PadMode::Pad);
+        take.probe.Shifted(12);
+        CHECK(!take.app.pattern_.playing);
+        take.probe.Press(Button::Play);
+        CHECK(take.app.pattern_.playing && take.app.model_.rec && take.Count() == 1);
+        // REC and EVENTS end each other.
+        take.probe.Press(Button::Events);
+        CHECK(take.app.model_.eventsMode && !take.app.model_.rec);
+        take.probe.Press(Button::Rec);
+        CHECK(!take.app.model_.eventsMode && take.app.model_.rec);
+    }
+
+    // Pads that are hit together are a chord, also before the sound card has asked for the first period.
+    {
+        RecordingTake take(folder);
+        take.probe.Press(Button::Rec);
+        take.Until(3000.0);
+        for (int pad = 0; pad < 3; ++pad) take.Until(3000.0 + pad * 480.0), take.Pad(pad, true);
+        CHECK(take.Count() == 1 && NoteCount(take.Step(0)) == 3, "20 ms from the first to the last");
+        for (int i = 0; i < 3; ++i) CHECK(NoteAt(take.Step(0), i).offset >= -40 && NoteAt(take.Step(0), i).offset <= 41, "%d", NoteAt(take.Step(0), i).offset);
+        // Four notes fit. The fifth is heard, and the title says that the step is full.
+        take.Pad(3, true);
+        CHECK(NoteCount(take.Step(0)) == 4 && !take.app.model_.stepFull);
+        take.Pad(4, true);
+        CHECK(NoteCount(take.Step(0)) == 4 && take.app.model_.stepFull);
+    }
+
+    // The time of a hit, and the length. One plays to what one hears, which is later than it is computed.
+    for (float swing : {0.0f, 0.5f})
+        for (double off : {-0.35, -0.1, 0.0, 0.1, 0.35})  // swing 0.5 leaves 0.75 between two steps
+            for (int step : {4, 7}) {
+                RecordingTake take(folder);
+                take.app.pattern_.swing = swing;
+                take.probe.Press(Button::Play);
+                take.probe.Press(Button::Rec);
+                take.Until(2000.0);
+                const double at = step + (step & 1 ? double(swing) * 0.5 : 0.0) + off;
+                take.Until(take.Sounds(at));
+                take.Pad(1, true);
+                CHECK(take.Count() == 1 && take.Step(step).active, "swing %g, step %d, %g", double(swing), step, off);
+                CHECK(std::abs(take.Step(step).offset - off * 256.0) <= 1.0, "%d for %g", take.Step(step).offset, off * 256.0);
+                const int note = take.Step(step).note;
+                take.Until(take.Sounds(at + 2.5));
+                take.Pad(1, false);
+                CHECK(std::abs(take.Step(step).gate - 2.5 * kGateUnits) <= 1.0, "%d", take.Step(step).gate);
+                take.Until(take.Sounds(15.0));
+                CHECK(take.TimesHeard(note, 0.0, 14.0) == 0, "an early hit does not play again, step %d, %g", step, off);
+                take.Until(take.Sounds(31.0));
+                CHECK(take.TimesHeard(note, 14.0, 31.0) == 1);
+            }
+
+    // Swing moves the border between two steps. Step 3 plays at 3.25, so it is nearer than step 4.
+    {
+        RecordingTake take(folder);
+        take.app.pattern_.swing = 0.5f;
+        take.probe.Press(Button::Play);
+        take.probe.Press(Button::Rec);
+        take.Until(take.Sounds(3.6));
+        take.Pad(1, true);
+        CHECK(take.Count() == 1 && take.Step(3).active && std::abs(take.Step(3).offset - 0.35 * 256.0) <= 1.0);
+    }
+
+    // The song waits while REC is on, and goes on after that.
+    {
+        RecordingTake take(folder);
+        App& app = take.app;
+        for (int i = 0; i < kNumScenes; ++i) app.scenes_[i].inChain = i < 2, app.scenes_[i].bars = 1;
+        app.scenes_[1].patternIdx[0] = 1;
+        app.bank_.songChain = true;
+        app.PublishBank();
+        take.probe.Press(Button::Rec);
+        take.Until(3000.0);
+        take.Pad(0, true), take.Pad(0, false);
+        take.Until(take.Sounds(37.0));
+        take.Pad(1, true), take.Pad(1, false);
+        CHECK(app.bank_.activeScene == 0 && app.bank_.activePat[0] == 0 && take.Count() == 2);
+        take.probe.Press(Button::Rec);
+        take.Until(take.Sounds(62.0));
+        CHECK(app.bank_.activeScene == 0, "a whole scene from the next bar line");
+        take.Until(take.Sounds(66.0));
+        CHECK(app.bank_.activeScene == 1 && app.bank_.activePat[0] == 1);
+    }
+
+    // A pattern that was chosen by hand still comes at its bar. A hit just before that is for its first step.
+    {
+        RecordingTake take(folder);
+        take.probe.Press(Button::Play);
+        take.probe.Press(Button::Rec);
+        take.Until(take.Sounds(9.0));
+        take.app.RequestPatternSlot(0, 1);
+        take.Until(take.Sounds(15.8));
+        CHECK(take.app.bank_.activePat[0] == 0);
+        take.Pad(1, true);
+        CHECK(take.Count() == 0 && take.app.patternBank_[0][1].steps[0].active);
+        take.Until(take.Sounds(17.8));
+        take.Pad(1, false);
+        CHECK(take.app.bank_.activePat[0] == 1 && take.Count() == 1 && std::abs(take.Step(0).gate - 2 * kGateUnits) <= 1);
+        CHECK(take.TimesHeard(take.Step(0).note, 0.0, 18.0) == 0);
+    }
+
+    // REPLACE empties the steps for one round. ADD joins them.
+    for (bool replaces : {false, true}) {
+        RecordingTake take(folder);
+        for (int s = 0; s < 16; ++s) take.Step(s).active = true, take.Step(s).note = 90;
+        take.Step(6).trick = StepTrick::Octave;
+        take.app.PublishPattern();
+        take.app.model_.recReplaces = replaces;
+        take.probe.Press(Button::Play);
+        take.probe.Press(Button::Rec);
+        take.Until(take.Sounds(4.1));
+        CHECK(take.Count() == 16, "not before the first hit");
+        take.Pad(0, true), take.Pad(0, false);
+        const int first = replaces ? take.Step(4).note : 0;
+        take.Until(take.Sounds(7.9));
+        take.Pad(1, true), take.Pad(1, false);
+        take.Until(take.Sounds(20.5));
+        CHECK(take.Count() == (replaces ? 2 : 16), "%d", take.Count());
+        CHECK(NoteCount(take.Step(4)) == (replaces ? 1 : 2) && NoteCount(take.Step(8)) == (replaces ? 1 : 2));
+        CHECK(take.TimesHeard(90, 9.5, 19.5) == (replaces ? 0 : 10), "%d", take.TimesHeard(90, 9.5, 19.5));
+        take.Until(take.Sounds(22.0));
+        take.Pad(2, true), take.Pad(2, false);
+        take.Until(take.Sounds(40.0));
+        CHECK(take.Count() == (replaces ? 3 : 16), "the second round adds");
+        if (replaces) CHECK(take.Step(4).note == first);
+        // All of it is one step of UNDO.
+        take.probe.Press(Button::Rec);
+        take.probe.Shifted(0);
+        CHECK(take.Count() == 16 && NoteCount(take.Step(4)) == 1 && take.Step(4).note == 90);
+    }
+    std::filesystem::remove_all(folder);
+}
+
 int main(int argc, char** argv) {
     std::set_terminate(WhatEnded);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -7612,7 +7862,7 @@ int main(int argc, char** argv) {
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
-        {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
+        {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble}, {"recording", AppProbe::TestRecording},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
     if (argc > 2 && std::atoi(argv[2]) > 0) lessonSeed = unsigned(std::atoi(argv[2]));

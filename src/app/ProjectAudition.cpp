@@ -67,6 +67,7 @@ void App::PlayFromTop() {
     ++pattern_.restartCounter;
     sceneStartStep_ = 0;
     pattern_.playing = true;
+    StepsStartNow();
     PublishPattern();
 }
 

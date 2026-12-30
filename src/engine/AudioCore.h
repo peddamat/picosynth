@@ -16,6 +16,7 @@
 #include "engine/Limiter.h"
 #include "engine/Params.h"
 #include "engine/Recorder.h"
+#include "engine/HitTime.h"
 #include "engine/Sequencer.h"
 #include "engine/StereoDelay.h"
 #include "engine/Throws.h"
@@ -121,8 +122,11 @@ public:
         return track >= 0 && track < kNumTracks && swapInFlight_[track];
     }
 
-    // Audio thread only. Interleaved stereo, any number of frames.
-    void Process(float* stereo, size_t frames);
+    // Audio thread only. Interleaved stereo, any number of frames. now: when it is called, which tests choose.
+    void Process(float* stereo, size_t frames, SeqTime::Clock::time_point now = SeqTime::Clock::now());
+
+    // Input thread only: where the sequencer was after the last call of Process.
+    const SeqTime& ReadTime() { return time_.Read(); }
 
     // Audio thread only, and for tests: what all notes together cost, after the limit. See VoiceEngine::Load.
     float NotesLoad() const { return notesLoad_; }
@@ -218,6 +222,7 @@ private:
     SpscRing<RetireEvent, 32> retired_;
     Snapshot<AudioSnapshot> snapshot_;
     Snapshot<PatternState> pattern_;
+    Snapshot<SeqTime> time_;
     Snapshot<PatternSwitch> switch_;
     Sequencer seq_;
     Track tracks_[kNumTracks];

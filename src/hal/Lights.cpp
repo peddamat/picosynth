@@ -102,6 +102,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Restart);
     light(Button::Stop);
     light(Button::Rec, s.rec, Light::kRed);
+    if (s.rec && !s.playing && !s.beat) l[Button::Rec] = {};  // waits for the first pad
     // SAMPLING records while other pages are open too. On its own page REC is about the take.
     const bool taping = s.take == SamplingState::Take::Recording, waits = s.take == SamplingState::Take::Waiting;
     light(Button::Sampling, s.overlay == Overlay::Sampling || taping || waits, taping || waits ? Light::kRed : Light::kWhite);

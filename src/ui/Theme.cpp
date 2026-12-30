@@ -42,7 +42,7 @@ void DrawValue(Framebuffer& fb, int column, int baseline, const char* text, Colo
 bool AboutProjects(const UiState& s) { return theme::AboutProjects(s.overlay); }
 
 struct Chip {
-    char text[20];
+    char text[28];
     Color fill, ink;
 };
 constexpr int kMaxChips = 7;
@@ -57,7 +57,11 @@ int Chips(const UiState& s, Chip chips[kMaxChips]) {
         chips[n].ink = ink;
         ++n;
     };
-    if (s.bank.songChain && s.overlay != Overlay::Song && !AboutProjects(s)) add(kRaised, kPlay, "SONG", 0);
+    const bool playing = PatternOf(s).playing;
+    if (s.bank.songChain && s.rec && playing)
+        add(kNotice, kBlack, "SONG WAITS", 0);
+    else if (s.bank.songChain && s.overlay != Overlay::Song && !AboutProjects(s))
+        add(kRaised, kPlay, "SONG", 0);
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
     const bool held = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;  // the pads are tracks
     if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !held && !AboutProjects(s))
@@ -76,7 +80,10 @@ int Chips(const UiState& s, Chip chips[kMaxChips]) {
         const bool records = s.pattern && s.pattern->playing;
         add(records ? kRecord : Shade(kRecord, 30), records ? kBlack : kRecord, "AUTO", 0);
     }
-    if (s.rec) add(kRecord, kBlack, "REC", 0);
+    if (s.rec && playing)
+        add(kRecord, kBlack, "REC PATTERN %d", (s.bank.activePat[s.track & 7] & 3) + 1);
+    else if (s.rec)
+        add(kRecord, kBlack, s.padMode == PadMode::Step ? "REC: PRESS PLAY" : "REC: HIT A PAD TO START", 0);
     return n;
 }
 

@@ -132,6 +132,7 @@ private:
         std::atomic<float> padSensitivity{kDefaultPadSensitivity};
         std::atomic<int> octave{2};
         std::atomic<bool> rec{false};
+        std::atomic<bool> recReplaces{false};  // REPLACE instead of ADD, see Recording.cpp
         std::atomic<bool> follow{true};
         std::atomic<bool> shiftHeld{false};
         std::atomic<bool> eraseHeld{false};
@@ -360,7 +361,15 @@ private:
     void TurnStepKnob(int slot, float change);
     void TurnPage(int direction);
     void ServicePage();
+    void SetRec(bool on);
+    void StepsStartNow();
+    double HeardAt(SeqTime::Clock::time_point when);
+    SeqTrackPattern& PatternAt(int track, uint32_t step, uint8_t& source);
+    void PublishRecorded(int track, uint8_t source);
+    void RecordHit(int pad, int track, const uint8_t* notes, int count, float velocity);
     void EndRecordedNote(int pad);
+    bool EmptySteps(int track, uint32_t last);
+    void ServiceRecording();
     void ServiceEngineSwaps();
     void RequestEngineSwap(int track, EngineId engine);
     bool StartEngineSwap(int track, EngineId engine);
@@ -883,13 +892,25 @@ private:
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
     uint8_t padHeldTrack_[16] = {};
-    // The step that REC wrote when a pad was hit. It gets its length when the pad is let go.
+    // The notes that REC wrote when a pad was hit. They get their length when the pad is let go.
     struct RecordedNote {
         bool on = false;
-        uint8_t track = 0, step = 0, note = 0, source = 0;
-        uint32_t start = 0;  // AudioCore::SeqPosition
+        uint8_t track = 0, step = 0, source = 0;
+        uint8_t count = 0, notes[kStepNotes] = {};
+        uint32_t restart = 0;
+        double start = 0.0;  // HeardAt
     };
     RecordedNote recorded_[16];
+    // REPLACE goes once around the pattern, from the first hit on.
+    struct Replacing {
+        uint32_t next = 0, end = 0;  // steps since PLAY
+        uint8_t source = 0;
+        bool began = false;
+    };
+    Replacing replacing_[kNumTracks];
+    SeqTime::Clock::time_point eventAt_{};      // input thread: now, when the last event has arrived
+    SeqTime::Clock::time_point playStarted_{};  // and the one that started the pattern
+    std::atomic<int> devicePeriods_{0};         // the buffer of the sound card, 0 if it is not known
     // A held step pad. The one that was hit last decides which step the knobs change.
     struct StepPad {
         bool on = false;

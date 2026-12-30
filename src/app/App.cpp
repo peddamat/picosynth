@@ -433,7 +433,8 @@ App::PlannedSwitch App::PlanSwitch() const {
         plan.pattern[t] = bank_.queuedPat[t];
         anyQueued = anyQueued || bank_.queuedPat[t] >= 0;
     }
-    if (anyQueued || !bank_.songChain) return plan;
+    // The song waits while REC is on, or the rest of what one plays would land in another pattern.
+    if (anyQueued || !bank_.songChain || model_.rec.load(std::memory_order_relaxed)) return plan;
     const uint32_t length = uint32_t(std::max<uint8_t>(1u, scenes_[bank_.activeScene & 7u].bars)) * 16u;
     if (plan.atStep < sceneStartStep_ || plan.atStep - sceneStartStep_ < length) return plan;
     int next = bank_.activeScene & 7;
@@ -628,18 +629,7 @@ void App::HandlePadHit(int pad, float velocity) {
     SetNewNote(track, notes[0]);
 
     if (model_.rec.load(relaxed)) {
-        SeqTrackPattern& trk = pattern_.tracks[track];
-        const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
-        const int sel = model_.selectedStep[track].load(relaxed);
-        const int stepIdx = pattern_.playing ? int(core_.SeqStep() % uint32_t(len)) : sel;
-        SeqStep& st = trk.steps[stepIdx];
-        st.active = true;
-        SetNote(st, notes[0]);
-        st.velocity = uint8_t(std::min(127, std::max(1, int(vel * 127.0f + 0.5f))));
-        // NOTE REPEAT plays many short notes while the pad is held.
-        recorded_[pad] = {pattern_.playing && !pattern_.repeat.enabled, uint8_t(track), uint8_t(stepIdx), notes[0],
-                          pattern_.source[track], core_.SeqPosition()};
-        PublishPattern();
+        RecordHit(pad, track, notes, count, vel);
     } else if (PadsChoose()) {
         SeqStep& st = SelectedStep(track);
         SetNote(st, notes[0]);
@@ -2054,18 +2044,6 @@ void App::RequestEngineSwap(int track, EngineId engine) {
     if (!StartEngineSwap(track, engine)) pendingEngine_[track] = int(engine);
 }
 
-void App::EndRecordedNote(int pad) {
-    RecordedNote& note = recorded_[pad];
-    if (!note.on) return;
-    note.on = false;
-    SeqStep& st = pattern_.tracks[note.track].steps[note.step];
-    const uint32_t now = core_.SeqPosition();
-    // Not if the sequencer was stopped or started again, or the step is no longer this note.
-    if (now < note.start || pattern_.source[note.track] != note.source || !st.active || st.note != note.note) return;
-    st.gate = uint16_t(std::min(uint32_t(kMaxGate), std::max(1u, now - note.start)));
-    PublishPattern();
-}
-
 void App::ReadStepKnobs(int track, int step) {
     for (int i = 0; i < 3; ++i) seqEnc_[track][i] = SeqEncoderValue(i, pattern_, track, step);
 }
@@ -2221,6 +2199,7 @@ void App::ServiceStepHold() {
 // Knobs lock to the selected step until it is turned off, also on other pages.
 void App::SetEventsMode(bool on) {
     const auto relaxed = std::memory_order_relaxed;
+    if (on) SetRec(false);
     model_.eventsMode.store(on, relaxed);
     model_.stepFull.store(false, relaxed);
     const bool shown = Overlay(model_.overlay.load(relaxed)) == Overlay::Step;
@@ -2270,7 +2249,9 @@ void App::ServicePage() {
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
-        if (mk3_.ReadInput(event, strumCount_ > 0 || audition_.slices > 0 ? 1 : 20)) {
+        const bool any = mk3_.ReadInput(event, strumCount_ > 0 || audition_.slices > 0 ? 1 : 20);
+        eventAt_ = Clock::now();
+        if (any) {
             useLog_.Input(event);
             if (!HandleLearn(event)) Pretend(event);
         }
@@ -2283,6 +2264,7 @@ void App::Service() {
     ServiceStrum();
     ServicePerform();
     ServiceThrowLane();
+    ServiceRecording();
     ServicePatternQueue();
     ServiceBrain();
     ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
@@ -3209,10 +3191,9 @@ void App::Handle(const InputEvent& e) {
             }
             break;
         case InputEvent::Type::NoteOn:
-            // From the keys of the simulator or the web page. Playing along must not change the pattern, and they are not
-            // recorded while it plays.
-            if (const bool records = model_.rec.load(relaxed) && !pattern_.playing;
-                PadsChoose() || model_.stepHeld.load(relaxed) || records) {
+            // From the keys of the simulator or the web page. Playing along must not change the pattern, and REC is for
+            // the pads.
+            if (PadsChoose() || model_.stepHeld.load(relaxed)) {
                 SeqStep& st = SelectedStep(track);
                 SetNote(st, e.index);
                 st.active = true;
@@ -3347,6 +3328,7 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Play)) {
                 StopListening();
                 pattern_.playing = !pattern_.playing;
+                if (pattern_.playing) StepsStartNow();
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Restart)) {
                 StopListening();
@@ -3360,7 +3342,7 @@ void App::Handle(const InputEvent& e) {
                 lastStopTime_ = now;
                 hasLastStop_ = true;
                 pattern_.playing = false;
-                model_.rec.store(false, relaxed);
+                SetRec(false);
                 if (pattern_.repeat.arp.on && pattern_.repeat.arp.hold) CollectRepeatNotes();  // the held pads go on
                 if (doubleTap) {
                     strumCount_ = 0;
@@ -3378,7 +3360,7 @@ void App::Handle(const InputEvent& e) {
                 if (Overlay(model_.overlay.load(relaxed)) == Overlay::Sampling)
                     RecordTake();
                 else
-                    model_.rec.store(!model_.rec.load(relaxed), relaxed);
+                    SetRec(!model_.rec.load(relaxed));
             } else if (e.index == uint8_t(Button::Sampling)) {
                 ToggleSamplingPage();
             } else if (e.index == uint8_t(Button::Follow)) {

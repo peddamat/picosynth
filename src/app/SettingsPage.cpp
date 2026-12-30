@@ -53,6 +53,7 @@ void App::ApplySettings(const DeviceSettings& s) {
 void App::SetDevice(const DeviceStatus& status) {
     model_.deviceBacklight.store(status.backlight, std::memory_order_relaxed);
     model_.setsBuffer.store(status.setsBuffer, std::memory_order_relaxed);
+    devicePeriods_.store(std::max(0, status.periods), std::memory_order_relaxed);
     uiDevice_.Back() = status;
     uiDevice_.Publish();
 }

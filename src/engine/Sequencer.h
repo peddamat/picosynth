@@ -218,6 +218,29 @@ struct BrainPlay {
 };
 
 // Plain-data pattern snapshot shared from UI/input to the audio thread via Snapshot<PatternState>.
+// Notes that were recorded and are still to come, because the pad was hit early. They were just heard, so they do not
+// play once. They travel with the pattern that has them, so there is no moment with only one of the two.
+struct PlayedByHand {
+    static constexpr int kNotes = 16;
+    struct Note {
+        uint32_t step = 0;  // since PLAY
+        uint8_t track = 0, note = 0;
+        bool on = false;
+    };
+    Note notes[kNotes];
+    uint8_t next = 0;
+
+    void Add(uint32_t step, int track, int note) {
+        notes[next] = {step, uint8_t(track), uint8_t(note), true};
+        next = uint8_t((next + 1) % kNotes);
+    }
+    bool Has(uint32_t step, int track, int note) const {
+        for (const Note& n : notes)
+            if (n.on && n.step == step && n.track == track && n.note == note) return true;
+        return false;
+    }
+};
+
 struct PatternState {
     SeqTrackPattern tracks[kNumTracks];
     float bpm = 124.0f;
@@ -230,6 +253,7 @@ struct PatternState {
     NoteRepeatState repeat{};
     BrainPlay brain{};
     ThrowLane lane;
+    PlayedByHand played;  // counts from the last start, so PLAY and RESTART empty it
 };
 
 // Patterns that take over at a step that has not come yet. The input thread hands them over ahead of time, because
@@ -432,7 +456,7 @@ public:
                 const SeqTrackPattern& trk = TrackOf(pattern, next, t);
                 const uint8_t source = SourceOf(pattern, next, t);
                 // Decided early, but then another pattern was chosen at the last moment: that one plays.
-                if (!early_[t].decided || early_[t].source != source) Decide(pattern.brain, trk, source, t, emit);
+                if (!early_[t].decided || early_[t].source != source) Decide(pattern, trk, source, t, emit);
                 early_[t].decided = false;
                 shift_[t] = nextShift_[t];
                 StartDue(t, trk, emit);
@@ -455,6 +479,8 @@ public:
 
     // In steps from the first one, without swing. 0 while stopped.
     double Position() const { return position_; }
+    double SamplesPerStep() const { return stepSamples_ > 0.0 ? stepSamples_ : 6000.0; }
+    uint32_t Restart() const { return lastRestartCounter_; }
     uint32_t StepCount() const { return stepDisplay_; }
     bool Playing() const { return wasPlaying_; }
     int Shift(int track) const { return shift_[track]; }  // from the step of the clock to the one that plays
@@ -539,13 +565,13 @@ private:
         if (early.lead <= 0.0 || sampleCursor_ < nextStepSample_ - early.lead * stepSamples_) return;
         early.source = switches ? next.source[t] : SourceOf(pattern, next, t);
         early.decided = true;
-        Decide(pattern.brain, trk, early.source, t, emit);
+        Decide(pattern, trk, early.source, t, emit);
         StartDue(t, trk, emit);
     }
 
     // Whether the step that comes now plays, and what. Its notes then wait for their moment.
     template <typename EmitFn>
-    void Decide(const BrainPlay& brain, const SeqTrackPattern& trk, uint8_t source, int t, EmitFn&& emit) {
+    void Decide(const PatternState& pattern, const SeqTrackPattern& trk, uint8_t source, int t, EmitFn&& emit) {
         const int len = LengthOf(trk);
         const int s = PlayedStep(t, trk, len);
         const SeqStep& step = trk.steps[s];
@@ -558,7 +584,7 @@ private:
         const uint32_t cycle = globalStep_ / uint32_t(len);
         const bool condPass = ((cycle % condB) + 1u) == condA;
         const bool probPass = (step.prob >= 100) || ((NextRand() % 100u) < uint32_t(step.prob));
-        if (condPass && probPass) TakeNotes(brain, trk, {globalStep_, uint8_t(s), source}, t);
+        if (condPass && probPass) TakeNotes(pattern, trk, {globalStep_, uint8_t(s), source}, t);
     }
     bool OneVoice(int t) const { return (oneVoice_ >> t & 1) != 0; }
 
@@ -576,7 +602,7 @@ private:
     }
 
     // What the step plays, tricks and all.
-    void TakeNotes(const BrainPlay& brain, const SeqTrackPattern& trk, From from, int t) {
+    void TakeNotes(const PatternState& pattern, const SeqTrackPattern& trk, From from, int t) {
         const SeqStep& step = trk.steps[from.step];
         const int count = NoteCount(step);
         uint8_t notes[kStepNotes];
@@ -589,12 +615,13 @@ private:
             for (; at > 0 && NoteAt(step, order[at - 1]).offset > NoteAt(step, i).offset; --at) order[at] = order[at - 1];
             order[at] = i;
         }
-        DoTrick(t, step.trick, LengthOf(trk), brain.key, notes, velocities, count);
+        DoTrick(t, step.trick, LengthOf(trk), pattern.brain.key, notes, velocities, count);
         const int repeats = std::max(1, std::min(4, int(step.ratchet)));
         bool brings = true;
         for (int o = OneVoice(t) ? count - 1 : 0; o < count && waitingCount_[t] < kWaiting; ++o) {
             const StepNote& from1 = NoteAt(step, order[o]);
-            const uint8_t note = Heard(brain, t, notes[order[o]]);
+            const uint8_t note = Heard(pattern.brain, t, notes[order[o]]);
+            if (pattern.played.Has(from.at, t, from1.note)) continue;
             bool there = false;  // two notes can become the same one
             for (int i = 0; i < waitingCount_[t]; ++i) there |= waiting_[t][i].from.at == from.at && waiting_[t][i].note == note;
             if (there) continue;

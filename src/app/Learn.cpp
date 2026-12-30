@@ -318,7 +318,7 @@ void App::QuietModes() {
     SetEventsMode(false);
     StopAutomation();
     model_.automation.store(false, relaxed);
-    model_.rec.store(false, relaxed);
+    SetRec(false);
     performLatched_ = false;
     ServicePerform();
     macros_.assigning = false;

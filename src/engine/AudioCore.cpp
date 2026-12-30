@@ -589,7 +589,7 @@ void AudioCore::Apply(const AudioEvent& e) {
     }
 }
 
-void AudioCore::Process(float* stereo, size_t frames) {
+void AudioCore::Process(float* stereo, size_t frames, SeqTime::Clock::time_point now) {
     for (size_t i = 0; i < frames; ++i) {
         if (mixRead_ == kControlFrames) {
             AudioEvent event;
@@ -722,6 +722,15 @@ void AudioCore::Process(float* stereo, size_t frames) {
         stereo[2 * i + 1] = mix_[1][mixRead_];
         ++mixRead_;
     }
+
+    SeqTime& time = time_.Back();
+    time.at = now;
+    time.playing = seq_.Playing();
+    time.restart = seq_.Restart();  // not of pattern_, which may have a newer one by now
+    time.samplesPerStep = seq_.SamplesPerStep();
+    // The last control block may not be used up yet.
+    time.position = seq_.Position() - double(kControlFrames - mixRead_) / time.samplesPerStep;
+    time_.Publish();
 }
 
 // 440 Hz, after the master volume, so that it is heard whatever the song does. First left, then right.
