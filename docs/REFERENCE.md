@@ -1024,7 +1024,7 @@ A computer can play the eight tracks on eight channels.
 
 | Knob | What it does |
 |---|---|
-| 5 `CHANNEL` | The channel of track 1 |
+| 5 `CHANNEL` | The channel of track A |
 
 | Key above the right screen | What it does |
 |---|---|
