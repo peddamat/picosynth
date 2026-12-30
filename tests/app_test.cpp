@@ -7229,6 +7229,15 @@ void AppProbe::TestAutoLesson() {
         return app.HintNow(app.LearnNow()).target;
     };
     CHECK(!done(turn));
+    // Away from SOUND, two buttons lead back and both blink. The card says that they do the same.
+    app.learn_.step = 3;
+    for (const View view : {View::Seq, View::Sound}) {
+        app.model_.view.store(int(view));
+        const auto hint = app.HintNow(app.LearnNow());
+        const bool away = view != View::Sound;
+        CHECK((hint.target.kind == LearnTarget::Kind::Press && hint.target.button == Button::ViewSound) == away);
+        CHECK((std::string(hint.why).find("CHANNEL") == 0) == away, "%s", hint.why);
+    }
     for (int i = 0; i < 16; ++i) SetLock(bass[i], kCutoff, 1.0f);
     CHECK(app.LearnNow().bassMoves == 16 && !done(turn), "held at the top");
     for (int i = 0; i < 16; ++i) SetLock(bass[i], kCutoff, 0.45f + float(i) / 30.0f);

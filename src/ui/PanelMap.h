@@ -11,7 +11,8 @@ constexpr int kW = 1160, kH = 856;
 // The size of the picture for a width in pixels.
 constexpr int HeightOf(int width) { return (width * kH + kW / 2) / kW; }
 
-// How many, and where. Several only for pads. A view is the key above the left screen, not the button at the left.
+// Several places for some: a view has its button and the key above the left screen.
+constexpr int kMaxPlaces = 4;
 int PlacesOf(const LearnTarget& target, Rect (&out)[16]);
 int PlacesOf(Button button, Rect (&out)[16]);
 

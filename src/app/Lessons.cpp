@@ -249,7 +249,7 @@ std::vector<LearnStep> FixAMistake() {
     return {
         LearnStep{"Press PLAY", "Hear it? Two notes of the bass are wrong.", Press(Button::Play), Playing},
         LearnStep{"Press B, the bass", "Buttons and pads are about the track that you choose here.", Track(kB), On<kB>},
-        LearnStep{"Press the key SEQ", "The notes of the track, as a picture.", Press(Button::ViewSeq), Shows<View::Seq>}.Needs({kOnB}),
+        LearnStep{"Press the key SEQ", "The notes of the track, as a picture.\nARRANGER blinks as well. It does the same.", Press(Button::ViewSeq), Shows<View::Seq>}.Needs({kOnB}),
         LearnStep{"Press the key CLEAR", "The keys above the right screen belong to the page.\nThis one takes all notes. Go on, do it.",
                   Key(2), [](const F& f, const F&) { return f.on[kB] == 0; }}
             .Got("Oh no. All gone").Needs({kOnB, kInSeq}),
@@ -278,7 +278,7 @@ std::vector<LearnStep> ShapeTheSound() {
     return {
         LearnStep{"Press PLAY", "Change sounds while they play, so that you hear what you do.", Press(Button::Play), Playing},
         LearnStep{"Press B, the bass", "Its sound is on both screens.", Track(kB), On<kB>},
-        LearnStep{"Press the key SOUND", "Eight knobs, each one under its name.", Press(Button::ViewSound), Shows<View::Sound>}.Needs({kOnB}),
+        LearnStep{"Press the key SOUND", "Eight knobs, each one under its name.\nCHANNEL blinks as well. It does the same.", Press(Button::ViewSound), Shows<View::Sound>}.Needs({kOnB}),
         LearnStep{"Turn CUTOFF down until it is dark", "Knob 5. The filter takes the high part away.\nThe picture shows what is left.",
                   Turn(5, -1), [](const F& f, const F&) { return f.bassCutoff <= 0.42f; }}
             .Needs({kPlaying, kOnB, kInSound}),
@@ -418,7 +418,7 @@ std::vector<LearnStep> LoopToSong() {
 std::vector<LearnStep> MixAndSave() {
     return {
         LearnStep{"Press PLAY", "The bass is far too loud, and the chords are dry.", Press(Button::Play), Playing},
-        LearnStep{"Press the key MIX / FX", "All eight tracks, with how loud they are.", Press(Button::ViewMix), Shows<View::Mix>},
+        LearnStep{"Press the key MIX / FX", "All eight tracks, with how loud they are.\nMIXER blinks as well. It does the same.", Press(Button::ViewMix), Shows<View::Mix>},
         LearnStep{"Press B, the bass", "The knobs on the left are about this track.", Track(kB), On<kB>},
         LearnStep{"Turn LEVEL down", "Knob 1. Until you hear the kick through the bass.", Turn(1, -1), [](const F& f, const F&) { return f.bassLevel <= 0.72f; }}
             .Got("Room for the kick").Needs({kPlaying, kOnB, kInMix}),

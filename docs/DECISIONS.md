@@ -377,9 +377,9 @@ each view contains. `docs/design/screens/` has pictures of the four views, writt
 What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp` applies it.
 
 - **One light per function, not per button.** `CHANNEL` and the first key above the screens both open `SOUND`, so they
-  look the same. The MK3 code only has a list that says which light belongs to which function. The one exception is a
-  lesson: it names the key, so only the key blinks, and `CHANNEL`, `ARRANGER` and `MIXER` keep their usual light
-  (`PanelLights::left`). Pressing them counts all the same. The owner asked for it on 29 December 2026.
+  look the same. The MK3 code only has a list that says which light belongs to which function. In a lesson both blink
+  too, and the card says why: `ARRANGER blinks as well. It does the same.` The owner had marked the two blinking buttons
+  as a fault, and then preferred the explanation to a light of its own for each (29 December 2026).
 - **Three levels.** The MK3 has four, but off and dim are already hard to tell apart in daylight.
 - **Off is sent as 0.** `(colour << 2) | 0` is dim in two open drivers for NI devices.
 - **An empty step is off, although a hit sets it.** Otherwise the pattern would not stand out.
