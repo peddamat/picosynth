@@ -33,6 +33,9 @@ constexpr int kNumOverlays = int(Overlay::Learn) + 1;
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
 // else, and with SHIFT, they are the octave.
+// On SEQ, up and down on the 4D encoder go through the rows that are drawn there. Elsewhere they change the octave.
+inline bool UpAndDownAreTracks(View view, Overlay overlay) { return view == View::Seq && overlay == Overlay::None; }
+
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
     const bool shown = overlay == Overlay::Step || overlay == Overlay::Automation ||
                        (overlay == Overlay::None && view == View::Seq);
@@ -103,8 +106,11 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 
 // Everything the screens depend on. The same state always gives the same pixels.
 // Something that was done and has no page of its own to say so. Stands in the title for a moment.
+// A track has the letter of its button everywhere. Patterns and scenes have numbers.
+inline char TrackLetter(int track) { return char('A' + (track & (kNumTracks - 1))); }
+
 // Pads: what they are now. SongNext and SongNow come from the song itself, see song::NoticeOf.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, SongOff, SongNext, SongNow };
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, SongOff, Octave, Steps, SongNext, SongNow };
 
 struct UiState {
     View view = View::Sound;

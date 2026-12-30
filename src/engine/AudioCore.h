@@ -174,6 +174,7 @@ private:
         int swapFadeTotal = 0;
         int8_t retirePending = -1;   // defensive retry if retired_ ring were ever full
         bool hasDeferredNote = false;
+        bool hearsStep = false;  // see AudioEvent::Type::HearStep
         uint8_t deferredNote = 0;
         float deferredVel = 0.0f;
         uint8_t held[8] = {};  // held notes, newest last

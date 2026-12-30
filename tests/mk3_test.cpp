@@ -823,9 +823,13 @@ void TestButtonLights() {
     s.tapped = true;
     check(s, {40}, {}, {});
     s.octave = 7;
+    check(s, {}, {59, 60, 61, 62, 7}, {8});  // on SEQ, up and down are the tracks
+    s.view = 0;
     check(s, {}, {60, 61, 62, 7}, {59, 8});
     s.octave = 0;
     check(s, {}, {59, 8}, {62, 7});
+    s.view = 1;
+    check(s, {}, {59, 62, 8}, {7});
     s.seqPages = 2;  // on SEQ they turn the pages of a longer pattern
     check(s, {}, {8}, {7});
     s.seqPage = 1;

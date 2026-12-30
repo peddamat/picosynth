@@ -195,8 +195,8 @@ Luckfox `/mnt/sd/BUNDLES`). Copy a bundle into that folder and it is in the proj
 there, so keep it as long as a project saved from it needs them.
 18 demo songs are in `demos` ([what each one shows](docs/DEMOS.md)). Start with `--bundles demos` from the main folder of the source, then `P` lists them.
 Note 48, the C one octave below middle C, plays a WAV file at its original pitch: `K` at the Luckfox web page's
-default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track 1, the next on
-track 2 and so on.
+default octave, `A` in the simulator. `--wav FILE` loads a file at start-up, the first on track A, the next on
+track B and so on.
 `--help` lists the options. `--mk3-speed` slows the screens to the real controller's speed.
 
 ### MIDI keyboard on the web page

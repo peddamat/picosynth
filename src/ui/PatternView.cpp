@@ -62,7 +62,7 @@ void DrawPatterns(Framebuffer& fb, const UiState& s, int) {
     for (int t = 0; t < kNumTracks; ++t) {
         const int y = kFirst + t * kRowStep;
         const Color color = kTrackColors[t];
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         if (t == s.track) fb.RoundFill({2, y - 1, 14, 14}, 3, color);
         fb.TextCentered(kFontLabel, 9, y + 11, number, t == s.track ? kBlack : color);
         for (int slot = 0; slot < kPatternSlots; ++slot) {

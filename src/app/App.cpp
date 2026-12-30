@@ -33,6 +33,7 @@ constexpr float kKnobTapTurn = 0.01f;  // a finger that taps a knob moves it a l
 constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
 constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
+constexpr auto kArrowsNotice = std::chrono::milliseconds(1500);  // what < and > have done
 constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kTracksShown = std::chrono::milliseconds(2000);  // all tracks on the right screen of SOUND
@@ -2125,6 +2126,22 @@ bool App::ChoosesDrum(int track) const {
     return PadMode(model_.padMode.load(relaxed)) == PadMode::Step && IsKit(EngineId(model_.engine[track].load(relaxed)));
 }
 
+// While nothing plays, one hears the step one comes to, as it is in the pattern.
+void App::TurnToStep(int track, int direction) {
+    const int steps = SelectableSteps(pattern_.tracks[track]);
+    SelectStep(track, (model_.selectedStep[track].load(std::memory_order_relaxed) + direction + steps) % steps);
+    EndDrum();
+    const SeqStep& step = SelectedStep(track);
+    if (pattern_.playing || !step.active) return;
+    // The locks go first. They last until the next note that is played by hand.
+    SendToAudio({AudioEvent::Type::HearStep, uint8_t(track), 0, 0.0f});
+    for (const StepLock& lock : step.locks)
+        if (lock.slot >= 0) SendToAudio({AudioEvent::Type::HearLock, uint8_t(track), uint8_t(lock.slot), lock.Value01()});
+    const float ms = float(step.gate) / float(kGateUnits) * 15000.0f / std::max(kSeqMinBpm, pattern_.bpm);
+    drum_ = {true, uint8_t(track), step.note, Clock::now() + std::chrono::milliseconds(int(ms < 60.0f ? 60.0f : ms > 1000.0f ? 1000.0f : ms))};
+    SendToAudio({AudioEvent::Type::NoteOn, drum_.track, drum_.note, float(step.velocity) / 127.0f});
+}
+
 void App::EndDrum() {
     if (drum_.on) SendToAudio({AudioEvent::Type::NoteOff, drum_.track, drum_.note, 0.0f});
     drum_.on = false;
@@ -3253,8 +3270,7 @@ void App::Handle(const InputEvent& e) {
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
             if (overlay == Overlay::Step) {
                 if (model_.stepHeld.load(relaxed)) break;  // the held step stays
-                const int steps = SelectableSteps(pattern_.tracks[track]);
-                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+                TurnToStep(track, dir);
             } else if (overlay == Overlay::Name) {
                 NameKnob(0, float(dir) * kBrowserStep);
             } else if (overlay == Overlay::Automation) {
@@ -3314,8 +3330,7 @@ void App::Handle(const InputEvent& e) {
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                 SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                const int steps = SelectableSteps(pattern_.tracks[track]);
-                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+                TurnToStep(track, dir);
             } else {
                 model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
             }
@@ -3474,9 +3489,14 @@ void App::Handle(const InputEvent& e) {
                 } else if (!eraseHeld_ && (!ArrowsTurnPages() || (shiftHeld_ && !dupHeld_))) {
                     const bool up = e.index == uint8_t(Button::PageNext);
                     model_.octave.store(std::min(7, std::max(0, model_.octave.load(relaxed) + (up ? 1 : -1))), relaxed);
+                    ShowNotice(Notice::Octave, kArrowsNotice);
                 } else {
                     TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
+                    ShowNotice(Notice::Steps, kArrowsNotice);
                 }
+            } else if ((e.index == uint8_t(Button::OctaveDown) || e.index == uint8_t(Button::OctaveUp)) &&
+                       UpAndDownAreTracks(View(model_.view.load(relaxed)), Overlay(model_.overlay.load(relaxed)))) {
+                StepTrack(e.index == uint8_t(Button::OctaveUp) ? -1 : 1);
             } else if (e.index == uint8_t(Button::OctaveDown)) {
                 model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
             } else if (e.index == uint8_t(Button::OctaveUp)) {

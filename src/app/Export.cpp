@@ -116,7 +116,7 @@ std::string WriteMidi(const ProjectData& p) {
 
     for (int t = 0; t < kNumTracks; ++t) {
         std::string events;
-        Meta(events, 0x03, "Track " + std::to_string(t + 1));
+        Meta(events, 0x03, std::string("Track ") + char('A' + t));
         uint32_t now = 0;
         for (const Note& note : NotesOf(p, parts, t)) {
             PutDelta(events, note.start - now);

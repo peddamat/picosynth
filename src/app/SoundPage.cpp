@@ -300,7 +300,7 @@ void App::SaveSound() {
     saveDraft_.about = "Saved here.";
     const std::string suggestion = now.name[0] ? std::string(now.name) : std::string("MY SOUND");
     char of[64];
-    std::snprintf(of, sizeof of, "the sound of track %d", track + 1);
+    std::snprintf(of, sizeof of, "the sound of track %c", TrackLetter(track));
     StartName(sampler_.naming, suggestion.c_str(), of);
     sampler_.naming.saving = true;
     replaceAsked_[0] = 0;

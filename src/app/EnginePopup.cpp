@@ -1,5 +1,5 @@
 // The page that chooses the engine of the track, and what a push of the 4D encoder means. Holding the encoder borrows
-// the page: letting go takes the engine. ENGINE and PLUG-IN open the same page to stay, and then a push takes.
+// the page, except on SEQ: letting go takes the engine. ENGINE and PLUG-IN open the same page to stay, and then a push takes.
 //
 // Turning puts an engine on the track at once, so that it is heard. Until it is taken, the track can go back.
 #include <algorithm>
@@ -127,7 +127,13 @@ void App::ServiceEngines() {
     if (encoderDown_ && !CanHoldEncoder()) encoderDown_ = false;
     if (encoderDown_ && Clock::now() - encoderSince_ >= kHoldEncoder) {
         encoderDown_ = false;
-        OpenEngines(true);
+        // On SEQ a push is about the step, so there this is the way to the sounds. The engines have PLUG-IN.
+        if (model_.view.load(std::memory_order_relaxed) == int(View::Seq)) {
+            ToggleSoundPage();
+            SyncSoundPage();
+        } else {
+            OpenEngines(true);
+        }
     }
     SyncEngines();
 }
