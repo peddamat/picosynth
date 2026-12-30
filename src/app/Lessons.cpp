@@ -254,7 +254,13 @@ std::vector<LearnStep> FixAMistake() {
         LearnStep{"Turn the 4D encoder to step 11", "It goes from step to step.", Nav(1), [](const F& f, const F&) { return f.step == 10; }}
             .Needs({kOnB, {[](const F& f, const F&) { return f.events; }, Press(Button::Events), "Press EVENTS"}})
             .Aim([](const F& f, const F&) { return Nav(WayTo(f.step, 10)); }),
-        LearnStep{"Hit pad 5", "The step takes the note of the pad that you hit.\nTry others too, and keep the one that fits.", Hit(Pads(5)),
+        LearnStep{"Push the 4D encoder", "It takes the wrong note out. A second push brings it back.", PushNav(),
+                  [](const F& f, const F&) { return f.step == 10 && (f.on[kB] & Pads(11)) == 0; }}
+            .Needs({kOnB, {[](const F& f, const F&) { return f.events; }, Press(Button::Events), "Press EVENTS"},
+                    {[](const F& f, const F&) { return f.step == 10; }, Nav(1), "Turn the 4D encoder to step 11", -1,
+                     [](const F& f, const F&) { return Nav(WayTo(f.step, 10)); }}}),
+        LearnStep{"Hit pad 5",
+                  "The step takes the note, and the pad stays bright.\nHit a bright pad again, and its note is gone.", Hit(Pads(5)),
                   [](const F& f, const F& b) { return f.wrote == 10 || f.bassNote11 != b.bassNote11; }}
             .Got("Now it is right")
             .Needs({kOnB, {[](const F& f, const F&) { return f.events; }, Press(Button::Events), "Press EVENTS"},

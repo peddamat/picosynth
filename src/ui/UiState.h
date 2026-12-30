@@ -161,7 +161,8 @@ struct UiState {
     bool stepHeld = false;    // a step pad is held, which does the same until it is let go
     bool stepCopied = false;
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
-    bool stepFull = false;    // the last knob found no room in a step
+    bool stepFull = false;    // the last knob or note found no room in a step
+    int8_t pickedNote = -1;   // the note of the selected step that the knobs of the Step page change, or -1 for all
     bool dupHeld = false;
     int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot
     CopyState copy{};

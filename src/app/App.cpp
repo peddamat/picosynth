@@ -536,6 +536,7 @@ void App::HandlePadHit(int pad, float velocity) {
     if (velocity <= 0.0f) {
         EndRecordedNote(pad);
         StepPadUp(pad);
+        EventPadUp(pad);
         EndChord(pad);
         model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) & ~(1u << pad)), relaxed);
         RepeatPadUp(pad);
@@ -631,11 +632,7 @@ void App::HandlePadHit(int pad, float velocity) {
     if (model_.rec.load(relaxed)) {
         RecordHit(pad, track, notes, count, vel);
     } else if (PadsChoose()) {
-        SeqStep& st = SelectedStep(track);
-        SetNote(st, notes[0]);
-        st.active = true;
-        count = 1;  // a step has one note, so that is what is heard
-        PublishPattern();
+        EventPadDown(pad, track, notes, count);
     }
 
     padHeldTrack_[pad] = uint8_t(track);
@@ -2053,6 +2050,7 @@ void App::SelectStep(int track, int step) {
     const auto relaxed = std::memory_order_relaxed;
     step = std::max(0, std::min(SelectableSteps(pattern_.tracks[track]) - 1, step));
     model_.selectedStep[track].store(step, relaxed);
+    model_.pickedNote.store(-1, relaxed);
     ReadStepKnobs(track, step);
     const int page = step / kPageSteps;
     if (page == model_.seqPage.load(relaxed)) return;
@@ -2179,6 +2177,7 @@ void App::EndStepHold() {
     stepOwner_ = -1;
     if (model_.stepHeld.load(relaxed)) model_.stepFull.store(false, relaxed);
     model_.stepHeld.store(false, relaxed);
+    model_.pickedNote.store(-1, relaxed);
     if (stepPageOpened_ && Overlay(model_.overlay.load(relaxed)) == Overlay::Step)
         model_.overlay.store(uint8_t(stepBefore_), relaxed);
     stepPageOpened_ = false;
@@ -2202,6 +2201,9 @@ void App::SetEventsMode(bool on) {
     if (on) SetRec(false);
     model_.eventsMode.store(on, relaxed);
     model_.stepFull.store(false, relaxed);
+    for (EventPad& p : eventPads_) p.on = false;
+    if (eventOwner_ >= 0) model_.pickedNote.store(-1, relaxed);
+    eventOwner_ = -1;
     const bool shown = Overlay(model_.overlay.load(relaxed)) == Overlay::Step;
     if (model_.stepHeld.load(relaxed) && (on || shown)) {  // it is decided now what remains when the pad is let go
         stepPageOpened_ = true;
@@ -2243,6 +2245,7 @@ void App::ServicePage() {
     pageTrack_ = track;
     if (step == selected) return;
     model_.selectedStep[track].store(step, relaxed);
+    model_.pickedNote.store(-1, relaxed);
     ReadStepKnobs(track, step);
 }
 
@@ -2471,37 +2474,135 @@ void App::TurnTrackKnob(int slot, int encoder, float change) {
     PublishPattern();
 }
 
+// While a step pad is held, the 4D encoder goes through its notes from low to high. Before the lowest are all of them.
+void App::PickNote(int direction) {
+    const auto relaxed = std::memory_order_relaxed;
+    const SeqStep& st = SelectedStep(model_.track.load(relaxed));
+    const int count = st.active ? NoteCount(st) : 1;
+    if (count == 1) return;
+    int order[kStepNotes];
+    for (int i = 0; i < count; ++i) order[i] = i;
+    std::sort(order, order + count, [&st](int a, int b) { return NoteAt(st, a).note < NoteAt(st, b).note; });
+    int at = -1;
+    for (int i = 0; i < count; ++i)
+        if (order[i] == model_.pickedNote.load(relaxed)) at = i;
+    at = std::max(-1, std::min(count - 1, at + direction));
+    model_.pickedNote.store(int8_t(at < 0 ? -1 : order[at]), relaxed);
+}
+
 void App::TurnStepKnob(int slot, float change) {
-    if (eraseHeld_ || slot >= 7) return;
-    const int track = model_.track.load(std::memory_order_relaxed);
+    if (eraseHeld_) return;
+    const auto relaxed = std::memory_order_relaxed;
+    for (EventPad& p : eventPads_) p.remove = false;  // it was held for this
+    const int track = model_.track.load(relaxed), picked = model_.pickedNote.load(relaxed);
     SeqStep& st = SelectedStep(track);
     // As the page shows it
-    const int note = st.active ? st.note
-                               : NoteForNewStep(EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track), st.note);
-    static constexpr int kPositions[7] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1,
-                                         int(StepTrick::Count) - 1};
-    const int now[7] = {note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1,
-                        int(st.trick)};
+    const ShownNote shown = Shown(st, picked);
+    const int note = st.active ? shown.note
+                               : NoteForNewStep(EngineId(model_.engine[track].load(relaxed)), NewNote(track), st.note);
+    constexpr int kOffsetStep = 4;  // of TIMING. Finer than this, ON GRID would be hard to find
+    static constexpr int kPositions[8] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1,
+                                         int(StepTrick::Count) - 1, 2 * kMaxOffset / kOffsetStep};
+    const int now[8] = {note & 127, shown.velocity, GatePosition(shown.gate), st.prob, ConditionOf(st), st.ratchet - 1,
+                        int(st.trick), (int(shown.offset) + kMaxOffset + kOffsetStep / 2) / kOffsetStep};
     const float steps = float(kPositions[slot]);
     const float knob = TurnStepped(stepKnobs_[slot], float(now[slot]) / steps, kPositions[slot], change);
     const int next = int(knob * steps + 0.5f);
     if (next == now[slot]) return;
+    if (slot == 7 && !st.active) return;  // there is no note yet
+    const bool one = IsPicked(st, picked);
+    SeqStep alone;  // the picked note as a step of its own, so that the others stay
+    if (one) static_cast<StepNote&>(alone) = NoteAt(st, picked);
+    SeqStep& changed = one ? alone : st;
     switch (slot) {
         case 0:
             if (!st.active) {
                 SetNote(st, next);
                 SetNewNote(track, next);  // chosen for the step that a push now adds
+            } else if (one) {  // over the other notes of the step, which cannot have the same one twice
+                const auto taken = [&](int n) {
+                    for (int i = 0; i < NoteCount(st); ++i)
+                        if (i != picked && NoteAt(st, i).note == n) return true;
+                    return false;
+                };
+                int to = next;
+                while (to >= 0 && to <= 127 && taken(to)) to += next > note ? 1 : -1;
+                if (to >= 0 && to <= 127) alone.note = uint8_t(to);
             } else {
                 TransposeNotes(st, next - note);
             }
             break;
-        case 1: ChangeVelocity(st, std::max(1, next) - int(st.velocity)); break;
-        case 2: ChangeGate(st, next - GatePosition(st.gate)); break;
+        case 1: ChangeVelocity(changed, std::max(1, next) - int(shown.velocity)); break;
+        case 2: ChangeGate(changed, next - GatePosition(shown.gate)); break;
         case 3: st.prob = uint8_t(next); break;
         case 4: SetCondition(st, next); break;
         case 5: st.ratchet = uint8_t(next + 1); break;
-        default: st.trick = StepTrick(next); break;
+        case 6: st.trick = StepTrick(next); break;
+        default: ChangeOffset(changed, next * kOffsetStep - kMaxOffset - int(shown.offset)); break;
     }
+    if (one) NoteAt(st, picked) = alone;
+    PublishPattern();
+}
+
+// With EVENTS on, the pads are the notes of the selected step: a dark one adds its note or chord, and a short hit on a
+// lit one takes it out, as with step pads.
+void App::EventPadDown(int pad, int track, const uint8_t notes[4], int count) {
+    const auto relaxed = std::memory_order_relaxed;
+    SeqStep& st = SelectedStep(track);
+    const auto find = [&st](int note) {
+        for (int i = 0; st.active && i < NoteCount(st); ++i)
+            if (NoteAt(st, i).note == note) return i;
+        return -1;
+    };
+    EventPad p;
+    p.on = p.remove = true;
+    p.track = uint8_t(track), p.step = uint8_t(model_.selectedStep[track].load(relaxed)), p.source = pattern_.source[track];
+    p.count = uint8_t(count);
+    p.since = Clock::now();
+    std::copy(notes, notes + 4, p.notes);
+    bool full = false;
+    for (int i = 0; i < count; ++i) {
+        if (find(notes[i]) >= 0) continue;
+        p.remove = false;
+        if (!st.active) {
+            SetNote(st, notes[i]);
+            st.active = true;
+            continue;
+        }
+        StepNote added = NoteAt(st, 0);  // as loud, as long and as late as what it comes to
+        added.note = notes[i];
+        if (!AddNote(st, added)) full = true;
+    }
+    eventPads_[pad] = p;
+    eventOwner_ = pad;
+    model_.stepFull.store(full, relaxed);
+    model_.pickedNote.store(int8_t(count == 1 ? find(notes[0]) : -1), relaxed);
+    if (!p.remove) PublishPattern();
+}
+
+void App::EventPadUp(int pad) {
+    const auto relaxed = std::memory_order_relaxed;
+    EventPad& p = eventPads_[pad];
+    if (!p.on) return;
+    p.on = false;
+    if (pad == eventOwner_) {
+        eventOwner_ = -1;
+        model_.pickedNote.store(-1, relaxed);
+    }
+    const bool same = model_.track.load(relaxed) == p.track && pattern_.source[p.track] == p.source &&
+                      model_.selectedStep[p.track].load(relaxed) == p.step;
+    if (!p.remove || !same || !PadsChoose() || Clock::now() - p.since >= kStepHold) return;
+    SeqStep& st = pattern_.tracks[p.track].steps[p.step];
+    if (!st.active) return;
+    for (int i = 0; i < p.count; ++i) {
+        if (st.extra == 0 && st.note == p.notes[i]) {
+            st.active = false;  // that was the last one
+            break;
+        }
+        RemoveNote(st, p.notes[i]);
+    }
+    model_.pickedNote.store(-1, relaxed);  // the notes have moved up
+    model_.stepFull.store(false, relaxed);
     PublishPattern();
 }
 
@@ -3220,7 +3321,10 @@ void App::Handle(const InputEvent& e) {
             if (dir == 0) break;
             const Overlay overlay = Overlay(model_.overlay.load(relaxed));
             if (overlay == Overlay::Step) {
-                if (model_.stepHeld.load(relaxed)) break;  // the held step stays
+                if (model_.stepHeld.load(relaxed)) {  // the held step stays
+                    PickNote(dir);
+                    break;
+                }
                 const int steps = SelectableSteps(pattern_.tracks[track]);
                 SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
             } else if (overlay == Overlay::Name) {
@@ -3613,6 +3717,7 @@ void App::ReadUi(UiState& s) {
     s.automation = model_.automation.load(relaxed);
     s.autoSlot = model_.autoSlot.load(relaxed);
     s.stepFull = model_.stepFull.load(relaxed);
+    s.pickedNote = model_.pickedNote.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
     s.notice = Notice(model_.notice.load(relaxed));
@@ -3813,6 +3918,9 @@ PanelState App::PanelFor(const UiState& s) {
     panel.seqLength = pat.tracks[s.track].length;
     panel.seqSelectedStep = uint8_t(s.selectedStep);
     panel.seqStepNote = uint8_t(seq::NoteOf(s, pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)]));
+    const SeqStep& chosen = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
+    panel.stepNoteCount = uint8_t(chosen.active ? NoteCount(chosen) : 0);
+    for (int i = 0; i < panel.stepNoteCount; ++i) panel.stepNotes[i] = NoteAt(chosen, i).note;
     panel.seqPage = uint8_t(s.seqPage);
     panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
     for (int i = 0; i < kPageSteps; ++i) {

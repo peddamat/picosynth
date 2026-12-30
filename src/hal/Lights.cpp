@@ -250,8 +250,10 @@ Light Pad(const PanelState& s, Held held, int pad) {
     if ((s.padsHeld >> pad & 1) != 0) return {s.rec ? Light::kRed : Light::kWhite, Light::Bright};
     if (s.padsChoose) {
         uint8_t notes[4] = {};
-        PadNotes(s.padMode, pad, s.octave, s.brain, notes, s.engine);
-        if (notes[0] == s.seqStepNote) return {track, Light::Bright};
+        const int count = PadNotes(s.padMode, pad, s.octave, s.brain, notes, s.engine);
+        const uint8_t* const end = s.stepNotes + s.stepNoteCount;
+        const bool all = std::all_of(notes, notes + count, [&](uint8_t n) { return std::find(s.stepNotes, end, n) != end; });
+        if (count > 0 && all) return {track, Light::Bright};
     }
     return {track, Light::Dim};
 }

@@ -152,14 +152,22 @@ uint64_t EnvelopeKey(const UiState& s, int) {
 }
 uint64_t SendKey(const UiState& s, int) { return Key().Add(s.track).Add(s.muted).Add(s.params[kFxSend]); }
 
+void AddNotes(Key& k, const SeqStep& step) {
+    k.Add(NoteCount(step));
+    for (int i = 0; i < NoteCount(step); ++i) {
+        const StepNote& note = NoteAt(step, i);
+        k.Add(note.note).Add(note.velocity).Add(note.gate).Add(note.offset);
+    }
+}
 uint64_t StepGridKey(const UiState& s, int) {
     const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
     Key k;
     k.Add(s.track).Add(s.muted).Add(s.engine).Add(track.length).Add(s.selectedStep).Add(s.seqPage)
-        .Add(theme::StepOf(s, s.track));
-    for (const SeqStep& step : track.steps)
-        k.Add(step.active).Add(step.gate).Add(step.note).Add(step.velocity).Add(step.prob).Add(step.condA).Add(step.condB)
-            .Add(step.ratchet).Add(LockCount(step) > 0);
+        .Add(theme::StepOf(s, s.track)).Add(track.tight).Add(track.overlap);
+    for (const SeqStep& step : track.steps) {
+        k.Add(step.active).Add(step.prob).Add(step.condA).Add(step.condB).Add(step.ratchet).Add(LockCount(step) > 0);
+        AddNotes(k, step);
+    }
     return k;
 }
 uint64_t MatrixKey(const UiState& s, int) {
@@ -190,15 +198,20 @@ uint64_t StepStripKey(const UiState& s, int) {
 }
 uint64_t StepNoteKey(const UiState& s, int) {
     const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
-    return Key().Add(s.engine).Add(seq::NoteOf(s, step)).Add(step.active).Add(PadsChoose(s));
+    Key k;
+    k.Add(s.engine).Add(seq::NoteOf(s, step)).Add(step.active).Add(PadsChoose(s)).Add(s.track).Add(s.pickedNote);
+    AddNotes(k, step);
+    return k;
 }
 uint64_t StepLengthKey(const UiState& s, int) {
     Key k;
-    k.Add(s.track).Add(s.muted);
+    const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+    k.Add(s.track).Add(s.muted).Add(s.engine).Add(track.tight).Add(track.overlap).Add(s.pickedNote);
     for (int i = 0; i < step::kShownSteps; ++i) {
         const int at = step::StepAfter(s, i);
         const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[at];
-        k.Add(at).Add(step.active).Add(step.velocity).Add(step.gate).Add(step.prob).Add(step.condB).Add(step.ratchet);
+        k.Add(at).Add(step.active).Add(step.prob).Add(step.condB).Add(step.ratchet);
+        AddNotes(k, step);
     }
     return k;
 }

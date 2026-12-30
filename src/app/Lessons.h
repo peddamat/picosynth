@@ -41,7 +41,7 @@ struct LearnFacts {
     int bassMoves = 0;      // steps of the bass that move CUTOFF
     float bassLow = 1.0f, bassHigh = 0.0f;  // the lowest and the highest CUTOFF of these
     int bassNote11 = 0, rollRepeats = 0;  // the note of its step 11, and REPEATS of step 15 of the beat
-    int wrote = -1;     // the step of the bass that got its note from a pad, with EVENTS on
+    int wrote = -1;     // the step of the bass that a pad was hit for, with EVENTS on
     bool bassUndo = false;  // there is something to undo in the pattern of the bass
     float bassCutoff = 0.0f, bassReso = 0.0f, bassLevel = 0.0f;
     bool bassNamed = false;  // it has a sound with a name

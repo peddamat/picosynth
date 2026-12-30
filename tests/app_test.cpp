@@ -2152,6 +2152,7 @@ struct AppProbe {
     static void TestSettingsEncoder();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
+    static void TestStepNotes(AppProbe& probe);
     static void TestShiftPads(const std::string& folder);
     static void TestHistory(const std::string& folder);
     static void TestSong(const std::string& folder);
@@ -3689,8 +3690,12 @@ void monad::AppProbe::TestStepPage(const std::string& folder) {
     CHECK(track.steps[3].gate == kMaxGate);
     m.padMode.store(uint8_t(PadMode::Chords));
     probe.Hit(0);
-    CHECK(app.padHeldCount_[0] == 1, "a step has one note");
+    CHECK(app.padHeldCount_[0] > 1 && track.steps[3].extra > 0, "a chord goes into the step");
+    CHECK(LightsFor(probe.Panel()).pads[0].level == Light::Bright, "and its pad says so");
     probe.Release(0);
+    TestStepNotes(probe);
+    m.padMode.store(uint8_t(PadMode::Pad));
+    m.selectedStep[0] = 3;
 
     // Copied to another step, with its locks. UNDO takes it back.
     SetLock(track.steps[3], kReso, 0.9f);
@@ -3719,6 +3724,118 @@ void monad::AppProbe::TestStepPage(const std::string& folder) {
     probe.Press(Button::Events);
     probe.Press(Button::Events);
     CHECK(overlay() == Overlay::None && !m.eventsMode);
+}
+
+// Several notes in one step: the pads with EVENTS on, the knobs for all of them, and for the one that is picked.
+void monad::AppProbe::TestStepNotes(AppProbe& probe) {
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto at = [&](int step) -> SeqStep& { return app.pattern_.tracks[0].steps[step]; };
+    const SeqTrackPattern before = app.pattern_.tracks[0];
+    const int view = m.view;
+    const auto text = [&](int slot) {
+        UiState s;
+        app.ReadUi(s);
+        return std::string(step::KnobOf(s, slot).text);
+    };
+    const auto level = [&](int pad) { return LightsFor(probe.Panel()).pads[pad].level; };
+    const auto later = [&](int pad) { app.eventPads_[pad].since -= std::chrono::seconds(1); };
+    m.padMode.store(uint8_t(PadMode::Pad));
+    app.SelectStep(0, 8);
+    at(8) = {};
+    app.PublishPattern();
+    CHECK(level(1) == Light::Dim && text(7) == "ON GRID");
+    probe.Turn(7, 0.2f);
+    CHECK(at(8).offset == 0, "there is no note to move");
+
+    // A dark pad adds, up to four. The fifth is heard, and the screen says that the step is full.
+    for (int pad : {5, 1, 9, 3}) {
+        probe.Hit(pad);
+        CHECK(!m.stepFull && level(pad) == Light::Bright, "pad %d", pad);
+        probe.Release(pad);
+        CHECK(level(pad) == Light::Bright, "it stays, pad %d", pad);
+    }
+    CHECK(at(8).active && NoteCount(at(8)) == 4 && level(7) == Light::Dim);
+    probe.Hit(7);
+    CHECK(m.stepFull && NoteCount(at(8)) == 4 && app.padHeldCount_[7] == 1);
+    probe.Release(7);
+
+    // A short hit on a lit one takes it out. A long one keeps it, and so does one whose note was changed.
+    probe.Hit(9);
+    probe.Release(9);
+    CHECK(NoteCount(at(8)) == 3 && level(9) == Light::Dim);
+    probe.Hit(5);
+    later(5);
+    probe.Release(5);
+    CHECK(NoteCount(at(8)) == 3 && level(5) == Light::Bright && m.pickedNote == -1);
+
+    // Held, its note is the one that the knobs change.
+    probe.Hit(1);
+    CHECK(m.pickedNote == 1 && NoteAt(at(8), 1).note == 36 + 1);
+    probe.Turn(1, -20.0f / 127.0f);
+    probe.Turn(7, 10.0f / 88.0f);
+    CHECK(NoteAt(at(8), 1).velocity == 88 && at(8).velocity == 108 && at(8).more[1].velocity == 108);
+    CHECK(NoteAt(at(8), 1).offset == 40 && at(8).offset == 0, "offset %d", NoteAt(at(8), 1).offset);
+    CHECK(text(1) == "88" && text(7) == "16% late", "%s", text(7).c_str());
+    probe.Turn(0, 2.0f / 127.0f);  // two up is the note of pad 4, which the step has already
+    CHECK(NoteAt(at(8), 1).note == 36 + 4, "%d", NoteAt(at(8), 1).note);
+    probe.Release(1);
+    CHECK(NoteCount(at(8)) == 3 && m.pickedNote == -1);
+    CHECK(text(1) == "108 mixed" && text(7) == "+16% mixed", "%s, %s", text(1).c_str(), text(7).c_str());
+
+    // For all of them together. They stop when the first is at its limit, so that they stay as far apart.
+    probe.Turn(1, 1.0f);
+    CHECK(at(8).velocity == 127 && NoteAt(at(8), 1).velocity == 107);
+    probe.Turn(7, 1.0f);
+    CHECK(NoteAt(at(8), 1).offset == kMaxOffset && at(8).offset == kMaxOffset - 40);
+    probe.Turn(7, -1.0f);
+    CHECK(at(8).offset == -kMaxOffset && NoteAt(at(8), 1).offset == 40 - kMaxOffset, "%d", at(8).offset);
+
+    // The last note that goes takes the step with it, and UNDO brings back what was there.
+    for (int pad : {5, 4, 3}) {
+        probe.Hit(pad);
+        probe.Release(pad);
+    }
+    CHECK(!at(8).active);
+    app.Undo(0);
+    CHECK(at(8).active && NoteCount(at(8)) == 1);
+    app.Undo(0);
+    CHECK(NoteCount(at(8)) == 2);
+    probe.Hit(3);
+    app.SelectStep(0, 9);
+    probe.Release(3);
+    CHECK(NoteCount(at(8)) == 2, "another step was chosen in the meantime");
+
+    // Without EVENTS: a held step pad, and the 4D encoder goes through the notes from low to high.
+    probe.Press(Button::Events);
+    m.padMode.store(uint8_t(PadMode::Step));
+    m.view.store(int(View::Seq));
+    m.seqPage = 0;
+    SeqStep& chord = at(8);
+    chord = {};
+    chord.active = true;
+    chord.note = 60;
+    for (int note : {52, 64}) AddNote(chord, {uint8_t(note), 100, 8, 0});
+    app.PublishPattern();
+    probe.Hit(8);
+    probe.Turn(3, 0.0f);  // a knob opens the page at once
+    CHECK(m.stepHeld && m.pickedNote == -1);
+    for (const int picked : {1, 0, 2, 2}) {
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        CHECK(m.pickedNote == picked && m.selectedStep[0] == 8, "%d instead of %d", int(m.pickedNote), picked);
+    }
+    probe.Turn(0, 1.0f / 127.0f);
+    CHECK(NoteAt(chord, 2).note == 65 && chord.note == 60);
+    for (int i = 0; i < 3; ++i) probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.pickedNote == -1);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    probe.Release(8);
+    CHECK(m.pickedNote == -1 && chord.active);
+
+    app.pattern_.tracks[0] = before;
+    app.PublishPattern();
+    m.view.store(view);
+    probe.Press(Button::Events);
 }
 
 // Every word that is printed on a pad and has a function. Numbers count from 0, on the MK3 from 1.

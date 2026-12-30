@@ -153,6 +153,7 @@ private:
         std::atomic<bool> automation{false};
         std::atomic<int> autoSlot{0};  // of the Automation page
         std::atomic<bool> stepFull{false};
+        std::atomic<int8_t> pickedNote{-1};  // of the selected step, for the knobs of the Step page. -1 = all
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> notice{0};  // Notice
@@ -359,6 +360,9 @@ private:
     bool PadsChoose() const { return model_.eventsMode && Overlay(model_.overlay.load()) == Overlay::Step; }
     PadMode PadModeNow() const;
     void TurnStepKnob(int slot, float change);
+    void PickNote(int direction);
+    void EventPadDown(int pad, int track, const uint8_t notes[4], int count);
+    void EventPadUp(int pad);
     void TurnPage(int direction);
     void ServicePage();
     void SetRec(bool on);
@@ -881,7 +885,7 @@ private:
     float seqEnc_[kNumTracks][4] = {};
     float seqGlobalEnc_[2] = {};  // BPM and swing
     int pageTrack_ = 0;  // the track that seqPage was last shown for
-    float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
+    float stepKnobs_[8] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
     // What the track had when EUCLID or ROTATE began to turn, so that turning back brings all of its notes back.
     SeqTrackPattern beforeEuclid_;
@@ -920,6 +924,16 @@ private:
         std::chrono::steady_clock::time_point since{};
     };
     StepPad stepPads_[16];
+    // A held pad while EVENTS is on: its notes are in the step now.
+    struct EventPad {
+        bool on = false;
+        bool remove = false;  // they were there before, and a short hit takes them out
+        uint8_t track = 0, step = 0, source = 0, count = 0;
+        uint8_t notes[4] = {};
+        std::chrono::steady_clock::time_point since{};
+    };
+    EventPad eventPads_[16];
+    int eventOwner_ = -1;  // the pad that picked the note for the knobs
     int stepOwner_ = -1;
     bool stepPageOpened_ = false;  // by the held pad, so it goes back to stepBefore_
     Overlay stepBefore_ = Overlay::None;

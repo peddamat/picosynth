@@ -17,6 +17,7 @@ int StepAt(int x, int y);
 // Of the page that is shown. A track with fewer pages than the selected one shows its last.
 int FirstStep(const UiState& s, const SeqTrackPattern& track);
 int Hits(const SeqTrackPattern& track);  // active steps within its length
+void FormatGate(int gate, char* text, size_t size);
 int NoteOf(const UiState& s, const SeqStep& step);  // of an empty step: what it gets when it is added
 
 // While the pads are the steps of a kit, the right screen shows its drums, and knob 5 chooses the one for new steps.

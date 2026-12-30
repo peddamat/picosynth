@@ -88,7 +88,8 @@ STEP_KEYS = [("COPY", "Copy this step"), ("PASTE", "Put the copied step here"), 
 STEP_KNOBS = [(1, "NOTE", "The note or drum of the step"), (2, "VELOCITY", "How hard"),
               (3, "NOTE LENGTH", "How long it sounds"), (4, "CHANCE", "How often it plays"),
               (5, "PLAYS", "A condition, such as only on some rounds of the loop"),
-              (6, "REPEATS", "Rolls within the step"), (7, "TRICK", "A trick for this step, or `NONE`")]
+              (6, "REPEATS", "Rolls within the step"), (7, "TRICK", "A trick for this step, or `NONE`"),
+              (8, "TIMING", "How early or late it plays, or `ON GRID`")]
 SETTINGS_KEYS = [("TEST TONE", "A tone of two seconds, to check the output"), ("DEFAULTS", "All settings as they came"),
                  ("SHUT DOWN", "Press twice. Then the power can be pulled"), ("DONE", "Close")]
 SETTINGS_MORE = [("4D encoder or knob 1", "Choose `Audio`, `Screens and lights`, `Pads`, `MIDI`, `Card and memory` or "
@@ -204,18 +205,22 @@ PARTS = [
     ]),
     Part("Steps, patterns and song", "", [
         Screen("Step", "**STEP**, then hold a step pad. The page stays while you hold it.",
-               """Everything about one step. The right screen lists what is locked here: knob values that only this step
-               has, up to four.""",
+               """Everything about one step, with up to four notes. The knobs change all of them together, and `mixed` says
+               that they differ. The right screen lists what is locked here: knob values that only this step has, up to
+               four.""",
                open=(tap("StepMode"), pad_hold(1)), close=(pad_let_go(1),), page="step", view="seq", keys=STEP_KEYS,
                knobs=STEP_KNOBS,
-               more=[("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
+               more=[("4D encoder", "If the step has several notes: choose the one that the knobs change"),
+                     ("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
                       "let go, and what was there before comes back")]),
         Screen("Events", "**EVENTS**. Press it again, or `DONE`, to finish.",
-               """The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or
+               """The step page that stays open. The pads are the notes of the marked step, and knobs in `SOUND` or
                `MIX / FX` lock their value to it.""",
                open=(tap("Events"),), close=(tap("Events"),), page="step", keys=STEP_KEYS, knobs=STEP_KNOBS,
                more=[("4D encoder", "Turn: the next step. Push: put a note there or remove it"),
-                     ("Pads", "The note of the step")]),
+                     ("Pads", "Bright: a note of the step. A hit on a dark pad adds its note, a short hit on a bright one "
+                      "takes it out"),
+                     ("Hold a bright pad", "The knobs change this note only")]),
         Screen("Pattern", "**PATTERN**. It closes after a pad, or when pressed again. While you hold **PATTERN** it stays.",
                """Every track has four patterns. The left screen shows them all, the right one the scenes and what a
                change waits for.""",
