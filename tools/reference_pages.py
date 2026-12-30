@@ -271,12 +271,21 @@ PARTS = [
                      ("**PERFORM**", "Keep the effects on the pads"), ("**MACRO**", "Assign knobs"),
                      ("**NOTE REPEAT**", "The arpeggio")]),
         Screen("Perform", "Hold **PERFORM**. **SHIFT** + **PERFORM** keeps it until the next tap.",
-               """Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** only chooses what
-               the touch strip does.""",
+               """Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** opens
+               the effects of the touch strip instead.""",
                open=(*HOME, tap("ViewSeq"), hold("StripPerform"), wait(0.6)), close=(let_go("StripPerform"),),
                keys=SEQ_KEYS,
                more=[("Pads", "The effects, as named on the right screen"), ("Touch strip", "How strong, `AMOUNT`"),
                      ("**<** and **>**", "More effects"), ("**ERASE** + pad", "Remove a recorded effect")]),
+        Screen("Touch strip", "Tap **PERFORM**. Another tap closes it.",
+               """What the touch strip does: the filters of all tracks from the middle, or one effect for as long as a finger is
+               there. Further right is more of it. `PITCH`, `MOD` and `NOTES` beside the strip give it back. While **REC** is on
+               and the song plays, the effect is recorded.""",
+               open=(*HOME, tap("StripPerform")), close=(tap("StripPerform"),), page="strip", 
+               keys=[("", ""), ("", ""), ("", ""), ("DONE", "Close. The choice stays")],
+               knobs=[(1, "EFFECT", "Go through the list")],
+               more=[("4D encoder", "Turn: go through the list. Push: close"), ("Touch strip", "Try it out"),
+                     ("Pads", "Play the sound")]),
     ]),
     Part("Speed, repeat and movement", "", [
         Screen("Tempo and level", "**TEMPO**, **SWING** or **VOLUME**. The same button closes it. Held, it is gone when you let go.",

@@ -55,6 +55,8 @@ constexpr Action kLesson[kActionKeys] = {Action::ShowStep, Action::SkipStep, Act
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
 
+constexpr Page kStrip = {{Action::None, Action::None, Action::None, Action::CloseStrip}, {}};
+
 const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::None)
         return view == View::Seq ? kSeqKeys : view == View::Sampler ? kSamplerKeys : view == View::Mix ? kMixKeys : kSoundKeys;
@@ -78,6 +80,7 @@ const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::Browser) return kSounds;
     if (overlay == Overlay::Sampling) return kSampling;
     if (overlay == Overlay::Learn) return kLearn;
+    if (overlay == Overlay::StripEffects) return kStrip;
     return kDefault;
 }
 
@@ -128,7 +131,8 @@ const char* NameOf(Action action) {
         case Action::ClearKnob: return "CLEAR KNOB";
         case Action::ClearKnobs: return "CLEAR ALL";
         case Action::UndoChange: return "UNDO";
-        case Action::CloseAutomation: return "DONE";
+        case Action::CloseAutomation:
+        case Action::CloseStrip: return "DONE";
         case Action::CopyPatternOnly: return "PATTERN";
         case Action::CopySoundOnly: return "SOUND";
         case Action::CopyBoth: return "BOTH";
@@ -239,6 +243,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::ShutDown:
         case Action::CloseSettings:
         case Action::CloseSampling:
+        case Action::CloseStrip:
         case Action::CloseAutomation:
         case Action::CloseLearn:
         case Action::SkipStep:

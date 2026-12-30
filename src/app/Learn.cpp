@@ -114,7 +114,7 @@ LearnFacts App::LearnNow() {
     const PatternHistory* const bassHistory = HistoryOf(1);  // none if it is about another pattern than the one that plays
     f.bassUndo = bassHistory && bassHistory->UndoCount() > 0;
     f.throwsDone = learn_.throwsDone;
-    f.throwing = throwPads_ != 0;
+    f.throwing = (throwPads_ & 0xFFFFu) != 0;
     f.heard = learn_.heard;
     return f;
 }

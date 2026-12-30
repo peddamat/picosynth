@@ -613,7 +613,10 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     }
                     s.throwHeld ^= 1u << random(kNumThrows);
                     break;
-                case 44: s.throwAmount = float(random(101)) * 0.01f; break;
+                case 44:
+                    s.throwAmount = float(random(101)) * 0.01f;
+                    s.stripEffect = random(kNumStripEffects);
+                    break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
                 case 46: {
                     MacroState& m = s.macros;

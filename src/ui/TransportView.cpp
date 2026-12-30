@@ -115,8 +115,11 @@ void DrawStrip(Framebuffer& fb, const UiState& s, int) {
     const bool touched = s.stripPos >= 0.0f;
     const int at = int((touched ? Limit(s.stripPos) : 0.5f) * float(kLights - 1) + 0.5f);
     for (int i = 0; i < kLights; ++i) {
-        bool lit = !touched && s.stripMode == StripMode::Pitch && i == kLights / 2;
-        if (touched && s.stripMode == StripMode::Pitch)
+        // As the lights of the controller: these do nothing in the middle.
+        const bool middle = s.stripMode == StripMode::Pitch || s.stripMode == StripMode::Mod ||
+                            (s.stripMode == StripMode::Perform && s.stripEffect == 0);
+        bool lit = !touched && middle && i == kLights / 2;
+        if (touched && middle)
             lit = i >= std::min(kLights / 2, at) && i <= std::max(kLights / 2, at);
         else if (touched && s.stripMode == StripMode::Notes)
             lit = std::abs(i - at) <= 1;

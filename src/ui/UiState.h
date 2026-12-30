@@ -27,8 +27,9 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Export = 19,    // a part of FILE
                                Settings = 20,
                                Goodbye = 21,  // a message too
-                               Arpeggio, Sampling, Engines, Learn };
-constexpr int kNumOverlays = int(Overlay::Learn) + 1;
+                               Arpeggio, Sampling, Engines, Learn,
+                               StripEffects };
+constexpr int kNumOverlays = int(Overlay::StripEffects) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -54,7 +55,7 @@ enum class Action : uint8_t {
     AllOn, ChangeNow, ChangeNextBar,
     RenameProject, DeleteProject, NameOk, NameSpace, NameDelete, NameCancel,
     RestoreSnapshot, RestoreTrack, NewSnapshot, KeepKnobs,
-    ClearKnob, ClearKnobs, UndoChange, CloseAutomation,
+    ClearKnob, ClearKnobs, UndoChange, CloseAutomation, CloseStrip,
     CopyPatternOnly, CopySoundOnly, CopyBoth,  // what the page of DUPLICATE copies to a group
     CopySound,                                 // not a key: a group button waits for its second press
     UseFile, SkipFile, SkipAllFiles,
@@ -159,6 +160,7 @@ struct UiState {
     float repeatVel = 0.88f;
     ArpSettings arp{};
     StripMode stripMode = StripMode::Pitch;
+    int stripEffect = 0;  // of kStripEffects, for StripMode::Perform
     float stripPos = -1.0f;
     bool perform = false;    // the right screen shows the pad effects
     uint32_t throwHeld = 0;  // bit per ThrowId. By a pad or by the lane

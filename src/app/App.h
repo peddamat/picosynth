@@ -141,6 +141,7 @@ private:
         std::atomic<float> repeatVel{0.88f};
         std::atomic<ArpSettings> arp{ArpSettings{}};
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
+        std::atomic<uint8_t> stripEffect{0};  // of kStripEffects
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
         std::atomic<uint8_t> transportFocus{0};  // TEMPO, SWING, VOLUME or kRepeatFocus: who opened the page
@@ -580,7 +581,9 @@ private:
     void HandlePerform(bool down);
     bool PerformActive() const { return performHeld_ || performLatched_; }
     void SetThrowAmount(float amount);
-    void StartThrow(int pad);
+    void StartThrow(int pad, int id);
+    void TapPerform();
+    void SelectStripEffect(int by);
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
@@ -948,10 +951,11 @@ private:
         std::chrono::steady_clock::time_point since{};
     };
     KnobTap tap_;
-    uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
-    uint8_t throwId_[16]{};     // which one: the page may have changed since
-    uint8_t throwTracks_[16]{};
-    uint32_t throwRecorded_[16]{};  // the first step that is not recorded yet
+    static constexpr int kStripThrow = 16;  // the touch strip holds an effect like one more pad
+    uint32_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    uint8_t throwId_[kStripThrow + 1]{};     // which one: the page may have changed since
+    uint8_t throwTracks_[kStripThrow + 1]{};
+    uint32_t throwRecorded_[kStripThrow + 1]{};  // the first step that is not recorded yet
     void RecordThrow(int pad, uint32_t step);
     void ServiceThrowLane();
     void EraseThrow(int pad);
