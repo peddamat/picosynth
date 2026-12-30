@@ -2,6 +2,7 @@
 #include "hal/linux/Card.h"
 #include "hal/linux/GadgetPace.h"
 #include "hal/linux/MidiPort.h"
+#include "hal/linux/PipeAudio.h"
 #include "hal/linux/WebMk3.h"
 #include "hal/linux/WebUiHtml.h"
 #include "ui/ShiftPads.h"
@@ -27,6 +28,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -359,8 +361,38 @@ static void TestWebFiles() {
     fs::remove_all(root);
 }
 
+// The command gets whole frames of S16 stereo, and a command that ends is noticed.
+void TestPipeAudio() {
+    using namespace monad;
+    const auto fill = [](void*, float* stereo, size_t frames) {
+        for (size_t i = 0; i < frames; ++i) {
+            stereo[2 * i] = 2.0f;  // over full scale
+            stereo[2 * i + 1] = -0.5f;
+        }
+    };
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "monad_pipe_test.raw";
+    PipeAudioBackend pipe("head -c 8192 > '" + file.string() + "'");
+    CHECK(pipe.Start(fill, nullptr), "%s", pipe.Error());
+    for (int i = 0; i < 500 && !pipe.Lost(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(pipe.Lost());
+    pipe.Stop();
+    std::ifstream in(file, std::ios::binary);
+    int16_t frame[2] = {};
+    CHECK(bool(in.read(reinterpret_cast<char*>(frame), sizeof frame)));
+    CHECK(frame[0] == 32767 && frame[1] == -16383, "%d %d", frame[0], frame[1]);
+    CHECK(std::filesystem::file_size(file) == 8192);
+    std::filesystem::remove(file);
+
+    PipeAudioBackend stuck("sleep 1");  // takes nothing: Stop must not wait for room in the pipe
+    CHECK(stuck.Start(fill, nullptr), "%s", stuck.Error());
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    stuck.Stop();
+}
+
 int main() {
     using namespace monad;
+    std::signal(SIGPIPE, SIG_IGN);  // as main.cpp does
+    TestPipeAudio();
 
     TestWebFiles();
 

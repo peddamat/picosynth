@@ -115,6 +115,33 @@ Replace `picosynth` with the name of your checkout folder.
 
 All three builds have to pass before a pull request is ready.
 
+## The real MK3 on a Windows PC
+
+The simulator (`monad-pico`) has no driver for the MK3. The Linux program does, and runs in WSL with the MK3 passed
+through by [usbipd-win](https://github.com/dorssel/usbipd-win). If the MK3's own outputs cannot be used, `--pipe-audio`
+sends the sound to Windows through WSLg. It needs `pacat` in WSL (`sudo apt install pulseaudio-utils`). `SAMPLING`
+has no input this way.
+
+In an administrator PowerShell, once: `usbipd bind --hardware-id 17cc:1600`. After each time the MK3 is plugged in:
+
+```powershell
+usbipd attach --wsl --hardware-id 17cc:1600
+```
+
+Then in WSL, in the checkout, after building `monad-pico-web`:
+
+```bash
+sudo modprobe -a hid_generic usbhid
+d=$HOME/monad-data; mkdir -p $d/{SAMPLES,PROJECTS,SOUNDS,EXPORT,PATTERNS,BUNDLES}
+sudo PULSE_SERVER=unix:/mnt/wslg/PulseServer ~/picosynth-build/picosynth/desktop/monad-pico-web --mk3 \
+    --pipe-audio 'pacat --raw --format=s16le --rate=48000 --channels=2 --latency-msec=40' \
+    --samples $d/SAMPLES --projects $d/PROJECTS --sounds $d/SOUNDS --export $d/EXPORT --patterns $d/PATTERNS \
+    --bundles $d/BUNDLES --settings $d/picosynth.conf --factory presets/samples --demos demos
+```
+
+End it with Ctrl+C before the MK3 is detached or unplugged: a screen transfer that is cut short locks both screens
+until a power cycle. The delay is longer than on the board, so judge timing there.
+
 ## CI
 
 | Workflow | Runs | Does |
