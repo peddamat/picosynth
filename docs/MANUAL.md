@@ -70,7 +70,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Play with a finished song, step 5](manual/01-05.png)
 
-6. Now play along. Press **C**: the group buttons choose a track, and the pads play its sound. Press **KEYBOARD** twice, once to put only the notes on the pads that fit this song, and once to close its page. There are no wrong pads now.
+6. Now play along. Press **C**: the group buttons choose a track, and the pads play its sound. Press **KEYBOARD**, which puts only the notes on the pads that fit this song. There are no wrong pads now.
 
    ![Play with a finished song, step 6](manual/01-06.png)
 
@@ -90,7 +90,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A beat, step 2](manual/02-02.png)
 
-3. Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 7 a closed hi-hat and 11 an open one. Try them, and hit the kick last: **new steps get what you hit last.**
+3. **PAD MODE** is bright, so every pad is a drum. If it is not, press it. Pad 1 is the kick, 3 the snare, 7 a closed hi-hat and 11 an open one. Try them, and hit the kick last: **new steps get what you hit last.**
 
    ![A beat, step 3](manual/02-03.png)
 
@@ -102,7 +102,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A beat, step 5](manual/02-05.png)
 
-6. Or play it in by hand. Press **PAD MODE** twice, then **REC**. Hit pad 7, the hi-hat, between the beats while the bar goes round. Press **REC** again. What you played is in the loop.
+6. Or play it in by hand. Press **PAD MODE**, then **REC**. Hit pad 7, the hi-hat, between the beats while the bar goes round. Press **REC** again. What you played is in the loop.
 
    ![A beat, step 6](manual/02-06.png)
 
@@ -110,7 +110,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A beat, step 7](manual/02-07.png)
 
-8. Press **TEMPO**, turn the 4D encoder until it feels right, and press **TEMPO** again.
+8. Hold **TEMPO**, turn the 4D encoder until it feels right, and let go. **A page that you hold open is gone when you let go. A short press opens it for longer.**
 
    ![A beat, step 8](manual/02-08.png)
 
@@ -124,7 +124,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A bass line that is always in tune, step 1](manual/03-01.png)
 
-2. Press **KEYBOARD**. Turn knob 1 until `ROOT` says `A`. The pads now play A minor from low to high, and the right screen shows which pad is which note. Pads in colour are the root, the note that feels like home. Press **KEYBOARD** to close the page.
+2. Hold **KEYBOARD** and turn knob 1 until `ROOT` says `A`. The pads now play A minor from low to high, and the right screen shows which pad is which note. Pads in colour are the root, the note that feels like home. Let go, and the page is gone. A short press only changes the pads.
 
    ![A bass line that is always in tune, step 2](manual/03-02.png)
 
@@ -158,7 +158,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Chords with one finger, step 3](manual/04-03.png)
 
-4. The other way: press **D**, take `Soft Tines` from the `KEYS` tab of **BROWSER**, and press **CHORDS**. The right screen shows the chord on every pad, all from your key. Hold some. Knob 3 changes their kind. Press **CHORDS** to close the page.
+4. The other way: press **D**, take `Soft Tines` from the `KEYS` tab of **BROWSER**, and press **CHORDS** twice: once for the pads, and again for the page. The right screen shows the chord on every pad, all from your key. Hold some. Knob 3 changes their kind. Press **CHORDS** to close the page.
 
    ![Chords with one finger, step 4](manual/04-04.png)
 
@@ -206,7 +206,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A second version, step 2](manual/06-02.png)
 
-3. Press **PATTERN**. Pads 1 to 4 choose the pattern of this track, at the next bar. Go back and forth between 1 and 2, stay on 2, and press **PATTERN** to close.
+3. Hold **PATTERN**. Pads 1 to 4 choose the pattern of this track, at the next bar. Go back and forth between 1 and 2, stay on 2, and let go. After a short press the page stays for one pad.
 
    ![A second version, step 3](manual/06-03.png)
 
@@ -218,11 +218,11 @@ bright then do something. Dim pads have nothing to do at the moment.
 
 *8 minutes.* A scene remembers which pattern each track plays and which tracks are muted. Set up what you want to hear, then store it.
 
-1. The beginning: a simple beat without chords. Press **PATTERN**, pad 1, **PATTERN**. Hold **MUTE** and hit pad 3. Then press **SCENE** and the key `STORE NOW`. Scene 1 is what you hear.
+1. The beginning: a simple beat without chords. Press **PATTERN** and pad 1. Hold **MUTE** and hit pad 3. Then press **SCENE** and the key `STORE NOW`. Scene 1 is what you hear.
 
    ![From loop to song, step 1](manual/07-01.png)
 
-2. The main part: the busy beat with chords. Press **SCENE** to close, **PATTERN**, pad 2, **PATTERN**. Hold **MUTE** and hit pad 3 again. Press **SCENE**, **turn the 4D encoder one click to scene 2**, and press `STORE NOW`.
+2. The main part: the busy beat with chords. Press **SCENE** to close, then **PATTERN** and pad 2. Hold **MUTE** and hit pad 3 again. Press **SCENE**, **turn the 4D encoder one click to scene 2**, and press `STORE NOW`.
 
    ![From loop to song, step 2](manual/07-02.png)
 
@@ -256,11 +256,11 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Perform, step 1](manual/09-01.png)
 
-2. A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 7. Press **NOTE REPEAT** again to switch it off. That also closes its page.
+2. A roll: press **A**, **PAD MODE** and **NOTE REPEAT**. Hold pad 7. Press **NOTE REPEAT** again to switch it off. That also closes its page.
 
    ![Perform, step 2](manual/09-02.png)
 
-3. Lead the band: press **CHORDS**, turn `BRAIN` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a chord for *all* tracks. The bass line you wrote follows to the new chord at the next bar. Press **CHORDS** to stop leading.
+3. Lead the band: press **CHORDS** twice, turn `BRAIN` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a chord for *all* tracks. The bass line you wrote follows to the new chord at the next bar. Press **CHORDS** to stop leading.
 
    ![Perform, step 3](manual/09-03.png)
 
@@ -315,7 +315,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | What happens | Why | What to do |
 |---|---|---|
 | You do not know where you are | | **CHANNEL** |
-| The pads make no sound | They are steps, or choose a note | Look which of **PAD MODE**, **KEYBOARD**, **CHORDS**, **STEP** is bright, and whether **EVENTS** is. Press **PAD MODE** twice |
+| The pads make no sound | They are steps, or choose a note | Look which of **PAD MODE**, **KEYBOARD**, **CHORDS**, **STEP** is bright, and whether **EVENTS** is. Press **PAD MODE** |
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
 | The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on. It stays on when you change the view | Press **EVENTS** until its light is no longer bright |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
@@ -333,8 +333,10 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push. In `SOUND` the 4D encoder opens the page too |
 | change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
-| play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
-| write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
+| play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS** |
+| choose the key, the scale, the kind of chord | hold **KEYBOARD** or **CHORDS**, or press it when it is bright |
+| write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details. **STEP** again: back to the notes |
+| write a few steps in between | Hit the drum or note, hold **STEP**, hit the pads, let go |
 | give a step another note | **EVENTS**, 4D encoder, pad |
 | record | **REC** while it plays |
 | undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
@@ -347,12 +349,12 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | move notes in time, in pitch | **SHIFT** + pads 7 and 8, **SHIFT** + pads 13 to 16 |
 | try knobs safely | **LOCK**, turn, **LOCK**, `RESTORE` |
 | record a knob, remove it | **AUTO** while it plays, hold **ERASE** + the knob |
-| change pattern, change section | **PATTERN** + pads 1 to 4, **SCENE** + pads 1 to 8 |
+| change pattern, change section | hold **PATTERN** + pads 1 to 4, hold **SCENE** + pads 1 to 8 |
 | play the whole song | **SCENE**, key `SONG`, **PLAY** |
 | mute, solo | press **MUTE** or **SOLO** for this track, hold it + pads for any |
 | effects on the pads | hold **PERFORM** |
 | rolls, arpeggio | **NOTE REPEAT**, **SHIFT** + **NOTE REPEAT** |
-| speed, groove, loudness | **TEMPO**, **SWING**, **VOLUME** + 4D encoder |
+| speed, groove, loudness | hold **TEMPO**, **SWING** or **VOLUME** + 4D encoder |
 | save | **SHIFT** + **FILE** |
 | listen to your songs | **FILE**, hold the 4D encoder, let go, turn |
 | change a setting | **SETTINGS**, 4D encoder for the page, push, turn |

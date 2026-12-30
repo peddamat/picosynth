@@ -159,7 +159,7 @@ the test of these workflows.
 | **L2. Last pad** (done) | New steps take the last note played. Title of `SEQ` | S |
 | **L3. Keys and undo** (done) | Keys per view. `UNDO` for sounds and engines, one step per track. `CHANNEL` no longer switches the knobs | M |
 | **L4. Engine popup** (done) | Page, held 4D encoder, `ENGINE`, `PLUG-IN`, short push opens the sounds | M |
-| **L5. Tap and hold** | The table in section 2. `ButtonHold` for more buttons, which must report that they are let go (`Mk3Protocol.cpp`, `WebUiHtml.h`, `SdlMk3.cpp`) | L |
+| **L5. Tap and hold** (done, without `SETTINGS`, which is L9) | The table in section 2. `ButtonHold` for more buttons, which must report that they are let go (`Mk3Protocol.cpp`, `WebUiHtml.h`, `SdlMk3.cpp`) | L |
 | **L6. Own patterns** | A scene gets its own pattern at the first change. `ARRANGER` | M |
 | **L7. Bands** | The `NEW SONG` page. The bands as text in `presets/`. Needs the owner's ears | M |
 | **L8. Sounds by kind** (done) | Tabs, engine filter, `FILES`, a push closes | M |
@@ -183,6 +183,6 @@ replacing it. Recording chords, the click and the count-in are only there, not h
 
 ## 7. To try on the MK3
 
-Nothing here was on an MK3. After L4 and L5: is 0.35 s right for the popup, and 0.25 s for the rest? Can one hold `STEP`
+L5 was not on an MK3 yet. After L4 and L5: is 0.35 s right for the popup, and 0.25 s for the rest? Can one hold `STEP`
 and hit pads 1 to 16 with the other hand? Does a push of the 4D encoder slip into a turn? And the only test that counts:
 somebody who never saw it, with the manual, for one hour. Where they stop is the next task.

@@ -69,8 +69,7 @@ const LearnNeed kInSeq{Shows<View::Seq>, Press(Button::ViewSeq), "Press the key 
 const LearnNeed kInMix{Shows<View::Mix>, Press(Button::ViewMix), "Press the key MIX / FX"};
 const LearnNeed kInFile{PageIs<Overlay::File>, Press(Button::File), "Press FILE"};
 const LearnNeed kInBrowser{PageIs<Overlay::Browser>, Press(Button::Browser), "Press BROWSER"};
-const LearnNeed kInPattern{PageIs<Overlay::Pattern>, Press(Button::Pattern), "Press PATTERN"};
-const LearnNeed kInScene{PageIs<Overlay::Song>, Press(Button::Scene), "Press SCENE"};
+const LearnNeed kInScene{PageIs<Overlay::Song>, Press(Button::Scene), "Press SCENE, only briefly"};
 // The pads play: not on a page that takes them for something else.
 const LearnNeed kPadsFree{[](const F& f, const F&) {
                               return f.page == Overlay::None || f.page == Overlay::Pad || f.page == Overlay::Transport;
@@ -83,7 +82,7 @@ const LearnNeed kPadsKeys{PadsAre<PadMode::Keyboard>, Press(Button::Keyboard), "
 const LearnNeed kPadsSteps{[](const F& f, const F&) {
                                return f.mode == PadMode::Step && f.view == View::Seq && f.page == Overlay::None;
                            },
-                           Press(Button::StepMode), "Press STEP"};
+                           Press(Button::StepMode), "Press STEP, only briefly"};
 
 // New steps get the drum that was hit last, so for another drum it has to be hit first.
 template <int Note>
@@ -179,12 +178,9 @@ std::vector<LearnStep> MakeABeat() {
                      "The same for the hat: press PAD MODE"},
                     DrumIs<kHatNote>("Hit pad 7, the hat"), kPadsSteps})
             .Aim([](const F& f, const F&) { return StepsLeft(f, kHat); }),
-        LearnStep{"Press TEMPO", "The speed of the song is on this page.", Press(Button::Tempo), PageIs<Overlay::Transport>}
-            .Needs({kPlaying}),
-        LearnStep{"Turn knob 1 up to 120", "Every knob is right under its name on the screen.", Turn(1, 1),
-                  [](const F& f, const F&) { return f.bpm >= 116.0f; }}
-            .Got("Your first beat")
-            .Needs({kPlaying, {PageIs<Overlay::Transport>, Press(Button::Tempo), "Press TEMPO"}}),
+        LearnStep{"Keep TEMPO down, turn knob 1 to 120", "The page is there as long as you hold the button.\nEvery knob is right under its name.",
+                  Turn(1, 1), [](const F& f, const F&) { return f.bpm >= 116.0f; }}
+            .Holding(Button::Tempo).Got("Your first beat").Needs({kPlaying}),
     };
 }
 
@@ -365,15 +361,15 @@ std::vector<LearnStep> SecondPattern() {
                     {Plays<kA, 1>, Listen(), "It changes at the next bar"},
                     kPadsSteps})
             .Aim([](const F& f, const F&) { return StepsLeft(f, kMoreKicks); }),
-        LearnStep{"Press PATTERN", "Here pads 1 to 4 choose the pattern of this track.", Press(Button::Pattern), PageIs<Overlay::Pattern>}
-            .Needs({kPlaying, kOnA}),
-        LearnStep{"Hit pad 1", "The simple beat. It comes with the next bar, always in time.", pad1, Plays<kA, 0>}
-            .Needs({kPlaying, kOnA, kInPattern}).Aim([](const F& f, const F&) { return f.next[kA] == 0 ? Listen() : Hit(Pads(1)); }),
-        LearnStep{"Hit pad 2", "And the busy one again.", pad2, Plays<kA, 1>}
-            .Got("Two beats to play with")
-            .Needs({kPlaying, kOnA, kInPattern}).Aim([](const F& f, const F&) { return f.next[kA] == 1 ? Listen() : Hit(Pads(2)); }),
-        LearnStep{"Press PATTERN to close the page", "VARIATION makes a new version by chance, for ideas.", Press(Button::Pattern), NoPage}
-            .Needs({{[](const F& f, const F&) { return f.page == Overlay::Pattern || f.page == Overlay::None; },
+        LearnStep{"Keep PATTERN down and hit pad 1", "The simple beat. It comes with the next bar, always in time.", pad1, Plays<kA, 0>}
+            .Holding(Button::Pattern).Needs({kPlaying, kOnA}).Aim([](const F& f, const F&) { return f.next[kA] == 0 ? Listen() : Hit(Pads(1)); }),
+        LearnStep{"Now hit pad 2", "And the busy one again.", pad2, Plays<kA, 1>}
+            .Holding(Button::Pattern).Got("Two beats to play with").Needs({kPlaying, kOnA}).Aim([](const F& f, const F&) { return f.next[kA] == 1 ? Listen() : Hit(Pads(2)); }),
+        LearnStep{"Let go of PATTERN", "Its page goes with it. For ideas there is VARIATION,\nwhich makes a new version by chance.",
+                  {LearnTarget::Kind::LetGo, Button::Pattern, 0, 0, 0}, NoPage}
+            .Needs({{[](const F& f, const F&) { return f.page != Overlay::Pattern || f.held == int(Button::Pattern); },
+                     Press(Button::Pattern), "Press PATTERN to close the page"},
+                    {[](const F& f, const F&) { return f.page == Overlay::Pattern || f.page == Overlay::None; },
                      Press(Button::ViewSound), "Press the key SOUND"}}),
     };
 }
@@ -583,6 +579,8 @@ const char* HoldText(int button) {
         case Button::Erase: return "Hold ERASE down";
         case Button::StripPerform: return "Hold PERFORM down";
         case Button::Shift: return "Hold SHIFT down";
+        case Button::Pattern: return "Hold PATTERN down";
+        case Button::Tempo: return "Hold TEMPO down";
         default: return "";
     }
 }
@@ -595,6 +593,15 @@ const char* LetGoText(int button) {
         case Button::Erase: return "Let go of ERASE";
         case Button::StripPerform: return "Let go of PERFORM";
         case Button::Shift: return "Let go of SHIFT";
+        case Button::PadMode: return "Let go of PAD MODE";
+        case Button::Keyboard: return "Let go of KEYBOARD";
+        case Button::Chords: return "Let go of CHORDS";
+        case Button::StepMode: return "Let go of STEP";
+        case Button::Pattern: return "Let go of PATTERN";
+        case Button::Scene: return "Let go of SCENE";
+        case Button::Tempo: return "Let go of TEMPO";
+        case Button::Swing: return "Let go of SWING";
+        case Button::Volume: return "Let go of VOLUME";
         default: return "";
     }
 }

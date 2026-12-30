@@ -599,6 +599,7 @@ void App::HandlePadHit(int pad, float velocity) {
     if (overlay == Overlay::Pattern || overlay == Overlay::Song) {
         if (overlay == Overlay::Pattern && pad < kPatternSlots) {
             RequestPatternSlot(track, pad);
+            if (!PageHeld(Button::Pattern)) CloseChoice(Overlay::Pattern);
             return;
         }
         if (overlay == Overlay::Song && pad < kNumScenes) {
@@ -2271,6 +2272,7 @@ void App::Service() {
     ServicePage();
     ServiceStepHold();
     ServiceHold();
+    ServicePageHold();
     ServiceEngineSwaps();
     ServiceLoader();
     ServiceSampling();
@@ -2879,7 +2881,7 @@ void App::Handle(const InputEvent& e) {
     const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
     if (Declines(e) && !AnswersCopy(e) && !clears) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
-    if (HandleEngines(e) || HandleHold(e)) return;
+    if (HandleEngines(e) || HandleHold(e) || HandlePageHold(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             OpenHeldStep();
@@ -3338,10 +3340,6 @@ void App::Handle(const InputEvent& e) {
                 ToggleSamplingPage();
             } else if (e.index == uint8_t(Button::Follow)) {
                 model_.follow.store(!model_.follow.load(relaxed), relaxed);
-            } else if (e.index == uint8_t(Button::Pattern) || e.index == uint8_t(Button::Scene)) {
-                const Overlay page = e.index == uint8_t(Button::Pattern) ? Overlay::Pattern : Overlay::Song;
-                const bool open = Overlay(model_.overlay.load(relaxed)) == page;
-                model_.overlay.store(uint8_t(open ? Overlay::None : page), relaxed);
             } else if (e.index == uint8_t(Button::Browser)) {
                 if (shiftHeld_ && Overlay(model_.overlay.load(relaxed)) == Overlay::Browser)
                     HearAgain();
@@ -3396,18 +3394,6 @@ void App::Handle(const InputEvent& e) {
                 model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Song), relaxed);
             } else if (e.index == uint8_t(Button::Tap)) {
                 HandleTapTempo();
-            } else if (e.index == uint8_t(Button::Tempo) || e.index == uint8_t(Button::Swing) ||
-                       e.index == uint8_t(Button::Volume)) {
-                const uint8_t focus = e.index == uint8_t(Button::Tempo)
-                                          ? 0
-                                          : (e.index == uint8_t(Button::Swing) ? 1 : 2);
-                if (Overlay(model_.overlay.load(relaxed)) == Overlay::Transport &&
-                    model_.transportFocus.load(relaxed) == focus) {
-                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
-                } else {
-                    model_.transportFocus.store(focus, relaxed);
-                    model_.overlay.store(uint8_t(Overlay::Transport), relaxed);
-                }
             } else if (e.index == uint8_t(Button::NoteRepeat)) {
                 ToggleRepeat(shiftHeld_);
             } else if (e.index == uint8_t(Button::StripPitch) || e.index == uint8_t(Button::StripMod) ||
@@ -3415,25 +3401,6 @@ void App::Handle(const InputEvent& e) {
                 const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
                 ReleaseStripState();
                 model_.stripMode.store(next, relaxed);
-            } else if (e.index == uint8_t(Button::PadMode) || e.index == uint8_t(Button::Keyboard) ||
-                       e.index == uint8_t(Button::Chords)) {
-                const PadMode target = e.index == uint8_t(Button::PadMode)
-                                           ? PadMode::Pad
-                                           : (e.index == uint8_t(Button::Keyboard) ? PadMode::Keyboard
-                                                                                   : PadMode::Chords);
-                if (PadMode(model_.padMode.load(relaxed)) == target) {
-                    const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Pad;
-                    model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Pad), relaxed);
-                } else {
-                    model_.padMode.store(uint8_t(target), relaxed);
-                    model_.noteMode.store(uint8_t(target), relaxed);
-                    model_.overlay.store(uint8_t(Overlay::Pad), relaxed);
-                }
-            } else if (e.index == uint8_t(Button::StepMode)) {
-                SetEventsMode(false);  // the pads are for the steps now, not for their notes
-                model_.padMode.store(uint8_t(PadMode::Step), relaxed);
-                model_.view.store(int(View::Seq), relaxed);
-                model_.overlay.store(uint8_t(Overlay::None), relaxed);
             } else if (e.index == uint8_t(Button::FixedVel)) {
                 model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
             } else if (e.index >= uint8_t(Button::PrevTrack) && e.index <= uint8_t(Button::OctaveUp) &&

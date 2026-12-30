@@ -68,7 +68,7 @@ PAD_KNOBS = [(1, "ROOT", "The key of the song"), (2, "SCALE", "Its scale"), (3, 
              (6, "BRAIN", "Lets tracks follow the chords"), (7, "FOLLOW", "Whether this track follows. Drums never do"),
              (8, "ENGINE", "Turn to go to the next engine")]
 PAD_MORE = [("4D encoder", "Turn: `SCALE`. Push: **FIXED VEL** on or off"),
-            ("**PAD MODE**, **KEYBOARD**, **CHORDS**", "The one that is bright closes the page; another changes the pads")]
+            ("**PAD MODE**, **KEYBOARD**, **CHORDS**", "The one that is bright opens and closes the page; another changes the pads")]
 SEQ_KEYS = [("DOUBLE", "Twice as long, with the notes repeated"), ("CLEAR", "Empty the pattern of this track"),
             ("REDO", "Put back what `UNDO` took"), ("UNDO", "Take back the last change of notes")]
 STEP_KEYS = [("COPY", "Copy this step"), ("PASTE", "Put the copied step here"), ("CLEAR", "Empty this step"),
@@ -175,18 +175,18 @@ PARTS = [
                       (5, "LOAD KNOBS", "Whether a sound brings its own knob settings. On the files tab: load as mono")],
                more=[("4D encoder", "Turn: go through the list. Push: take the sound, and close"),
                      ("**SHIFT** + **BROWSER**", "Hear the file again"), ("Pads", "Play the sound")]),
-        Screen("Pad mode: drums or notes", "**PAD MODE**. Pressed again it closes the page.",
+        Screen("Pad mode: drums or notes", "Hold **PAD MODE**, or press it when it is bright. Otherwise a press only changes the pads.",
                """Every pad is one drum of a kit, or one note of all twelve. The left screen has the key and the velocity,
                the right one says what is on each pad.""",
-               open=(*HOME, tap("PadMode")), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
-        Screen("Pad mode: keyboard", "**KEYBOARD**.", "Only the notes of the key, from low to high. Coloured pads are the root.",
-               open=(tap("Keyboard"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
-        Screen("Pad mode: chords", "**CHORDS**.", "One chord of the key on every pad.",
-               open=(tap("Chords"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
-        Screen("Lead the tracks", "**CHORDS**, turn `BRAIN` to `ON`, then the key `LEAD`.",
+               open=(*HOME, hold("PadMode")), close=(let_go("PadMode"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
+        Screen("Pad mode: keyboard", "Hold **KEYBOARD**, or press it when it is bright.", "Only the notes of the key, from low to high. Coloured pads are the root.",
+               open=(hold("Keyboard"),), close=(let_go("Keyboard"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
+        Screen("Pad mode: chords", "Hold **CHORDS**, or press it when it is bright.", "One chord of the key on every pad.",
+               open=(hold("Chords"),), close=(let_go("Chords"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
+        Screen("Lead the tracks", "Press **CHORDS** until its page is there, turn `BRAIN` to `ON`, then the key `LEAD`.",
                """A pad chooses the chord for every track that follows. It changes at the next bar. `LEAD` again, or
                **CHORDS**, ends it.""",
-               open=(turn(6, 0.05), tap("Action4")), close=(tap("Action4"), turn(6, -0.05), tap("Chords")), page="pad",
+               open=(tap("Chords"), turn(6, 0.05), tap("Action4")), close=(tap("Action4"), turn(6, -0.05), tap("Chords")), page="pad",
                keys=PAD_KEYS),
     ]),
     Part("Steps, patterns and song", "", [
@@ -194,14 +194,16 @@ PARTS = [
                """Everything about one step. The right screen lists what is locked here: knob values that only this step
                has, up to four.""",
                open=(tap("StepMode"), pad_hold(1)), close=(pad_let_go(1),), page="step", view="seq", keys=STEP_KEYS,
-               knobs=STEP_KNOBS),
+               knobs=STEP_KNOBS,
+               more=[("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
+                      "let go, and what was there before comes back")]),
         Screen("Events", "**EVENTS**. Press it again, or `DONE`, to finish.",
                """The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or
                `MIX / FX` lock their value to it.""",
                open=(tap("Events"),), close=(tap("Events"),), page="step", keys=STEP_KEYS, knobs=STEP_KNOBS,
                more=[("4D encoder", "Turn: the next step. Push: put a note there or remove it"),
                      ("Pads", "The note of the step")]),
-        Screen("Pattern", "**PATTERN**. Pressed again it closes.",
+        Screen("Pattern", "**PATTERN**. It closes after a pad, or when pressed again. While you hold **PATTERN** it stays.",
                """Every track has four patterns. The left screen shows them all, the right one the scenes and what a
                change waits for.""",
                open=(tap("Pattern"),), close=(tap("Pattern"),), page="pattern",
@@ -212,7 +214,7 @@ PARTS = [
                       (5, "SCENE", "Which scene plays"), (6, "QUANTIZE", "When a change happens"),
                       (7, "COPY TO", "The pattern that a mix is written to"), (8, "MIX BY", "How two patterns are mixed")],
                more=[("Pads 1 to 4", "Choose the pattern of this track")]),
-        Screen("Song", "**SCENE** (or **SELECT**). Pressed again it closes.",
+        Screen("Song", "**SCENE** (or **SELECT**). Pressed again it closes. Held, it is gone when you let go of **SCENE**.",
                """Eight scenes. A scene remembers the pattern of every track, and which tracks are muted. With `SONG` on
                they play one after the other.""",
                open=(tap("Scene"),), close=(tap("Scene"),), page="song",
@@ -271,7 +273,7 @@ PARTS = [
                      ("**<** and **>**", "More effects"), ("**ERASE** + pad", "Remove a recorded effect")]),
     ]),
     Part("Speed, repeat and movement", "", [
-        Screen("Tempo and level", "**TEMPO**, **SWING** or **VOLUME**. The same button closes it.",
+        Screen("Tempo and level", "**TEMPO**, **SWING** or **VOLUME**. The same button closes it. Held, it is gone when you let go.",
                "Speed, swing, loudness and note repeat. The button you used decides what the 4D encoder changes.",
                open=(*HOME, tap("Tempo")), close=(tap("Tempo"),), page="transport",
                keys=[("PLAY", "Start or stop"), ("ENGINE", "The next engine"), ("MUTE", "Mute this track"), ("", "")],

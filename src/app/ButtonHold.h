@@ -7,6 +7,12 @@
 
 namespace monad {
 
+// A tap opens a page or changes what the pads are, and a hold only borrows it. See PageHold.cpp.
+inline bool HasTapAndHold(Button b) {
+    return (b >= Button::PadMode && b <= Button::StepMode) || (b >= Button::Tempo && b <= Button::Volume) ||
+           b == Button::Scene || b == Button::Pattern;
+}
+
 struct ButtonHold {
     using Clock = std::chrono::steady_clock;
     static constexpr int kMax = 4;

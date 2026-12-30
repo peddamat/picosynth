@@ -134,9 +134,8 @@ LESSONS = [
              song goes there at the next bar. Press **SCENE** again to close the page.""",
              tap("Scene"), expect(page="song"), pad(4), expect(scene=4), after=[tap("Scene"), expect(page="none")]),
         Step("""Now play along. Press **C**: the group buttons choose a track, and the pads play its sound. Press
-             **KEYBOARD** twice, once to put only the notes on the pads that fit this song, and once to close its page.
-             There are no wrong pads now.""",
-             tap("Track3"), expect(track=3), tap("Keyboard", 2), expect(pads="keyboard", page="none"), pad(1, 3, 5)),
+             **KEYBOARD**, which puts only the notes on the pads that fit this song. There are no wrong pads now.""",
+             tap("Track3"), expect(track=3), tap("Keyboard"), expect(pads="keyboard", page="none"), pad(1, 3, 5)),
         Step("""Press **STOP**.""", tap("Stop"), expect(playing=False), picture=False),
     ], """**You can now** open a song, start it, mute tracks, throw effects, jump between sections and play along. Two
        habits to keep: *hold* a button to borrow the pads for a moment, *press* it to go to its page."""),
@@ -148,9 +147,9 @@ LESSONS = [
         Step("""Give the track drums. Press **BROWSER** and turn knob 1 until `KITS` is marked. Turn the 4D encoder to
              `909 Classic`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it. That
              closes the page.""", *sound("kits", "909 Classic", "KIT"), pad(1), after=[*TAKE, expect(engine="KIT", track=1)]),
-        Step("""Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 7 a closed hi-hat
+        Step("""**PAD MODE** is bright, so every pad is a drum. If it is not, press it. Pad 1 is the kick, 3 the snare, 7 a closed hi-hat
              and 11 an open one. Try them, and hit the kick last: **new steps get what you hit last.**""",
-             tap("PadMode", 2), expect(pads="pad", page="none"), pad(3, 7, 11, 1)),
+             expect(pads="pad", page="none"), pad(3, 7, 11, 1)),
         Step("""Press **STEP**. Now the 16 pads are the 16 steps of one bar. Hit 1, 9 and 11 for three kicks, and press
              **PLAY**. The running light is where the loop is.""", tap("StepMode"), expect(view="seq", pads="step"),
              pad(1, 9, 11), expect(steps=[1, 9, 11], note="KICK"), tap("Play"), expect(playing=True)),
@@ -158,17 +157,18 @@ LESSONS = [
              `new steps: SNARE`. Hit 5 and 13.""",
              tap("PadMode"), expect(pads="pad"), pad(3), tap("StepMode"), expect(pads="step", page="none"), pad(5, 13),
              expect(steps=[1, 5, 9, 11, 13], note="SNARE")),
-        Step("""Or play it in by hand. Press **PAD MODE** twice, then **REC**. Hit pad 7, the hi-hat, between the beats
+        Step("""Or play it in by hand. Press **PAD MODE**, then **REC**. Hit pad 7, the hi-hat, between the beats
              while the bar goes round. Press **REC** again. What you played is in the loop.""",
-             tap("PadMode", 2), expect(pads="pad", page="none"), tap("Rec"), expect(rec=True),
+             tap("PadMode"), expect(pads="pad", page="none"), tap("Rec"), expect(rec=True),
              play_along([(3, 7), (7, 7), (15, 7)]), expect(steps=[1, 3, 5, 7, 9, 11, 13, 15]),
              after=[tap("Rec"), expect(rec=False)]),
         Step("""Not what you wanted? The last key above the right screen is `UNDO`. It takes back all you played in since
              **REC**, and `REDO` beside it puts it in again.""",
              tap("Action4"), expect(steps=[1, 5, 9, 11, 13]),
              after=[tap("Action3"), expect(steps=[1, 3, 5, 7, 9, 11, 13, 15])]),
-        Step("""Press **TEMPO**, turn the 4D encoder until it feels right, and press **TEMPO** again.""",
-             tap("Tempo"), expect(page="transport"), nav(-6), after=[tap("Tempo"), expect(page="none")]),
+        Step("""Hold **TEMPO**, turn the 4D encoder until it feels right, and let go. **A page that you hold open is gone when
+             you let go. A short press opens it for longer.**""",
+             hold("Tempo"), expect(page="transport"), nav(-6), after=[let_go("Tempo"), expect(page="none")]),
     ], """**Good to know:** one step of a track holds one note. If a hi-hat lands on a kick, the kick is replaced. For both
        at once, put the hi-hats on a track of their own: press **B**, take a kit, and write them there.""", fresh=True),
 
@@ -176,11 +176,11 @@ LESSONS = [
         Step("""Press **B** and then **BROWSER**. Turn knob 1 to `BASS` and the 4D encoder to `Rubber Line`, and play it on
              the pads. Push to take it.""",
              tap("Track2"), expect(track=2), *sound("bass", "Rubber Line", "ANALOG"), pad(1), after=[*TAKE, expect(engine="ANALOG")]),
-        Step("""Press **KEYBOARD**. Turn knob 1 until `ROOT` says `A`. The pads now play A minor from low to high, and the
-             right screen shows which pad is which note. Pads in colour are the root, the note that feels like home. Press
-             **KEYBOARD** to close the page.""",
-             tap("Keyboard"), expect(pads="keyboard", page="pad"), choose(1, "root", "A"), expect(scale="MINOR"),
-             after=[tap("Keyboard"), expect(page="none")]),
+        Step("""Hold **KEYBOARD** and turn knob 1 until `ROOT` says `A`. The pads now play A minor from low to high, and the
+             right screen shows which pad is which note. Pads in colour are the root, the note that feels like home. Let
+             go, and the page is gone. A short press only changes the pads.""",
+             hold("Keyboard"), expect(pads="keyboard", page="pad"), choose(1, "root", "A"), expect(scale="MINOR"),
+             after=[let_go("Keyboard"), expect(pads="keyboard", page="none")]),
         Step("""Press **REC** and play a few notes from the lowest two rows. This one was pads 1, 1, 3, 5 and 4. Press
              **REC** again when you like it.""",
              tap("Rec"), expect(rec=True, playing=True), play_along([(1, 1), (4, 1), (7, 3), (11, 5), (15, 4)]),
@@ -204,10 +204,10 @@ LESSONS = [
              tap("ViewSeq"), hold("Shift"), tap("Duplicate"), expect(length=32), after=[let_go("Shift")]),
         Step("""Press **REC**. Hit pad 1 at the start of the first bar, and pads 6 and 7 in the second. Press **REC**.""",
              tap("Rec"), play_along([(1, 1), (17, 6), (25, 7)]), after=[tap("Rec"), expect(rec=False)]),
-        Step("""The other way: press **D**, take `Soft Tines` from the `KEYS` tab of **BROWSER**, and press **CHORDS**. The
-             right screen shows the chord on every pad, all from your key. Hold some. Knob 3 changes their kind. Press
+        Step("""The other way: press **D**, take `Soft Tines` from the `KEYS` tab of **BROWSER**, and press **CHORDS** twice:
+             once for the pads, and again for the page. The right screen shows the chord on every pad, all from your key. Hold some. Knob 3 changes their kind. Press
              **CHORDS** to close the page.""",
-             tap("Track4"), expect(track=4), *sound("keys", "Soft Tines", "DX7"), *TAKE, tap("Chords"),
+             tap("Track4"), expect(track=4), *sound("keys", "Soft Tines", "DX7"), *TAKE, tap("Chords", 2),
              expect(pads="chords", page="pad"), pad_hold(1), after=[pad_let_go(1), tap("Chords"), expect(page="none")]),
     ], """**Good to know:** played by hand, `CHORDS` gives you all notes. **REC** keeps only the lowest one for now, which is
        why the recorded part uses `Wide Chord`."""),
@@ -247,10 +247,10 @@ LESSONS = [
              after=[let_go("Duplicate"), expect(page="none")]),
         Step("""The pads are still steps. Add kicks on 14 and 16. Pattern 1 stays as it was.""",
              pad(14, 16), expect(steps=[1, 3, 5, 7, 9, 11, 13, 14, 15, 16], pattern=2)),
-        Step("""Press **PATTERN**. Pads 1 to 4 choose the pattern of this track, at the next bar. Go back and forth between 1
-             and 2, stay on 2, and press **PATTERN** to close.""",
-             tap("Pattern"), expect(page="pattern"), pad(1), expect(pattern=1),
-             after=[pad(2), expect(pattern=2), tap("Pattern"), expect(page="none")]),
+        Step("""Hold **PATTERN**. Pads 1 to 4 choose the pattern of this track, at the next bar. Go back and forth between 1
+             and 2, stay on 2, and let go. After a short press the page stays for one pad.""",
+             hold("Pattern"), expect(page="pattern"), pad(1), expect(pattern=1),
+             after=[pad(2), expect(pattern=2), let_go("Pattern"), expect(page="none")]),
         Step("""No idea what to change? **VARIATION** changes a few notes by chance. Press it as often as you like, and undo
              what you do not like with **SHIFT** and pad 1.""",
              tap("Variation"), after=[hold("Shift"), pad(1), let_go("Shift"), expect(pattern=2)]),
@@ -258,14 +258,14 @@ LESSONS = [
 
     Lesson("From loop to song", 8, """A scene remembers which pattern each track plays and which tracks are muted. Set up what
            you want to hear, then store it.""", [
-        Step("""The beginning: a simple beat without chords. Press **PATTERN**, pad 1, **PATTERN**. Hold **MUTE** and hit pad 3.
-             Then press **SCENE** and the key `STORE NOW`. Scene 1 is what you hear.""",
-             tap("Pattern"), pad(1), expect(pattern=1), tap("Pattern"), hold("Mute"), pad(3), let_go("Mute"),
+        Step("""The beginning: a simple beat without chords. Press **PATTERN** and pad 1. Hold **MUTE** and hit pad 3. Then
+             press **SCENE** and the key `STORE NOW`. Scene 1 is what you hear.""",
+             tap("Pattern"), pad(1), expect(pattern=1, page="none"), hold("Mute"), pad(3), let_go("Mute"),
              tap("Scene"), expect(page="song"), tap("Action1"), expect(muted=0b100)),
-        Step("""The main part: the busy beat with chords. Press **SCENE** to close, **PATTERN**, pad 2, **PATTERN**. Hold
+        Step("""The main part: the busy beat with chords. Press **SCENE** to close, then **PATTERN** and pad 2. Hold
              **MUTE** and hit pad 3 again. Press **SCENE**, **turn the 4D encoder one click to scene 2**, and press
              `STORE NOW`.""",
-             tap("Scene"), tap("Pattern"), pad(2), expect(pattern=2), tap("Pattern"), hold("Mute"), pad(3),
+             tap("Scene"), tap("Pattern"), pad(2), expect(pattern=2, page="none"), hold("Mute"), pad(3),
              let_go("Mute"), expect(muted=0), tap("Scene"), nav(1), tap("Action1")),
         Step("""Knob 2, `BARS`, is how long a scene lasts in the song. Press the key `SONG`: now the scenes play one after the
              other, and the light under them shows where you are.""", clicks(2, -1), tap("Action4"), expect(song=True)),
@@ -293,13 +293,13 @@ LESSONS = [
              tap("Scene"), tap("Action4"), expect(song=False), pad(2), tap("Scene"), wait(2.1), expect(page="none"),
              hold("Mute"), tap("Action3"), pad(1, 2),
              after=[wait(2.1), expect(muted=3), pad(1, 2), wait(2.1), tap("Action2"), let_go("Mute"), expect(muted=0)]),
-        Step("""A roll: press **A**, **PAD MODE** twice and **NOTE REPEAT**. Hold pad 7. Press **NOTE REPEAT** again to switch
+        Step("""A roll: press **A**, **PAD MODE** and **NOTE REPEAT**. Hold pad 7. Press **NOTE REPEAT** again to switch
              it off. That also closes its page.""",
-             tap("Track1"), tap("PadMode", 2), expect(pads="pad", page="none"), tap("NoteRepeat"), expect(repeat=True),
+             tap("Track1"), tap("PadMode"), expect(pads="pad", page="none"), tap("NoteRepeat"), expect(repeat=True),
              pad_hold(7), after=[pad_let_go(7), tap("NoteRepeat"), expect(repeat=False, page="none")]),
-        Step("""Lead the band: press **CHORDS**, turn `BRAIN` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a
+        Step("""Lead the band: press **CHORDS** twice, turn `BRAIN` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a
              chord for *all* tracks. The bass line you wrote follows to the new chord at the next bar. Press **CHORDS** to
-             stop leading.""", tap("Track3"), tap("Chords"), expect(page="pad"), clicks(6, 1), tap("Action4"), pad(4),
+             stop leading.""", tap("Track3"), tap("Chords", 2), expect(page="pad"), clicks(6, 1), tap("Action4"), pad(4),
              after=[tap("Chords"), expect(page="none")]),
         Step("""One knob for many: hold **SHIFT**, press **MACRO**, let go, and turn the knobs you want to move together, here
              `CUTOFF`. Then press **MACRO** and turn knob 1. Press **MACRO** to close.""",
@@ -344,7 +344,7 @@ AFTER = """
 | What happens | Why | What to do |
 |---|---|---|
 | You do not know where you are | | **CHANNEL** |
-| The pads make no sound | They are steps, or choose a note | Look which of **PAD MODE**, **KEYBOARD**, **CHORDS**, **STEP** is bright, and whether **EVENTS** is. Press **PAD MODE** twice |
+| The pads make no sound | They are steps, or choose a note | Look which of **PAD MODE**, **KEYBOARD**, **CHORDS**, **STEP** is bright, and whether **EVENTS** is. Press **PAD MODE** |
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
 | The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on. It stays on when you change the view | Press **EVENTS** until its light is no longer bright |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
@@ -362,8 +362,10 @@ AFTER = """
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push. In `SOUND` the 4D encoder opens the page too |
 | change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
-| play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
-| write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
+| play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS** |
+| choose the key, the scale, the kind of chord | hold **KEYBOARD** or **CHORDS**, or press it when it is bright |
+| write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details. **STEP** again: back to the notes |
+| write a few steps in between | Hit the drum or note, hold **STEP**, hit the pads, let go |
 | give a step another note | **EVENTS**, 4D encoder, pad |
 | record | **REC** while it plays |
 | undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
@@ -376,12 +378,12 @@ AFTER = """
 | move notes in time, in pitch | **SHIFT** + pads 7 and 8, **SHIFT** + pads 13 to 16 |
 | try knobs safely | **LOCK**, turn, **LOCK**, `RESTORE` |
 | record a knob, remove it | **AUTO** while it plays, hold **ERASE** + the knob |
-| change pattern, change section | **PATTERN** + pads 1 to 4, **SCENE** + pads 1 to 8 |
+| change pattern, change section | hold **PATTERN** + pads 1 to 4, hold **SCENE** + pads 1 to 8 |
 | play the whole song | **SCENE**, key `SONG`, **PLAY** |
 | mute, solo | press **MUTE** or **SOLO** for this track, hold it + pads for any |
 | effects on the pads | hold **PERFORM** |
 | rolls, arpeggio | **NOTE REPEAT**, **SHIFT** + **NOTE REPEAT** |
-| speed, groove, loudness | **TEMPO**, **SWING**, **VOLUME** + 4D encoder |
+| speed, groove, loudness | hold **TEMPO**, **SWING** or **VOLUME** + 4D encoder |
 | save | **SHIFT** + **FILE** |
 | listen to your songs | **FILE**, hold the 4D encoder, let go, turn |
 | change a setting | **SETTINGS**, 4D encoder for the page, push, turn |

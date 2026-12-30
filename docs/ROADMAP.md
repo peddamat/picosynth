@@ -52,7 +52,7 @@ written down yet.
 | 8 | Chords and melody in the sequencer | More than one note per step, writing the arpeggio into steps, recording chord changes for `BRAIN` | Desktop, needs a plan (project format) |
 | 9 | Computer round trip | MIDI import, whole bundles as one download, delete and rename in the files page | Desktop |
 | 10 | Updates without a PC | Update the program from a file on the card, keeping the previous one to fall back to | Board |
-| 11 | Fewer steps, no way to get lost | Engine popup, keys that fit the view, tap or hold, a start that sounds. L1 to L10 in `WORKFLOW_PLAN.md` | **Approved.** L1 to L4, L8 and L10 (`LEARN`) are done, L5 comes next. `LEARN` is to be tried by somebody who does not know the instrument |
+| 11 | Fewer steps, no way to get lost | Engine popup, keys that fit the view, tap or hold, a start that sounds. L1 to L10 in `WORKFLOW_PLAN.md` | **Approved.** L1 to L5, L8 and L10 (`LEARN`) are done. `LEARN` is to be tried by somebody who does not know the instrument |
 | 12 | What the owner found on the MK3 | 4D encoder on `SOUND`, pages that close after a choice, a beat without changing modes, lessons. **Approved.** F1 to F4, G1 to G4 and H1 to H5 in `MK3_FEEDBACK_PLAN.md` | One PR per task |
 | 13 | FEEL, recording as played | Four notes per step with their own timing, `TIGHT`, click and count-in, and the first pad after `REC` starts the recording. **Answered, comes before what is left of 12.** Tasks in `FEEL_PLAN.md` | Board, to measure task 2 |
 

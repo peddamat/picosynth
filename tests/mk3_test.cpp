@@ -237,8 +237,25 @@ void TestControlReports() {
             r[4] = b4Bits[i];
             ev.clear();
             dec.Feed(r.data(), r.size(), false, ev);
-            CHECK(ev.size() == 1 && ev[0].index == uint8_t(b4Btns[i]));
+            // The one before is let go in the same report. Only those with a tap and a hold say so.
+            CHECK(ev.size() == (i == 0 ? 1u : 2u));
+            int pressed = 0, released = 0;
+            for (const auto& v : ev) {
+                if (v.value > 0.5f) pressed += v.index == uint8_t(b4Btns[i]);
+                else released += i > 0 && v.index == uint8_t(b4Btns[i - 1]);
+            }
+            CHECK(pressed == 1 && released == (i > 0 ? 1 : 0));
         }
+        r[3] = 0x02 | 0x04 | 0x08;  // VOLUME, SWING and TEMPO
+        r[4] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 3);
+        r[3] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 3);
+        for (const auto& v : ev) CHECK(v.value == 0.0f && v.index >= 33 && v.index <= 35);
         r[4] = 0x00;
 
         // 4D encoder dial wrapping 15 -> 1 (+2) and 1 -> 14 (-3) plus push.
@@ -351,6 +368,9 @@ void TestControlReports() {
         dec.Feed(r.data(), r.size(), false, ev);
         CHECK(ev.size() == 5);
         r[3] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 3, "VOLUME, SWING and TEMPO are let go");
 
         // Byte 5: PITCH, MOD.
         r[5] = 0x40 | 0x80;
@@ -397,6 +417,9 @@ void TestControlReports() {
         CHECK(ev[1].index == uint8_t(monad::Button::Pattern));
         CHECK(ev[2].index == uint8_t(monad::Button::Events));
         r[4] = 0x00;
+        ev.clear();
+        dec.Feed(r.data(), r.size(), false, ev);
+        CHECK(ev.size() == 2 && ev[0].value == 0.0f && ev[1].value == 0.0f, "SCENE and PATTERN are let go");
 
         r[5] = 0x02 | 0x04 | 0x08;  // Variation, Duplicate press, Select
         ev.clear();

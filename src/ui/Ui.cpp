@@ -76,6 +76,9 @@ theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
         std::snprintf(t.detail, sizeof t.detail, "Saving");
     } else if (s.notice == Notice::Marked) {
         std::snprintf(t.detail, sizeof t.detail, "This is mark %d", s.noticeMark);
+    } else if (s.notice == Notice::Pads) {
+        static const char* const kPads[] = {"PAD MODE", "KEYBOARD", "CHORDS", "STEP"};
+        std::snprintf(t.detail, sizeof t.detail, "The pads: %s", kPads[int(s.padMode) & 3]);
     } else if (s.notice == Notice::Saved) {
         const char* const name = sampler::StateOf(s).project.name;
         const char* const end = std::strrchr(name, '.');

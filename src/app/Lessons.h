@@ -16,7 +16,7 @@ struct LearnFacts {
     View view = View::Sound;
     Overlay page = Overlay::None;  // without the pages of held buttons
     int track = 0;
-    int held = -1;  // the Button that is held: MUTE, SOLO, DUPLICATE, ERASE, PERFORM or SHIFT
+    int held = -1;  // the Button that is held: MUTE, SOLO, DUPLICATE, ERASE, PERFORM, SHIFT, or one of HasTapAndHold
     PadMode mode = PadMode::Pad;
     bool playing = false, rec = false, automation = false, lock = false, events = false, chain = false;
     float bpm = 0.0f;

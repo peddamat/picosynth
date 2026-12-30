@@ -47,7 +47,8 @@ LearnFacts App::LearnNow() {
     // The page of a held step belongs to SEQ, and closes with the pad.
     if (f.page == Overlay::Step && model_.stepHeld.load(relaxed) && !model_.eventsMode.load(relaxed)) f.page = Overlay::None;
     f.track = model_.track.load(relaxed);
-    f.held = hold_.Any() ? int(hold_.Top()) : performHeld_ ? int(Button::StripPerform) : shiftHeld_ ? int(Button::Shift) : -1;
+    f.held = hold_.Any() ? int(hold_.Top()) : performHeld_ ? int(Button::StripPerform) : HeldPageButton() >= 0 ? HeldPageButton()
+             : shiftHeld_ ? int(Button::Shift) : -1;
     f.mode = PadMode(model_.padMode.load(relaxed));
     f.playing = pattern_.playing;
     f.rec = model_.rec.load(relaxed);
@@ -312,6 +313,7 @@ void App::RestoreSong() {
 // Everything that changes what pads and knobs do. Buttons that are held stay held.
 void App::QuietModes() {
     const auto relaxed = std::memory_order_relaxed;
+    pageHold_ = {};  // letting go must not bring back what was there before
     EndStepHold();
     SetEventsMode(false);
     StopAutomation();
@@ -611,6 +613,7 @@ void App::ShowStep(const LearnHint& hint) {
             button(Button(show.tapButton), true);
             break;
         case Kind::Hold:
+            if (show.button == int(t.button)) break;  // it is down, and counts as held in a moment
             show.button = int(t.button);
             after(700);
             button(t.button, true);

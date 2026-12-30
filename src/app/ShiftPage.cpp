@@ -22,7 +22,7 @@ void App::WatchShift(const InputEvent& e) {
                 } else if (!shiftHold_.Any()) {
                     shiftHold_.Down(Button::Shift, now);
                     // With something else held already, SHIFT is pressed to go with it.
-                    if (hold_.Any() || eraseHeld_ || dupHeld_ || performHeld_ || stepOwner_ >= 0 ||
+                    if (hold_.Any() || pageHold_.button >= 0 || eraseHeld_ || dupHeld_ || performHeld_ || stepOwner_ >= 0 ||
                         model_.padsHeld.load(relaxed) != 0)
                         shiftHold_.Use();
                 }

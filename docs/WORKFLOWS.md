@@ -15,9 +15,10 @@ The parts are there. All 20 goals can be reached, and the pages that show *while
 `DUPLICATE`, `ERASE`) are the best of the interface: they explain themselves and cannot get you lost. Five things stand in
 the way of the rest:
 
-1. **The first beat is the longest path of all**, because every new step was a kick. L2 has ended that, but one still
-   goes from the steps to the pads and back for each drum (L5).
-2. **Buttons that should only change the pads also open a page.** `KEYBOARD` has to be pressed twice, every time.
+1. **The first beat is the longest path of all**, because every new step was a kick. L2 has ended that, and since L5
+   one holds **STEP** instead of going there and back for each drum.
+2. **Buttons that should only change the pads also open a page.** `KEYBOARD` had to be pressed twice, every time.
+   *Solved by L5.*
 3. **The same control does unlike things.** A push of the 4D encoder takes a sound, writes a step, loads a file or
    replaces the engine, depending on the page. The last one surprised. Since L4 a push opens the sounds there.
 4. **The keys above the right screen are wasted in the four views.** `PLAY` and `MUTE` have buttons of their own, `ENGINE`
@@ -32,10 +33,10 @@ the way of the rest:
 |---|---|---|---|
 | 1 | Start a new song, or go on with one | **FILE**, `NEW`, then a sound for every track. The last song is open again after switching on | 3, and 4 to 5 per track |
 | 2 | Find a sound | On `SOUND`: 4D encoder, push. Elsewhere **BROWSER** first. Knob 1 for another kind | 2 to 4 |
-| 3 | Make a drum beat | **STEP** and pads for kicks. For each other drum **PAD MODE**, its pad, **STEP**, pads. Or **REC** and play | 15 for 3 kicks, 2 snares, 3 hats (17 before L2) |
-| 4 | Play a part in key and record it | **KEYBOARD** twice, **REC**, play, **REC** | 4 and the notes |
-| 5 | Chords and a progression | **CHORDS** twice and play. Recorded only with a sound that is a chord itself, such as `Wide Chord` | 2 and the pads |
-| 6 | Tempo and swing | **TEMPO**, 4D encoder, **SWING**, 4D encoder, **SWING** | 5 |
+| 3 | Make a drum beat | For each drum: hit it, hold **STEP**, hit its steps. Or **REC** and play | 14 for 3 kicks, 2 snares, 3 hats (17 before L2) |
+| 4 | Play a part in key and record it | **KEYBOARD**, **REC**, play, **REC** | 3 and the notes |
+| 5 | Chords and a progression | **CHORDS** and play. Recorded only with a sound that is a chord itself, such as `Wide Chord` | 1 and the pads |
+| 6 | Tempo and swing | Hold **TEMPO**, 4D encoder, hold **SWING**, 4D encoder | 4 |
 
 1. **New song.** One way is right, but it should lead somewhere: `NEW` with a choice of *bands*, eight tracks with fitting
    sounds, one of them empty (L7).
@@ -44,12 +45,12 @@ the way of the rest:
    Hearing sounds before taking them works very well. `SAMPLER` and `SF2` cannot be chosen before a file is loaded, and
    nothing says so.
 3. **Beat.** Three ways are right, since people differ: writing steps, playing, and `EUCLID`. Since L2, new
-   steps get what you hit last. With L5 a beat is: hit the snare, hold **STEP**, hit 5 and 13. Several drums on one step
+   steps get what you hit last. Since L5 a beat is: hit the snare, hold **STEP**, hit 5 and 13. Several drums on one step
    need task 2 of `FEEL_PLAN.md`.
-4. **Part in key.** One way, and good. The second press of **KEYBOARD** goes (L5). On `SOUND`, nothing shows what was
+4. **Part in key.** One way, and good. On `SOUND`, nothing shows what was
    recorded. The page for that is task 6 of `FEEL_PLAN.md`.
 5. **Chords.** Good by hand. `REC` keeps only the first note of a chord, silently. Task 4 of `FEEL_PLAN.md` fixes it.
-6. **Tempo.** Holding **TEMPO** and turning would leave no page behind (L5).
+6. **Tempo.** Since L5, holding **TEMPO** and turning leaves no page behind.
 
 ### Refine
 
@@ -117,14 +118,14 @@ What people do after each other, and what is in the way:
 |---|---|---|---|
 | Any page | Home | **CHANNEL** | Works from every page (19 tried). This is the rule to teach first |
 | Beat | Bass on another track | Group, **BROWSER** … | Smooth. The music goes on, the pads keep their mode |
-| Steps | Playing by hand | **PAD MODE** twice | The second press is easily forgotten, and the page hides `SEQ`. **STEP** again does not go back (L5) |
+| Steps | Playing by hand | **STEP** again, or **PAD MODE** | Good since L5. `SEQ` stays on the screens |
 | Playing | Steps | **STEP** | Good. It also brings `SEQ`, which is right |
 | Notes | Knob of one step | Hold the step, turn | Good, also on `SOUND` and `MIX / FX` |
 | Notes | Mute, copy, erase | Hold, pad, let go | The best there is |
 | `SOUND` | `SOUND` | **CHANNEL** again | Good. Since L3 it changes nothing. The other knobs of `ANALOG` have the key `MORE KNOBS` |
 | Loop | Song | **SCENE** | Fine, but the scenes that `COPY` makes share their notes (L6) |
 | Mix | Sound of a track | **CHANNEL** | Good. The track stays chosen |
-| Any | Tempo, swing, volume | Page opens over what you did | A page for one turn of one knob (L5) |
+| Any | Tempo, swing, volume | Hold the button and turn | Good since L5. What was there comes back |
 
 ## 4. Every screen
 
@@ -136,10 +137,10 @@ What people do after each other, and what is in the way:
 | `MIX / FX` | Track strip, five effect pages | Good. Since L3 each page has its key |
 | Engines (held 4D encoder, `ENGINE`, **PLUG-IN**) | Six tiles, the pads, four knobs, `CANCEL` | New with L4 |
 | Sounds (**BROWSER**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right fit since L1 |
-| Pads (**PAD MODE** …) | Key, scale, chord, octave, `LEAD` | Good page, opened too often (L5). `LEAD` is found nowhere else and ends with the page. That is right for a mode this strange |
+| Pads (**PAD MODE** …) | Key, scale, chord, octave, `LEAD` | Good page. Since L5 it opens only when one wants it. `LEAD` is found nowhere else and ends with the page. That is right for a mode this strange |
 | Step (**EVENTS**, held pad) | All of one step, four locks | Good. `HIT A PAD` is the kind of hint every page should have |
-| Tempo and level | Tempo, swing, repeat, strip | Fine as a page for settings, not for one turn (L5) |
-| Pattern | 4 patterns, mix, files | Dense: length, mutate, undo, scenes, copy and mix on one page. Used for one thing nearly always, pads 1 to 4. Holding the button makes the page unnecessary for that (L5) |
+| Tempo and level | Tempo, swing, repeat, strip | Fine as a page for settings. For one turn one holds the button (L5) |
+| Pattern | 4 patterns, mix, files | Dense: length, mutate, undo, scenes, copy and mix on one page. Used for one thing nearly always, pads 1 to 4. Since L5 it closes after the pad, or goes with the held button |
 | Song (**SCENE**) | 8 scenes, bars, `STORE NOW` | Good picture of the song. `COPY` is the trap (L6) |
 | Files | List, `OPEN` `SAVE` `NEW` `VERSIONS` | Good. `NEW` leads nowhere (L7) |
 | Versions, Export, Name, Missing files | | Good. Each has a way back on key 4 or 1, and says what it will do |
