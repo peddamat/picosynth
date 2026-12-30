@@ -3,7 +3,8 @@
 Status: **plan, waits for the owner's answers in section 3.** Written against `6e613f9`, the version he played.
 
 He went through the instrument and the lessons of `LEARN` and marked what bothered him. This plan says what each mark
-showed, what is done already, and what should change. It adds to [`WORKFLOW_PLAN.md`](WORKFLOW_PLAN.md) and changes two of its rules.
+showed, what is done already, and what should change. It adds to [`WORKFLOW_PLAN.md`](WORKFLOW_PLAN.md) and narrows its
+rule 1 ("tap: go there and stay"): not on a page that is there for one choice.
 
 ## 1. What the marks showed
 
