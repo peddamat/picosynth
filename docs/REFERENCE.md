@@ -13,7 +13,7 @@ there. The four keys above the left screen always choose the view; those above t
 - **Sounds and pads:** [Sounds](#sounds), [Pad mode: drums or notes](#pad-mode-drums-or-notes), [Pad mode: keyboard](#pad-mode-keyboard), [Pad mode: chords](#pad-mode-chords), [Lead the tracks](#lead-the-tracks)
 - **Steps, patterns and song:** [Step](#step), [Events](#events), [Pattern](#pattern), [Song](#song)
 - **While a button is held:** [Mute](#mute), [Solo](#solo), [Copy](#copy), [Erase](#erase), [Shift](#shift), [Perform](#perform), [Touch strip](#touch-strip)
-- **Speed, repeat and movement:** [Tempo and level](#tempo-and-level), [Arpeggio](#arpeggio), [Macros](#macros), [Recorded knobs (automation)](#recorded-knobs-automation), [Snapshot](#snapshot)
+- **Speed, repeat and movement:** [Tempo and level](#tempo-and-level), [Arpeggio](#arpeggio), [Macros](#macros), [Recording notes](#recording-notes), [Recorded knobs (automation)](#recorded-knobs-automation), [Snapshot](#snapshot)
 - **Recording audio:** [Sampling](#sampling)
 - **Songs and files:** [Files](#files), [Export](#export), [Name](#name), [Versions](#versions), [Missing files](#missing-files)
 - **Settings:** [Settings: Audio](#settings-audio), [Settings: Screens and lights](#settings-screens-and-lights), [Settings: Pads](#settings-pads), [Settings: MIDI](#settings-midi), [Settings: Card and memory](#settings-card-and-memory), [Settings: About](#settings-about), [Safe to unplug](#safe-to-unplug)
@@ -776,13 +776,29 @@ Four macros, each a knob that moves up to four others. To give one a knob: **SHI
 | 4D encoder | Turn: choose a macro. Touching knob 1 to 4 does too |
 | **ERASE** + knob | Knob 5 to 8 removes that target, knob 1 to 4 all of them |
 
+### Recording notes
+
+**To get there:** **REC**. Pressed again it ends.
+
+What you play on the pads becomes notes of the pattern, with their timing. While stopped, the first pad starts the song and is on step 1. While it plays, recording begins at once.
+
+![Recording notes](reference/30-recording-notes.png)
+
+| Also | What it does |
+|---|---|
+| Pads | Up to four notes in a step. How long you hold a pad is the length of its note |
+| **PLAY** | Starts without a note |
+| **STOP** | Ends the recording too |
+| **SHIFT** + pads 5, 6 | Afterwards: put the notes on the grid, or half way to it |
+| **SHIFT** + pads 1, 3 | Take back all of it, or its last note |
+
 ### Recorded knobs (automation)
 
 **To get there:** **SHIFT** + **AUTO**. To record: **AUTO** while it plays.
 
 Every knob that the pattern moves by itself, and its value along the steps.
 
-![Recorded knobs (automation)](reference/30-recorded-knobs-automation.png)
+![Recorded knobs (automation)](reference/31-recorded-knobs-automation.png)
 
 | Knob | What it does |
 |---|---|
@@ -808,7 +824,7 @@ Every knob that the pattern moves by itself, and its value along the steps.
 
 What has moved since, on every track. **SHIFT** + **LOCK** brings everything back at once.
 
-![Snapshot](reference/31-snapshot.png)
+![Snapshot](reference/32-snapshot.png)
 
 | Knob | What it does |
 |---|---|
@@ -830,7 +846,7 @@ What has moved since, on every track. **SHIFT** + **LOCK** brings everything bac
 
 Records the line input or what picosynth plays, onto a track.
 
-![Sampling](reference/32-sampling.png)
+![Sampling](reference/33-sampling.png)
 
 | Knob | What it does |
 |---|---|
@@ -862,7 +878,7 @@ Records the line input or what picosynth plays, onto a track.
 
 Your songs and the demo songs. The right screen shows the tracks of the marked one. The page closes when the song is open.
 
-![Files](reference/33-files.png)
+![Files](reference/34-files.png)
 
 | Knob | What it does |
 |---|---|
@@ -892,7 +908,7 @@ Your songs and the demo songs. The right screen shows the tracks of the marked o
 
 Writes the open song in a form for a computer.
 
-![Export](reference/34-export.png)
+![Export](reference/35-export.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -907,7 +923,7 @@ Writes the open song in a form for a computer.
 
 Type a name on the pads, like on an old telephone: hit a pad again for its next letter.
 
-![Name](reference/35-name.png)
+![Name](reference/36-name.png)
 
 | Knob | What it does |
 |---|---|
@@ -932,7 +948,7 @@ Type a name on the pads, like on an old telephone: hit a pad again for its next 
 
 Every earlier save, and how it differs from the song that is open.
 
-![Versions](reference/36-versions.png)
+![Versions](reference/37-versions.png)
 
 | Knob | What it does |
 |---|---|
@@ -953,7 +969,7 @@ Every earlier save, and how it differs from the song that is open.
 
 Pick another file for each missing one, or go on without.
 
-![Missing files](reference/37-missing-files.png)
+![Missing files](reference/38-missing-files.png)
 
 | Knob | What it does |
 |---|---|
@@ -981,7 +997,7 @@ Pick another file for each missing one, or go on without.
 
 Load of the processor, dropouts, delay and memory.
 
-![Settings: Audio](reference/38-settings-audio.png)
+![Settings: Audio](reference/39-settings-audio.png)
 
 | Knob | What it does |
 |---|---|
@@ -1005,7 +1021,7 @@ Load of the processor, dropouts, delay and memory.
 
 Brightness of the screens.
 
-![Settings: Screens and lights](reference/39-settings-screens-and-lights.png)
+![Settings: Screens and lights](reference/40-settings-screens-and-lights.png)
 
 | Knob | What it does |
 |---|---|
@@ -1024,7 +1040,7 @@ Brightness of the screens.
 
 How the pads answer.
 
-![Settings: Pads](reference/40-settings-pads.png)
+![Settings: Pads](reference/41-settings-pads.png)
 
 | Knob | What it does |
 |---|---|
@@ -1044,7 +1060,7 @@ How the pads answer.
 
 A computer can play the eight tracks on eight channels.
 
-![Settings: MIDI](reference/41-settings-midi.png)
+![Settings: MIDI](reference/42-settings-midi.png)
 
 | Knob | What it does |
 |---|---|
@@ -1063,7 +1079,7 @@ A computer can play the eight tracks on eight channels.
 
 What is free.
 
-![Settings: Card and memory](reference/42-settings-card-and-memory.png)
+![Settings: Card and memory](reference/43-settings-card-and-memory.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1078,7 +1094,7 @@ What is free.
 
 The version.
 
-![Settings: About](reference/43-settings-about.png)
+![Settings: About](reference/44-settings-about.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1093,7 +1109,7 @@ The version.
 
 Nothing does anything any more. Pull the power.
 
-![Safe to unplug](reference/44-safe-to-unplug.png)
+![Safe to unplug](reference/45-safe-to-unplug.png)
 
 ## Engine knobs
 

@@ -453,6 +453,9 @@ std::vector<LearnStep> LoopToSong() {
             .Got("You have made a song")
             .Needs({kPlaying, {[](const F& f, const F&) { return f.chain || f.page == Overlay::Song; }, Press(Button::Scene), "Press SCENE"},
                     {[](const F& f, const F&) { return f.chain; }, Key(4), "Press the key SONG"},
+                    // The song waits while REC is on, see App::PlanSwitch. On the page of samples REC means something else.
+                    {[](const F& f, const F& b) { return !f.rec || kNotSampling.ok(f, b); }, kNotSampling.target, kNotSampling.say},
+                    {[](const F& f, const F&) { return !f.rec; }, Press(Button::Rec), "Press REC, the song waits for it"},
                     {[](const F& f, const F&) { return f.sceneBars <= 8 || f.page == Overlay::Song; }, Press(Button::Scene), "Press SCENE"},
                     {[](const F& f, const F&) { return f.sceneBars <= 8 || f.editScene == f.scene; }, Nav(1),
                      "Turn the 4D encoder to the scene that plays", -1,

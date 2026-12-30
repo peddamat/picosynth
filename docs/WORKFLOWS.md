@@ -49,7 +49,7 @@ the way of the rest:
    need task 2 of `FEEL_PLAN.md`.
 4. **Part in key.** One way, and good. On `SOUND`, nothing shows what was
    recorded. The page for that is task 6 of `FEEL_PLAN.md`.
-5. **Chords.** Good by hand. `REC` keeps only the first note of a chord, silently. Task 4 of `FEEL_PLAN.md` fixes it.
+5. **Chords.** Good by hand. `REC` keeps up to four notes in a step, as played. The title says when a step is full.
 6. **Tempo.** Since L5, holding **TEMPO** and turning leaves no page behind.
 
 ### Refine

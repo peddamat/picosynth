@@ -4,6 +4,8 @@ tools/make_reference.py plays `open`, takes the picture, checks the page and the
 screen against the running program, and plays `close`. Names printed on the controller are **bold**, words on the
 screens are `like this`.
 """
+import time
+
 from manual_lessons import (DEMOS, expect, hold, let_go, nav, pad, pad_hold, pad_let_go, push, tap, turn, wait)
 
 
@@ -38,6 +40,16 @@ def record_a_knob(player):
     player.tap("Auto")
     player.tap("Stop")
     player.marks = []
+
+
+def rec_is_lit(player):  # it blinks, and the picture should show it bright
+    was = player.panel.light("Rec")[1]
+    for _ in range(100):
+        now = player.panel.light("Rec")[1]
+        if now and not was:
+            return
+        was = now
+        time.sleep(0.02)
 
 
 def encoder_right(player):
@@ -318,6 +330,14 @@ PARTS = [
                       (5, "DEPTH", "Knobs 5 to 8: how far the chosen macro moves each of its knobs, also backwards")],
                more=[("4D encoder", "Turn: choose a macro. Touching knob 1 to 4 does too"),
                      ("**ERASE** + knob", "Knob 5 to 8 removes that target, knob 1 to 4 all of them")]),
+        Screen("Recording notes", "**REC**. Pressed again it ends.",
+               """What you play on the pads becomes notes of the pattern, with their timing. While stopped, the first pad starts
+               the song and is on step 1. While it plays, recording begins at once.""",
+               open=(*HOME, tap("PadMode"), tap("Rec"), step(rec_is_lit)), close=(tap("Rec"), tap("StepMode")), view="sound",
+               more=[("Pads", "Up to four notes in a step. How long you hold a pad is the length of its note"),
+                     ("**PLAY**", "Starts without a note"), ("**STOP**", "Ends the recording too"),
+                     ("**SHIFT** + pads 5, 6", "Afterwards: put the notes on the grid, or half way to it"),
+                     ("**SHIFT** + pads 1, 3", "Take back all of it, or its last note")]),
         Screen("Recorded knobs (automation)", "**SHIFT** + **AUTO**. To record: **AUTO** while it plays.",
                "Every knob that the pattern moves by itself, and its value along the steps.",
                open=(*HOME, step(record_a_knob), hold("Shift"), tap("Auto"), let_go("Shift")),

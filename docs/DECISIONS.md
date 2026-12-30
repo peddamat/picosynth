@@ -603,8 +603,8 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
 
 ## Recording lengths and doubling (Milestone 9d)
 
-- **`REC` measures a held pad with the sequencer's position, not with a clock**, so the length is right at any tempo and
-  buffer size. It leaves the length alone while stopped, after a restart and with `NOTE REPEAT`.
+- **`REC` measures a held pad in steps**, so the length is right at any tempo and buffer size. It leaves the length alone while
+  stopped, after a restart and with `NOTE REPEAT`. How: "`REC` as played".
 - **Doubling a Euclidean pattern doubles `K` too.** That gives exactly the same steps, so the knobs go on from there.
 - **Undo belongs to a pattern slot.** It is offered while that slot plays, and again after coming back to it, unless
   another pattern of the track was changed meanwhile. Copying another pattern into the slot drops it.
@@ -921,8 +921,7 @@ The presses in `WORKFLOWS.md` that left one somewhere else than expected. The ow
   pages. `MUTE` and `SOLO` have buttons of their own.
 - **`DONE` on the Sampling page goes to the last take** that was kept since the page was opened: its track, the view
   `SAMPLER`, and the slices on the pads if there are any. `SAMPLING` closes the page and changes nothing.
-- **Keys write a step only where one was chosen on purpose**: with `EVENTS`, a held step, or `REC` while stopped, in any
-  view. These are the piano keys of the simulator and a MIDI keyboard on the web page. Playing along in `SEQ` changed the
+- **Keys write a step only where one was chosen on purpose**: with `EVENTS` or a held step, in any view. These are the piano keys of the simulator and a MIDI keyboard on the web page. Playing along in `SEQ` changed the
   chosen step before. They are still not recorded while the pattern plays. Notes over the USB MIDI port of the board never
   wrote steps, and still do not.
 - **`COPY` of a scene says `shares its patterns with scene 1`** for 6 seconds. L6 will give a scene its own patterns.
@@ -1238,3 +1237,24 @@ A note plays at `step + swing + offset x (1 - TIGHT)`. Nothing records an offset
 - **`TIGHT` changes only how a pattern plays**, never what is stored. It belongs to the pattern, so undo covers it. Pads 5 and
   6 with `SHIFT` set 100 % and 50 %. The same pad again goes back to 0 %, or only undo would.
 - **MIDI export** has the timing that is heard, with `TIGHT`.
+
+## `REC` as played (task 4 of the FEEL plan, 30 December 2026)
+
+The owner pressed `REC`, played, and thought that nothing was saved. All hits had gone to one step.
+
+- **While stopped, `REC` waits for the first pad.** The title says so and the button blinks. The pad starts everything from the
+  top, and its note is on step 1, on the grid. `REC` and `PLAY` starts without a note, until the count-in of task 6.
+- **A hit belongs to the nearest step**, and the distance is kept. It is counted from what one heard at that moment: the audio
+  thread writes its position with the time once per period (`SeqTime`), the input thread notes when the hit came, and the
+  buffer and the delay of the limiter are subtracted. The delay of the pads themselves is not known yet and not corrected.
+- **A note that was just played by hand does not play again at once.** An early hit is written into a step that is still to come.
+  `PatternState::played` names these notes. It travels with the pattern, so there is never one without the other.
+- **A fifth note in a step is heard, not recorded**, and the title says `STEP FULL`.
+- **The song waits while `REC` is on** (`SONG WAITS`), or the rest of a line would land in the next pattern. Afterwards the scene
+  counts its bars from the next bar line. Scenes and patterns chosen by hand still change at their bar. An early hit for
+  their first step goes into the new pattern. `UNDO` does not take that one note back, because it belongs to the pattern that
+  was not playing yet.
+- **`REC` and `EVENTS` switch each other off.** With `EVENTS` the pads choose the note of a step.
+- **`REPLACE` empties the steps for one round**, from the first hit on, just before they would play. After that it adds.
+  It has no button until task 6.
+- **The keys of a computer are not recorded**, also not while stopped, where they used to change the chosen step.

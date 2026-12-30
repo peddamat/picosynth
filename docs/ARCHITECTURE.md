@@ -83,10 +83,11 @@ Threads talk only through the types below. There is no mutex between any of thes
 |---|---|---|
 | Input → audio | `SpscRing<AudioEvent, 1024>` | Notes, knobs, mutes, engine swaps, effects |
 | MIDI → audio | `SpscRing<AudioEvent, 256>` | Notes and pitch wheel from a computer |
-| Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat, recorded pad effects |
+| Input → audio | `Snapshot<PatternState>` | All 8 playing patterns, tempo, swing, play, note repeat, recorded pad effects, notes just played by hand |
 | Input → audio | `Snapshot<PatternSwitch>` | Patterns that take over at a later step |
 | Audio → input | `SpscRing<RetireEvent, 32>` | An old engine is no longer in use and may be destroyed |
 | Audio → input | Atomics `SeqStep`, `SeqPosition`, `SwitchedId` | Where the sequencer is |
+| Audio → input | `Snapshot<SeqTime>` | Where the sequencer is and when that was, once per period. `REC` finds the time of a hit with it |
 | Audio → UI | `Snapshot<AudioSnapshot>` | Scope, meters, playhead |
 | Input → UI | Atomics in `App::Model` | Knobs, view, track, modes |
 | Input → UI | `Snapshot`s `uiPattern_`, `uiBrain_`, `uiBank_`, `uiMacros_`, `uiSampler_` | Larger state |
