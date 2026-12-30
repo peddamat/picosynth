@@ -82,7 +82,12 @@ LearnFacts App::LearnNow() {
     f.inSong = bank_.sceneInSong;
     f.sceneBars = bank_.sceneBars[f.scene & (kNumScenes - 1)];
     const SeqTrackPattern &beat = pattern_.tracks[0], &bass = pattern_.tracks[1];
-    for (const SeqStep& step : bass.steps) f.bassMoves += FindLock(step, kCutoff) != nullptr;
+    for (const SeqStep& step : bass.steps)
+        if (const StepLock* const lock = FindLock(step, kCutoff)) {
+            f.bassLow = std::min(f.bassLow, lock->Value01());
+            f.bassHigh = std::max(f.bassHigh, lock->Value01());
+            ++f.bassMoves;
+        }
     f.bassNote11 = bass.steps[10].note;
     f.rollRepeats = beat.steps[14].active ? beat.steps[14].ratchet : 0;
     f.bassCutoff = Knob(1, kCutoff);
@@ -169,6 +174,9 @@ App::LearnHint App::HintNow(const LearnFacts& now) const {
     if (!lost && learn_.keys && hint.target.kind == LearnTarget::Kind::Press && hint.target.button >= Button::Action1 &&
         hint.target.button <= Button::Action4)
         hint = {{LearnTarget::Kind::Press, Button::Select, 0, 0, 0}, "Press SELECT, to put these keys away", hint.why, -1};
+    // A step that is about such a key says it itself, with what the view is for.
+    const char* const twin = TwinText(hint.target);
+    if (twin && !TwinText(step.target)) hint.why = twin;
     return hint;
 }
 

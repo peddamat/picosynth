@@ -377,7 +377,9 @@ each view contains. `docs/design/screens/` has pictures of the four views, writt
 What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp` applies it.
 
 - **One light per function, not per button.** `CHANNEL` and the first key above the screens both open `SOUND`, so they
-  look the same. The MK3 code only has a list that says which light belongs to which function.
+  look the same. The MK3 code only has a list that says which light belongs to which function. In a lesson both blink
+  too, and the card says why: `ARRANGER blinks as well. It does the same.` The owner had marked the two blinking buttons
+  as a fault, and then preferred the explanation to a light of its own for each (29 December 2026).
 - **Three levels.** The MK3 has four, but off and dim are already hard to tell apart in daylight.
 - **Off is sent as 0.** `(colour << 2) | 0` is dim in two open drivers for NI devices.
 - **An empty step is off, although a hit sets it.** Otherwise the pattern would not stand out.
@@ -1064,5 +1066,10 @@ Asked for by the owner, so that a hand on the 4D encoder is enough to go through
   step about knobs 5 to 8, whose picture is the one to watch.
 - **What comes next blinks in white, faster than the beat.** Everything that has a light uses its light. A knob has none, so its
   name blinks above it, and the small controller on the card shows where it is.
+- **The movement of `AUTO` has to be heard, so the lesson looks at how far it goes** (29 December 2026). It counted only the
+  steps, and passed when the owner had turned `CUTOFF` up slowly for 12 seconds. But each bar writes over the one before, so
+  every step ended up at 16 kHz. Now `CUTOFF` has to be at 0.3 or lower and at 0.6 or higher within the bar, also when
+  `AUTO` goes off, because a finger that rests on the knob goes on writing. Measured on the bass of the lesson: from 0.8 up
+  the part above 1 kHz changes by less than 0.5 dB, and from 0.2 to 0.9 by 15 dB.
 - **It opens by itself once**, at the first start without a project of one's own. `lessons_done` and `learn_shown` are in the
   settings file. `DEFAULTS` keeps them.

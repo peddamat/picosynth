@@ -249,7 +249,7 @@ std::vector<LearnStep> FixAMistake() {
     return {
         LearnStep{"Press PLAY", "Hear it? Two notes of the bass are wrong.", Press(Button::Play), Playing},
         LearnStep{"Press B, the bass", "Buttons and pads are about the track that you choose here.", Track(kB), On<kB>},
-        LearnStep{"Press the key SEQ", "The notes of the track, as a picture.", Press(Button::ViewSeq), Shows<View::Seq>}.Needs({kOnB}),
+        LearnStep{"Press the key SEQ", "The notes of the track, as a picture.\nARRANGER blinks as well. It does the same.", Press(Button::ViewSeq), Shows<View::Seq>}.Needs({kOnB}),
         LearnStep{"Press the key CLEAR", "The keys above the right screen belong to the page.\nThis one takes all notes. Go on, do it.",
                   Key(2), [](const F& f, const F&) { return f.on[kB] == 0; }}
             .Got("Oh no. All gone").Needs({kOnB, kInSeq}),
@@ -278,7 +278,7 @@ std::vector<LearnStep> ShapeTheSound() {
     return {
         LearnStep{"Press PLAY", "Change sounds while they play, so that you hear what you do.", Press(Button::Play), Playing},
         LearnStep{"Press B, the bass", "Its sound is on both screens.", Track(kB), On<kB>},
-        LearnStep{"Press the key SOUND", "Eight knobs, each one under its name.", Press(Button::ViewSound), Shows<View::Sound>}.Needs({kOnB}),
+        LearnStep{"Press the key SOUND", "Eight knobs, each one under its name.\nCHANNEL blinks as well. It does the same.", Press(Button::ViewSound), Shows<View::Sound>}.Needs({kOnB}),
         LearnStep{"Turn CUTOFF down until it is dark", "Knob 5. The filter takes the high part away.\nThe picture shows what is left.",
                   Turn(5, -1), [](const F& f, const F&) { return f.bassCutoff <= 0.42f; }}
             .Needs({kPlaying, kOnB, kInSound}),
@@ -301,6 +301,11 @@ std::vector<LearnStep> ShapeTheSound() {
     };
 }
 
+// CUTOFF moves so far within the bar that nobody can miss it. Down is what counts: on this bass, everything from 0.8 up
+// sounds the same, and from the middle up the change is small.
+bool Sweeps(const LearnFacts& f, const LearnFacts&) { return f.bassMoves >= 8 && f.bassLow <= 0.3f && f.bassHigh >= 0.6f; }
+LearnTarget SweepOn(const LearnFacts& f, const LearnFacts&) { return Turn(5, f.bassLow > 0.3f ? -1 : 1); }
+
 std::vector<LearnStep> MakeItMove() {
     const LearnWhen holdsRoll = [](const F& f, const F&) { return f.stepDown == 14; };
     return {
@@ -308,10 +313,19 @@ std::vector<LearnStep> MakeItMove() {
         LearnStep{"Press B, the bass", "Movements belong to one track.", Track(kB), On<kB>},
         LearnStep{"Press AUTO", "It writes down how you turn the knobs.", Press(Button::Auto), [](const F& f, const F&) { return f.automation; }}
             .Needs({kPlaying, kOnB}),
-        LearnStep{"Turn CUTOFF slowly up and down", "Knob 5, for a whole bar.", Turn(5, 0), [](const F& f, const F&) { return f.bassMoves >= 8; }}
+        LearnStep{"Turn CUTOFF far down and up again", "Knob 5, all of it within one bar, and then let go.\nEach bar writes over the one before.",
+                  Turn(5, -1), Sweeps}
+            .Aim(SweepOn)
             .Got("That movement is in the pattern")
             .Needs({kPlaying, kOnB, kInSound, {[](const F& f, const F&) { return f.automation; }, Press(Button::Auto), "Press AUTO"}}),
-        LearnStep{"Press AUTO again", "From now on the knobs are only knobs.", Press(Button::Auto), [](const F& f, const F&) { return !f.automation; }},
+        // A hand that rests on the knob has written the same value into every step.
+        LearnStep{"Press AUTO again", "From now on the knobs are only knobs.", Press(Button::Auto),
+                  [](const F& f, const F& b) { return !f.automation && Sweeps(f, b); }}
+            .Needs({{[](const F& f, const F& b) { return f.automation || Sweeps(f, b); }, Press(Button::Auto), "Press AUTO, the filter stands still"},
+                    {[](const F& f, const F& b) { return kPlaying.ok(f, b) || Sweeps(f, b); }, kPlaying.target, kPlaying.say},
+                    {[](const F& f, const F& b) { return kOnB.ok(f, b) || Sweeps(f, b); }, kOnB.target, kOnB.say},
+                    {[](const F& f, const F& b) { return kInSound.ok(f, b) || Sweeps(f, b); }, kInSound.target, kInSound.say},
+                    {Sweeps, Turn(5, -1), "Turn CUTOFF down and up, then let go", -1, SweepOn}}),
         LearnStep{"Listen", "The filter moves without you. The dot at CUTOFF says so.", Listen(), Heard<24>}.Needs({kPlaying}),
         LearnStep{"Press A, the drums", "The other kind of movement: one single step.", Track(kA), On<kA>},
         LearnStep{"Press STEP", "The pads are the steps of the beat.", Press(Button::StepMode),
@@ -404,7 +418,7 @@ std::vector<LearnStep> LoopToSong() {
 std::vector<LearnStep> MixAndSave() {
     return {
         LearnStep{"Press PLAY", "The bass is far too loud, and the chords are dry.", Press(Button::Play), Playing},
-        LearnStep{"Press the key MIX / FX", "All eight tracks, with how loud they are.", Press(Button::ViewMix), Shows<View::Mix>},
+        LearnStep{"Press the key MIX / FX", "All eight tracks, with how loud they are.\nMIXER blinks as well. It does the same.", Press(Button::ViewMix), Shows<View::Mix>},
         LearnStep{"Press B, the bass", "The knobs on the left are about this track.", Track(kB), On<kB>},
         LearnStep{"Turn LEVEL down", "Knob 1. Until you hear the kick through the bass.", Turn(1, -1), [](const F& f, const F&) { return f.bassLevel <= 0.72f; }}
             .Got("Room for the kick").Needs({kPlaying, kOnB, kInMix}),

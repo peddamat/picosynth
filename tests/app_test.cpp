@@ -2139,6 +2139,7 @@ struct AppProbe {
     static void TestEnginePopup();
     static void TestListening();
     static void TestLessons(int how);
+    static void TestAutoLesson();
     static void TestSettingsEncoder();
     static void TestStepPads(const std::string& folder);
     static void TestStepPage(const std::string& folder);
@@ -7132,6 +7133,53 @@ void AppProbe::TestLessons(int how) {
     RemoveAll(folder);
 }
 
+// AUTO writes over the bar before, so a knob that is turned slowly and then held leaves a filter that stands still. The
+// lesson has to notice that, because one hears nothing.
+void AppProbe::TestAutoLesson() {
+    AppProbe probe;
+    App& app = *probe.app;
+    app.StartLesson(6);
+    CHECK(app.InLesson() && app.learn_.lesson == 6);
+    const std::vector<LearnStep>& steps = LessonAt(6).steps;
+    const LearnStep &turn = steps[3], &off = steps[4];
+    CHECK(turn.target.kind == LearnTarget::Kind::Turn && off.target.button == Button::Auto);
+    app.SelectTrack(1);
+    app.pattern_.playing = true;
+    app.model_.automation.store(true);
+    SeqStep* const bass = app.pattern_.tracks[1].steps;
+    const auto done = [&](const LearnStep& step) {
+        const LearnFacts now = app.LearnNow();
+        return step.done(now, now);
+    };
+    const auto wants = [&] {
+        app.learn_.step = 4;
+        return app.HintNow(app.LearnNow()).target;
+    };
+    CHECK(!done(turn));
+    // Away from SOUND, two buttons lead back and both blink. The card says that they do the same.
+    app.learn_.step = 3;
+    for (const View view : {View::Seq, View::Sound}) {
+        app.model_.view.store(int(view));
+        const auto hint = app.HintNow(app.LearnNow());
+        const bool away = view != View::Sound;
+        CHECK((hint.target.kind == LearnTarget::Kind::Press && hint.target.button == Button::ViewSound) == away);
+        CHECK((std::string(hint.why).find("CHANNEL") == 0) == away, "%s", hint.why);
+    }
+    for (int i = 0; i < 16; ++i) SetLock(bass[i], kCutoff, 1.0f);
+    CHECK(app.LearnNow().bassMoves == 16 && !done(turn), "held at the top");
+    for (int i = 0; i < 16; ++i) SetLock(bass[i], kCutoff, 0.45f + float(i) / 30.0f);
+    CHECK(!done(turn), "only up, where a bass has little");
+    CHECK(wants().kind == LearnTarget::Kind::Turn && wants().knob == kCutoff && wants().way == -1);
+    for (int i = 0; i < 16; ++i) SetLock(bass[i], kCutoff, 0.2f);
+    CHECK(!done(turn) && wants().way == 1);
+    app.model_.automation.store(false);
+    CHECK(!done(off) && wants().button == Button::Auto, "off, but nothing moves");
+    for (int i = 0; i < 16; ++i) SetLock(bass[i], kCutoff, 0.25f + float(i < 8 ? i : 16 - i) / 16.0f);
+    CHECK(done(turn) && done(off));
+    app.model_.automation.store(true);
+    CHECK(done(turn) && !done(off) && wants().button == Button::Auto);
+}
+
 // LEARN with all threads: it opens at the very first start, and a song that was never saved survives the lessons, also when
 // the power goes in the middle of one.
 static void TestLearnSessions() {
@@ -7220,7 +7268,7 @@ int main(int argc, char** argv) {
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
-        {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lessons and starts", TestLearnSessions},
+        {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
         {"undo", TestUndo}, {"action keys", TestActionKeys}, {"changes", TestChanges}, {"continue and versions", TestContinue}, {"store scenes", TestStoreScenes},
         {"settings", TestSettings}, {"midi", TestMidi}, {"shut down", TestShutDown}, {"demo copy", TestDemoCopy}, {"recovery", TestRecovery}, {"no card", TestNoCard}};
