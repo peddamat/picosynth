@@ -40,15 +40,31 @@ void Meta(std::string& events, uint8_t type, const std::string& data) {
     events += data;
 }
 
-// The notes of one track as the sequencer plays them: a new note cuts the one before it.
+// The notes of one track as the sequencer plays them: a new note cuts the ones before it, or with OVERLAP only the same one.
+// A chord is written with all its notes, also for an engine that plays only one.
 std::vector<Note> NotesOf(const ProjectData& p, const std::vector<ExportPart>& parts, int track) {
     std::vector<Note> notes;
     const uint32_t swing = uint32_t(std::max(0.0f, std::min(kSeqMaxSwing, p.swing)) * 0.5f * kTicksPerStep + 0.5f);
     uint32_t step = 0;
-    const auto add = [&](uint32_t start, uint32_t length, const SeqStep& s) {
-        if (!notes.empty() && notes.back().end > start) notes.back().end = start;
-        notes.push_back({start, start + std::max(1u, length), uint8_t(s.note & 127),
-                         uint8_t(std::max(1, std::min(127, int(s.velocity))))});
+    std::vector<size_t> open;  // may sound still
+    const auto add = [&](uint32_t start, uint32_t most, const SeqStep& s, bool overlap) {
+        const size_t before = open.size();
+        size_t kept = 0;
+        for (size_t i = 0; i < before; ++i) {
+            Note& old = notes[open[i]];
+            bool cut = !overlap;
+            for (int n = 0; n < NoteCount(s); ++n) cut = cut || (NoteAt(s, n).note & 127) == old.note;
+            if (cut) old.end = std::min(old.end, start);
+            if (old.end > start) open[kept++] = open[i];
+        }
+        open.resize(kept);
+        for (int n = 0; n < NoteCount(s); ++n) {
+            const StepNote& note = NoteAt(s, n);
+            const uint32_t length = uint32_t(std::max(1, std::min(kMaxGate, int(note.gate)))) * kTicksPerStep / kGateUnits;
+            open.push_back(notes.size());
+            notes.push_back({start, start + std::max(1u, std::min(most, length)), uint8_t(note.note & 127),
+                             uint8_t(std::max(1, std::min(127, int(note.velocity))))});
+        }
     };
     for (const ExportPart& part : parts) {
         const SeqTrackPattern& pattern = p.tracks[track].patterns[part.pattern[track] % kPatternSlots];
@@ -61,15 +77,15 @@ std::vector<Note> NotesOf(const ProjectData& p, const std::vector<ExportPart>& p
             const uint32_t condA = std::max(1, std::min(int(condB), int(s.condA)));
             if ((step / uint32_t(length)) % condB + 1 != condA) continue;
             const uint32_t at = step * kTicksPerStep + (step % 2 ? swing : 0);
-            const uint32_t gate = uint32_t(std::max(1, std::min(kMaxGate, int(s.gate)))) * kTicksPerStep / kGateUnits;
+            const bool overlap = pattern.overlap && p.tracks[track].engine != EngineId::DaisyVa && p.tracks[track].engine != EngineId::Plaits;
             const int ratchet = std::max(1, std::min(kMaxRatchet, int(s.ratchet)));
             if (ratchet == 1) {
-                add(at, gate, s);
+                add(at, UINT32_MAX, s, overlap);
                 continue;
             }
             const uint32_t sub = kTicksPerStep / uint32_t(ratchet);
-            const uint32_t each = std::min(gate, uint32_t(kTicksPerStep * 0.65f) / uint32_t(ratchet));
-            for (int r = 0; r < ratchet; ++r) add(at + uint32_t(r) * sub, each, s);
+            const uint32_t each = uint32_t(kTicksPerStep * 0.65f) / uint32_t(ratchet);
+            for (int r = 0; r < ratchet; ++r) add(at + uint32_t(r) * sub, each, s, overlap);
         }
     }
     return notes;
@@ -117,17 +133,25 @@ std::string WriteMidi(const ProjectData& p) {
     for (int t = 0; t < kNumTracks; ++t) {
         std::string events;
         Meta(events, 0x03, "Track " + std::to_string(t + 1));
-        uint32_t now = 0;
+        struct Event {
+            uint32_t at;
+            uint8_t note, velocity;  // 0 ends the note
+        };
+        std::vector<Event> sorted;
         for (const Note& note : NotesOf(p, parts, t)) {
-            PutDelta(events, note.start - now);
-            events += char(0x90 | t);
-            events += char(note.note);
-            events += char(note.velocity);
-            PutDelta(events, note.end - note.start);
-            events += char(0x80 | t);
-            events += char(note.note);
-            events += char(0);
-            now = note.end;
+            sorted.push_back({note.start, note.note, note.velocity});
+            sorted.push_back({note.end, note.note, 0});
+        }
+        std::stable_sort(sorted.begin(), sorted.end(), [](const Event& a, const Event& b) {
+            return a.at != b.at ? a.at < b.at : a.velocity == 0 && b.velocity != 0;  // a note ends before the next begins
+        });
+        uint32_t now = 0;
+        for (const Event& e : sorted) {
+            PutDelta(events, e.at - now);
+            events += char((e.velocity ? 0x90 : 0x80) | t);
+            events += char(e.note);
+            events += char(e.velocity);
+            now = e.at;
         }
         PutChunk(out, std::move(events));
     }

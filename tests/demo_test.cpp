@@ -89,6 +89,57 @@ void CheckFiles(const Song& song) {
     loader->Stop();
 }
 
+// A checksum of all notes and locks that the sequencer sends for a song, block by block: every scene, for 128 steps.
+uint32_t NotesOf(const ProjectData& p) {
+    uint32_t sum = 2166136261u;
+    const auto add = [&](uint32_t value) {
+        for (int i = 0; i < 4; ++i) sum = (sum ^ (value >> (8 * i) & 0xFF)) * 16777619u;
+    };
+    const auto pattern = std::make_unique<PatternState>();
+    for (const SceneSlot& scene : p.scenes) {
+        Sequencer sequencer;
+        pattern->bpm = p.bpm;
+        pattern->swing = p.swing;
+        pattern->playing = true;
+        for (int t = 0; t < kNumTracks; ++t) pattern->tracks[t] = p.tracks[t].patterns[scene.patternIdx[t] % kPatternSlots];
+        for (uint32_t block = 0; sequencer.StepCount() < 128; ++block)
+            sequencer.AdvanceBlock(*pattern, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                const uint32_t velocity = uint32_t(std::lround(tr.velocity * 1000.0f));  // the same on every computer
+                add(block), add(tr.track), add(tr.note), add(velocity), add(tr.noteOn), add(tr.hasNote);
+                for (int l = 0; tr.locks && l < kStepLocks; ++l) add(uint32_t(tr.locks[l].slot + 1) << 8 | tr.locks[l].value);
+            });
+    }
+    return sum;
+}
+
+// What NotesOf gives for each song, from before a step could hold several notes. The songs must go on playing the same
+// notes. After a change to a song itself, take the number that the test prints.
+const struct {
+    const char* song;
+    uint32_t notes;
+} kNotes[] = {
+    {"Concrete Halo", 0x1DE534B4u},
+    {"Corner Suite", 0x8F26A2E3u},
+    {"Glitter Tax", 0xBE93A379u},
+    {"Gold Dust Taxi", 0x2734DB64u},
+    {"Kite Season", 0xFEC96DF8u},
+    {"Laundromat Moon", 0x030B6782u},
+    {"Mango Pulse", 0x0AA1485Bu},
+    {"Masquerade of Moths", 0x499D454Fu},
+    {"Neon Overpass", 0x4A0AA5ADu},
+    {"Ninety-Cent Strut", 0xE0461F0Du},
+    {"Paper Weather", 0xB35940DFu},
+    {"Platform Nine", 0xBEC1DB4Eu},
+    {"Save Point Sprint", 0x12E915BFu},
+    {"Slow Lanterns", 0x91525A6Cu},
+    {"Solder and Salt", 0xBEED2CD5u},
+    {"Tidal Shelf", 0xC0803BC6u},
+    {"Velvet Turnstile", 0x6DCE6B7Fu},
+    {"Veranda Season", 0xE22F5FE5u},
+    {"Zero Voltage", 0xB1ABA990u},
+    {"Zinc Roof Relay", 0x28DE3A26u},
+};
+
 float Decibels(double sum, size_t count) { return float(10.0 * std::log10(sum / double(std::max<size_t>(1, count)) + 1e-12)); }
 
 // Plays the bundle in `bundles`, as fast as the computer can. The input thread, which switches the scenes, comes
@@ -252,6 +303,10 @@ int main(int argc, char** argv) {
         int chained = 0;
         for (int i = 0; i < kNumScenes; ++i)
             if (song.project.scenes[i].inChain) song.steps += song.project.scenes[i].bars * 16, chained |= 1 << i;
+        const uint32_t notes = NotesOf(song.project);
+        bool same = false;
+        for (const auto& known : kNotes) same = same || (song.name == known.song && notes == known.notes);
+        CHECK(same, "%s plays other notes than before: {\"%s\", 0x%08Xu}", song.name.c_str(), song.name.c_str(), notes);
         CheckFiles(song);
         features |= FeaturesOf(song.project);
         models |= ModelsOf(song.project);

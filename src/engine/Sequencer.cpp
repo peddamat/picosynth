@@ -27,8 +27,9 @@ void Sequencer::Reset() {
     nextStepSample_ = 0.0;
     rngState_ = 0x9E3779B9u;
     for (int t = 0; t < kNumTracks; ++t) {
-        gateRemaining_[t] = 0;
-        activeNote_[t] = 255;
+        soundingCount_[t] = 0;
+        hitCount_[t] = 0;
+        hitStep_[t] = 0;
         head_[t] = 0;
         headAt_[t] = 0;
         headBack_[t] = false;
@@ -36,9 +37,6 @@ void Sequencer::Reset() {
         ratchetLeft_[t] = 0;
         ratchetCountdown_[t] = 0.0;
         ratchetPeriod_[t] = 0.0;
-        ratchetGate_[t] = 0;
-        ratchetNote_[t] = 0;
-        ratchetVel_[t] = 0.0f;
     }
     repeatWasActive_ = false;
     repeatCursor_ = 0.0;
@@ -139,6 +137,7 @@ void InitDefaultPatterns(PatternState& state) {
         trk.length = 16;
         trk.euclidK = 0;
         trk.euclidRotate = 0;
+        trk.overlap = t > 2;  // as in a song from before it, which these patterns are
         for (int s = 0; s < kSeqSteps; ++s) {
             trk.steps[s] = SeqStep{};
         }
@@ -224,6 +223,63 @@ bool DoublePattern(SeqTrackPattern& track) {
     return true;
 }
 
+bool SameNotes(const SeqStep& a, const SeqStep& b) {
+    if (a.extra != b.extra) return false;
+    for (int i = 0; i < NoteCount(a); ++i) {
+        const StepNote &x = NoteAt(a, i), &y = NoteAt(b, i);
+        if (x.note != y.note || x.velocity != y.velocity || x.gate != y.gate || x.offset != y.offset) return false;
+    }
+    return true;
+}
+
+void SetNote(SeqStep& step, int note) {
+    step.note = uint8_t(note & 127);
+    step.offset = 0;
+    step.extra = 0;
+}
+
+bool AddNote(SeqStep& step, const StepNote& note) {
+    const int count = NoteCount(step);
+    for (int i = 0; i < count; ++i)
+        if (NoteAt(step, i).note == note.note) return NoteAt(step, i) = note, true;
+    if (count == kStepNotes) return false;
+    NoteAt(step, count) = note;
+    step.extra = uint8_t(count);
+    return true;
+}
+
+bool RemoveNote(SeqStep& step, int note) {
+    const int count = NoteCount(step);
+    int at = 0;
+    while (at < count && NoteAt(step, at).note != note) ++at;
+    if (at == count || count == 1) return false;
+    for (; at + 1 < count; ++at) NoteAt(step, at) = NoteAt(step, at + 1);
+    --step.extra;
+    return true;
+}
+
+bool TransposeNotes(SeqStep& step, int semitones) {
+    for (int i = 0; i < NoteCount(step); ++i) {
+        const int note = int(NoteAt(step, i).note) + semitones;
+        if (note < 0 || note > 127) return false;
+    }
+    for (int i = 0; i < NoteCount(step); ++i) NoteAt(step, i).note = uint8_t(int(NoteAt(step, i).note) + semitones);
+    return true;
+}
+
+void ChangeVelocity(SeqStep& step, int by) {
+    for (int i = 0; i < NoteCount(step); ++i) by = ClampInt(by, 1 - int(NoteAt(step, i).velocity), 127 - int(NoteAt(step, i).velocity));
+    for (int i = 0; i < NoteCount(step); ++i) NoteAt(step, i).velocity = uint8_t(int(NoteAt(step, i).velocity) + by);
+}
+
+void ChangeGate(SeqStep& step, int positions) {
+    for (int i = 0; i < NoteCount(step); ++i) {
+        const int at = GatePosition(NoteAt(step, i).gate);
+        positions = ClampInt(positions, -at, kGatePositions - 1 - at);
+    }
+    for (int i = 0; i < NoteCount(step); ++i) NoteAt(step, i).gate = uint16_t(GateAt(GatePosition(NoteAt(step, i).gate) + positions));
+}
+
 bool SameLocks(const SeqStep& a, const SeqStep& b) {
     for (int l = 0; l < kStepLocks; ++l)
         if (a.locks[l].slot != b.locks[l].slot || a.locks[l].value != b.locks[l].value) return false;
@@ -231,10 +287,10 @@ bool SameLocks(const SeqStep& a, const SeqStep& b) {
 }
 
 bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
-    if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate) return false;
+    if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate || a.overlap != b.overlap) return false;
     for (int i = 0; i < kSeqSteps; ++i) {
         const SeqStep &x = a.steps[i], &y = b.steps[i];
-        if (x.note != y.note || x.velocity != y.velocity || x.prob != y.prob || x.gate != y.gate || x.condA != y.condA ||
+        if (!SameNotes(x, y) || x.prob != y.prob || x.condA != y.condA ||
             x.condB != y.condB || x.ratchet != y.ratchet || x.active != y.active || x.trick != y.trick)
             return false;
         if (!SameLocks(x, y)) return false;
@@ -255,12 +311,12 @@ bool TransposePattern(SeqTrackPattern& track, int semitones) {
     bool any = false;
     for (const SeqStep& step : track.steps) {
         if (!step.active) continue;
-        const int note = int(step.note) + semitones;
-        if (note < 0 || note > 127) return false;
+        SeqStep moved = step;
+        if (!TransposeNotes(moved, semitones)) return false;
         any = true;
     }
     for (SeqStep& step : track.steps)
-        if (step.active) step.note = uint8_t(int(step.note) + semitones);
+        if (step.active) TransposeNotes(step, semitones);
     return any;
 }
 
@@ -592,7 +648,8 @@ void MutatePattern(SeqTrackPattern& track, float amount, uint32_t& rngState) {
         if (st.active) {
             const int dv = int(NextMutateRand(rngState) % 49u) - 24;
             const int scaled = int(float(dv) * (0.25f + 0.75f * amt));
-            st.velocity = uint8_t(ClampInt(int(st.velocity) + scaled, 16, 127));
+            for (int i = 0; i < NoteCount(st); ++i)
+                NoteAt(st, i).velocity = uint8_t(ClampInt(int(NoteAt(st, i).velocity) + scaled, 16, 127));
             if (amt > 0.35f && (NextMutateRand(rngState) % 100u) < uint32_t(amt * 35.0f)) {
                 st.prob = uint8_t(ClampInt(55 + int(NextMutateRand(rngState) % 46u), 1, 100));
             }
@@ -625,7 +682,15 @@ const char* WeaveModeName(WeaveMode mode) {
 void WeavePatterns(const SeqTrackPattern& a, const SeqTrackPattern& b, SeqTrackPattern& dst, WeaveMode mode) {
     SeqTrackPattern out = a;
     if (mode == WeaveMode::Notes) {
-        for (int s = 0; s < kSeqSteps; ++s) out.steps[s].note = b.steps[s].note;
+        for (int s = 0; s < kSeqSteps; ++s) {  // its loudness, lengths and timing stay
+            SeqStep& to = out.steps[s];
+            const StepNote last = NoteAt(to, NoteCount(to) - 1);
+            for (int i = 0; i < NoteCount(b.steps[s]); ++i) {
+                if (i >= NoteCount(to)) NoteAt(to, i) = last;
+                NoteAt(to, i).note = NoteAt(b.steps[s], i).note;
+            }
+            to.extra = b.steps[s].extra;
+        }
         dst = out;
         return;
     }

@@ -1,0 +1,14 @@
+monad-project 2
+tempo bpm=100 swing=0.1
+track 1 engine=poly
+track 2 engine=plaits
+track 3 engine=kit
+pattern 1 1 length=32 euclid=0 rotate=0 overlap=on
+step 1 1 1 note=48,51,55,58 vel=108,90,84,70 gate=4,3.5,3.5,2
+step 1 1 9 note=46,50 vel=100,100 time=0.0625,-0.125
+step 1 1 17 note=44,48,51 vel=90,80,70 ratchet=2 lock.cutoff=0.3
+step 1 2 1 note=48,55 vel=108,108
+pattern 1 3 length=16 euclid=0 rotate=0 overlap=off
+step 2 1 1 note=36,48 vel=100,90
+step 3 1 1 note=36,42 vel=118,60
+end

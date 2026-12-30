@@ -194,7 +194,9 @@ void App::KeepNotes(int track, bool recorded) {
     bool notes = false, locks = false;
     for (int i = 0; i < kSeqSteps; ++i) {
         const SeqStep &a = before.steps[i], &b = now.steps[i];
-        notes |= a.active != b.active || a.note != b.note || a.velocity != b.velocity;
+        notes |= a.active != b.active || a.extra != b.extra;
+        for (int n = 0; n < NoteCount(b); ++n)  // not the length, which comes when the pad is let go
+            notes |= NoteAt(a, n).note != NoteAt(b, n).note || NoteAt(a, n).velocity != NoteAt(b, n).velocity;
         locks |= !SameLocks(a, b);
     }
     if (!recorded || locks)
@@ -632,7 +634,7 @@ void App::HandlePadHit(int pad, float velocity) {
         const int stepIdx = pattern_.playing ? int(core_.SeqStep() % uint32_t(len)) : sel;
         SeqStep& st = trk.steps[stepIdx];
         st.active = true;
-        st.note = notes[0];
+        SetNote(st, notes[0]);
         st.velocity = uint8_t(std::min(127, std::max(1, int(vel * 127.0f + 0.5f))));
         // NOTE REPEAT plays many short notes while the pad is held.
         recorded_[pad] = {pattern_.playing && !pattern_.repeat.enabled, uint8_t(track), uint8_t(stepIdx), notes[0],
@@ -640,7 +642,7 @@ void App::HandlePadHit(int pad, float velocity) {
         PublishPattern();
     } else if (PadsChoose()) {
         SeqStep& st = SelectedStep(track);
-        st.note = notes[0];
+        SetNote(st, notes[0]);
         st.active = true;
         count = 1;  // a step has one note, so that is what is heard
         PublishPattern();
@@ -2082,7 +2084,7 @@ void App::SelectStep(int track, int step) {
 
 void App::ToggleStep(int track, int step) {
     SeqStep& st = pattern_.tracks[track].steps[step];
-    if (!st.active) st.note = NoteForNewStep(EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track), st.note);
+    if (!st.active) GiveNote(st, EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track));
     st.active = !st.active;
     SelectStep(track, step);
     PublishPattern();
@@ -2120,7 +2122,12 @@ void App::NewStepsTakeNote(int track, const SeqTrackPattern& before) {
     for (int i = 0; i < kSeqSteps; ++i) {
         SeqStep& st = pattern_.tracks[track].steps[i];
         const SeqStep& old = before.steps[i];
-        st.note = st.active && !old.active ? NoteForNewStep(engine, note, old.note) : old.note;
+        if (st.active && !old.active) {
+            GiveNote(st, engine, note);
+        } else {
+            for (int n = 0; n < kStepNotes; ++n) NoteAt(st, n).note = NoteAt(old, n).note;
+            st.extra = old.extra;
+        }
     }
 }
 
@@ -2499,11 +2506,15 @@ void App::TurnStepKnob(int slot, float change) {
     if (next == now[slot]) return;
     switch (slot) {
         case 0:
-            st.note = uint8_t(next);
-            if (!st.active) SetNewNote(track, next);  // chosen for the step that a push now adds
+            if (!st.active) {
+                SetNote(st, next);
+                SetNewNote(track, next);  // chosen for the step that a push now adds
+            } else {
+                TransposeNotes(st, next - note);
+            }
             break;
-        case 1: st.velocity = uint8_t(std::max(1, next)); break;
-        case 2: st.gate = uint16_t(GateAt(next)); break;
+        case 1: ChangeVelocity(st, std::max(1, next) - int(st.velocity)); break;
+        case 2: ChangeGate(st, next - GatePosition(st.gate)); break;
         case 3: st.prob = uint8_t(next); break;
         case 4: SetCondition(st, next); break;
         case 5: st.ratchet = uint8_t(next + 1); break;
@@ -3124,7 +3135,7 @@ void App::Handle(const InputEvent& e) {
                         SelectStep(track, sel);
                         seqEnc_[track][0] = v;  // also movements that are smaller than one step
                     } else if (slot == 1) {
-                        trk.steps[sel].velocity = uint8_t(std::min(127, std::max(1, int(v * 127.0f + 0.5f))));
+                        ChangeVelocity(trk.steps[sel], std::min(127, std::max(1, int(v * 127.0f + 0.5f))) - int(trk.steps[sel].velocity));
                     } else if (slot == 2) {
                         if (shiftHeld_) {
                             const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
@@ -3157,7 +3168,7 @@ void App::Handle(const InputEvent& e) {
                     if (g == 0) {
                         const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
                                                     kGatePositions - 1, e.value);
-                        trk.steps[sel].gate = uint16_t(GateAt(int(v * float(kGatePositions - 1) + 0.5f)));
+                        ChangeGate(trk.steps[sel], int(v * float(kGatePositions - 1) + 0.5f) - GatePosition(trk.steps[sel].gate));
                     } else if (g == 1) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
@@ -3203,7 +3214,7 @@ void App::Handle(const InputEvent& e) {
             if (const bool records = model_.rec.load(relaxed) && !pattern_.playing;
                 PadsChoose() || model_.stepHeld.load(relaxed) || records) {
                 SeqStep& st = SelectedStep(track);
-                st.note = uint8_t(e.index & 127);
+                SetNote(st, e.index);
                 st.active = true;
                 PublishPattern();
             }

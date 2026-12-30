@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 #include "core/Config.h"
 #include "engine/Harmony.h"
@@ -114,11 +115,21 @@ enum class StepTrick : uint8_t { None, Octave, InKey, Loudness, SkipNext, ToStar
 const char* StepTrickName(StepTrick trick);
 constexpr bool MovesPlayhead(StepTrick trick) { return trick >= StepTrick::SkipNext && trick < StepTrick::Count; }
 
-struct SeqStep {
+constexpr int kStepNotes = 4;       // that a step can hold
+constexpr int kOffsetUnits = 256;   // how far a note is from its step is held in 1/256 of a step
+constexpr int kMaxOffset = 176;     // 11/16, where full swing moves two steps apart
+struct StepNote {
     uint8_t note = 48;
     uint8_t velocity = 108;
+    uint16_t gate = 8;   // 1..kMaxGate
+    int16_t offset = 0;  // -kMaxOffset..kMaxOffset, as it was played
+};
+
+// The first note is part of the step itself, because most steps have only that one. See NoteAt.
+struct SeqStep : StepNote {
+    StepNote more[kStepNotes - 1];
+    uint8_t extra = 0;  // how many of them are used
     uint8_t prob = 100;
-    uint16_t gate = 8;  // 1..kMaxGate
     uint8_t condA = 1; // 1..4 cycle condition numerator
     uint8_t condB = 1; // 1..4 cycle condition denominator (1:1 = always)
     uint8_t ratchet = 1; // 1..4 sub-step triggers
@@ -126,6 +137,21 @@ struct SeqStep {
     bool active = false;
     StepTrick trick = StepTrick::None;
 };
+static_assert(sizeof(SeqStep) == 40, "each edit copies 512 of them");
+
+inline int NoteCount(const SeqStep& step) { return 1 + std::min(kStepNotes - 1, int(step.extra)); }
+inline StepNote& NoteAt(SeqStep& step, int i) { return i == 0 ? static_cast<StepNote&>(step) : step.more[i - 1]; }
+inline const StepNote& NoteAt(const SeqStep& step, int i) {
+    return i == 0 ? static_cast<const StepNote&>(step) : step.more[i - 1];
+}
+bool SameNotes(const SeqStep& a, const SeqStep& b);
+void SetNote(SeqStep& step, int note);                    // instead of all that the step has
+bool AddNote(SeqStep& step, const StepNote& note);        // in place of the same note. False if the step is full
+bool RemoveNote(SeqStep& step, int note);                 // not the last one. False if it stays
+bool TransposeNotes(SeqStep& step, int semitones);        // all or none, so a chord keeps its shape
+// Turning a knob changes all notes by the same amount, until one of them is at its limit.
+void ChangeVelocity(SeqStep& step, int by);
+void ChangeGate(SeqStep& step, int positions);  // of the NOTE LENGTH knob
 
 // What a step gets when it is added. played: the note that was played last, or -1. held: what the step has.
 inline uint8_t NoteForNewStep(EngineId engine, int played, uint8_t held) {
@@ -133,11 +159,21 @@ inline uint8_t NoteForNewStep(EngineId engine, int played, uint8_t held) {
     return engine == EngineId::Kit && held == SeqStep{}.note ? uint8_t(36) : held;  // a kit starts with its kick
 }
 
+// The note for a step that is added. One that was played replaces a chord from before, otherwise the step keeps it.
+inline void GiveNote(SeqStep& step, EngineId engine, int played) {
+    const uint8_t note = NoteForNewStep(engine, played, step.note);
+    if (played >= 0 || note != step.note) {
+        step.note = note;
+        step.extra = 0;
+    }
+}
+
 struct SeqTrackPattern {
     SeqStep steps[kSeqSteps];
     uint8_t length = 16;
     uint8_t euclidK = 0;
     uint8_t euclidRotate = 0;
+    bool overlap = true;  // a note rings on when a later step plays, on engines that play several notes
 };
 
 // The notes of held pads one after the other, at the rate of NOTE REPEAT. And how the notes of a chord are spread when
@@ -308,6 +344,12 @@ public:
 
     void Reset();
 
+    static constexpr int kSounding = 16;  // notes of a track, more than any engine plays
+
+    // Bit per track with an engine that plays only one note. There a note always ends the one before it, and of a chord
+    // the last note is played.
+    void SetOneVoice(uint8_t tracks) { oneVoice_ = tracks; }
+
     // The pattern that plays on a track: the one of the switch between its step and its PatternState.
     const SeqTrackPattern& TrackOf(const PatternState& pattern, const PatternSwitch& next, int track) const {
         return FromSwitch(pattern, next, track) ? next.tracks[track] : pattern.tracks[track];
@@ -375,23 +417,11 @@ public:
         const double blockSteps = double(frames) / stepSamples;  // so a held note follows the tempo
         for (int t = 0; t < kNumTracks; ++t) {
             EndOrphan(pattern, next, t, emit);
-            if (activeNote_[t] != 255) {
-                gateRemaining_[t] -= blockSteps;
-                if (gateRemaining_[t] <= 1e-9) {
-                    emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
-                    activeNote_[t] = 255;
-                    gateRemaining_[t] = 0.0;
-                }
-            }
+            EndNotes(t, emit, [&](Sounding& note) { return (note.left -= blockSteps) <= 1e-9; });
             if (ratchetLeft_[t] > 0) {
                 ratchetCountdown_[t] -= double(frames);
                 if (ratchetCountdown_[t] <= 0.0) {
-                    if (activeNote_[t] != 255) {
-                        emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
-                    }
-                    emit(Trigger{uint8_t(t), ratchetNote_[t], ratchetVel_[t], true, nullptr, true, true});
-                    activeNote_[t] = ratchetNote_[t];
-                    gateRemaining_[t] = ratchetGate_[t];
+                    StartNotes(t, Overlaps(TrackOf(pattern, next, t), t), nullptr, emit);
                     --ratchetLeft_[t];
                     ratchetCountdown_[t] += ratchetPeriod_[t];
                 }
@@ -417,30 +447,12 @@ public:
                     const bool condPass = ((cycle % condB) + 1u) == condA;
                     const bool probPass = (step.prob >= 100) || ((NextRand() % 100u) < uint32_t(step.prob));
                     if (condPass && probPass) {
-                        if (activeNote_[t] != 255) {
-                            emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
-                        }
-                        float vel = float(step.velocity) / 127.0f;
-                        const uint8_t note = Heard(pattern.brain, t, DoTrick(t, step, len, pattern.brain.key, vel));
-                        const double length = double(std::max(1, std::min(kMaxGate, int(step.gate)))) / kGateUnits;
                         const int rCount = std::max(1, std::min(4, int(step.ratchet)));
-                        emit(Trigger{uint8_t(t), note, vel, true, step.locks});
-                        activeNote_[t] = note;
-                        noteStep_[t] = uint8_t(s);
-                        if (rCount > 1) {
-                            const double subPeriod = stepSamples / double(rCount);
-                            const double subGate = std::min(length, 0.65 / double(rCount));
-                            gateRemaining_[t] = subGate;
-                            ratchetLeft_[t] = uint8_t(rCount - 1);
-                            ratchetPeriod_[t] = subPeriod;
-                            ratchetCountdown_[t] = subPeriod;
-                            ratchetGate_[t] = subGate;
-                            ratchetNote_[t] = note;
-                            ratchetVel_[t] = vel;
-                        } else {
-                            gateRemaining_[t] = length;
-                            ratchetLeft_[t] = 0;
-                        }
+                        TakeNotes(pattern.brain, t, step, len, rCount);
+                        hitStep_[t] = uint8_t(s);
+                        StartNotes(t, Overlaps(trk, t), step.locks, emit);
+                        ratchetLeft_[t] = uint8_t(rCount - 1);
+                        ratchetPeriod_[t] = ratchetCountdown_[t] = stepSamples / double(rCount);
                     }
                 } else if (step.locks[0].slot >= 0) {
                     emit(Trigger{uint8_t(t), 0, 0.0f, false, step.locks, false});
@@ -488,21 +500,94 @@ private:
         return at;
     }
 
-    // The note that the step plays now. Everything random comes from the same generator as CHANCE.
-    uint8_t DoTrick(int t, const SeqStep& step, int len, const BrainKey& key, float& velocity) {
-        int note = step.note & 127;
-        switch (step.trick) {
+    struct Hit {  // a note as the step plays it now
+        uint8_t note;
+        float velocity;
+        double length;  // in steps
+    };
+    struct Sounding {
+        uint8_t note, step;  // the step that started it
+        double left;         // in steps
+    };
+    bool Overlaps(const SeqTrackPattern& trk, int t) const { return trk.overlap && (oneVoice_ >> t & 1) == 0; }
+
+    template <typename EmitFn, typename Which>
+    void EndNotes(int t, EmitFn&& emit, Which&& ends) {
+        int kept = 0;
+        for (int i = 0; i < soundingCount_[t]; ++i) {
+            Sounding& note = sounding_[t][i];
+            if (ends(note))
+                emit(Trigger{uint8_t(t), note.note, 0.0f, false});
+            else
+                sounding_[t][kept++] = note;
+        }
+        soundingCount_[t] = uint8_t(kept);
+    }
+
+    // What the step plays, tricks and all, for this hit and those of REPEATS.
+    void TakeNotes(const BrainPlay& brain, int t, const SeqStep& step, int len, int repeats) {
+        const int count = NoteCount(step);
+        hitCount_[t] = 0;
+        const int first = (oneVoice_ >> t & 1) != 0 ? count - 1 : 0;
+        uint8_t notes[kStepNotes];
+        float velocities[kStepNotes];
+        for (int i = 0; i < count; ++i) {
+            notes[i] = NoteAt(step, i).note & 127;
+            velocities[i] = float(NoteAt(step, i).velocity) / 127.0f;
+        }
+        DoTrick(t, step.trick, len, brain.key, notes, velocities, count);
+        for (int i = first; i < count; ++i) {
+            const uint8_t note = Heard(brain, t, notes[i]);
+            bool there = false;  // two notes can become the same one
+            for (int h = 0; h < hitCount_[t]; ++h) there |= hits_[t][h].note == note;
+            if (there) continue;
+            double length = double(std::max(1, std::min(kMaxGate, int(NoteAt(step, i).gate)))) / kGateUnits;
+            if (repeats > 1) length = std::min(length, 0.65 / double(repeats));
+            hits_[t][hitCount_[t]++] = {note, velocities[i], length};
+        }
+    }
+
+    // locks: of the step. None for the later hits of REPEATS, which keep them.
+    template <typename EmitFn>
+    void StartNotes(int t, bool overlap, const StepLock* locks, EmitFn&& emit) {
+        EndNotes(t, emit, [&](const Sounding& note) {
+            bool again = !overlap;
+            for (int h = 0; h < hitCount_[t]; ++h) again |= hits_[t][h].note == note.note;
+            return again;
+        });
+        for (int h = 0; h < hitCount_[t]; ++h) {
+            if (soundingCount_[t] == kSounding) {  // the oldest one makes room
+                bool oldest = true;
+                EndNotes(t, emit, [&](const Sounding&) { return std::exchange(oldest, false); });
+            }
+            const Hit& hit = hits_[t][h];
+            const bool first = h == 0 && locks != nullptr;
+            emit(Trigger{uint8_t(t), hit.note, hit.velocity, true, first ? locks : nullptr, true, !first});
+            sounding_[t][soundingCount_[t]++] = {hit.note, hitStep_[t], hit.length};
+        }
+    }
+
+    // A chord rolls the dice once, so it keeps its shape. Everything random comes from the same generator as CHANCE.
+    void DoTrick(int t, StepTrick trick, int len, const BrainKey& key, uint8_t* notes, float* velocities, int count) {
+        switch (trick) {
             case StepTrick::Octave: {
-                const int moved = note + 12 * (int(NextRand() % 3u) - 1);
-                if (moved >= 0 && moved <= 127) note = moved;
+                const int by = 12 * (int(NextRand() % 3u) - 1);
+                bool fits = true;
+                for (int i = 0; i < count; ++i) fits &= notes[i] + by >= 0 && notes[i] + by <= 127;
+                for (int i = 0; fits && i < count; ++i) notes[i] = uint8_t(notes[i] + by);
                 break;
             }
-            case StepTrick::InKey:
-                note = FollowNote(uint8_t(note), {key.root, key.scale, uint8_t(NextRand() % uint32_t(ScaleSize(key.scale)))});
+            case StepTrick::InKey: {
+                const BrainKey to{key.root, key.scale, uint8_t(NextRand() % uint32_t(ScaleSize(key.scale)))};
+                for (int i = 0; i < count; ++i) notes[i] = FollowNote(notes[i], to);
                 break;
-            case StepTrick::Loudness:
-                velocity = std::max(1.0f / 127.0f, std::min(1.0f, velocity * (0.6f + float(NextRand() % 801u) * 0.001f)));
+            }
+            case StepTrick::Loudness: {
+                const float by = 0.6f + float(NextRand() % 801u) * 0.001f;
+                for (int i = 0; i < count; ++i)
+                    velocities[i] = std::max(1.0f / 127.0f, std::min(1.0f, velocities[i] * by));
                 break;
+            }
             case StepTrick::SkipNext: head_[t] = uint8_t((head_[t] + (headBack_[t] ? len - 1 : 1)) % len); break;
             case StepTrick::ToStart: head_[t] = 0; break;
             case StepTrick::TurnBack:
@@ -512,7 +597,6 @@ private:
             case StepTrick::None:
             case StepTrick::Count: break;
         }
-        return uint8_t(note);
     }
 
     uint8_t Heard(const BrainPlay& brain, int track, uint8_t note) const {
@@ -525,23 +609,17 @@ private:
     void EndOrphan(const PatternState& pattern, const PatternSwitch& next, int t, EmitFn&& emit) {
         const uint8_t source = FromSwitch(pattern, next, t) ? next.source[t] : pattern.source[t];
         const SeqTrackPattern& trk = TrackOf(pattern, next, t);
-        const bool gone = source != source_[t] || noteStep_[t] >= trk.length || !trk.steps[noteStep_[t]].active;
+        const bool other = source != source_[t];
+        const auto gone = [&](int step) { return other || step >= trk.length || !trk.steps[step].active; };
         source_[t] = source;
-        if (!gone) return;
-        if (activeNote_[t] != 255) emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
-        activeNote_[t] = 255;
-        gateRemaining_[t] = 0.0;
-        ratchetLeft_[t] = 0;
+        EndNotes(t, emit, [&](const Sounding& note) { return gone(note.step); });
+        if (gone(hitStep_[t])) ratchetLeft_[t] = 0;
     }
 
     template <typename EmitFn>
     void ReleaseAllTracks(EmitFn&& emit) {
         for (int t = 0; t < kNumTracks; ++t) {
-            if (activeNote_[t] != 255) {
-                emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
-                activeNote_[t] = 255;
-            }
-            gateRemaining_[t] = 0;
+            EndNotes(t, emit, [](const Sounding&) { return true; });
             ratchetLeft_[t] = 0;
             ratchetCountdown_[t] = 0.0;
         }
@@ -633,10 +711,13 @@ private:
     double position_ = 0.0;
     double nextStepSample_ = 0.0;
     uint32_t rngState_ = 0x9E3779B9u;
-    double gateRemaining_[kNumTracks]{};  // in steps
-    uint8_t noteStep_[kNumTracks]{};      // the step that started the note
+    uint8_t oneVoice_ = 0;
+    Sounding sounding_[kNumTracks][kSounding]{};  // the oldest one first
+    uint8_t soundingCount_[kNumTracks]{};
+    Hit hits_[kNumTracks][kStepNotes]{};  // of the last step with notes
+    uint8_t hitCount_[kNumTracks]{};
+    uint8_t hitStep_[kNumTracks]{};  // which step that was
     uint8_t source_[kNumTracks]{};
-    uint8_t activeNote_[kNumTracks]{};
 
     uint8_t head_[kNumTracks]{};  // the step that comes next, if the clock is at headAt_ then
     uint32_t headAt_[kNumTracks]{};
@@ -645,9 +726,6 @@ private:
     uint8_t ratchetLeft_[kNumTracks]{};
     double ratchetCountdown_[kNumTracks]{};
     double ratchetPeriod_[kNumTracks]{};
-    double ratchetGate_[kNumTracks]{};
-    uint8_t ratchetNote_[kNumTracks]{};
-    float ratchetVel_[kNumTracks]{};
 
     bool repeatWasActive_ = false;
     double repeatCursor_ = 0.0;

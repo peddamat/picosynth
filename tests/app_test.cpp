@@ -7026,6 +7026,18 @@ void AppProbe::TestFiles() {
         return n;
     }();
     CHECK(count == 1 + kNumTracks);
+    // A chord starts at once. A later note ends the same one, and with OVERLAP no other.
+    ProjectData chords;
+    chords.tracks[0].engine = EngineId::Poly;
+    SeqTrackPattern& held = chords.tracks[0].patterns[0];
+    held.steps[0].active = held.steps[1].active = true;
+    held.steps[0].gate = 64;
+    AddNote(held.steps[0], {55, 90, 64, 0});
+    held.steps[1].note = 55, held.steps[1].gate = 16;
+    const auto has = [&](const std::string& bytes) { return WriteMidi(chords).find(bytes) != std::string::npos; };
+    CHECK(has(std::string("\x00\x90\x30\x6C\x00\x90\x37\x5A\x18\x80\x37\x00\x00\x90\x37\x6C\x18\x80\x37\x00\x30\x80\x30\x00", 24)));
+    held.overlap = false;
+    CHECK(has(std::string("\x00\x90\x30\x6C\x00\x90\x37\x5A\x18\x80\x30\x00\x00\x80\x37\x00\x00\x90\x37\x6C\x18\x80\x37\x00", 24)));
     project.songChain = true;
     for (int i = 0; i < kNumScenes; ++i) project.scenes[i].inChain = i < 4;
     CHECK(ExportParts(project).size() == 4, "the four scenes of the song");

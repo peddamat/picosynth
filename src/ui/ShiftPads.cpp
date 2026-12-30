@@ -53,10 +53,7 @@ bool EditStep(PadEdit edit, SeqTrackPattern& track, int step) {
         return true;
     };
     const auto transpose = [&](int by) {
-        const int note = int(s.note) + by;
-        if (!s.active || note < 0 || note > 127) return false;
-        s.note = uint8_t(note);
-        return true;
+        return s.active && TransposeNotes(s, by);
     };
     switch (edit) {
         case PadEdit::Earlier: return move(-1);

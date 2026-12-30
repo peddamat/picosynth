@@ -1137,3 +1137,23 @@ knob back. With `LEVEL` locked to 0 and two repeats, the second hit played at fu
 - **The hits of a step are one note.** A repeat is marked as such (`Trigger::again`) and leaves the locks alone. It does not
   set them again either, so a knob that is turned between two hits counts for the next one.
 - The owner agreed that this changes songs: 229 steps in 14 of the 20 demo songs have both, and so may songs of his own.
+
+## Four notes in a step, and `OVERLAP` (task 2 of the FEEL plan, 30 December 2026)
+
+A step held one note, so a chord was recorded as its last note, and a long note ended with the next step.
+
+- **Up to four notes, each with its own loudness and length.** `SeqStep` still is its first note, because nearly all steps
+  have only that one, and up to three more come after it (`NoteAt`). A step has 40 bytes instead of 20, and the
+  patterns that go to the audio thread are twice as large. What that costs has to be measured on the board.
+- **A chord is edited as one.** `NOTE` moves all its notes, `VELOCITY` and `NOTE LENGTH` change all by the same amount, and
+  all of them stop when one is at its limit. So turning back brings the chord back as it was.
+- **The tricks roll the dice once for a chord**, which keeps its shape. If one of its notes would leave the range, `OCTAVE`
+  moves none.
+- **`OVERLAP` belongs to the pattern.** With it a new note ends only the same note. Without it, it ends all, as before. Empty
+  patterns have it, patterns with notes from an older file do not, so no song changes. It has no button yet.
+- **An engine with one voice always ends the note before, and plays the last note of a chord**, as it does for held pads.
+  `DRUMS` of older songs has one voice per drum and plays them all. It no longer strikes a drum again when another pad is let go.
+- **A track holds 16 sounding notes.** After that the oldest one ends.
+- **MIDI export** writes all notes of a chord, also for an engine that plays one: the file is for other instruments.
+- **The demo songs guard this.** `demo_test` compares a checksum of all notes and locks that the sequencer sends for the 20
+  songs, block by block, with those from before the change.

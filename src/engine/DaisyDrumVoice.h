@@ -22,6 +22,7 @@ public:
     void Process(float* out, size_t frames) override;
     void Panic() override;
     bool HasOwnEnvelope() const override { return true; }
+    bool PlaysChords() const override { return true; }
     bool IsActive() const override { return kick_.active || snare_.active || hat_.active; }
 
 private:

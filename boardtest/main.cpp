@@ -227,6 +227,58 @@ void TestRealTime(int heaviest, int seconds) {
     SayTiming((std::string("worst case: 8 x ") + PlaitsEngineName(heaviest) + " + Clouds + screens").c_str(), worst, seconds, true);
 }
 
+// What the largest patterns cost: 8 tracks of 64 steps with four notes. An edit copies all of them, which happens for
+// each knob movement while AUTO records.
+void TestPatterns() {
+    Say("\n== PATTERNS, 8 tracks with 64 steps of 4 notes, %d bytes\n", int(sizeof(PatternState)));
+    const auto pattern = std::make_unique<PatternState>();
+    pattern->playing = true;
+    pattern->bpm = 180.0f;
+    pattern->swing = 0.5f;
+    for (int t = 0; t < kNumTracks; ++t) {
+        pattern->tracks[t].length = kSeqSteps;
+        for (int s = 0; s < kSeqSteps; ++s) {
+            SeqStep& step = pattern->tracks[t].steps[s];
+            step.active = true;
+            for (int n = 1; n < kStepNotes; ++n) AddNote(step, {uint8_t(48 + 4 * n), 100, 24, 0});
+            for (int l = 0; l < kStepLocks; ++l) SetLock(step, l, 0.5f);
+        }
+    }
+
+    // As App::PublishPattern does it: compare and keep each track, then one copy for the audio and one for the screens.
+    const auto kept = std::make_unique<PatternState>();
+    const auto core = std::make_unique<AudioCore>();
+    const auto screens = std::make_unique<Snapshot<PatternState>>();
+    std::vector<int64_t> times;
+    int changed = 0;
+    for (int i = 0; i < 2000; ++i) {
+        pattern->tracks[i % kNumTracks].steps[i % kSeqSteps].locks[0].value = uint8_t(i);
+        const int64_t start = Now(CLOCK_THREAD_CPUTIME_ID);
+        for (int t = 0; t < kNumTracks; ++t)
+            changed += !SamePattern(kept->tracks[t], pattern->tracks[t]), kept->tracks[t] = pattern->tracks[t];
+        ++pattern->revision;
+        core->SetPattern(*pattern);
+        screens->Back() = *pattern;
+        screens->Publish();
+        times.push_back(Now(CLOCK_THREAD_CPUTIME_ID) - start);
+    }
+    std::sort(times.begin(), times.end());
+    Say("  one edit   middle %.3f ms   slowest %.3f ms   (%d edits)\n", double(times[1000]) / 1e6, double(times.back()) / 1e6, changed);
+
+    Sequencer sequencer;
+    int notes = 0;
+    times.clear();
+    for (int i = 0; i < 8000; ++i) {
+        const int64_t start = Now(CLOCK_THREAD_CPUTIME_ID);
+        for (int b = 0; b < kAudioFrames / kControlFrames; ++b)
+            sequencer.AdvanceBlock(*pattern, kControlFrames, [&](const Sequencer::Trigger& tr) { notes += tr.noteOn; });
+        times.push_back(Now(CLOCK_THREAD_CPUTIME_ID) - start);
+    }
+    std::sort(times.begin(), times.end());
+    Say("  sequencer, percent of the audio time   middle %.2f %%   peak %.2f %%   (%d notes)\n",
+        100.0 * double(times[4000]) / kPeriodNs, 100.0 * double(times[7960]) / kPeriodNs, notes);
+}
+
 // How much longer loading samples takes because of their checksums. Reads every file twice, both times from the
 // card and not from the system's cache, and keeps none.
 int TestFiles(const std::string& folder) {
@@ -298,6 +350,9 @@ int main(int argc, char** argv) {
         const int result = TestMk3();
         Say("\nReport saved in /tmp/boardtest.txt\n");
         return result;
+    } else if (command == "patterns") {
+        FullSpeed speed;
+        TestPatterns();
     } else if (command == "role") {
         return TestRole(argc > 2 ? std::max(1, std::atoi(argv[2])) : 10);
     } else if (command == "files") {
@@ -321,6 +376,7 @@ int main(int argc, char** argv) {
                     "boardtest sound [s] play quiet notes on a USB sound card and count dropouts\n"
                     "boardtest mk3       check a Maschine MK3 step by step, about 10 minutes\n"
                     "boardtest role [n]  change the USB port between host and device n times, and see who answers\n"
+                    "boardtest patterns  time editing and playing the largest patterns\n"
                     "boardtest files [f] time loading the samples in a folder, with and without checksums\n");
         return 1;
     }
