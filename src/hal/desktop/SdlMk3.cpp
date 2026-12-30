@@ -170,6 +170,8 @@ void SdlMk3::ReleaseAllNotes() {
     Push(InputEvent::Type::Button, int(Button::StripPerform), 0.0f);
     Push(InputEvent::Type::Button, int(Button::Erase), 0.0f);
     muteKey_ = false;
+    Push(InputEvent::Type::Button, int(Button::Scene), 0.0f);
+    Push(InputEvent::Type::Button, int(Button::Pattern), 0.0f);
     Push(InputEvent::Type::Button, int(Button::Mute), 0.0f);
     for (int& note : keyNote_) {
         if (note >= 0) Push(InputEvent::Type::NoteOff, note, 0.0f);
@@ -218,6 +220,11 @@ void SdlMk3::HandleKey(int key, bool down) {
     }
     if (key == SDL_SCANCODE_RETURN && !down) {
         Push(InputEvent::Type::Button, int(Button::NavPush), 0.0f);
+        return;
+    }
+    if (key == SDL_SCANCODE_O && !down) {  // whichever of the two it was
+        Push(InputEvent::Type::Button, int(Button::Scene), 0.0f);
+        Push(InputEvent::Type::Button, int(Button::Pattern), 0.0f);
         return;
     }
     if (!down) return;

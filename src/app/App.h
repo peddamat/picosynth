@@ -263,6 +263,13 @@ private:
     // MUTE and SOLO, see MixHold.cpp.
     bool HandleHold(const InputEvent& event);
     void ServiceHold();
+    bool PageHeld(Button b) const;
+    int HeldPageButton() const;  // once it is more than a tap, or -1
+    void StartPageHold(Button b);
+    void EndPageHold();
+    void OpenWaitingPage();
+    void ServicePageHold();
+    bool HandlePageHold(const InputEvent& event);
     void ToggleNow(int track, bool solo);
     void ToggleHeld(int track, bool solo);
     void AllOn();
@@ -842,6 +849,15 @@ private:
     PatternSwitch nextSwitch_;  // the last one that went to the audio thread
     PlannedSwitch planned_;     // what it does. Empty once it is done
     ButtonHold hold_;
+    struct PageHold {
+        int button = -1;  // the last one that went down, see HasTapAndHold
+        bool wasOpen = false, opened = false, used = false;
+        bool waits = false;  // the page is still to come
+        PadMode mode = PadMode::Pad;
+        int view = 0;
+        Overlay before = Overlay::None;
+        ButtonHold::Clock::time_point since{};
+    } pageHold_;
     ButtonHold shiftHold_;  // only SHIFT, see ShiftPage.cpp
     uint32_t waitStep_ = 0;  // the bar that Model::waiting is for
     uint32_t sceneStartStep_ = 0;

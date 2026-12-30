@@ -1102,5 +1102,19 @@ when it is made. A page with knobs to set stays.**
 - **Versions** closes together with `FILE`: the old save is the song that is open now.
 - The page for missing files still opens after that, over the view.
 - `DONE` on the page of the sounds stays, for leaving without a choice.
-- **Pattern** also has one choice, but stays until holding `PATTERN` keeps it open (L5). Otherwise one could no longer go back
-  and forth between patterns while playing.
+- **Pattern** also has one choice. It closes after a pad, unless `PATTERN` is held (next section): otherwise one could no
+  longer go back and forth between patterns while playing.
+
+## Tap and hold (F3 of the feedback plan, L5 of the workflow plan, 30 December 2026)
+
+The owner had to press `PAD MODE` and `STEP` too often for one beat. What was tapped stays. What was held is only borrowed.
+
+- **`PAD MODE`, `KEYBOARD`, `CHORDS`** change the pads at once, and the title says so for 2 seconds. Their page comes when the
+  button stays down for 0.25 s or a knob is turned, or when the button is pressed while it is bright.
+- **`STEP`** again brings the notes back. Held, the pads are steps until it is let go. Then the view and the page from before
+  come back too: hit the snare, hold `STEP`, hit 5 and 13.
+- **`PATTERN`, `SCENE`, `TEMPO`, `SWING`, `VOLUME`** open their page at once. Used or held for longer than a tap, it is gone when
+  the button is let go, and the page from before comes back if it has no question open.
+- **A slow press counts as a hold.** So a lesson asks for the hold itself, or says `only briefly`.
+- **The last button counts.** If a second one goes down, the first is let go.
+- The controller, the web page and the simulator now report that these buttons are let go. `PageHold.cpp` has all of it.

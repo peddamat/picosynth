@@ -312,7 +312,7 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 
 ### Pad mode: drums or notes
 
-**To get there:** **PAD MODE**. Pressed again it closes the page.
+**To get there:** Hold **PAD MODE**, or press it when it is bright. Otherwise a press only changes the pads.
 
 Every pad is one drum of a kit, or one note of all twelve. The left screen has the key and the velocity, the right one says what is on each pad.
 
@@ -339,11 +339,11 @@ Every pad is one drum of a kit, or one note of all twelve. The left screen has t
 | Also | What it does |
 |---|---|
 | 4D encoder | Turn: `SCALE`. Push: **FIXED VEL** on or off |
-| **PAD MODE**, **KEYBOARD**, **CHORDS** | The one that is bright closes the page; another changes the pads |
+| **PAD MODE**, **KEYBOARD**, **CHORDS** | The one that is bright opens and closes the page; another changes the pads |
 
 ### Pad mode: keyboard
 
-**To get there:** **KEYBOARD**.
+**To get there:** Hold **KEYBOARD**, or press it when it is bright.
 
 Only the notes of the key, from low to high. Coloured pads are the root.
 
@@ -370,11 +370,11 @@ Only the notes of the key, from low to high. Coloured pads are the root.
 | Also | What it does |
 |---|---|
 | 4D encoder | Turn: `SCALE`. Push: **FIXED VEL** on or off |
-| **PAD MODE**, **KEYBOARD**, **CHORDS** | The one that is bright closes the page; another changes the pads |
+| **PAD MODE**, **KEYBOARD**, **CHORDS** | The one that is bright opens and closes the page; another changes the pads |
 
 ### Pad mode: chords
 
-**To get there:** **CHORDS**.
+**To get there:** Hold **CHORDS**, or press it when it is bright.
 
 One chord of the key on every pad.
 
@@ -401,11 +401,11 @@ One chord of the key on every pad.
 | Also | What it does |
 |---|---|
 | 4D encoder | Turn: `SCALE`. Push: **FIXED VEL** on or off |
-| **PAD MODE**, **KEYBOARD**, **CHORDS** | The one that is bright closes the page; another changes the pads |
+| **PAD MODE**, **KEYBOARD**, **CHORDS** | The one that is bright opens and closes the page; another changes the pads |
 
 ### Lead the tracks
 
-**To get there:** **CHORDS**, turn `BRAIN` to `ON`, then the key `LEAD`.
+**To get there:** Press **CHORDS** until its page is there, turn `BRAIN` to `ON`, then the key `LEAD`.
 
 A pad chooses the chord for every track that follows. It changes at the next bar. `LEAD` again, or **CHORDS**, ends it.
 
@@ -445,6 +445,10 @@ Everything about one step. The right screen lists what is locked here: knob valu
 | 3 `CLEAR` | Empty this step |
 | 4 `DONE` | Leave the page (dark while a pad holds it open) |
 
+| Also | What it does |
+|---|---|
+| **STEP** | Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you let go, and what was there before comes back |
+
 ### Events
 
 **To get there:** **EVENTS**. Press it again, or `DONE`, to finish.
@@ -477,7 +481,7 @@ The step page that stays open. The pads choose the note of the marked step, and 
 
 ### Pattern
 
-**To get there:** **PATTERN**. Pressed again it closes.
+**To get there:** **PATTERN**. It closes after a pad, or when pressed again. While you hold **PATTERN** it stays.
 
 Every track has four patterns. The left screen shows them all, the right one the scenes and what a change waits for.
 
@@ -506,7 +510,7 @@ Every track has four patterns. The left screen shows them all, the right one the
 
 ### Song
 
-**To get there:** **SCENE** (or **SELECT**). Pressed again it closes.
+**To get there:** **SCENE** (or **SELECT**). Pressed again it closes. Held, it is gone when you let go of **SCENE**.
 
 Eight scenes. A scene remembers the pattern of every track, and which tracks are muted. With `SONG` on they play one after the other.
 
@@ -667,7 +671,7 @@ Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERF
 
 ### Tempo and level
 
-**To get there:** **TEMPO**, **SWING** or **VOLUME**. The same button closes it.
+**To get there:** **TEMPO**, **SWING** or **VOLUME**. The same button closes it. Held, it is gone when you let go.
 
 Speed, swing, loudness and note repeat. The button you used decides what the 4D encoder changes.
 

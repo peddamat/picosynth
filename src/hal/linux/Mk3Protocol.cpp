@@ -159,7 +159,9 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     const uint8_t f1 = falling(1);
     const uint8_t r2 = rising(2);
     const uint8_t r3 = rising(3);
+    const uint8_t f3 = falling(3);
     const uint8_t r4 = rising(4);
+    const uint8_t f4 = falling(4);
     const uint8_t r5 = rising(5);
     const uint8_t f5 = falling(5);
     const uint8_t r6 = rising(6);
@@ -193,9 +195,12 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r6 & 0x80u) != 0) PushButton(Button::Stop, out);
 
     if ((r3 & 0x01u) != 0) PushButton(Button::StripNotes, out);
-    if ((r3 & 0x02u) != 0) PushButton(Button::Volume, out);
-    if ((r3 & 0x04u) != 0) PushButton(Button::Swing, out);
-    if ((r3 & 0x08u) != 0) PushButton(Button::Tempo, out);
+    if ((r3 & 0x02u) != 0) PushButton(Button::Volume, out, 1.0f);
+    if ((f3 & 0x02u) != 0) PushButton(Button::Volume, out, 0.0f);
+    if ((r3 & 0x04u) != 0) PushButton(Button::Swing, out, 1.0f);
+    if ((f3 & 0x04u) != 0) PushButton(Button::Swing, out, 0.0f);
+    if ((r3 & 0x08u) != 0) PushButton(Button::Tempo, out, 1.0f);
+    if ((f3 & 0x08u) != 0) PushButton(Button::Tempo, out, 0.0f);
     if ((r3 & 0x10u) != 0) PushButton(Button::NoteRepeat, out);
     if ((r3 & 0x20u) != 0) PushButton(Button::Lock, out);
 
@@ -222,13 +227,19 @@ void Mk3HidDecoder::DecodeControls(const uint8_t* data, std::vector<InputEvent>&
     if ((r7 & 0x01u) != 0) PushButton(Button::Macro, out);
 
     // Pad mode row + Fixed Velocity + Scene/Pattern/Events.
-    if ((r4 & 0x01u) != 0) PushButton(Button::PadMode, out);
-    if ((r4 & 0x02u) != 0) PushButton(Button::Keyboard, out);
-    if ((r4 & 0x04u) != 0) PushButton(Button::Chords, out);
-    if ((r4 & 0x08u) != 0) PushButton(Button::StepMode, out);
+    if ((r4 & 0x01u) != 0) PushButton(Button::PadMode, out, 1.0f);
+    if ((f4 & 0x01u) != 0) PushButton(Button::PadMode, out, 0.0f);
+    if ((r4 & 0x02u) != 0) PushButton(Button::Keyboard, out, 1.0f);
+    if ((f4 & 0x02u) != 0) PushButton(Button::Keyboard, out, 0.0f);
+    if ((r4 & 0x04u) != 0) PushButton(Button::Chords, out, 1.0f);
+    if ((f4 & 0x04u) != 0) PushButton(Button::Chords, out, 0.0f);
+    if ((r4 & 0x08u) != 0) PushButton(Button::StepMode, out, 1.0f);
+    if ((f4 & 0x08u) != 0) PushButton(Button::StepMode, out, 0.0f);
     if ((r4 & 0x10u) != 0) PushButton(Button::FixedVel, out);
-    if ((r4 & 0x20u) != 0) PushButton(Button::Scene, out);
-    if ((r4 & 0x40u) != 0) PushButton(Button::Pattern, out);
+    if ((r4 & 0x20u) != 0) PushButton(Button::Scene, out, 1.0f);
+    if ((f4 & 0x20u) != 0) PushButton(Button::Scene, out, 0.0f);
+    if ((r4 & 0x40u) != 0) PushButton(Button::Pattern, out, 1.0f);
+    if ((f4 & 0x40u) != 0) PushButton(Button::Pattern, out, 0.0f);
     if ((r4 & 0x80u) != 0) PushButton(Button::Events, out);
 
     for (int i = 0; i < 8; ++i) {

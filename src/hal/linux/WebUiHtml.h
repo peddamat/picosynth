@@ -429,9 +429,9 @@ body.learning .chassis{cursor:crosshair}
             <div></div>
           </div>
           <div class="stack-col">
-            <button class="hw-btn h36" id="b-vol" data-btn="35"><span class="btn-t">VOLUME</span><span class="btn-s">[Velocity]</span></button>
-            <button class="hw-btn h36" id="b-swing" data-btn="34"><span class="btn-t">SWING</span><span class="btn-s">[Position]</span></button>
-            <button class="hw-btn h36" id="b-tempo" data-btn="33"><span class="btn-t">TEMPO</span><span class="btn-s">[Tune]</span></button>
+            <button class="hw-btn h36" id="b-vol" data-hold-btn="35"><span class="btn-t">VOLUME</span><span class="btn-s">[Velocity]</span></button>
+            <button class="hw-btn h36" id="b-swing" data-hold-btn="34"><span class="btn-t">SWING</span><span class="btn-s">[Position]</span></button>
+            <button class="hw-btn h36" id="b-tempo" data-hold-btn="33"><span class="btn-t">TEMPO</span><span class="btn-s">[Tune]</span></button>
           </div>
           <div class="stack-col">
             <button class="hw-btn h74" id="b-rpt" data-btn="36"><span class="btn-t">NOTE REPEAT</span><span class="btn-s">Arp</span></button>
@@ -472,8 +472,8 @@ body.learning .chassis{cursor:crosshair}
 
       <div class="center-col">
         <button class="hw-btn h36" id="c-fvel" data-btn="20"><span class="btn-t">FIXED VEL</span><span class="btn-s">16 Vel</span></button>
-        <button class="hw-btn h36" id="c-scene" data-btn="41"><span class="btn-t">SCENE</span><span class="btn-s">Section</span></button>
-        <button class="hw-btn h36" id="c-pat" data-btn="42"><span class="btn-t">PATTERN</span></button>
+        <button class="hw-btn h36" id="c-scene" data-hold-btn="41"><span class="btn-t">SCENE</span><span class="btn-s">Section</span></button>
+        <button class="hw-btn h36" id="c-pat" data-hold-btn="42"><span class="btn-t">PATTERN</span></button>
         <button class="hw-btn h36" id="c-events" data-btn="43"><span class="btn-t">EVENTS</span></button>
         <button class="hw-btn h36" id="c-var" data-btn="44"><span class="btn-t">VARIATION</span><span class="btn-s">Navigate</span></button>
         <button class="hw-btn h36" id="c-dup" data-hold-btn="45"><span class="btn-t">DUPLICATE</span><span class="btn-s">Double</span></button>
@@ -484,10 +484,10 @@ body.learning .chassis{cursor:crosshair}
 
       <div class="low-right">
         <div class="pad-mode-row">
-          <button class="strip-btn h36" data-btn="16" data-pm="0"><span class="btn-t">PAD MODE</span></button>
-          <button class="strip-btn h36" data-btn="17" data-pm="1"><span class="btn-t">KEYBOARD</span></button>
-          <button class="strip-btn h36" data-btn="18" data-pm="2"><span class="btn-t">CHORDS</span></button>
-          <button class="strip-btn h36" data-btn="19" data-pm="3"><span class="btn-t">STEP</span></button>
+          <button class="strip-btn h36" data-hold-btn="16" data-pm="0"><span class="btn-t">PAD MODE</span></button>
+          <button class="strip-btn h36" data-hold-btn="17" data-pm="1"><span class="btn-t">KEYBOARD</span></button>
+          <button class="strip-btn h36" data-hold-btn="18" data-pm="2"><span class="btn-t">CHORDS</span></button>
+          <button class="strip-btn h36" data-hold-btn="19" data-pm="3"><span class="btn-t">STEP</span></button>
         </div>
         <div class="pad-grid" id="pads"></div>
       </div>

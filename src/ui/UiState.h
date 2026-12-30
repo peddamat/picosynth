@@ -101,7 +101,7 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 
 // Everything the screens depend on. The same state always gives the same pixels.
 // Something that was done and has no page of its own to say so. Stands in the title for a moment.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked };
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads };  // Pads: what they are now
 
 struct UiState {
     View view = View::Sound;

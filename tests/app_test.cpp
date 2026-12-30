@@ -129,7 +129,7 @@ struct QueueMk3 final : Mk3Backend {
     // A push of the 4D encoder may work only when it is let go.
     void Press(Button b) {
         Push(InputEvent::Type::Button, int(b), 1.0f);
-        if (b == Button::NavPush) Push(InputEvent::Type::Button, int(b), 0.0f);
+        if (b == Button::NavPush || HasTapAndHold(b)) Push(InputEvent::Type::Button, int(b), 0.0f);
     }
     // ENGINE, so many further, and take it.
     void NextEngine(int clicks = 1) {
@@ -1027,6 +1027,7 @@ static void TestPages() {
     waitFor("ROTATE 5", shows(7, 5.0f / float(kSeqSteps - 1)));
 
     // Knob 4 of the pad page has two values, and each one stays while the other is shown.
+    mk3.Press(Button::PadMode);  // the first tap only changes the pads
     mk3.Press(Button::PadMode);
     waitFor("the sensitivity", shows(3, kDefaultPadSensitivity));
     mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.1f);
@@ -1194,7 +1195,7 @@ static void TestUndo() {
     mk3.Press(Button::File);
     OpenFirstProject(mk3, EngineId::DaisyDrum, waitFor);
     mk3.Press(Button::ViewSeq);
-    mk3.Press(Button::Pattern);
+    mk3.Push(InputEvent::Type::Button, int(Button::Pattern), 1.0f);  // held, or the page closes with the first pad
     waitFor("PATTERN", [&] { return mk3.overlay == int(Overlay::Pattern); });
     shows("pattern 1", 0x1, 1, false);
     twice();
@@ -1935,7 +1936,7 @@ struct AppProbe {
     }
     void Press(Button b, bool down = true) {
         Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f);
-        if (b == Button::NavPush && down) Send(InputEvent::Type::Button, int(b), 0.0f);
+        if ((b == Button::NavPush || HasTapAndHold(b)) && down) Send(InputEvent::Type::Button, int(b), 0.0f);
     }
     // As if the 4D encoder had been down for so long.
     void HoldEncoder(int ms) {
@@ -2137,6 +2138,7 @@ struct AppProbe {
     static void TestTraps();
     static void TestNewSteps();
     static void TestViewKeys();
+    static void TestTapAndHold();
     static void TestEnginePopup();
     static void TestListening();
     static void TestLessons(int how);
@@ -5729,6 +5731,151 @@ static void TestAudioFallback() {
     CHECK(!audio.Start(callback, nullptr) && running == 0);
 }
 
+// What is tapped stays, and what is held or used is gone when the button is let go.
+void AppProbe::TestTapAndHold() {
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, "");
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto page = [&] { return Overlay(m.overlay.load()); };
+    const auto pads = [&] { return PadMode(m.padMode.load()); };
+    const auto view = [&] { return View(m.view.load()); };
+    const auto down = [&](Button b) { probe.Send(InputEvent::Type::Button, int(b), 1.0f); };
+    const auto up = [&](Button b) { probe.Send(InputEvent::Type::Button, int(b), 0.0f); };
+    const auto tap = [&](Button b) { down(b), up(b); };
+    const auto wait = [&] {  // as if it had been down for longer than a tap
+        app.pageHold_.since -= std::chrono::milliseconds(300);
+        app.ServicePageHold();
+    };
+    const auto turn = [&] { probe.Send(InputEvent::Type::NavTurn, 0, 1.0f); };
+    const auto hit = [&](int pad) {
+        probe.Send(InputEvent::Type::PadHit, pad, 0.8f);
+        probe.Send(InputEvent::Type::PadHit, pad, 0.0f);
+    };
+
+    struct { Button button; Overlay page; } const kPages[] = {
+        {Button::Pattern, Overlay::Pattern}, {Button::Scene, Overlay::Song},       {Button::Tempo, Overlay::Transport},
+        {Button::Swing, Overlay::Transport}, {Button::Volume, Overlay::Transport}, {Button::PadMode, Overlay::Pad}};
+    for (const auto& [button, its] : kPages) {
+        tap(button);
+        CHECK(page() == its, "button %d: a tap opens", int(button));
+        tap(button);
+        CHECK(page() == Overlay::None, "button %d: and closes", int(button));
+        down(button);
+        CHECK(page() == its, "button %d: at once", int(button));
+        wait();
+        up(button);
+        CHECK(page() == Overlay::None, "button %d: held", int(button));
+        down(button);
+        turn();
+        up(button);
+        CHECK(page() == Overlay::None, "button %d: used", int(button));
+        tap(button);
+        down(button);
+        wait();
+        up(button);
+        CHECK(page() == Overlay::None, "button %d: held while it was open", int(button));
+    }
+    tap(Button::Tempo);
+    tap(Button::Volume);
+    CHECK(page() == Overlay::Transport && m.transportFocus == 2, "another one of the same page");
+    const float bpm = app.pattern_.bpm;
+    down(Button::Tempo);
+    turn();
+    up(Button::Tempo);
+    CHECK(app.pattern_.bpm == bpm + 1.0f && page() == Overlay::None);
+
+    // Another mode changes only the pads. Its page comes when the button stays down, or for the first knob.
+    tap(Button::Keyboard);
+    CHECK(pads() == PadMode::Keyboard && page() == Overlay::None && Notice(m.notice.load()) == Notice::Pads);
+    app.ServicePageHold();
+    CHECK(page() == Overlay::None);
+    down(Button::Chords);
+    CHECK(pads() == PadMode::Chords && page() == Overlay::None);
+    wait();
+    CHECK(page() == Overlay::Pad);
+    up(Button::Chords);
+    CHECK(pads() == PadMode::Chords && page() == Overlay::None);
+    const auto scale = app.brain_.scale;
+    down(Button::Keyboard);
+    turn();
+    CHECK(page() == Overlay::Pad && app.brain_.scale != scale);
+    up(Button::Keyboard);
+    CHECK(pads() == PadMode::Keyboard && page() == Overlay::None);
+    // Where the pads are something of their own, that page goes.
+    tap(Button::Scene);
+    tap(Button::PadMode);
+    CHECK(pads() == PadMode::Pad && page() == Overlay::None);
+
+    // STEP: tapped it stays, and once more brings the notes back. Held, everything is as before when it is let go.
+    tap(Button::StepMode);
+    CHECK(pads() == PadMode::Step && view() == View::Seq);
+    tap(Button::StepMode);
+    CHECK(pads() == PadMode::Pad && view() == View::Seq);
+    probe.Press(Button::ViewSound);
+    const auto active = [&](int step) { return app.pattern_.tracks[0].steps[step].active; };
+    for (SeqStep& step : app.pattern_.tracks[0].steps) step.active = false;
+    app.PublishPattern();
+    down(Button::StepMode);
+    hit(4);
+    hit(12);
+    up(Button::StepMode);
+    CHECK(active(4) && active(12) && pads() == PadMode::Pad && view() == View::Sound && page() == Overlay::None);
+    down(Button::StepMode);
+    probe.Send(InputEvent::Type::PadHit, 6, 0.8f);  // the pad is let go last
+    up(Button::StepMode);
+    probe.Send(InputEvent::Type::PadHit, 6, 0.0f);
+    CHECK(active(6) && pads() == PadMode::Pad && m.padsHeld == 0 && app.stepOwner_ < 0);
+    tap(Button::StepMode);
+    down(Button::StepMode);
+    hit(8);
+    up(Button::StepMode);
+    CHECK(active(8) && pads() == PadMode::Step, "it was on before");
+    tap(Button::Tempo);
+    tap(Button::StepMode);
+    CHECK(pads() == PadMode::Step && page() == Overlay::None, "from a page it comes back first");
+    tap(Button::PadMode);
+
+    // The pads of the Pattern page: the choice closes it, but not while PATTERN is held.
+    app.pattern_.playing = false;
+    tap(Button::Pattern);
+    hit(1);
+    CHECK(page() == Overlay::None && app.bank_.activePat[0] == 1);
+    down(Button::Pattern);
+    hit(0);
+    CHECK(page() == Overlay::Pattern && app.bank_.activePat[0] == 0);
+    hit(1);
+    CHECK(page() == Overlay::Pattern && app.bank_.activePat[0] == 1);
+    up(Button::Pattern);
+    CHECK(page() == Overlay::None);
+
+    // Only borrowed: the page from before is there again. With two held, the last one counts.
+    tap(Button::PadMode);
+    down(Button::Tempo);
+    turn();
+    up(Button::Tempo);
+    CHECK(page() == Overlay::Pad);
+    tap(Button::PadMode);
+    down(Button::Pattern);
+    down(Button::Tempo);
+    CHECK(page() == Overlay::Transport);
+    up(Button::Pattern);
+    CHECK(page() == Overlay::Transport, "it has gone already");
+    wait();
+    up(Button::Tempo);
+    CHECK(page() == Overlay::None && app.pageHold_.button < 0);
+    down(Button::StepMode);
+    down(Button::Keyboard);
+    up(Button::StepMode);
+    up(Button::Keyboard);
+    CHECK(pads() == PadMode::Keyboard, "the last one decides");
+    // A page opened meanwhile stays.
+    down(Button::Scene);
+    probe.Press(Button::Settings);
+    up(Button::Scene);
+    CHECK(page() == Overlay::Settings);
+    probe.Press(Button::Settings);
+}
+
 // The keys of the four views, and UNDO for sounds.
 void AppProbe::TestViewKeys() {
     const std::string folder =
@@ -6001,6 +6148,7 @@ void AppProbe::TestEnginePopup() {
     letGo();
     CHECK(page() == Overlay::None && m.view == int(View::Sound));
     // Over the page of the pads it goes back there.
+    probe.Press(Button::PadMode);  // the first tap only changes the pads
     probe.Press(Button::PadMode);
     CHECK(page() == Overlay::Pad);
     probe.HoldEncoder(400);
@@ -6093,7 +6241,7 @@ void AppProbe::TestNewSteps() {
     app.NewProject();
     if (m.asked != uint8_t(Action::None)) app.NewProject();
     probe.Press(Button::ViewSeq);
-    probe.Press(Button::StepMode);
+    if (PadMode(m.padMode.load()) != PadMode::Step) probe.Press(Button::StepMode);  // or it would bring the notes back
     app.SetEngine(0, EngineId::DaisyDrum);
     app.KeepHistory(nullptr);
     SeqTrackPattern& track = app.pattern_.tracks[0];
@@ -7113,7 +7261,8 @@ void AppProbe::TestLessons(int how) {
             case Kind::None: break;
             case Kind::Press: tap(t.button); break;
             case Kind::Hold:
-                probe.Press(t.button);
+                probe.Send(InputEvent::Type::Button, int(t.button), 1.0f);  // Press lets go of some at once
+                if (HasTapAndHold(t.button)) std::this_thread::sleep_for(std::chrono::milliseconds(260));  // more than a tap
                 button = int(t.button);
                 break;
             case Kind::LetGo:
@@ -7170,14 +7319,14 @@ void AppProbe::TestLessons(int how) {
         tap(lesson % 2 ? Button::NavPush : Button::Action1);
         CHECK(app.InLesson() && learn.lesson == lesson && page() != Overlay::Learn);
         const int steps = int(LessonAt(lesson).steps.size());
-        int seen = -1, actions = 0, ticks = 0, again = 0;
+        int seen = -1, actions = 0, ticks = 0, again = 0, holds = 0;
         std::string trail;
         while (app.InLesson()) {
             if (learn.step != seen) {
                 if (how == 1 && learn.step == 0) CHECK(++again < 7, "START OVER, again and again");
                 else CHECK(learn.step > seen && learn.step < steps);
                 seen = learn.step;
-                actions = ticks = 0;
+                actions = ticks = holds = 0;
                 trail.clear();
                 if (how == 1 && learn.phase == LearnState::Phase::Do && again < 5) wander();
                 if (how == 2) {
@@ -7189,6 +7338,9 @@ void AppProbe::TestLessons(int how) {
             } else if (how != 2 && learn.phase == LearnState::Phase::Do && ticks % 40 < 20) {
                 const LearnTarget t = follow();
                 ++actions;
+                if (t.kind == LearnTarget::Kind::Hold)
+                    CHECK(++holds < 20, "lesson %d, step %d asks again and again to hold %d. Page %d, did %s", lesson + 1, seen + 1,
+                          int(t.button), int(page()), trail.substr(0, 200).c_str());
                 trail += std::to_string(int(t.kind)) + ":" + std::to_string(int(t.button)) + "/" + std::to_string(t.pads) + " ";
             }
             tick();
@@ -7210,7 +7362,9 @@ void AppProbe::TestLessons(int how) {
                 CHECK(false, "lesson %d stays at step %d: %s. Page %d, view %d, holds %d, did %s", lesson + 1, seen + 1, says,
                       int(page()), m.view.load(), button, trail.substr(0, 40).c_str());
             }
-            if (how == 0) CHECK(actions < 3000);
+            if (how == 0)
+                CHECK(actions < 3000, "lesson %d stays at step %d: %s. Page %d, holds %d, did %s", lesson + 1, seen + 1, says, int(page()),
+                      button, trail.substr(0, 60).c_str());
         }
         // Only what the last step needs, such as SHIFT.
         if (how == 0) CHECK(button == LessonAt(lesson).steps.back().held && pad < 0, "lesson %d ends with %d", lesson + 1, button);
@@ -7383,7 +7537,7 @@ int main(int argc, char** argv) {
         {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
+        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
