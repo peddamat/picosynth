@@ -104,7 +104,7 @@ The track before or the next one. So that you see where you are, the right scree
 
 **To get there:** **ARRANGER**, or the key `SEQ`.
 
-The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle that shows the rhythm.
+The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle that shows the rhythm, with the note that new steps get in the middle. Drums show how many steps play.
 
 ![SEQ](reference/04-seq.png)
 
@@ -128,8 +128,8 @@ The steps of the chosen track on the left, one page of 16. On the right all eigh
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: choose a step. Push: put a note there or remove it |
-| **<** and **>** | Turn the pages, when the pattern is longer than 16 steps |
+| 4D encoder | Turn: choose a step, and hear it while nothing plays. Push: put a note there or remove it. Up and down: choose the track. Held: open the sounds |
+| **<** and **>** | The octave, or the pages when the pattern is longer than 16 steps. Then **SHIFT** + **<** and **>** are the octave |
 | **STEP** | The pads become the steps. On a track with drums the right screen then shows the 16 drums, and knob 5 is `DRUM`: the one that new steps get |
 | **SHIFT** + pads | Edit the pattern, see the Shift page |
 
