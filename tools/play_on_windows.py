@@ -9,12 +9,16 @@
 
 WSL's own way to the Windows sound card crackles. This one gives the player (windows_player.cs) a block whenever it asks
 for one: left to itself, the bridge between the two buffers over a second.
+
+The player is started again when it ends, or when Windows changes its default output. Until it is back, the sound is
+read and dropped at its normal pace, so that the song goes on.
 """
 import argparse
 import os
 import signal
 import subprocess
 import sys
+import time
 
 BLOCK = 480 * 4
 POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -41,19 +45,47 @@ def main():
     source = subprocess.run(["wslpath", "-w", source], check=True, capture_output=True, text=True).stdout.strip()
     command = "Add-Type -LiteralPath '%s'; [WasapiPlayer]::Run(%d, 3, $%s)" % (
         source.replace("'", "''"), max(4, args.blocks), str(args.effects).lower())
-    player = subprocess.Popen([POWERSHELL, "-NoProfile", "-Command", command], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE)
+    wait = 1.0
+    while True:
+        started = time.monotonic()
+        if not play([POWERSHELL, "-NoProfile", "-Command", command]):
+            return
+        # A player that fails at once, as with no output device, is tried less and less often.
+        wait = 1.0 if time.monotonic() - started > 10 else min(wait * 2, 10.0)
+        if not drop(wait):
+            return
+        print("play_on_windows: starting the player again", file=sys.stderr, flush=True)
+
+
+def play(command):
+    """Plays until the input ends, which returns False, or until the player ends, which returns True."""
+    player = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     try:
         while asked := os.read(player.stdout.fileno(), 64):
-            blocks = [read_block() for _ in asked]
-            if None in blocks:
-                break
-            player.stdin.write(b"".join(blocks))
-            player.stdin.flush()
+            for _ in asked:
+                block = read_block()
+                if block is None:
+                    return False
+                data = memoryview(block)
+                while data:
+                    data = data[player.stdin.write(data):]
+        return True
+    except OSError:  # the player went while it was written to
+        return True
+    finally:
         player.stdin.close()
-    except BrokenPipeError:
-        pass
-    sys.exit(player.wait())
+        player.wait()
+
+
+def drop(seconds):
+    """Reads and drops the input at the pace of playback. False if it ended."""
+    due = time.monotonic()
+    for _ in range(int(seconds * 100)):
+        if read_block() is None:
+            return False
+        due += 0.01
+        time.sleep(max(0.0, due - time.monotonic()))
+    return True
 
 
 if __name__ == "__main__":
