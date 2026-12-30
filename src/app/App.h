@@ -346,7 +346,8 @@ private:
         bool on = false;
         uint8_t track = 0, note = 0;
         std::chrono::steady_clock::time_point off{};
-    } drum_;  // that DRUM lets one hear
+    } drum_;  // that DRUM lets one hear, or the 4D encoder
+    void TurnToStep(int track, int direction);
     void NewStepsTakeNote(int track, const SeqTrackPattern& before);
     SeqStep& SelectedStep(int track);
     void StepPadDown(int pad);

@@ -76,6 +76,14 @@ theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
         std::snprintf(t.detail, sizeof t.detail, "Empty all four patterns of?");
     } else if (s.notice == Notice::AfterEnd) {
         std::snprintf(t.detail, sizeof t.detail, "after the end, LENGTH is %d", int(theme::PatternOf(s).tracks[s.track].length));
+    } else if (s.notice == Notice::Octave) {
+        t.color = theme::kText;
+        std::snprintf(t.detail, sizeof t.detail, "Octave %d", s.octave);
+    } else if (s.notice == Notice::Steps) {
+        const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+        const int first = seq::FirstStep(s, track);
+        t.color = theme::kText;
+        std::snprintf(t.detail, sizeof t.detail, "Steps %d-%d", first + 1, std::min(first + kPageSteps, SelectableSteps(track)));
     } else if (s.notice == Notice::SongOff) {
         std::snprintf(t.detail, sizeof t.detail, "all is empty, and SONG is off");
     } else if (s.notice == Notice::SongNext) {
@@ -187,6 +195,7 @@ uint64_t RingKey(const UiState& s, int) {
     const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
     Key k;
     k.Add(s.track).Add(s.muted).Add(track.length).Add(theme::StepOf(s, s.track));
+    k.Add(s.engine).Add(seq::NewDrum(s));  // the note in the middle
     for (const SeqStep& step : track.steps) k.Add(step.active);
     return k;
 }

@@ -899,6 +899,8 @@ static void TestNoHeap() {
         if (i % 64 == 20) c->Send({AudioEvent::Type::PreviewLevel, 0, 0, float(i % 5) * 0.25f});
         if (i % 64 == 40) c->StopPreview();
         if (i % 512 == 100) c->Send({AudioEvent::Type::TestTone, 0, 0, 0.5f});
+        if (i % 64 == 9) c->Send({AudioEvent::Type::HearStep, uint8_t((i / 64) & 7), 0, 0.0f});
+        if (i % 64 == 9) c->Send({AudioEvent::Type::HearLock, uint8_t((i / 64) & 7), uint8_t(i / 64 % 16), 0.3f});
         c->SendMidi({i % 3 ? AudioEvent::Type::NoteOn : AudioEvent::Type::NoteOff, uint8_t(i & 7), uint8_t(40 + i % 12), 0.7f});
         c->SendMidi({AudioEvent::Type::PitchBend, uint8_t(i & 7), 0, float(i % 5) - 2.0f});
         if (i % 256 == 128) {
@@ -2529,6 +2531,25 @@ static void TestPatternsAndPlocks() {
         Render(*c, 3200);  // cross into step 1 and let smoother settle on restored cutoff
         const double b1 = brightness(Render(*c, 2800));
         CHECK(b1 > b0 * 2.0, "p-lock must darken step 0 and restore step 1 (b0=%f b1=%f)", b0, b1);
+
+        // 4. The same step heard with the 4D encoder while nothing plays. The next note by hand has no locks.
+        pat.playing = false;
+        c->SetPattern(pat);
+        Render(*c, 9600);
+        const auto play = [&](bool step) {
+            if (step) {
+                c->Send({AudioEvent::Type::HearStep, 0, 0, 0.0f});
+                c->Send({AudioEvent::Type::HearLock, 0, uint8_t(kCutoff), 12.0f / 255.0f});
+            }
+            c->Send({AudioEvent::Type::NoteOn, 0, 45, 0.8f});
+            Render(*c, 2400);
+            const double b = brightness(Render(*c, 2800));
+            c->Send({AudioEvent::Type::NoteOff, 0, 45, 0.0f});
+            Render(*c, 9600);
+            return b;
+        };
+        const double locked = play(true), byHand = play(false);
+        CHECK(byHand > locked * 2.0, "a step that is heard has its locks, a pad has not (%f %f)", locked, byHand);
     }
 }
 

@@ -120,15 +120,17 @@ PARTS = [
                more=[("Knobs 1 to 8", "As on `SOUND`, for the track that is marked now")]),
         Screen("SEQ", "**ARRANGER**, or the key `SEQ`.",
                """The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle
-               that shows the rhythm.""",
+               that shows the rhythm, with the note that new steps get in the middle. Drums show how many steps play.""",
                open=(tap("ViewSeq"),), view="seq", keys=SEQ_KEYS,
                knobs=[(1, "STEP", "Choose a step"), (2, "VELOCITY", "Of that step"),
                       (3, "CHANCE", "How often it plays. With **SHIFT**: `PLAYS`, a condition"),
                       (4, "LENGTH", "Steps in the pattern, up to 64. With **SHIFT**: `REPEATS`"),
                       (5, "NOTE LENGTH", "Of that step"), (6, "SWING", "Of the whole song"),
                       (7, "EUCLID", "Spread this many notes evenly"), (8, "ROTATE", "Shift that rhythm")],
-               more=[("4D encoder", "Turn: choose a step. Push: put a note there or remove it"),
-                     ("**<** and **>**", "Turn the pages, when the pattern is longer than 16 steps"),
+               more=[("4D encoder", "Turn: choose a step, and hear it while nothing plays. Push: put a note there or remove it. Up and "
+                      "down: choose the track. Held: open the sounds"),
+                     ("**<** and **>**", "The octave, or the pages when the pattern is longer than 16 steps. Then **SHIFT** + **<** and **>** "
+                      "are the octave"),
                      ("**STEP**", "The pads become the steps. On a track with drums the right screen then shows the 16 drums, and "
                       "knob 5 is `DRUM`: the one that new steps get"), ("**SHIFT** + pads", "Edit the pattern, see the Shift page")]),
         Screen("SAMPLER", "The key `SAMPLER`.",

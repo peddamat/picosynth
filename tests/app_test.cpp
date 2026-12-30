@@ -2148,6 +2148,7 @@ struct AppProbe {
     static void TestEnginePopup();
     static void TestClearAll();
     static void TestAfterEnd();
+    static void TestSeqEncoder();
     static void TestListening();
     static void TestLessons(int how);
     static void TestAutoLesson();
@@ -4402,9 +4403,14 @@ void monad::AppProbe::TestArrows(const std::string& folder) {
     probe.Press(Button::Shift, false);
     CHECK(m.octave == octave && m.seqPage == 1);
 
+    probe.Press(Button::OctaveDown);
+    CHECK(m.octave == octave && m.track == 1, "the rows of SEQ");
+    probe.Press(Button::OctaveUp);
+    probe.Press(Button::ViewSound);
     probe.Press(Button::OctaveUp);
     probe.Press(Button::NextTrack);
     CHECK(m.octave == octave + 1 && m.track == 1, "without a list");
+    probe.Press(Button::ViewSeq);
     m.overlay.store(uint8_t(Overlay::Browser));
     BrowserState& browser = app.sampler_.browser;
     app.SetSoundTab(BrowserState::Keys);
@@ -6162,6 +6168,63 @@ void AppProbe::TestClearAll() {
     CHECK(asks() && filled(0) == 4);
 }
 
+// The 4D encoder on SEQ: up and down are the rows, held it opens the sounds, and one hears the step one comes to.
+void AppProbe::TestSeqEncoder() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_rows_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const int octave = m.octave;
+    probe.Press(Button::OctaveDown);
+    CHECK(m.track == 1 && m.octave == octave);
+    probe.Press(Button::OctaveUp);
+    probe.Press(Button::OctaveUp);
+    CHECK(m.track == kNumTracks - 1 && m.octave == octave, "round");
+    probe.Press(Button::OctaveDown);
+    CHECK(m.track == 0);
+    probe.Press(Button::PageNext);
+    CHECK(m.octave == octave + 1 && Notice(int(m.notice)) == Notice::Octave);
+    probe.Press(Button::PagePrev);
+    probe.Press(Button::ViewSound);
+    probe.Press(Button::OctaveUp);
+    CHECK(m.track == 0 && m.octave == octave + 1, "elsewhere they are the octave");
+    probe.Press(Button::OctaveDown);
+    probe.Press(Button::ViewSeq);
+
+    probe.HoldEncoder(400);
+    CHECK(Overlay(int(m.overlay)) == Overlay::Browser && !app.pick_.open, "held: the sounds");
+    probe.Press(Button::NavPush, false);
+    CHECK(Overlay(int(m.overlay)) == Overlay::Browser, "and they stay");
+    probe.Press(Button::ViewSeq);
+
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    track = SeqTrackPattern{};
+    track.steps[1].active = true;
+    track.steps[1].note = 40;
+    track.steps[1].gate = kGateUnits * 2;
+    app.PublishPattern();
+    app.SelectStep(0, 0);
+    app.EndDrum();
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 1 && app.drum_.on && app.drum_.note == 40 && app.drum_.track == 0);
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(app.drum_.off - std::chrono::steady_clock::now());
+    CHECK(left.count() > 100 && left.count() < 1000, "for as long as it sounds in the pattern: %d ms", int(left.count()));
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 2 && !app.drum_.on, "an empty step");
+    app.pattern_.playing = true;
+    app.PublishPattern();
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.selectedStep[0] == 1 && !app.drum_.on, "the pattern plays it already");
+
+    // Four pages: the arrows turn them, and say where one is.
+    app.pattern_.playing = false;
+    track.length = 60;
+    app.PublishPattern();
+    for (int i = 0; i < 3; ++i) probe.Press(Button::PageNext);
+    CHECK(m.seqPage == 3 && Notice(int(m.notice)) == Notice::Steps && m.octave == octave);
+}
+
 // The 4D encoder and the pads stop at LENGTH.
 void AppProbe::TestAfterEnd() {
     const std::string folder =
@@ -6324,9 +6387,10 @@ void AppProbe::TestEnginePopup() {
     const int step = m.selectedStep[0];
     const bool active = app.pattern_.tracks[0].steps[step].active;
     probe.HoldEncoder(400);
-    CHECK(page() == Overlay::Engines);
+    CHECK(page() == Overlay::Browser, "the way to the sounds, see TestSeqEncoder");
     letGo();
-    CHECK(page() == Overlay::None && app.pattern_.tracks[0].steps[step].active == active && same());
+    CHECK(page() == Overlay::Browser && app.pattern_.tracks[0].steps[step].active == active && same());
+    probe.Press(Button::ViewSeq);
     probe.Press(Button::NavPush);
     CHECK(app.pattern_.tracks[0].steps[step].active != active);
     // Another button during the push calls it off.
@@ -7726,7 +7790,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
-        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd},
+        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},

@@ -1149,3 +1149,14 @@ has the marks.
 - **`CLEAR` acts when it is let go.** Holding it opens the question, and a pattern should not be gone before that. On an
   empty pattern a tap asks at once.
 - **Steps after `LENGTH` cannot be reached.** They were never heard, but one could write into them without noticing.
+
+## The 4D encoder on `SEQ` (G3 of the feedback plan, 30 December 2026)
+
+- **Up and down choose the track**, because the rows of the right screen are the tracks. Everywhere else they are still
+  the octave. Here it stays on `<` and `>`, with `SHIFT` when these turn the pages of a longer pattern.
+- **Held, it opens the sounds** instead of the row of engines. The owner asked for the browser there, because the engines
+  alone say little about how a track will sound.
+- **One hears the step one turns to**, while the song is stopped, with the values that are locked on it. While it plays,
+  that would only disturb.
+- **The ring shows the note that new steps get.** On drums it still counts the steps that play:
+  which drum it is stands at the pads.

@@ -144,8 +144,9 @@ void LightButtons(const PanelState& s, PanelLights& l) {
 
     if (!s.listSideways || s.listLeft) light(Button::PrevTrack);
     if (!s.listSideways || s.listRight) light(Button::NextTrack);
-    if (s.listOpen ? s.listUp : s.octave < 7) light(Button::OctaveUp);
-    if (s.listOpen ? s.listDown : s.octave > 0) light(Button::OctaveDown);
+    const bool rows = UpAndDownAreTracks(View(s.view), s.overlay);
+    if (s.listOpen ? s.listUp : rows || s.octave < 7) light(Button::OctaveUp);
+    if (s.listOpen ? s.listDown : rows || s.octave > 0) light(Button::OctaveDown);
     const bool pages = ArrowsTurnPages(s);
     if (s.perform ? s.throwPage > 0 : pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
     if (s.perform ? s.throwPage + 1 < kThrowPages : pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7)
