@@ -578,6 +578,8 @@ void WebMk3::ShowPanel(const PanelState& state) {
                        state.seqPages != lastSentPanel_.seqPages ||
                        state.seqSelectedStep != lastSentPanel_.seqSelectedStep ||
                        state.seqStepNote != lastSentPanel_.seqStepNote ||
+                       state.stepNoteCount != lastSentPanel_.stepNoteCount ||
+                       !std::equal(state.stepNotes, state.stepNotes + 4, lastSentPanel_.stepNotes) ||
                        state.seqStep != lastSentPanel_.seqStep ||
                        std::fabs(audioLoad_ - lastSentLoad_) > 1e-4f ||
                        std::fabs(kbPerSec_ - lastSentKbPerSec_) >= 0.1f ||

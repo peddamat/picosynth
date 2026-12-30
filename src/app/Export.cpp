@@ -74,7 +74,7 @@ std::vector<Note> NotesOf(const ProjectData& p, const std::vector<ExportPart>& p
             const uint32_t condA = std::max(1, std::min(int(condB), int(s.condA)));
             if ((step / uint32_t(length)) % condB + 1 != condA) continue;
             const uint32_t at = step * kTicksPerStep + (step % 2 ? swing : 0);
-            const bool overlap = pattern.overlap && p.tracks[track].engine != EngineId::DaisyVa && p.tracks[track].engine != EngineId::Plaits;
+            const bool overlap = RingsOn(pattern, p.tracks[track].engine);
             const int ratchet = std::max(1, std::min(kMaxRatchet, int(s.ratchet)));
             if (ratchet == 1) {
                 add(at, UINT32_MAX, s, pattern, overlap);

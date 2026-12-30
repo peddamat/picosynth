@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "ui/SeqView.h"
 
@@ -14,6 +15,13 @@ namespace {
 int Selected(const UiState& s) { return s.selectedStep & (kSeqSteps - 1); }
 const SeqTrackPattern& TrackOf(const UiState& s) { return PatternOf(s).tracks[s.track]; }
 const SeqStep& StepOf(const UiState& s) { return TrackOf(s).steps[Selected(s)]; }
+ShownNote NoteOfKnobs(const UiState& s) { return Shown(StepOf(s), s.pickedNote); }
+// Behind the largest value of notes that differ.
+void SayMixed(Knob& k, bool mixed) {
+    if (!mixed) return;
+    if (char* unit = std::strchr(k.text, ' ')) *unit = 0;
+    std::strncat(k.text, " mixed", sizeof k.text - std::strlen(k.text) - 1);
+}
 int LengthOf(const SeqTrackPattern& track) { return std::max(1, std::min(kSeqSteps, int(track.length))); }
 bool SureToPlay(const SeqStep& step) { return step.active && step.prob >= 100 && step.condB <= 1; }
 
@@ -66,19 +74,25 @@ Title TitleOf(const UiState& s, int screen) {
 
 Knob KnobOf(const UiState& s, int slot) {
     const SeqStep& step = StepOf(s);
+    const ShownNote shown = NoteOfKnobs(s);
     Knob k;
     switch (slot) {
-        case 0:
-            k = MakeKnob("NOTE", float(seq::NoteOf(s, step) & 127) / 127.0f);
-            FormatNoteName(uint8_t(seq::NoteOf(s, step)), s.engine, k.text, sizeof k.text);
+        case 0: {
+            const int note = step.active ? shown.note : seq::NoteOf(s, step);
+            k = MakeKnob("NOTE", float(note & 127) / 127.0f);
+            FormatNoteName(uint8_t(note), s.engine, k.text, sizeof k.text);
+            if (shown.count > 1) std::strncat(k.text, "+", sizeof k.text - std::strlen(k.text) - 1);
             break;
+        }
         case 1:
-            k = MakeKnob("VELOCITY", float(step.velocity) / 127.0f);
-            std::snprintf(k.text, sizeof k.text, "%d", int(step.velocity));
+            k = MakeKnob("VELOCITY", float(shown.velocity) / 127.0f);
+            std::snprintf(k.text, sizeof k.text, "%d", int(shown.velocity));
+            SayMixed(k, shown.mixedVelocity);
             break;
         case 2:
-            k = seq::KnobOf(s, 4);
-            std::snprintf(k.name, sizeof k.name, "NOTE LENGTH");
+            k = MakeKnob("NOTE LENGTH", float(GatePosition(shown.gate)) / float(kGatePositions - 1));
+            seq::FormatGate(shown.gate, k.text, sizeof k.text);
+            SayMixed(k, shown.mixedGate);
             break;
         case 3:
             k = MakeKnob("CHANCE", float(step.prob) / 100.0f);
@@ -99,6 +113,20 @@ Knob KnobOf(const UiState& s, int slot) {
             k = MakeKnob("TRICK", float(step.trick) / float(int(StepTrick::Count) - 1), int(StepTrick::Count));
             std::snprintf(k.text, sizeof k.text, "%s", StepTrickName(step.trick));
             break;
+        case 7: {
+            const int offset = step.active ? shown.offset : 0;
+            const int percent = (std::abs(offset) * 100 + kOffsetUnits / 2) / kOffsetUnits;
+            k = MakeKnob("TIMING", float(offset + kMaxOffset) / float(2 * kMaxOffset), 0, true);
+            if (offset == 0)
+                std::snprintf(k.text, sizeof k.text, "ON GRID");
+            else
+                std::snprintf(k.text, sizeof k.text, "%d%% %s", percent, offset < 0 ? "early" : "late");
+            if (step.active && shown.mixedOffset) {
+                std::snprintf(k.text, sizeof k.text, "%s%d%%", offset < 0 ? "-" : "+", percent);
+                SayMixed(k, true);
+            }
+            break;
+        }
         default: break;
     }
     return k;
@@ -128,9 +156,27 @@ void DrawNote(Framebuffer& fb, const UiState& s, int) {
     const SeqStep& step = StepOf(s);
     const int middle = kNote.x + kNote.w / 2;
     char text[16];
-    FormatNoteName(uint8_t(seq::NoteOf(s, step)), s.engine, text, sizeof text);
-    const Font& font = TextWidth(kFontDisplay, text) <= kNote.w - 12 ? kFontDisplay : kFontValue;
-    fb.TextCentered(font, middle, kNote.y + 55, text, step.active ? kText : kFaint);
+    const int count = step.active ? NoteCount(step) : 1;
+    if (count == 1) {
+        FormatNoteName(uint8_t(seq::NoteOf(s, step)), s.engine, text, sizeof text);
+        const Font& font = TextWidth(kFontDisplay, text) <= kNote.w - 12 ? kFontDisplay : kFontValue;
+        fb.TextCentered(font, middle, kNote.y + 55, text, step.active ? kText : kFaint);
+    } else {  // the lowest at the bottom, as on a keyboard that stands
+        int order[kStepNotes];
+        for (int i = 0; i < count; ++i) {
+            int at = i;
+            for (; at > 0 && NoteAt(step, order[at - 1]).note < NoteAt(step, i).note; --at) order[at] = order[at - 1];
+            order[at] = i;
+        }
+        const bool one = IsPicked(step, s.pickedNote);
+        for (int row = 0; row < count; ++row) {
+            const int base = kNote.y + 8 + (4 - count) * 8 + (row + 1) * 15;
+            const bool lit = !one || order[row] == s.pickedNote;
+            FormatNoteName(NoteAt(step, order[row]).note, s.engine, text, sizeof text);
+            if (one && lit) fb.RoundFill({kNote.x + 8, base - 12, kNote.w - 16, 15}, 3, Accent(s));
+            fb.TextCentered(kFontBodyBold, middle, base, text, one && lit ? kBlack : lit ? kText : kDim);
+        }
+    }
     if (PadsChoose(s)) {
         fb.TextCentered(kFontLabel, middle, kNote.y + 80, "HIT A PAD", kDim);
         return;
@@ -146,7 +192,8 @@ void DrawLength(Framebuffer& fb, const UiState& s, int) {
     const SeqTrackPattern& track = TrackOf(s);
     const SeqStep& step = StepOf(s);
     const Color accent = s.muted || !step.active ? kFaint : Accent(s);
-    const auto heightOf = [](const SeqStep& st) { return std::max(6, int(st.velocity) * kBarH / 127); };
+    const ShownNote shown = NoteOfKnobs(s);
+    const auto heightOf = [](int velocity) { return std::max(6, velocity * kBarH / 127); };
     const auto bar = [&](int x, int width, int height, Color color, int alpha) {
         fb.RoundFill({x, kBarTop + kBarH - height, std::max(3, width), height}, 3, color, alpha);
     };
@@ -158,22 +205,28 @@ void DrawLength(Framebuffer& fb, const UiState& s, int) {
         if (i == 0) continue;
         fb.Fill({x - 2, kBarTop - 5, 1, kBarH + 5}, kRaised);
         const SeqStep& other = track.steps[StepAfter(s, i)];
-        const int width = std::min(int(other.gate), kGateUnits) * (kCellW - 3) / kGateUnits;
-        if (other.active) bar(x, width, heightOf(other), kRaised, 255);
+        const int width = std::min(int(Shown(other).gate), kGateUnits) * (kCellW - 3) / kGateUnits;
+        if (other.active) bar(x, width, heightOf(Shown(other).velocity), kRaised, 255);
     }
-    const int alpha = 70 + std::min(100, int(step.prob)) * 185 / 100, height = heightOf(step);
+    const int alpha = 70 + std::min(100, int(step.prob)) * 185 / 100, height = heightOf(shown.velocity);
     const int repeats = std::max(1, std::min(kMaxRatchet, int(step.ratchet)));
     if (repeats > 1) {  // they all fit into the step, whatever the length says. See Sequencer::AdvanceBlock
-        const float part = std::min(float(step.gate) / float(kGateUnits), 0.65f / float(repeats));
+        const float part = std::min(float(shown.gate) / float(kGateUnits), 0.65f / float(repeats));
         for (int i = 0; i < repeats; ++i)
             bar(kFirstX + i * kCellW / repeats, int(part * float(kCellW)), height, accent, alpha);
         return;
     }
-    int left = step.gate;
-    for (int i = 0; i < kShownSteps && left > 0; ++i, left -= kGateUnits) {
-        if (i > 0 && SureToPlay(track.steps[StepAfter(s, i)])) break;  // a new note ends this one
-        bar(kFirstX + i * kCellW, std::min(left, kGateUnits) * (kCellW - 3) / kGateUnits, height,
-            i == 0 ? accent : Shade(accent, 45), i == 0 ? alpha : 255);
+    // It begins where the note plays. There is no room for the step before, so an early one is cut off on the left.
+    const int offset = int(shown.offset) * (100 - std::min(100, int(track.tight))) / 100;
+    int from = offset * kCellW / kOffsetUnits, to = from + int(shown.gate) * kCellW / kGateUnits;
+    for (int i = 1; i < kShownSteps && !RingsOn(track, s.engine); ++i)  // a new note ends this one
+        if (SureToPlay(track.steps[StepAfter(s, i)])) to = std::min(to, i * kCellW);
+    if (from < 0) fb.Fill({kLength.x + 2, kBarTop + 2, 3, kBarH - 2}, accent);
+    from = std::max(0, from);
+    for (int i = 0; i < kShownSteps; ++i) {
+        const int begin = std::max(from, i * kCellW), end = std::min(to, (i + 1) * kCellW);
+        if (begin >= end && !(i == 0 && begin == from)) continue;
+        bar(kFirstX + begin, end - begin - 3, height, i == 0 ? accent : Shade(accent, 45), i == 0 ? alpha : 255);
     }
 }
 

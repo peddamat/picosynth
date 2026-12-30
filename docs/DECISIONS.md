@@ -424,11 +424,29 @@ What each light means is in the table in `docs/UI_PLAN.md`. `src/hal/Lights.cpp`
   a filter means going to `SOUND`. `EVENTS` then brings the page back, and pressed on the page or with `DONE` it ends both.
   `STEP` also ends it, because the pads are for the steps again.
 - **On the page that stays open, step pads turn into note pads**, in the mode used before `STEP`. The pad with the step's
-  note is bright. Its lights follow, so `STEP` is not lit then. In `CHORDS` the step gets the first note.
+  note is bright. Its lights follow, so `STEP` is not lit then. Since steps hold several notes, see "Several notes on the
+  Step page".
 - **`PASTE` and `CLEAR` do not ask**, because `SHIFT` + pad 1 undoes them.
 - **Repeats are drawn inside one step**, unlike in the drawing. That is how they sound: the note length can only make
   them shorter.
 - **A click on a step on the screen still switches it at once.** A mouse has no second hand to turn a knob with.
+
+## Several notes on the Step page (30 December 2026)
+
+- **With `EVENTS` on, the pads are the notes of the step.** Bright: it has this note. A hit on a dark pad adds its note, a
+  short hit on a bright one takes it out, a longer one keeps it, as with step pads. So another note takes two hits, or the
+  `NOTE` knob. Before, a hit replaced the note, which cannot make a chord. In `CHORDS` a pad adds or removes its whole chord.
+- **No pad is bright on an empty step**, because it has no notes. The screen still shows the one that a push would add.
+- **An added note is as loud, as long and as late as the first one of the step**, so that it belongs to a played chord.
+- **The knobs change all notes of the step by the same amount**, and stop when the first is at its limit. So a chord keeps
+  its shape, its touch and its timing. The knob shows the largest value, with `mixed` if they differ.
+- **One note is picked** by holding its pad while turning, or with the 4D encoder while a step pad is held. It goes from low
+  to high, and all of them come before the lowest. Letting go ends it.
+- **`NOTE` jumps over the other notes of the step** for a picked note, because a step cannot have the same one twice.
+- **`TIMING` moves in 64ths of a step.** Finer than this, `ON GRID` would be hard to find. It shows the timing as it was
+  played, also if `TIGHT` moves the notes to the grid.
+- **The lines in `SEQ` begin where the notes play**, with `TIGHT`, and end where they are cut off.
+- **The keys of a computer still replace the note**, because they have no lights to show what is there.
 
 ## Printed words (Milestone 11d, 24 December 2026)
 

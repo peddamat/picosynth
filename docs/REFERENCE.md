@@ -424,7 +424,7 @@ A pad chooses the chord for every track that follows. It changes at the next bar
 
 **To get there:** **STEP**, then hold a step pad. The page stays while you hold it.
 
-Everything about one step. The right screen lists what is locked here: knob values that only this step has, up to four.
+Everything about one step, with up to four notes. The knobs change all of them together, and `mixed` says that they differ. The right screen lists what is locked here: knob values that only this step has, up to four.
 
 ![Step](reference/16-step.png)
 
@@ -437,6 +437,7 @@ Everything about one step. The right screen lists what is locked here: knob valu
 | 5 `PLAYS` | A condition, such as only on some rounds of the loop |
 | 6 `REPEATS` | Rolls within the step |
 | 7 `TRICK` | A trick for this step, or `NONE` |
+| 8 `TIMING` | How early or late it plays, or `ON GRID` |
 
 | Key above the right screen | What it does |
 |---|---|
@@ -447,6 +448,7 @@ Everything about one step. The right screen lists what is locked here: knob valu
 
 | Also | What it does |
 |---|---|
+| 4D encoder | If the step has several notes: choose the one that the knobs change |
 | Knobs of `SOUND`, `MIX / FX` | To lock one to a step: in that view, hold the pad of the step and turn it. If the pads are not steps, hold **STEP** first |
 | **STEP** | Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you let go, and what was there before comes back |
 
@@ -454,7 +456,7 @@ Everything about one step. The right screen lists what is locked here: knob valu
 
 **To get there:** **EVENTS**. Press it again, or `DONE`, to finish.
 
-The step page that stays open. The pads choose the note of the marked step. It ends when you press the button of a view.
+The step page that stays open. The pads are the notes of the marked step. It ends when you press the button of a view.
 
 ![Events](reference/17-events.png)
 
@@ -467,6 +469,7 @@ The step page that stays open. The pads choose the note of the marked step. It e
 | 5 `PLAYS` | A condition, such as only on some rounds of the loop |
 | 6 `REPEATS` | Rolls within the step |
 | 7 `TRICK` | A trick for this step, or `NONE` |
+| 8 `TIMING` | How early or late it plays, or `ON GRID` |
 
 | Key above the right screen | What it does |
 |---|---|
@@ -478,7 +481,8 @@ The step page that stays open. The pads choose the note of the marked step. It e
 | Also | What it does |
 |---|---|
 | 4D encoder | Turn: the next step. Push: put a note there or remove it |
-| Pads | The note of the step |
+| Pads | Bright: a note of the step. A hit on a dark pad adds its note, a short hit on a bright one takes it out |
+| Hold a bright pad | The knobs change this note only |
 
 ### Pattern
 

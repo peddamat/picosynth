@@ -136,7 +136,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A bass line that is always in tune, step 4](manual/03-04.png)
 
-5. One note wrong? Press **EVENTS**: the pads now choose the note of *one* step. Turn the 4D encoder to that step, and hit the pad of the right note. Press **EVENTS** to finish.
+5. One note wrong? Press **EVENTS**: the pads are now the notes of *one* step. Turn the 4D encoder to that step. Hit the bright pad, and its note is gone. Hit the pad of the right one. Press **EVENTS** to finish.
 
    ![A bass line that is always in tune, step 5](manual/03-05.png)
 
@@ -338,7 +338,9 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | write a beat | **STEP**, knob 5 for the drum, then the pads |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details. **STEP** again: back to the notes |
 | write a few steps in between | Hit the drum or note, hold **STEP**, hit the pads, let go |
-| give a step another note | **EVENTS**, 4D encoder, pad |
+| give a step another note | **EVENTS**, 4D encoder, the bright pad, the new pad |
+| make a chord in one step | **EVENTS**, 4D encoder, hit the pads one after the other |
+| move a note off the grid | Hold its step pad and turn knob 8, `TIMING` |
 | record | **REC** while it plays |
 | undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
 | take back one recorded note | **SHIFT** + pad 3 |

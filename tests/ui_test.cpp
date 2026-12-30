@@ -285,6 +285,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                 case 9:
                     s.selectedStep = random(kSeqSteps);
                     s.newNote = random(4) - 1 + random(2) * 36;
+                    s.pickedNote = int8_t(random(kStepNotes + 1) - 1);
                     s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
@@ -297,6 +298,13 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     st.prob = uint8_t(random(3) ? 100 : random(101));
                     st.gate = uint16_t(1 + random(random(2) ? kGateUnits : kMaxGate));
                     st.note = uint8_t(36 + random(36));
+                    st.offset = int16_t(random(2 * kMaxOffset + 1) - kMaxOffset);
+                    st.extra = uint8_t(random(kStepNotes));
+                    for (StepNote& more : st.more) {
+                        more.note = uint8_t(36 + random(36)), more.velocity = uint8_t(1 + random(127));
+                        more.gate = uint16_t(1 + random(kMaxGate));
+                        more.offset = int16_t(random(2 * kMaxOffset + 1) - kMaxOffset);
+                    }
                     st.condB = uint8_t(1 + random(4));
                     st.condA = uint8_t(1 + random(st.condB));
                     st.ratchet = uint8_t(1 + random(4));
@@ -308,7 +316,10 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     // Only one of these, because the others would hide that a key lacks it.
                     const SeqStep all = st;
                     st = before;
-                    switch (random(9)) {
+                    switch (random(12)) {
+                        case 8: st.offset = all.offset; break;
+                        case 9: st.extra = all.extra; break;
+                        case 10: st.more[random(kStepNotes - 1)] = all.more[random(kStepNotes - 1)]; break;
                         case 7: st.trick = all.trick; break;
                         case 0: st.active = all.active; break;
                         case 1: st.velocity = all.velocity; break;
@@ -323,6 +334,14 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                 }
                 case 11: {
                     SeqTrackPattern& trk = g_pattern.tracks[random(kNumTracks)];
+                    if (random(3) == 0) {  // alone, so that a key that lacks them is found
+                        trk.tight = uint8_t(random(101));
+                        break;
+                    }
+                    if (random(3) == 0) {
+                        trk.overlap = !trk.overlap;
+                        break;
+                    }
                     trk.length = uint8_t(1 + random(kSeqSteps));
                     trk.euclidK = uint8_t(random(trk.length + 1));
                     trk.euclidRotate = uint8_t(random(kSeqSteps));

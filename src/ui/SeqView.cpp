@@ -36,8 +36,18 @@ int FirstStep(const UiState& s, const SeqTrackPattern& track) {
     return std::max(0, std::min(PageCount(track) - 1, s.seqPage)) * kPageSteps;
 }
 
+void FormatGate(int gate, char* text, size_t size) {
+    const int whole = gate / kGateUnits;
+    if (whole == 0)
+        std::snprintf(text, size, "%d%%", gate * 100 / kGateUnits);
+    else if (gate % kGateUnits == 0)
+        std::snprintf(text, size, "%d step%s", whole, whole == 1 ? "" : "s");
+    else
+        std::snprintf(text, size, "%.2f steps", double(gate) / kGateUnits);
+}
+
 int NoteOf(const UiState& s, const SeqStep& step) {
-    return step.active ? step.note : NoteForNewStep(s.engine, s.newNote, step.note);
+    return step.active ? Shown(step).note : NoteForNewStep(s.engine, s.newNote, step.note);
 }
 
 int Hits(const SeqTrackPattern& track) {
@@ -83,7 +93,7 @@ Title TitleOf(const UiState& s, int screen) {
     const SeqStep& step = PatternOf(s).tracks[s.track].steps[Selected(s)];
     std::snprintf(t.text, sizeof t.text, "STEP %d", Selected(s) + 1);
     char note[16], added[16], condition[12] = "", repeats[12] = "";
-    FormatNoteName(step.note, s.engine, note, sizeof note);
+    FormatNoteName(uint8_t(NoteOf(s, step)), s.engine, note, sizeof note);
     FormatNoteName(NoteForNewStep(s.engine, s.newNote, step.note), s.engine, added, sizeof added);
     if (!step.active) {
         std::snprintf(t.detail, sizeof t.detail, "new steps: %s", added);
@@ -91,7 +101,7 @@ Title TitleOf(const UiState& s, int screen) {
     }
     if (step.condB > 1) std::snprintf(condition, sizeof condition, "   %d:%d", int(step.condA), int(step.condB));
     if (step.ratchet > 1) std::snprintf(repeats, sizeof repeats, "   x%d", int(step.ratchet));
-    const int n = std::snprintf(t.detail, sizeof t.detail, "%s%s%s%s%s", note, condition, repeats,
+    const int n = std::snprintf(t.detail, sizeof t.detail, "%s%s%s%s%s%s", note, step.extra > 0 ? "+" : "", condition, repeats,
                                 step.trick != StepTrick::None ? "   " : "",
                                 step.trick != StepTrick::None ? StepTrickName(step.trick) : "");
     // By name: the same drum is there in every octave.
@@ -117,13 +127,7 @@ Knob KnobOf(const UiState& s, int slot) {
     if (slot == 0) std::snprintf(k.text, sizeof k.text, "%d", Selected(s) + 1);
     if (slot == 3) std::snprintf(k.text, sizeof k.text, "%d", LengthOf(track));
     if (slot == 4) {
-        const int gate = track.steps[Selected(s)].gate, whole = gate / kGateUnits;
-        if (whole == 0)
-            std::snprintf(k.text, sizeof k.text, "%d%%", gate * 100 / kGateUnits);
-        else if (gate % kGateUnits == 0)
-            std::snprintf(k.text, sizeof k.text, "%d step%s", whole, whole == 1 ? "" : "s");
-        else
-            std::snprintf(k.text, sizeof k.text, "%.2f steps", double(gate) / kGateUnits);
+        FormatGate(Shown(track.steps[Selected(s)]).gate, k.text, sizeof k.text);
     }
     if (slot == 6 && track.euclidK == 0) std::snprintf(k.text, sizeof k.text, "%d/%d", Hits(track), LengthOf(track));
     return k;
@@ -160,13 +164,14 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
         if (step.active) {
             // One bar for each repeat. A step that plays only sometimes is less solid.
             const int count = std::max(1, std::min(4, int(step.ratchet)));
-            const int h = std::max(4, int(step.velocity) * (cell.h - 14) / 127);
+            const int h = std::max(4, int(Shown(step).velocity) * (cell.h - 14) / 127);
             for (int r = 0; r < count; ++r) {
                 const int left = r * (cell.w + 2) / count, right = (r + 1) * (cell.w + 2) / count - 2;
                 fb.RoundFill({cell.x + left, cell.y + cell.h - h, right - left, h}, count > 1 ? 1 : 3,
                              i == playing ? kText : accent, 70 + std::min(100, int(step.prob)) * 185 / 100);
             }
-            FormatShortNote(step.note, s.engine, text, sizeof text);
+            FormatShortNote(Shown(step).note, s.engine, text, sizeof text);
+            if (step.extra > 0) std::strncat(text, "+", sizeof text - std::strlen(text) - 1);
             fb.TextCentered(kFontSmall, middle, kCellBottom + 19, text, i == selected ? kText : kDim);
         }
         if (step.condB > 1) {
@@ -176,23 +181,49 @@ void DrawStepGrid(Framebuffer& fb, const UiState& s, int) {
         if (LockCount(step) > 0) fb.RoundFill({x + 4, kCellBottom + 22, kCellW - 8, 3}, 1, kText);
     }
 
-    // How long each note sounds: a line under the bars, up to the next note that is sure to come. A note that goes on
-    // past the last step comes back in on the left.
+    // How long each note sounds: a line under the bars, from where it plays, which is not always on its step. Without
+    // OVERLAP it goes up to the next note that is sure to come. A note that goes on past the last step comes back in on
+    // the left, and an early one of step 1 begins on the right.
+    const bool ringsOn = RingsOn(track, s.engine);
+    const auto ends = [&](int step, int note) {
+        const SeqStep& there = track.steps[step];
+        if (!there.active || there.prob < 100 || there.condB > 1) return false;
+        for (int n = 0; n < NoteCount(there); ++n)
+            if (NoteAt(there, n).note == note) return true;
+        return !ringsOn;
+    };
+    const auto startOf = [&](int step) {  // of its first note, from the step on, in 1/kOffsetUnits
+        const SeqStep& there = track.steps[step];
+        int earliest = there.offset;
+        for (int n = 1; n < NoteCount(there); ++n) earliest = std::min(earliest, int(NoteAt(there, n).offset));
+        return earliest * (100 - std::min(100, int(track.tight))) / 100;
+    };
+    constexpr int kUnits = kOffsetUnits / kGateUnits;
     for (int i = 0; i < length; ++i) {
-        if (!track.steps[i].active) continue;
-        int left = track.steps[i].ratchet > 1 ? kGateUnits : int(track.steps[i].gate);
-        for (int k = 0; k < length && left > 0; ++k, left -= kGateUnits) {
-            const int at = (i + k) % length, column = at - first;
-            const SeqStep& there = track.steps[at];
-            if (k > 0 && there.active && there.prob >= 100 && there.condB <= 1) break;
-            if (column < 0 || column >= kPageSteps) continue;
-            const int x = StepRect(column).x;
-            // To the next step, also over the space between two beats, if the note is still there.
-            const SeqStep& after = track.steps[(at + 1) % length];
-            const bool goesOn = left > kGateUnits && k + 1 < length && column + 1 < kPageSteps && at + 1 < length &&
-                                !(after.active && after.prob >= 100 && after.condB <= 1);
-            const int width = goesOn ? StepRect(column + 1).x - x : std::max(2, std::min(left, kGateUnits) * kCellW / kGateUnits);
-            fb.Fill({x, kCellBottom + 3, width, 3}, accent);
+        const SeqStep& step = track.steps[i];
+        if (!step.active) continue;
+        for (int n = 0; n < NoteCount(step); ++n) {
+            const StepNote& note = NoteAt(step, n);
+            const int from = int(note.offset) * (100 - std::min(100, int(track.tight))) / 100;
+            int to = from + (step.ratchet > 1 ? kGateUnits : int(note.gate)) * kUnits;
+            to = std::min(to, length * kOffsetUnits + from);
+            for (int k = 1; k <= length && k * kOffsetUnits - kMaxOffset < to; ++k) {
+                const int next = (i + k) % length;
+                if (ends(next, note.note)) to = std::min(to, std::max(from, k * kOffsetUnits + startOf(next)));
+            }
+            for (int at = from; at < to;) {
+                const int cell = at >= 0 ? at / kOffsetUnits : -1, stop = std::min(to, (cell + 1) * kOffsetUnits);
+                const int there = ((i + cell) % length + length) % length, column = there - first;
+                if (column >= 0 && column < kPageSteps) {
+                    const int x = StepRect(column).x, left = at - cell * kOffsetUnits, right = stop - cell * kOffsetUnits;
+                    // To the next step, also over the space between two beats, if the note is still there.
+                    const bool goesOn = to > stop && column + 1 < kPageSteps && there + 1 < length;
+                    const int begin = x + left * kCellW / kOffsetUnits;
+                    const int end = goesOn ? StepRect(column + 1).x : x + right * kCellW / kOffsetUnits;
+                    fb.Fill({begin, kCellBottom + 3, std::max(2, end - begin), 3}, accent);
+                }
+                at = stop;
+            }
         }
     }
 }

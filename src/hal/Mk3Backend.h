@@ -91,7 +91,9 @@ struct PanelState {
     uint8_t seqLength = 16;
     uint8_t seqSelectedStep = 0;
     uint8_t seqStepNote = 48;
-    bool padsChoose = false;  // a pad gives the selected step its note
+    uint8_t stepNotes[4] = {};  // that the selected step has
+    uint8_t stepNoteCount = 0;
+    bool padsChoose = false;  // the pads add and remove the notes of the selected step
     bool stepHeld = false;    // a step pad is held. The selected step stays
     uint32_t seqStep = 0;
     int seqShift = 0;  // from there to the step that the track plays, see StepTrick

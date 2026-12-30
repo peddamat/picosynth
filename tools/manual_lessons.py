@@ -202,9 +202,9 @@ LESSONS = [
         Step("""One note too many? Press **ARRANGER** to see the notes. Hold **ERASE**: the pads are the steps for as long as
              you hold it. Hit the pad of the note that has to go, here 15.""",
              tap("ViewSeq"), hold("Erase"), pad(15), expect(steps=[1, 4, 7, 11]), after=[let_go("Erase")]),
-        Step("""One note wrong? Press **EVENTS**: the pads now choose the note of *one* step. Turn the 4D encoder to that
-             step, and hit the pad of the right note. Press **EVENTS** to finish.""",
-             tap("Events"), expect(events=True), nav_to(11), pad(6), expect(steps=[1, 4, 7, 11]),
+        Step("""One note wrong? Press **EVENTS**: the pads are now the notes of *one* step. Turn the 4D encoder to that
+             step. Hit the bright pad, and its note is gone. Hit the pad of the right one. Press **EVENTS** to finish.""",
+             tap("Events"), expect(events=True), nav_to(11), pad(5), expect(steps=[1, 4, 7]), pad(6), expect(steps=[1, 4, 7, 11]),
              after=[tap("Events"), expect(events=False)]),
     ], "**Too high or too low?** The buttons **<** and **>** move the pads by an octave."),
 
@@ -381,7 +381,9 @@ AFTER = """
 | write a beat | **STEP**, knob 5 for the drum, then the pads |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details. **STEP** again: back to the notes |
 | write a few steps in between | Hit the drum or note, hold **STEP**, hit the pads, let go |
-| give a step another note | **EVENTS**, 4D encoder, pad |
+| give a step another note | **EVENTS**, 4D encoder, the bright pad, the new pad |
+| make a chord in one step | **EVENTS**, 4D encoder, hit the pads one after the other |
+| move a note off the grid | Hold its step pad and turn knob 8, `TIMING` |
 | record | **REC** while it plays |
 | undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
 | take back one recorded note | **SHIFT** + pad 3 |

@@ -269,6 +269,35 @@ void ChangeVelocity(SeqStep& step, int by) {
     for (int i = 0; i < NoteCount(step); ++i) NoteAt(step, i).velocity = uint8_t(int(NoteAt(step, i).velocity) + by);
 }
 
+void ChangeOffset(SeqStep& step, int by) {
+    for (int i = 0; i < NoteCount(step); ++i) {
+        const int offset = NoteAt(step, i).offset;
+        by = ClampInt(by, -kMaxOffset - offset, kMaxOffset - offset);
+    }
+    for (int i = 0; i < NoteCount(step); ++i) NoteAt(step, i).offset = int16_t(NoteAt(step, i).offset + by);
+}
+
+ShownNote Shown(const SeqStep& step, int picked) {
+    ShownNote shown;
+    if (IsPicked(step, picked)) {
+        static_cast<StepNote&>(shown) = NoteAt(step, picked);
+        return shown;
+    }
+    static_cast<StepNote&>(shown) = step;
+    for (int i = 1; step.active && i < NoteCount(step); ++i) {  // an empty step only remembers what it had
+        const StepNote& note = NoteAt(step, i);
+        ++shown.count;
+        shown.mixedVelocity |= note.velocity != step.velocity;
+        shown.mixedGate |= note.gate != step.gate;
+        shown.mixedOffset |= note.offset != step.offset;
+        shown.note = std::min(shown.note, note.note);
+        shown.velocity = std::max(shown.velocity, note.velocity);
+        shown.gate = std::max(shown.gate, note.gate);
+        shown.offset = std::max(shown.offset, note.offset);
+    }
+    return shown;
+}
+
 void ChangeGate(SeqStep& step, int positions) {
     for (int i = 0; i < NoteCount(step); ++i) {
         const int at = GatePosition(NoteAt(step, i).gate);
@@ -379,7 +408,7 @@ void FormatSeqParam(int slot, const PatternState& pattern, int track, int select
             std::snprintf(text, size, "S%d", s + 1);
             break;
         case 1:
-            std::snprintf(text, size, "%d", int(step.velocity));
+            std::snprintf(text, size, "%d", int(Shown(step).velocity));
             break;
         case 2:
             std::snprintf(text, size, "%d%%", int(step.prob));
@@ -388,13 +417,16 @@ void FormatSeqParam(int slot, const PatternState& pattern, int track, int select
             std::snprintf(text, size, "%d STP", len);
             break;
         case 4:
-            if (step.gate < kGateUnits)
-                std::snprintf(text, size, "%d%%", int(step.gate) * 100 / kGateUnits);
-            else if (step.gate % kGateUnits != 0)
-                std::snprintf(text, size, "%.2f", double(step.gate) / kGateUnits);  // no room for STP
+        {
+            const int gate = Shown(step).gate;
+            if (gate < kGateUnits)
+                std::snprintf(text, size, "%d%%", int(gate) * 100 / kGateUnits);
+            else if (gate % kGateUnits != 0)
+                std::snprintf(text, size, "%.2f", double(gate) / kGateUnits);  // no room for STP
             else
-                std::snprintf(text, size, "%d STP", int(step.gate) / kGateUnits);
+                std::snprintf(text, size, "%d STP", int(gate) / kGateUnits);
             break;
+        }
         case 5: {
             const float swing = std::max(0.0f, std::min(kSeqMaxSwing, pattern.swing));
             std::snprintf(text, size, "%d%%", int(swing * 100.0f + 0.5f));
@@ -469,13 +501,13 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
         case 0:
             return Clamp01(float(s) / float(std::max(1, SelectableSteps(trk) - 1)));
         case 1:
-            return Clamp01(float(step.velocity) / 127.0f);
+            return Clamp01(float(Shown(step).velocity) / 127.0f);
         case 2:
             return Clamp01(float(step.prob) / 100.0f);
         case 3:
             return Clamp01(float(len - 1) / float(kSeqSteps - 1));
         case 4:
-            return float(GatePosition(step.gate)) / float(kGatePositions - 1);
+            return float(GatePosition(Shown(step).gate)) / float(kGatePositions - 1);
         case 5:
             return Clamp01(pattern.swing / kSeqMaxSwing);
         case 6:

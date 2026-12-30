@@ -152,6 +152,18 @@ bool TransposeNotes(SeqStep& step, int semitones);        // all or none, so a c
 // Turning a knob changes all notes by the same amount, until one of them is at its limit.
 void ChangeVelocity(SeqStep& step, int by);
 void ChangeGate(SeqStep& step, int positions);  // of the NOTE LENGTH knob
+void ChangeOffset(SeqStep& step, int by);
+
+// What the knobs show of a step: the lowest note, and the largest value where its notes differ. picked: which note the
+// knobs are about, or -1 for all of them.
+struct ShownNote : StepNote {
+    int count = 1;  // of the notes this stands for
+    bool mixedVelocity = false, mixedGate = false, mixedOffset = false;
+};
+ShownNote Shown(const SeqStep& step, int picked = -1);
+inline bool IsPicked(const SeqStep& step, int picked) {
+    return step.active && step.extra > 0 && picked >= 0 && picked < NoteCount(step);
+}
 
 // What a step gets when it is added. played: the note that was played last, or -1. held: what the step has.
 inline uint8_t NoteForNewStep(EngineId engine, int played, uint8_t held) {
@@ -176,6 +188,11 @@ struct SeqTrackPattern {
     uint8_t tight = 0;    // percent, from as played to all notes on the grid
     bool overlap = true;  // a note rings on when a later step plays, on engines that play several notes
 };
+
+// Whether a note goes on when a later step plays. These two engines have a single voice.
+inline bool RingsOn(const SeqTrackPattern& pattern, EngineId engine) {
+    return pattern.overlap && engine != EngineId::DaisyVa && engine != EngineId::Plaits;
+}
 
 // The notes of held pads one after the other, at the rate of NOTE REPEAT. And how the notes of a chord are spread when
 // a pad plays them all.
