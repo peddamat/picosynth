@@ -1089,6 +1089,15 @@ The owner played the version of that day and marked two things on `SOUND`.
   unseen, and here it would have replaced the page by the sounds.
 - Only on `SOUND` with no page open. `SEQ` shows the tracks anyway, and **A** to **H** say themselves which track they are.
 
+## Locks hold for all `REPEATS` of a step (task 1 of the FEEL plan, 30 December 2026)
+
+A lock held only for the first hit of a step: the next one was sent without the locks, and a note without locks puts every
+knob back. With `LEVEL` locked to 0 and two repeats, the second hit played at full level.
+
+- **The hits of a step are one note.** A repeat is marked as such (`Trigger::again`) and leaves the locks alone. It does not
+  set them again either, so a knob that is turned between two hits counts for the next one.
+- The owner agreed that this changes songs: 229 steps in 14 of the 20 demo songs have both, and so may songs of his own.
+
 ## A choice closes its page (F2 of the feedback plan, L8 of the workflow plan, 29 December 2026)
 
 The owner took a sound, the page stayed, and he had to look for the way out. **A page that is there for one choice closes

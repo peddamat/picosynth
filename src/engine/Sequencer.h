@@ -301,6 +301,7 @@ public:
         bool noteOn;
         const StepLock* locks = nullptr;  // kStepLocks of them, only valid during the call
         bool hasNote = true;              // false: only the locks of a step without a note
+        bool again = false;               // another hit of a step with REPEATS, which keeps the locks of the step
     };
 
     Sequencer() { Reset(); }
@@ -388,7 +389,7 @@ public:
                     if (activeNote_[t] != 255) {
                         emit(Trigger{uint8_t(t), activeNote_[t], 0.0f, false});
                     }
-                    emit(Trigger{uint8_t(t), ratchetNote_[t], ratchetVel_[t], true});
+                    emit(Trigger{uint8_t(t), ratchetNote_[t], ratchetVel_[t], true, nullptr, true, true});
                     activeNote_[t] = ratchetNote_[t];
                     gateRemaining_[t] = ratchetGate_[t];
                     --ratchetLeft_[t];
