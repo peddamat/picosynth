@@ -3264,6 +3264,50 @@ static void TestStepLocks() {
             CHECK(locked ? echo > 0.01f : echo < 1e-4f, "%g", double(echo));
         }
     }
+    // REPEATS: the locks hold for every hit of the step. A knob of the engine, of the strip and of the mixer.
+    for (const int slot : {int(kShape), int(kCutoff), int(kLockLevel)}) {
+        const float value = slot == kLockLevel ? 0.3f : slot == kShape ? 0.9f : 0.2f;
+        for (const int hits : {2, 4}) {
+            const auto render = [&](bool lock, bool knob, int repeats) {
+                Core c = core();
+                PatternState pattern;
+                held(pattern, 1);
+                held(pattern, 2);
+                pattern.tracks[0].steps[1].ratchet = uint8_t(repeats);
+                if (lock) SetLock(pattern.tracks[0].steps[1], slot, value);
+                if (knob && slot == kLockLevel) c->Send({AudioEvent::Type::TrackLevel, 0, 0, value});
+                if (knob && slot != kLockLevel) Param(*c, 0, slot, value);
+                play(*c, pattern);
+                return RenderStereo(*c, 18000);
+            };
+            const auto away = [](const std::vector<float>& a, const std::vector<float>& b, size_t from, size_t to) {
+                double sum = 0.0;
+                for (size_t i = from * 2; i < to * 2; ++i) sum += std::fabs(double(a[i]) - double(b[i]));
+                return sum;
+            };
+            const auto locked = render(true, false, hits), once = render(true, false, 1);
+            const auto turned = render(false, true, hits), plain = render(false, false, hits);
+            for (int hit = 0; hit < hits; ++hit) {  // each sounds as if the knob stood there
+                const size_t from = 6000 + size_t(hit * 6000 / hits) + 400, to = from + 6000 / size_t(hits) / 2;
+                CHECK(away(locked, turned, from, to) < 0.1 * away(plain, turned, from, to), "slot %d, hit %d of %d: %g, %g",
+                      slot, hit + 1, hits, away(locked, turned, from, to), away(plain, turned, from, to));
+            }
+            CHECK(away(locked, once, 14500, 17800) < 0.01 * away(turned, once, 14500, 17800),
+                  "slot %d: the note after it is as after a single hit", slot);
+        }
+    }
+    {  // A knob turned between two hits counts for the second
+        Core c = core();
+        PatternState pattern;
+        held(pattern, 0);
+        pattern.tracks[0].steps[0].ratchet = 2;
+        SetLock(pattern.tracks[0].steps[0], kLockLevel, 0.0f);
+        play(*c, pattern);
+        CHECK(Peak(RenderStereo(*c, 2500)) < 1e-4f);
+        c->Send({AudioEvent::Type::TrackLevel, 0, 0, 0.75f});
+        const auto x = RenderStereo(*c, 3400);
+        CHECK(PeakIn(x, 0, 1000, 3300) > 0.05f);
+    }
     {  // Values for a new engine must survive a swap in the middle of a lock
         Core c = core();
         PatternState pattern;
