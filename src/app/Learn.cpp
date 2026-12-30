@@ -174,6 +174,9 @@ App::LearnHint App::HintNow(const LearnFacts& now) const {
     if (!lost && learn_.keys && hint.target.kind == LearnTarget::Kind::Press && hint.target.button >= Button::Action1 &&
         hint.target.button <= Button::Action4)
         hint = {{LearnTarget::Kind::Press, Button::Select, 0, 0, 0}, "Press SELECT, to put these keys away", hint.why, -1};
+    // A step that is about such a key says it itself, with what the view is for.
+    const char* const twin = TwinText(hint.target);
+    if (twin && !TwinText(step.target)) hint.why = twin;
     return hint;
 }
 

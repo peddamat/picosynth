@@ -14,7 +14,8 @@ struct Place {
 
 // As in tools/make_manual.py, which draws the same front for the manual.
 constexpr Place kPlaces[] = {
-    {Button::Engine, 96, 16, 76, 46},        {Button::Browser, 14, 124, 76, 46},    {Button::Sampling, 96, 124, 76, 46},
+    {Button::ViewSound, 14, 16, 76, 46},     {Button::Engine, 96, 16, 76, 46},      {Button::ViewSeq, 14, 70, 76, 46},
+    {Button::ViewMix, 96, 70, 76, 46},       {Button::Browser, 14, 124, 76, 46},    {Button::Sampling, 96, 124, 76, 46},
     {Button::PagePrev, 14, 178, 76, 46},     {Button::PageNext, 96, 178, 76, 46},   {Button::File, 14, 232, 76, 46},
     {Button::Settings, 96, 232, 76, 46},     {Button::Auto, 14, 286, 76, 46},       {Button::Macro, 96, 286, 76, 46},
     {Button::ViewSound, 188, 16, 104, 18},   {Button::ViewSeq, 308, 16, 104, 18},   {Button::ViewSampler, 428, 16, 104, 18},
@@ -30,8 +31,6 @@ constexpr Place kPlaces[] = {
     {Button::PadMode, 492, 420, 157, 28},    {Button::Keyboard, 659, 420, 157, 28}, {Button::Chords, 826, 420, 157, 28},
     {Button::StepMode, 993, 420, 157, 28},
 };
-// CHANNEL, ARRANGER and MIXER do what the keys SOUND, SEQ and MIX / FX do. The lessons name the keys, so only those are marked.
-constexpr Rect kTwins[] = {{14, 16, 76, 46}, {14, 70, 76, 46}, {96, 70, 76, 46}};
 constexpr Rect kNav{38, 428, 104, 104}, kStrip{14, 600, 338, 20};
 constexpr Rect kScreens[2] = {{180, 44, 480, 272}, {668, 44, 480, 272}};
 
@@ -65,7 +64,7 @@ int PlacesOf(Button button, Rect (&out)[16]) {
     if (button >= Button::Track1 && int(button) < int(Button::Track1) + 8) out[count++] = GroupRect(int(button) - int(Button::Track1));
     if (button >= Button::Action1 && button <= Button::Action4) out[count++] = ActionRect(int(button) - int(Button::Action1));
     for (const Place& p : kPlaces)
-        if (p.button == button) out[count++] = {p.x, p.y, p.w, p.h};
+        if (p.button == button && count < kMaxPlaces) out[count++] = {p.x, p.y, p.w, p.h};
     return count;
 }
 
@@ -95,7 +94,6 @@ void Draw(Framebuffer& fb, int x, int y, int width, Color ground, Color quiet, C
     fb.RoundFill({x, y, width, HeightOf(width)}, 3, ground);
     for (const Rect& r : kScreens) fb.Fill(at(r), screens);
     for (const Place& p : kPlaces) fb.Fill(at({p.x, p.y, p.w, p.h}), quiet);
-    for (const Rect& r : kTwins) fb.Fill(at(r), quiet);
     for (int i = 0; i < 8; ++i) fb.Fill(at(GroupRect(i)), quiet);
     for (int i = 0; i < 4; ++i) fb.Fill(at(ActionRect(i)), quiet);
     for (int i = 0; i < 16; ++i) fb.Fill(at(PadRect(i)), quiet);
