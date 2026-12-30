@@ -25,9 +25,9 @@ float Limit(float v) { return std::max(0.0f, std::min(1.0f, v)); }
 Title TitleOf(const UiState& s, int screen) {
     Title t;
     if (screen == 0) {
-        static const char* const targets[4] = {"tempo", "swing", "volume", "repeat rate"};
+        static const char* const targets[4] = {"tempo", "swing", "level", "repeat rate"};
         std::snprintf(t.text, sizeof t.text, "TEMPO & LEVEL");
-        std::snprintf(t.detail, sizeof t.detail, "4D encoder: %s", targets[s.transportFocus & 3]);
+        std::snprintf(t.detail, sizeof t.detail, "4D: %s", targets[s.transportFocus & 3]);
         return t;
     }
     std::snprintf(t.text, sizeof t.text, "NOTE REPEAT");
@@ -42,6 +42,8 @@ Knob KnobOf(const UiState& s, int slot) {
     Knob k = MakeKnob(TransportOverlayParamName(slot),
                       TransportOverlayEncoderValue(slot, pat, s.masterVolume, s.follow, s.stripMode), steps[slot]);
     FormatTransportOverlayParam(slot, pat, s.masterVolume, s.follow, s.stripMode, k.text, sizeof k.text);
+    static constexpr int kTurned[4] = {0, 1, 2, 4};  // by the 4D encoder, for each button that opens the page
+    k.marked = slot == kTurned[s.transportFocus & 3];
     return k;
 }
 

@@ -3548,6 +3548,17 @@ void App::Handle(const InputEvent& e) {
                     MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
                     NewStepsTakeNote(track, before);
                     PublishPattern();
+                    int added = 0, gone = 0, changed = 0;
+                    for (int i = 0; i < std::min(kSeqSteps, int(before.length)); ++i) {
+                        const SeqStep &now = pattern_.tracks[track].steps[i], &old = before.steps[i];
+                        added += now.active && !old.active;
+                        gone += !now.active && old.active;
+                        changed += now.active && old.active && !SoundsSame(now, old);
+                    }
+                    model_.noticeNew.store(uint8_t(added), relaxed);
+                    model_.noticeGone.store(uint8_t(gone), relaxed);
+                    model_.noticeSteps.store(uint8_t(changed), relaxed);
+                    ShowNotice(Notice::Varied, std::chrono::milliseconds(2500));
                 }
             } else if (e.index == uint8_t(Button::Select)) {
                 const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Song;
@@ -3772,6 +3783,9 @@ void App::ReadUi(UiState& s) {
     s.tracksShown = model_.tracksShown.load(relaxed);
     s.noticeScene = model_.noticeScene.load(relaxed);
     s.noticeMark = model_.noticeMark.load(relaxed);
+    s.noticeNew = model_.noticeNew.load(relaxed);
+    s.noticeGone = model_.noticeGone.load(relaxed);
+    s.noticeSteps = model_.noticeSteps.load(relaxed);
     s.canMark = useLog_.On();
     s.macros = uiMacros_.Read();
     if (s.lockActive) FillSnapshot(s);

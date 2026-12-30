@@ -61,11 +61,11 @@ def mix_keys(first):
 
 PAD_KEYS = [("PLAY", "Start or stop"), ("ENGINE", "The next engine on this track, at once"),
             ("MUTE", "Mute or unmute this track"),
-            ("LEAD", "With `BRAIN` on, each pad becomes a chord that all tracks follow from the next bar")]
+            ("LEAD", "With `CHORD LINK` on, each pad becomes a chord that all tracks follow from the next bar")]
 PAD_KNOBS = [(1, "ROOT", "The key of the song"), (2, "SCALE", "Its scale"), (3, "CHORD", "The kind of chord on `CHORDS`"),
              (4, "SENSITIVITY", "How hard one has to hit. With **FIXED VEL** on, it is the velocity of every hit"),
              (5, "OCTAVE", "The octave of the pads, the same as **<** and **>**"),
-             (6, "BRAIN", "Lets tracks follow the chords"), (7, "FOLLOW", "Whether this track follows. Drums never do"),
+             (6, "CHORD LINK", "Lets tracks follow the chords"), (7, "THIS TRACK", "Whether this track follows. Drums never do"),
              (8, "ENGINE", "Turn to go to the next engine")]
 PAD_MORE = [("4D encoder", "Turn: `SCALE`. Push: **FIXED VEL** on or off"),
             ("**PAD MODE**, **KEYBOARD**, **CHORDS**", "The one that is bright opens and closes the page; another changes the pads")]
@@ -187,7 +187,7 @@ PARTS = [
                open=(hold("Keyboard"),), close=(let_go("Keyboard"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
         Screen("Pad mode: chords", "Hold **CHORDS**, or press it when it is bright.", "One chord of the key on every pad.",
                open=(hold("Chords"),), close=(let_go("Chords"),), page="pad", keys=PAD_KEYS, knobs=PAD_KNOBS, more=PAD_MORE),
-        Screen("Lead the tracks", "Press **CHORDS** until its page is there, turn `BRAIN` to `ON`, then the key `LEAD`.",
+        Screen("Lead the tracks", "Press **CHORDS** until its page is there, turn `CHORD LINK` to `ON`, then the key `LEAD`.",
                """A pad chooses the chord for every track that follows. It changes at the next bar. `LEAD` again, or
                **CHORDS**, ends it.""",
                open=(tap("Chords"), turn(6, 0.05), tap("Action4")), close=(tap("Action4"), turn(6, -0.05), tap("Chords")), page="pad",
@@ -293,7 +293,7 @@ PARTS = [
                open=(*HOME, tap("Tempo")), close=(tap("Tempo"),), page="transport",
                keys=[("PLAY", "Start or stop"), ("ENGINE", "The next engine"), ("MUTE", "Mute this track"), ("", "")],
                knobs=[(1, "TEMPO", "Beats per minute"), (2, "SWING", "Delays every second step"),
-                      (3, "MASTER", "Loudness of the output"), (4, "FOLLOW", "The screens turn to the playing step"),
+                      (3, "MASTER", "Loudness of the output"), (4, "FOLLOW STEP", "The screens turn to the playing step"),
                       (5, "RATE", "Of note repeat"), (6, "GATE", "Length of a repeated note"),
                       (7, "VELOCITY", "Of a repeated note"), (8, "STRIP", "What the touch strip does")],
                more=[("4D encoder", "Turn: tempo, swing or volume. Push: tap the tempo"),

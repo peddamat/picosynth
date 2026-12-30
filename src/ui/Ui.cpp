@@ -79,6 +79,12 @@ theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
         std::snprintf(t.detail, sizeof t.detail, "after the end, LENGTH is %d", int(theme::PatternOf(s).tracks[s.track].length));
     } else if (s.notice == Notice::NoNote) {
         std::snprintf(t.detail, sizeof t.detail, "no note on this step");
+    } else if (s.notice == Notice::Varied) {
+        t.color = theme::kText;
+        if (s.noticeNew + s.noticeGone == 0)
+            std::snprintf(t.detail, sizeof t.detail, "VARIATION: loudness of %d", s.noticeSteps);
+        else
+            std::snprintf(t.detail, sizeof t.detail, "VARIATION: %d new, %d gone", s.noticeNew, s.noticeGone);
     } else if (s.notice == Notice::Octave) {
         t.color = theme::kText;
         std::snprintf(t.detail, sizeof t.detail, "Octave %d", s.octave);
@@ -127,7 +133,7 @@ void DrawKnob(Framebuffer& fb, const UiState& s, int slot) {
 template <KnobFn Of>
 uint64_t KnobKey(const UiState& s, int slot) {
     const theme::Knob k = Of(s, slot);
-    return Key().Add(k.name).Add(k.text).Add(k.value).Add(k.steps).Add(k.bipolar).Add(k.locked)
+    return Key().Add(k.name).Add(k.text).Add(k.value).Add(k.steps).Add(k.bipolar).Add(k.locked).Add(k.marked)
         .Add(s.track).Add(s.touchedEncoder == slot).Add(theme::Wanted(s, slot));
 }
 uint64_t KeysKey(const UiState& s, int screen) { return theme::KeysState(s, screen); }

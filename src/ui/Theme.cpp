@@ -57,7 +57,8 @@ int Chips(const UiState& s, Chip chips[kMaxChips]) {
         chips[n].ink = ink;
         ++n;
     };
-    if (s.bank.songChain && s.overlay != Overlay::Song && !AboutProjects(s)) add(kRaised, kPlay, "SONG", 0);
+    if (s.bank.songChain && s.overlay != Overlay::Song && !AboutProjects(s)) 
+        add(kRaised, kPlay, "SONG: SCENE %d", s.bank.activeScene + 1);
     if (s.padMode == PadMode::Step && s.overlay != Overlay::Pad) add(kRaised, kText, "STEP PADS", 0);
     const bool held = s.overlay == Overlay::Mute || s.overlay == Overlay::Solo;  // the pads are tracks
     if (s.padMode != PadMode::Step && s.overlay != Overlay::Pad && !held && !AboutProjects(s))
@@ -65,7 +66,7 @@ int Chips(const UiState& s, Chip chips[kMaxChips]) {
     if (s.lockActive) add(kText, kBlack, "LOCK", 0);
     // On the Automation page a held pad only chooses the step.
     if (LocksKnobs(s) && s.overlay != Overlay::Step && (s.eventsMode || s.overlay != Overlay::Automation))
-        add(kText, kBlack, "LOCK STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
+        add(kText, kBlack, "ONLY STEP %d", (s.selectedStep & (kSeqSteps - 1)) + 1);
     if (s.macros.assigning) {
         static const char* const texts[4] = {"TURN A KNOB: M%d", "ADDED TO M%d", "M%d IS FULL", "NOT THIS KNOB"};
         add(kNotice, kBlack, texts[int(s.macros.note) & 3], s.macros.selected + 1);
@@ -74,7 +75,7 @@ int Chips(const UiState& s, Chip chips[kMaxChips]) {
     }
     if (s.automation) {
         const bool records = s.pattern && s.pattern->playing;
-        add(records ? kRecord : Shade(kRecord, 30), records ? kBlack : kRecord, "AUTO", 0);
+        add(records ? kRecord : Shade(kRecord, 30), records ? kBlack : kRecord, "RECORDING KNOBS", 0);
     }
     if (s.rec) add(kRecord, kBlack, "REC", 0);
     return n;
@@ -167,6 +168,11 @@ void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob) {
     const bool wanted = Wanted(s, slot);
     if (wanted) fb.RoundFill({x - 8, 196, kInnerW + 16, 22}, 4, kNotice);
     fb.Text(kFontLabel, nameX, 211, knob.name, wanted ? kBlack : touched ? accent : kDim);
+    if (knob.marked) {  // a ring, as the 4D encoder has
+        const float at = float(column == 3 ? nameX - 10 : nameX + nameW + 9);
+        fb.Disc(at, 206.0f, 5.0f, accent);
+        fb.Disc(at, 206.0f, 2.5f, touched ? Shade(accent, 24) : kBlack);
+    }
     if (knob.locked) fb.Disc(float(column == 3 ? nameX - 8 : nameX + nameW + 6), 206.0f, 3.0f, kText);
     DrawValue(fb, column, 241, knob.text, kText, touched ? kText : kDim);
 
@@ -209,6 +215,8 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
         Chip chips[kMaxChips];
         for (int i = Chips(s, chips) - 1; i >= 0; --i) {
             const int w = TextWidth(kFontLabel, chips[i].text) + 11;
+            // The name of the page comes before the less important ones.
+            if (right - w - 8 < left + std::min(TextWidth(kFontTitle, title.text), 130)) break;
             right -= w;
             fb.RoundFill({right, kBase - 14, w, 16}, 3, chips[i].fill);
             fb.Text(kFontLabel, right + 6, kBase - 2, chips[i].text, chips[i].ink);

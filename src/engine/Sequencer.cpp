@@ -499,7 +499,7 @@ const char* StripModeName(StripMode mode) {
 
 const char* TransportOverlayParamName(int slot) {
     static constexpr const char* const kNames[kNumEncoders] = {
-        "TEMPO", "SWING", "MASTER", "FOLLOW", "RATE", "GATE", "VELOCITY", "STRIP",
+        "TEMPO", "SWING", "MASTER", "FOLLOW STEP", "RATE", "GATE", "VELOCITY", "STRIP",
     };
     return (slot >= 0 && slot < kNumEncoders) ? kNames[slot] : "";
 }
