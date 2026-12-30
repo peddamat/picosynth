@@ -36,6 +36,9 @@ enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // On SEQ, up and down on the 4D encoder go through the rows that are drawn there. Elsewhere they change the octave.
 inline bool UpAndDownAreTracks(View view, Overlay overlay) { return view == View::Seq && overlay == Overlay::None; }
 
+// In MIX / FX turning the 4D encoder goes along the tracks, as they lie there, and its sides through the effects.
+inline bool SidesAreEffects(View view, Overlay overlay) { return view == View::Mix && overlay == Overlay::None; }
+
 inline bool ArrowsTurnPages(View view, Overlay overlay, PadMode pads, int pages) {
     const bool shown = overlay == Overlay::Step || overlay == Overlay::Automation ||
                        (overlay == Overlay::None && view == View::Seq);
