@@ -94,7 +94,7 @@ Knob KnobOf(const UiState& s, int slot) {
         case kFrom:
             k = MakeKnob("FROM", float(r.source) / float(int(RecordSource::Count) - 1), int(RecordSource::Count));
             if (r.source == RecordSource::Track)
-                std::snprintf(k.text, sizeof k.text, "TRACK %d", s.track + 1);
+                std::snprintf(k.text, sizeof k.text, "TRACK %c", TrackLetter(s.track));
             else
                 std::snprintf(k.text, sizeof k.text, "%s", kSources[int(r.source) % int(RecordSource::Count)]);
             break;
@@ -120,7 +120,7 @@ Knob KnobOf(const UiState& s, int slot) {
             break;
         case kToTrack:
             k = MakeKnob("TO TRACK", float(r.track) / float(kNumTracks - 1), kNumTracks);
-            std::snprintf(k.text, sizeof k.text, "%d", r.track + 1);
+            std::snprintf(k.text, sizeof k.text, "%c", TrackLetter(r.track));
             break;
         case kSlices:
             k = MakeKnob("SLICES", float(r.slices - 1) / 15.0f, 16);

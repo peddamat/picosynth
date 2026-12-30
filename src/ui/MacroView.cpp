@@ -13,7 +13,7 @@ const Macro& Selected(const UiState& s) { return s.macros.macros[s.macros.select
 int Percent(float v) { return int(v * 100.0f + (v < 0.0f ? -0.5f : 0.5f)); }
 
 void TrackBlock(Framebuffer& fb, int x, int baseline, int track) {
-    const char number[2] = {char('1' + track), 0};
+    const char number[2] = {TrackLetter(track), 0};
     fb.RoundFill({x, baseline - 12, 14, 14}, 3, kTrackColors[track]);
     fb.TextCentered(kFontLabel, x + 7, baseline, number, kBlack);
 }

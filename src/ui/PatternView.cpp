@@ -62,7 +62,7 @@ void DrawPatterns(Framebuffer& fb, const UiState& s, int) {
     for (int t = 0; t < kNumTracks; ++t) {
         const int y = kFirst + t * kRowStep;
         const Color color = kTrackColors[t];
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         if (t == s.track) fb.RoundFill({2, y - 1, 14, 14}, 3, color);
         fb.TextCentered(kFontLabel, 9, y + 11, number, t == s.track ? kBlack : color);
         for (int slot = 0; slot < kPatternSlots; ++slot) {
@@ -131,10 +131,7 @@ void DrawLocks(Framebuffer& fb, const UiState& s, int) {
     constexpr int kBase = kLocks.y + 14;
     fb.Fill(kLocks, kBlack);
     if (LockCount(step) == 0) {
-        if (s.eventsMode)
-            fb.Text(kFontBody, kLocks.x, kBase, "Turn a knob to lock it to the selected step.", kText);
-        else
-            Hint(fb, kLocks.x, kBase, "EVENTS", "lock knobs to the selected step");
+        Hint(fb, kLocks.x, kBase, "STEP + PAD", "hold both and turn a knob to lock it to the step");
         return;
     }
     char text[24];

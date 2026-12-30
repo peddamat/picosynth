@@ -22,6 +22,7 @@
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
+#include "ui/StripView.h"
 #include "ui/SamplerView.h"
 #include "ui/SamplingView.h"
 #include "ui/SeqView.h"
@@ -72,7 +73,28 @@ using KnobFn = theme::Knob (*)(const UiState&, int slot);
 theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
     if (screen != 0 || !theme::ShowsNotice(s)) return t;
     t.color = s.notice == Notice::Saved || s.notice == Notice::Marked ? theme::kPlay : theme::kNotice;
-    if (s.notice == Notice::Saving) {
+    if (s.asked == Action::AskClear) {
+        std::snprintf(t.detail, sizeof t.detail, "Empty all four patterns of?");
+    } else if (s.notice == Notice::AfterEnd) {
+        std::snprintf(t.detail, sizeof t.detail, "after the end, LENGTH is %d", int(theme::PatternOf(s).tracks[s.track].length));
+    } else if (s.notice == Notice::NoNote) {
+        std::snprintf(t.detail, sizeof t.detail, "no note on this step");
+    } else if (s.notice == Notice::Octave) {
+        t.color = theme::kText;
+        std::snprintf(t.detail, sizeof t.detail, "Octave %d", s.octave);
+    } else if (s.notice == Notice::Steps) {
+        const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+        const int first = seq::FirstStep(s, track);
+        t.color = theme::kText;
+        std::snprintf(t.detail, sizeof t.detail, "Steps %d-%d", first + 1, std::min(first + kPageSteps, SelectableSteps(track)));
+    } else if (s.notice == Notice::SongOff) {
+        std::snprintf(t.detail, sizeof t.detail, "all is empty, and SONG is off");
+    } else if (s.notice == Notice::SongNext) {
+        std::snprintf(t.detail, sizeof t.detail, "SONG: scene %d next", s.noticeScene + 1);
+    } else if (s.notice == Notice::SongNow) {
+        t.color = theme::kPlay;
+        std::snprintf(t.detail, sizeof t.detail, "SONG: scene %d", s.noticeScene + 1);
+    } else if (s.notice == Notice::Saving) {
         std::snprintf(t.detail, sizeof t.detail, "Saving");
     } else if (s.notice == Notice::Marked) {
         std::snprintf(t.detail, sizeof t.detail, "This is mark %d", s.noticeMark);
@@ -176,6 +198,7 @@ uint64_t RingKey(const UiState& s, int) {
     const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
     Key k;
     k.Add(s.track).Add(s.muted).Add(track.length).Add(theme::StepOf(s, s.track));
+    k.Add(s.engine).Add(seq::NewDrum(s));  // the note in the middle
     for (const SeqStep& step : track.steps) k.Add(step.active);
     return k;
 }
@@ -268,7 +291,8 @@ uint64_t PulsesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.noteRepeat).Add(s.repeatRate).Add(s.repeatGate).Add(s.repeatVel);
 }
 uint64_t StripModesKey(const UiState& s, int) { return Key().Add(s.track).Add(s.stripMode); }
-uint64_t StripKey(const UiState& s, int) { return Key().Add(s.track).Add(s.stripMode).Add(s.stripPos); }
+uint64_t StripKey(const UiState& s, int) { return Key().Add(s.track).Add(s.stripMode).Add(s.stripEffect).Add(s.stripPos); }
+uint64_t StripEffectKey(const UiState& s, int) { return Key().Add(s.track).Add(s.stripEffect); }
 
 uint64_t PatternsKey(const UiState& s, int) {
     const PatternBankSummary& b = s.bank;
@@ -596,6 +620,12 @@ const Page& PageFor(const UiState& state, int screen) {
                                                             {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
                                                             {transport::kStrip, transport::DrawStrip, StripKey, 0}}),
     };
+    static const Page stripPages[2] = {
+        MakePage<strip::TitleOf, strip::KnobOf>(0, {{strip::kWhat, strip::DrawWhat, StripEffectKey, 0},
+                                                    {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
+                                                    {transport::kStrip, transport::DrawStrip, StripKey, 0}}),
+        MakePage<strip::TitleOf, strip::KnobOf>(1, {{strip::kList, strip::DrawList, StripEffectKey, 0}}),
+    };
     static const Page arpPages[2] = {
         MakePage<arp::TitleOf, arp::KnobOf>(0, {{arp::kOrders, arp::DrawOrders, ArpOrdersKey, 0},
                                                 {arp::kShape, arp::DrawShape, ArpShapeKey, 0}}),
@@ -771,6 +801,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Sampling: return samplingPages[screen];
         case Overlay::Engines: return enginePages[screen];
         case Overlay::Learn: return learnPages[screen];
+        case Overlay::StripEffects: return stripPages[screen];
     }
     if (state.view == View::Sound) return state.tracksShown && screen == 1 ? tracksPage : soundPages[screen];
     if (state.view == View::Seq) return screen == 1 && seq::ChoosesDrum(state) ? drumsPage : seqPages[screen];
@@ -806,6 +837,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Sampling: return sampling::KnobOf;
         case Overlay::Engines: return engines::KnobOf;
         case Overlay::Learn: return NoKnob;
+        case Overlay::StripEffects: return strip::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

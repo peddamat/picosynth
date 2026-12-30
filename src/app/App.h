@@ -142,6 +142,7 @@ private:
         std::atomic<float> repeatVel{0.88f};
         std::atomic<ArpSettings> arp{ArpSettings{}};
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
+        std::atomic<uint8_t> stripEffect{0};  // of kStripEffects
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
         std::atomic<uint8_t> transportFocus{0};  // TEMPO, SWING, VOLUME or kRepeatFocus: who opened the page
@@ -178,6 +179,7 @@ private:
         std::atomic<bool> setsBuffer{false};
         std::atomic<bool> perform{false}, performHeld{false};
         std::atomic<uint16_t> padsHeld{0};
+        std::atomic<int8_t> padNewest{-1};  // of those that play a note, the one that was hit last
         std::atomic<uint32_t> taps{0};
         std::atomic<uint32_t> throwHeld{0};
         std::atomic<uint8_t> throwPage{0};
@@ -335,6 +337,7 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    bool AfterEnd(int track, int step);  // then the title says so
     // The note that new steps of a track get: the last one played there. -1: none yet, so steps get what they held.
     static constexpr uint16_t kNoNewNote = 0xFFFF, kOnDrums = 0x80;
     int NewNote(int track) const;
@@ -344,9 +347,10 @@ private:
     void EndDrum();
     struct {
         bool on = false;
-        uint8_t track = 0, note = 0;
+        uint8_t track = 0, count = 0, notes[kStepNotes] = {};
         std::chrono::steady_clock::time_point off{};
-    } drum_;  // that DRUM lets one hear
+    } drum_;  // that DRUM lets one hear, or the 4D encoder
+    void TurnToStep(int track, int direction);
     void NewStepsTakeNote(int track, const SeqTrackPattern& before);
     SeqStep& SelectedStep(int track);
     void StepPadDown(int pad);
@@ -472,7 +476,10 @@ private:
     void UndoSound();
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
-    void CycleEngine();
+    void CycleEngine(int direction = 1);
+    int TurnInList(int slot, float change);
+    int listKnob_ = -1;  // the knob that listTurn_ belongs to
+    float listTurn_ = 0.0f;
     void SetEngine(int track, EngineId engine);
     std::string ExportName() const;
     void ExportMidi();
@@ -560,6 +567,12 @@ private:
     bool Confirmed(Action action);
     void ShowNotice(Notice notice, std::chrono::milliseconds time);
     void ServiceNotice();
+    bool HandleClearKey(const InputEvent& event);
+    void ServiceClearKey();
+    void AskClear();
+    void ClearPatterns(uint8_t tracks);
+    bool ClearIsLast(int track, bool redo) const;
+    bool UndoClear(int track, bool redo);
     void StepTrack(int direction);
     void TurnToSounds(int direction);
     void SaveFromAnywhere();
@@ -577,7 +590,9 @@ private:
     void HandlePerform(bool down);
     bool PerformActive() const { return performHeld_ || performLatched_; }
     void SetThrowAmount(float amount);
-    void StartThrow(int pad);
+    void StartThrow(int pad, int id);
+    void TapPerform();
+    void SelectStripEffect(int by);
     void EndThrow(int pad);
     void ServicePerform();
     void HandleTapTempo();
@@ -823,6 +838,17 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
+    // The last CLEAR of all patterns, of one track or of all. One step of UNDO, although a history knows one pattern.
+    struct Cleared {
+        SeqTrackPattern patterns[kNumTracks][kPatternSlots];
+        uint32_t position[kNumTracks] = {};  // of the history of the track after it
+        uint8_t slot[kNumTracks] = {}, tracks = 0;
+        bool added[kNumTracks] = {}, song = false, undone = false;
+        uint32_t revision = 0;  // of the pattern when it was undone: REDO only as long as nothing else has changed
+    };
+    std::unique_ptr<Cleared> cleared_;
+    int clearKey_ = -1;  // CLEAR is down: what it does depends on how long
+    std::chrono::steady_clock::time_point clearSince_{};
     PatternHistory notes_[kNumTracks];  // the notes of the last recording one by one, until anything else changes
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
     History<SoundStep> soundHistory_[kNumTracks];
@@ -891,6 +917,10 @@ private:
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
+    uint32_t padHeldSince_[16] = {};  // counts the hits
+    uint32_t padHits_ = 0;
+    void FindNewestPad();
+    uint16_t PadThatSounds(uint16_t held) const;
     uint8_t padHeldTrack_[16] = {};
     // The notes that REC wrote when a pad was hit. They get their length when the pad is let go.
     struct RecordedNote {
@@ -922,6 +952,7 @@ private:
     StepPad stepPads_[16];
     int stepOwner_ = -1;
     bool stepPageOpened_ = false;  // by the held pad, so it goes back to stepBefore_
+    int stepView_ = -1;  // the view that the held pad brought back while STEP is held
     Overlay stepBefore_ = Overlay::None;
     SeqStep stepClipboard_;
     bool shiftHeld_ = false;
@@ -941,10 +972,11 @@ private:
         std::chrono::steady_clock::time_point since{};
     };
     KnobTap tap_;
-    uint16_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
-    uint8_t throwId_[16]{};     // which one: the page may have changed since
-    uint8_t throwTracks_[16]{};
-    uint32_t throwRecorded_[16]{};  // the first step that is not recorded yet
+    static constexpr int kStripThrow = 16;  // the touch strip holds an effect like one more pad
+    uint32_t throwPads_ = 0;    // pads whose release ends an effect instead of a note
+    uint8_t throwId_[kStripThrow + 1]{};     // which one: the page may have changed since
+    uint8_t throwTracks_[kStripThrow + 1]{};
+    uint32_t throwRecorded_[kStripThrow + 1]{};  // the first step that is not recorded yet
     void RecordThrow(int pad, uint32_t step);
     void ServiceThrowLane();
     void EraseThrow(int pad);

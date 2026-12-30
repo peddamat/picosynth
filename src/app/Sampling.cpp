@@ -47,6 +47,7 @@ void App::CloseSampling() {
     if (track < 0) return;
     takeKept_ = -1;
     SelectTrack(track);
+    SetEventsMode(false);
     model_.view.store(int(View::Sampler), relaxed);
     if (sampling_.slices > 1) {
         model_.padMode.store(uint8_t(PadMode::Pad), relaxed);
@@ -197,7 +198,7 @@ void App::ServiceSampling() {
             std::snprintf(r.message, sizeof r.message, "%s", LoadErrorText(saved.error));
             continue;
         }
-        std::snprintf(r.message, sizeof r.message, "SAVED, TRACK %d", r.track + 1);
+        std::snprintf(r.message, sizeof r.message, "SAVED, TRACK %c", TrackLetter(r.track));
         r.take = Take::None;
         r.frames = 0;
         r.columns = 0;

@@ -1137,6 +1137,69 @@ The owner's idea: use the other screen to choose the drum, so that the pads can 
   comes back when the pads are drums again.
 - It is the same choice as hitting the drum (`newNote`), so both ways agree and the title says it.
 
+## The song says what it does, and CLEAR can empty everything (30 December 2026)
+
+The owner heard patterns change that he had not touched, four times. Each time the song was on. `docs/MK3_FEEDBACK_PLAN.md`
+has the marks.
+
+- **The title says it one bar before, and at the change.** A light alone was there already, and was not enough.
+- **`ALL TRACKS` switches the song off.** Otherwise it goes round through empty patterns, and the first new beat disappears
+  after four bars.
+- **`CLEAR` acts when it is let go.** Holding it opens the question, and a pattern should not be gone before that. On an
+  empty pattern a tap asks at once.
+- **Steps after `LENGTH` cannot be reached.** They were never heard, but one could write into them without noticing.
+
+## The 4D encoder on `SEQ` (G3 of the feedback plan, 30 December 2026)
+
+- **Up and down choose the track**, because the rows of the right screen are the tracks. Everywhere else they are still
+  the octave. Here it stays on `<` and `>`, with `SHIFT` when these turn the pages of a longer pattern.
+- **Held, it opens the sounds** instead of the row of engines. The owner asked for the browser there, because the engines
+  alone say little about how a track will sound.
+- **One hears the step one turns to**, while the song is stopped, with the values that are locked on it. While it plays,
+  that would only disturb.
+- **The ring shows the note that new steps get.** On drums it still counts the steps that play:
+  which drum it is stands at the pads.
+
+## Things one did not see (G4 of the feedback plan, 30 December 2026)
+
+- **`LOAD KNOBS` is called `KNOBS`, with `FROM THE SOUND` or `KEEP MINE`.** `YES` and `NO` did not say what happens to the
+  knobs of the track.
+- **`NOTE LENGTH` on an empty step says `no note on this step`.** It changed something nobody can hear, and seemed broken.
+
+## `EVENTS` ends with its view (H1 of the feedback plan, 30 December 2026)
+
+- **A button of a view ends `EVENTS`.** It used to stay on, so that one could lock a filter in `SOUND`. The owner changed
+  knobs there later and did not know that they were for one step only. This replaces what "`EVENTS` has two parts" says.
+- **To lock a knob of another view, hold the pad of the step and turn it there.** If the pads are not steps, hold
+  **STEP** first. The held step brings that view back, so its knobs are the ones that are locked.
+- **Two things that change the view by themselves end it too**: `MACRO`, when it assigns from `SEQ`, and a recording that is
+  kept. Its page is not seen there either.
+
+## Knobs of lists wait for a movement (H2 of the feedback plan, 30 December 2026)
+
+- **A knob that goes through a short list adds up what it is turned**, and goes one entry at a time. The MK3 reports even
+  the smallest movement, and `RATE`, `STRIP`, `ROOT`, `SCALE`, `CHORD`, `OCTAVE`, `ENGINE` and the two knobs of `SEQ` with
+  `SHIFT` moved with every report. Turning back answers from the start. Switches with two values still act at once.
+- **In `MIX / FX` the 4D encoder goes along the tracks**, which lie there side by side. Its left and right are the effect
+  pages. That was the other way round, and the owner turned it to reach a track. The keys above the screen choose the
+  effect too, so the pages do not need the better place.
+
+## Only the pad that sounds is lit (H4 of the feedback plan, 30 December 2026)
+
+- **An engine with one voice lights the pad of its last note.** With several pads down all of them were lit, although one
+  was heard. When that pad is let go, the note still held comes back, and so does its light.
+- **With `NOTE REPEAT` all held pads stay lit**, because it plays them in turns.
+- **Whether an engine has one voice comes from the engine itself**, through the audio snapshot: `POLY` can be either.
+
+## A tap on `PERFORM` opens the effects of the touch strip (H5 of the feedback plan, 30 December 2026)
+
+- **`PITCH` and `MOD` stay as they are.** The owner wanted to choose an effect for the strip, and `PERFORM` was the free place:
+  a tap only switched the strip to the filters of all tracks, which is the first entry of the list now.
+- **The strip holds an effect like one more pad.** So `REC` records it in the same lane, and a pad and the strip can hold
+  the same effect at once.
+- **What is chosen can be tried at once, with the page open.** The place of the finger is the amount.
+- **Held, `PERFORM` is as before**: the pads are effects, and the strip is their amount.
+
 ## Four notes in a step, and `OVERLAP` (task 2 of the FEEL plan, 30 December 2026)
 
 A step held one note, so a chord was recorded as its last note, and a long note ended with the next step.
@@ -1148,6 +1211,7 @@ A step held one note, so a chord was recorded as its last note, and a long note 
   all of them stop when one is at its limit. So turning back brings the chord back as it was.
 - **The tricks roll the dice once for a chord**, which keeps its shape. If one of its notes would leave the range, `OCTAVE`
   moves none.
+- **Turning to a step lets one hear all its notes**, until the longest one ends.
 - **`OVERLAP` belongs to the pattern.** With it a new note ends only the same note. Without it, it ends all, as before. Empty
   patterns have it, patterns with notes from an older file do not, so no song changes. It has no button yet.
 - **An engine with one voice always ends the note before, and plays the last note of a chord**, as it does for held pads.
