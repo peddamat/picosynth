@@ -33,7 +33,7 @@ constexpr float kKnobTapTurn = 0.01f;  // a finger that taps a knob moves it a l
 constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
 constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
-constexpr auto kArrowsNotice = std::chrono::milliseconds(1500);  // what < and > have done
+constexpr auto kArrowsNotice = std::chrono::milliseconds(1500);  // what < and > have done, or a knob has not
 constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kTracksShown = std::chrono::milliseconds(2000);  // all tracks on the right screen of SOUND
@@ -2531,7 +2531,10 @@ void App::TurnStepKnob(int slot, float change) {
             if (!st.active) SetNewNote(track, next);  // chosen for the step that a push now adds
             break;
         case 1: st.velocity = uint8_t(std::max(1, next)); break;
-        case 2: st.gate = uint16_t(GateAt(next)); break;
+        case 2:
+            st.gate = uint16_t(GateAt(next));
+            if (!st.active) ShowNotice(Notice::NoNote, kArrowsNotice);
+            break;
         case 3: st.prob = uint8_t(next); break;
         case 4: SetCondition(st, next); break;
         case 5: st.ratchet = uint8_t(next + 1); break;
@@ -3190,6 +3193,7 @@ void App::Handle(const InputEvent& e) {
                         const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
                                                     kGatePositions - 1, e.value);
                         trk.steps[sel].gate = uint16_t(GateAt(int(v * float(kGatePositions - 1) + 0.5f)));
+                        if (!trk.steps[sel].active) ShowNotice(Notice::NoNote, kArrowsNotice);
                     } else if (g == 1) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;

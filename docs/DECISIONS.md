@@ -1160,3 +1160,9 @@ has the marks.
   that would only disturb.
 - **The ring shows the note that new steps get.** On drums it still counts the steps that play:
   which drum it is stands at the pads.
+
+## Things one did not see (G4 of the feedback plan, 30 December 2026)
+
+- **`LOAD KNOBS` is called `KNOBS`, with `FROM THE SOUND` or `KEEP MINE`.** `YES` and `NO` did not say what happens to the
+  knobs of the track.
+- **`NOTE LENGTH` on an empty step says `no note on this step`.** It changed something nobody can hear, and seemed broken.

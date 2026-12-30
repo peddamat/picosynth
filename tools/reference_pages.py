@@ -175,7 +175,8 @@ PARTS = [
                shift_keys=[("FAVOURITE", "Key 1: mark or unmark"), ("DELETE", "Key 2: remove one of your own sounds")],
                knobs=[(1, "KIND", "The tab"), (2, "SOUND", "Go through the list"), (3, "ENGINE", "Show one engine only"),
                       (4, "HEAR IT", "`AUTO` plays what you choose"),
-                      (5, "LOAD KNOBS", "Whether a sound brings its own knob settings. On the files tab: load as mono")],
+                      (5, "KNOBS", "`FROM THE SOUND`, or `KEEP MINE`: the knobs of the track stay as they are. On the files tab: load as "
+                       "mono")],
                more=[("4D encoder", "Turn: go through the list. Push: take the sound, and close"),
                      ("**SHIFT** + **BROWSER**", "Hear the file again"), ("Pads", "Play the sound")]),
         Screen("Pad mode: drums or notes", "Hold **PAD MODE**, or press it when it is bright. Otherwise a press only changes the pads.",

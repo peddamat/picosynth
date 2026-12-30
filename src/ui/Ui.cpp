@@ -76,6 +76,8 @@ theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
         std::snprintf(t.detail, sizeof t.detail, "Empty all four patterns of?");
     } else if (s.notice == Notice::AfterEnd) {
         std::snprintf(t.detail, sizeof t.detail, "after the end, LENGTH is %d", int(theme::PatternOf(s).tracks[s.track].length));
+    } else if (s.notice == Notice::NoNote) {
+        std::snprintf(t.detail, sizeof t.detail, "no note on this step");
     } else if (s.notice == Notice::Octave) {
         t.color = theme::kText;
         std::snprintf(t.detail, sizeof t.detail, "Octave %d", s.octave);
