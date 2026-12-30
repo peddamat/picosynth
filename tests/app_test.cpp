@@ -428,6 +428,11 @@ static void TestProjects() {
             const float banks = float(BrowserState::Banks) / float(BrowserState::kTabs - 1);
             waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - banks) < 0.01f; });
             const float voice8 = 7.0f / float(kDx7BankVoices - 1);
+            // All voices of this bank have one name. The first that is heard must not pass for the others.
+            waitFor("the first voice", [&] { return mk3.knob[1] == 0.0f; });
+            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            waitFor("the second voice", [&] { return mk3.knob[1] > 0.0f; });
+            waitFor("it is on the track", engineIs(EngineId::MsfaDx7));
             // One step, then wait until the screen shows it. A second turn sent before that is still on its way
             // when the knob reads voice 8, and goes on to voice 9. ThreadSanitizer on a busy computer once took 2 s.
             waitFor("voice 8", [&] {
