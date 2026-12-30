@@ -2063,6 +2063,10 @@ struct AppProbe {
             app->ServiceMissing();
         }
         if (s.overlay == Overlay::Engines) app->OpenEngines(false);
+        if (s.overlay == Overlay::StripEffects) {  // at both ends of the list, and in the middle
+            m.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+            m.stripEffect.store(uint8_t(std::min(kNumStripEffects - 1, s.variant * 5)), relaxed);
+        }
         if (s.overlay == Overlay::Learn) {
             app->OpenLearn();
             app->SelectLesson(s.variant * 5);  // at the ends of the list, and in the middle
@@ -2196,7 +2200,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
+            m.noteRepeat, m.stripMode, m.stripEffect, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, int(m.throwHeld), m.throwPage, int(a.pattern_.lane.Any()), m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
