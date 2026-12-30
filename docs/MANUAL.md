@@ -240,11 +240,11 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Mix, step 1](manual/08-01.png)
 
-2. `SEND A` is how much of the track goes into `CLOUDS`, a wide space around it. Turn it up for **C**. `SEND B` feeds the `DELAY`, an echo in time with the song. The 4D encoder goes through the effect pages of the right screen: stop at `DELAY`.
+2. `SEND A` is how much of the track goes into `CLOUDS`, a wide space around it. Turn it up for **C**. `SEND B` feeds the `DELAY`, an echo in time with the song. The keys above the right screen choose the effect: press `DELAY`.
 
    ![Mix, step 2](manual/08-02.png)
 
-3. Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays. That is the breathing of dance music, and it makes room for the kick.
+3. Press the key `PUMP` and turn `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays. That is the breathing of dance music, and it makes room for the kick.
 
    ![Mix, step 3](manual/08-03.png)
 

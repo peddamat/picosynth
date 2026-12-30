@@ -1175,3 +1175,12 @@ has the marks.
   **STEP** first. The held step brings that view back, so its knobs are the ones that are locked.
 - **Two things that change the view by themselves end it too**: `MACRO`, when it assigns from `SEQ`, and a recording that is
   kept. Its page is not seen there either.
+
+## Knobs of lists wait for a movement (H2 of the feedback plan, 30 December 2026)
+
+- **A knob that goes through a short list adds up what it is turned**, and goes one entry at a time. The MK3 reports even
+  the smallest movement, and `RATE`, `STRIP`, `ROOT`, `SCALE`, `CHORD`, `OCTAVE`, `ENGINE` and the two knobs of `SEQ` with
+  `SHIFT` moved with every report. Turning back answers from the start. Switches with two values still act at once.
+- **In `MIX / FX` the 4D encoder goes along the tracks**, which lie there side by side. Its left and right are the effect
+  pages. That was the other way round, and the owner turned it to reach a track. The keys above the screen choose the
+  effect too, so the pages do not need the better place.
