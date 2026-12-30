@@ -104,6 +104,8 @@ void SampleLoader::Stop() {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
         if (request.kind == Kind::StoreRecovery) delete request.recovery;  // App makes a newer one
         if (request.kind == Kind::SaveSettings) SaveSettings(*std::unique_ptr<std::string>(request.text));
+        if (request.kind == Kind::Log) WriteLog(*std::unique_ptr<std::string>(request.text));
+        if (request.kind == Kind::Mark) WriteMark(std::atoi(request.name), *std::unique_ptr<std::string>(request.text));
         if (request.kind == Kind::SaveTake) SaveTake(request);  // and this one
         if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
@@ -174,6 +176,7 @@ bool SampleLoader::RequestPreview(const char* name, bool downmix) {
 void SampleLoader::Loop() {
     if (setup_) setup_();
     if (!demoFolder_.empty() && !noCard_) demos_ = std::make_unique<DemoCopy>(demoFolder_, bundleFolder_, flush_);
+    FindMarks();
     Request request{};
     while (running_) {
         if (!requests_.Pop(request)) {
@@ -215,6 +218,8 @@ void SampleLoader::Loop() {
             }
             case Kind::SaveSettings: SaveSettings(*std::unique_ptr<std::string>(request.text)); break;
             case Kind::SaveTake: SaveTake(request); break;
+            case Kind::Log: WriteLog(*std::unique_ptr<std::string>(request.text)); break;
+            case Kind::Mark: WriteMark(std::atoi(request.name), *std::unique_ptr<std::string>(request.text)); break;
         }
     }
 }
@@ -495,6 +500,60 @@ bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name
 }
 
 bool SampleLoader::SaveSettings(const std::string& text) { return !settingsFile_.empty() && WriteFile(settingsFile_, text); }
+
+namespace {
+constexpr std::uintmax_t kLogSize = 256 * 1024;  // then it starts again, and the one before is kept as .old
+constexpr int kMarksKept = 50;
+}  // namespace
+
+bool SampleLoader::RequestLog(std::string lines) {
+    logBusy_ = true;
+    if (RequestText(Kind::Log, "", std::move(lines))) return true;
+    logBusy_ = false;
+    return false;
+}
+
+void SampleLoader::WriteLog(const std::string& lines) {
+    if (!logFile_.empty()) {
+        const fs::path path = fs::u8path(logFile_);
+        std::error_code error;
+        if (fs::file_size(path, error) > kLogSize && !error) fs::rename(path, fs::u8path(logFile_ + ".old"), error);
+        std::ofstream(path, std::ios::binary | std::ios::app).write(lines.data(), std::streamsize(lines.size()));
+    }
+    logBusy_ = false;
+}
+
+std::string SampleLoader::MarkPath(const std::string& folder, int number) const {
+    char name[32];
+    std::snprintf(name, sizeof name, "mark_%03d.mark", number);
+    return (fs::u8path(folder) / name).u8string();
+}
+
+void SampleLoader::FindMarks() {
+    int last = 0;
+    const std::string beside = fs::u8path(logFile_).parent_path().u8string();
+    for (const std::string& folder : {noCard_ ? std::string() : markFolder_, beside}) {
+        std::error_code error;
+        if (folder.empty()) continue;
+        for (fs::directory_iterator it(fs::u8path(folder), error), end; !error && it != end; it.increment(error)) {
+            int number = 0;
+            if (std::sscanf(it->path().filename().u8string().c_str(), "mark_%d.mark", &number) == 1) last = std::max(last, number);
+        }
+    }
+    lastMark_ = last;
+}
+
+void SampleLoader::WriteMark(int number, const std::string& text) {
+    std::error_code error;
+    if (!noCard_ && !markFolder_.empty()) {
+        fs::create_directories(fs::u8path(markFolder_), error);
+        if (WriteFile(MarkPath(markFolder_, number), text)) {
+            fs::remove(fs::u8path(MarkPath(markFolder_, number - kMarksKept)), error);
+            return;
+        }
+    }
+    WriteFile(MarkPath(fs::u8path(logFile_).parent_path().u8string(), number), text);
+}
 
 bool SampleLoader::WriteFile(const std::string& utf8, const std::string& text) {
     const fs::path path = fs::u8path(utf8), unfinished = fs::u8path(utf8 + ".tmp");

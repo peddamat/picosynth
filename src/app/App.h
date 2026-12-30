@@ -20,6 +20,7 @@
 #include "app/SampleLoader.h"
 #include "app/StemRender.h"
 #include "app/Sounds.h"
+#include "app/UseLog.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
@@ -72,6 +73,8 @@ public:
     // Before Start only: reads the settings of the device from a file, and keeps them there. False if there is none that
     // can be read, and then they are the defaults.
     bool SetSettingsFile(const std::string& utf8);
+    // Writes down what is done and shown, and lets SHIFT + SETTINGS mark a moment. See UseLog.h. version: its first line.
+    void SetUseLog(const std::string& file, const std::string& marks, const std::string& version);
 
     // Main thread: what the settings ask of the sound card and the controller, and how these are.
     int WantedPeriods() const { return model_.periods.load(std::memory_order_relaxed); }
@@ -148,6 +151,7 @@ private:
         std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> notice{0};  // Notice
         std::atomic<uint8_t> noticeScene{0};
+        std::atomic<int> noticeMark{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -157,6 +161,7 @@ private:
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
         std::atomic<int> settingsPage{0};
+        std::atomic<int> settingsTurning{-1};  // the knob that the 4D encoder turns
         std::atomic<bool> shutDown{false};
         std::atomic<int> periods{0}, backlight{-1}, midiChannel{1};  // DeviceSettings
         // From the main thread.
@@ -232,6 +237,8 @@ private:
     void KeepHistory(const InputEvent* event);
     PatternHistory* HistoryOf(int track);  // null if it belongs to another pattern slot
     void Undo(int track, bool redo = false);
+    void UndoNote(int track, bool redo = false);
+    void KeepNotes(int track, bool recorded);
     void ShiftPadHit(int pad);
     void SlotOverwritten(int track, int slot);
     void TakePatternSlot(int track, int slot);
@@ -432,6 +439,14 @@ private:
     void SaveProject(bool asNew);
     void MakeBundle();
     void LoadSelectedProject();
+    // ProjectAudition.cpp
+    bool MusicOn() const;
+    bool HighlightedIsOpen() const;
+    bool ReadingProject() const;
+    void ListenSoon();
+    void StopListening();
+    void ServiceListening();
+    void PlayFromTop();
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
     void NewProject();
     void ServiceRecovery();
@@ -441,6 +456,10 @@ private:
     void ServiceSettings();
     void SelectSettingsPage(int direction);
     void TurnSettingsKnob(int slot, float change);
+    void ChangeSetting(int slot, int steps);
+    bool HasSetting(int slot) const;
+    void PushSettings();
+    void TurnSettings(int direction);
     void SettingsAction(Action action);
     static void SendMidi(void* app, const AudioEvent& event);
     std::unique_ptr<Recovery> MakeRecovery() const;
@@ -569,6 +588,14 @@ private:
     int selectedFile_ = 0;
     char selectedName_[kMaxFileName] = {};
     uint32_t seenList_ = 0;
+    // Listening to projects on the FILE page.
+    struct Listening {
+        bool wanted = false;  // the highlighted project is opened once it has rested
+        bool next = false;    // the project that is being read will play
+        bool plays = false;   // the open project starts when its files are there
+        bool down = false;    // the 4D encoder was pushed to open one, and nobody knows yet for how long
+        std::chrono::steady_clock::time_point due{}, since{};
+    } listen_;
     enum class MissingCheck : uint8_t { None, Applied, Reading, Known };  // of the files of the last project
     MissingCheck missingState_ = MissingCheck::None;
     int missingView_ = 0;  // what was shown when it arrived
@@ -631,6 +658,11 @@ private:
     RecoveryState recovery_;
     Goodbye goodbye_ = Goodbye::Saved;  // since Stop
     bool keepSettings_ = false;
+    UseLog useLog_;
+    int marks_ = 0;  // the number of the last one
+    std::unique_ptr<std::string> mark_;  // waits for the loader
+    void MarkMoment();
+    void ServiceUseLog();
     DeviceSettings settingsKept_, settingsSeen_;  // in the file, and at the last look
     std::chrono::steady_clock::time_point settingsChanged_{};
     float settingsTurn_ = 0.0f;  // movement of a knob that has not made a full step yet
@@ -682,6 +714,7 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
+    PatternHistory notes_[kNumTracks];  // the notes of the last recording one by one, until anything else changes
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
     History<SoundStep> soundHistory_[kNumTracks];
     SoundStep seenSound_[kNumTracks];

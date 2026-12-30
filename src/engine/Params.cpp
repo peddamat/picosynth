@@ -45,6 +45,10 @@ float CutoffHz(float v) { return 60.0f * std::pow(16000.0f / 60.0f, v); }
 float Resonance(float v) { return 0.93f * v; }
 float DecaySeconds(float v) { return 0.020f + 1.8f * v; }
 bool DecayHolds(float v) { return v >= 0.999f; }
+bool EndsByItself(EngineId engine) {
+    return engine == EngineId::Sampler || engine == EngineId::SoundFont || engine == EngineId::MsfaDx7 ||
+           engine == EngineId::Kit || engine == EngineId::DaisyDrum;
+}
 float DetuneCents(float v) { return 50.0f * v * v; }
 float GlideSeconds(float v) { return 0.5f * v * v; }
 float DrumTuneSemitones(float v) { return (v - 0.5f) * 24.0f; }
@@ -269,7 +273,7 @@ void FormatParam(EngineId engine, int slot, float v, char* text, size_t size) {
     }
     if (slot == kDecay) {
         if (DecayHolds(v))
-            std::snprintf(text, size, "HOLD");
+            std::snprintf(text, size, "%s", EndsByItself(engine) ? "FULL" : "HOLD");
         else
             std::snprintf(text, size, "%dms", int(DecaySeconds(v) * 1000.0f + 0.5f));
         return;

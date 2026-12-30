@@ -16,6 +16,7 @@ namespace monad {
 constexpr int kSampleVoices = 4;
 constexpr int kSampleRootNote = 48;  // also the sequencer's default note
 constexpr int kFirstSliceNote = 36;
+inline int SliceOfNote(int note, int slices) { return ((note - kFirstSliceNote) % slices + slices) % slices; }
 
 class SampleVoice final : public VoiceEngine {
 public:

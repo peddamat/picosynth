@@ -192,6 +192,14 @@ public:
     // The settings of the device. They are not on the card, so they are kept without one too.
     bool RequestSaveSettings(std::string text) { return RequestText(Kind::SaveSettings, "", std::move(text)); }
     bool SaveSettings(const std::string& text);  // at once, only after Stop
+    // The log of what is done, see UseLog.h: its file, and the folder for marks. Without a card they go beside the log.
+    void SetLog(const std::string& file, const std::string& marks) { logFile_ = file, markFolder_ = marks; }  // before Start
+    bool LogBusy() const { return logBusy_; }
+    bool RequestLog(std::string lines);
+    bool RequestMark(int number, std::string text) { return RequestText(Kind::Mark, std::to_string(number).c_str(), std::move(text)); }
+    void WriteLog(const std::string& lines);  // these two at once, only after Stop
+    void WriteMark(int number, const std::string& text);
+    int LastMark() const { return lastMark_; }  // the highest number that is there, -1 while nobody has looked
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
@@ -212,7 +220,7 @@ public:
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
                                Rename, Delete, Recovered, StoreRecovery, SaveSettings, SaveTake, SoundFile,
-                               Export, SavePattern, LoadPattern };
+                               Export, SavePattern, LoadPattern, Log, Mark };
     struct Take {
         std::shared_ptr<const Sample> sample;
         uint32_t frames;
@@ -301,6 +309,11 @@ private:
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
     std::string settingsFile_, demoFolder_;
+    std::string logFile_, markFolder_;
+    std::atomic<bool> logBusy_{false};
+    std::atomic<int> lastMark_{-1};
+    std::string MarkPath(const std::string& folder, int number) const;
+    void FindMarks();
     std::unique_ptr<DemoCopy> demos_;  // loader thread, while it is not done
     bool noCard_ = false;
     FileCheck recoveryKept_;  // of the copy on the card, not known if there is none or it is an old one

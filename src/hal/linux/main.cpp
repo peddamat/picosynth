@@ -98,6 +98,9 @@ int Usage(FILE* out) {
                  "  --factory DIR files of the factory sounds, for those that SAMPLES/FACTORY does not have\n"
                  "                (default /usr/share/picosynth/samples. The source code has them in presets/samples)\n"
                  "  --settings FILE  the settings of the SETTINGS page (default /userdata/picosynth.conf)\n"
+                 "  --log FILE    what is done on the controller and shown, as text (default /tmp/picosynth-use.log)\n"
+                 "  --marks DIR   where SHIFT + SETTINGS keeps a picture of the screens (default /mnt/sd/MARKS)\n"
+                 "  --no-log      neither of these\n"
                  "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
                  "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
@@ -126,6 +129,7 @@ int main(int argc, char** argv) {
     std::string patterns = "/mnt/sd/PATTERNS";
     bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
+    std::string log = "/tmp/picosynth-use.log", marks = "/mnt/sd/MARKS";
     std::string demos = "/usr/share/picosynth/demos", factory = "/usr/share/picosynth/samples";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
@@ -175,6 +179,12 @@ int main(int argc, char** argv) {
             factory = argv[++i];
         } else if (is("--settings") && i + 1 < argc) {
             settings = argv[++i];
+        } else if (is("--log") && i + 1 < argc) {
+            log = argv[++i];
+        } else if (is("--marks") && i + 1 < argc) {
+            marks = argv[++i];
+        } else if (is("--no-log")) {
+            log.clear();
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
@@ -246,6 +256,7 @@ int main(int argc, char** argv) {
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
     app->SetSettingsFile(settings);
+    if (!log.empty()) app->SetUseLog(log, marks, "start of version " MONAD_VERSION ", commit " MONAD_COMMIT);
     if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });

@@ -144,7 +144,7 @@ track 7 MSFA DX7 pattern 3, ALGO ALG 15, RATIO 1.02x, INDEX 33%, FEEDBACK FB 6, 
     1: note 2 69% gate 3 cond 1:2 x3 vel 47 FEEDBACK=FB 7 FX SEND=38%
     6: none 121 82% gate 8 cond 2:4 x4 vel 34 ALGO=ALG 11 FEEDBACK=FB 4 LEVEL=78
     8: none 23 16% gate 1 cond 1:2 x2 vel 7 ALGO=ALG 20 RATIO=3.87x DECAY=472ms PAN=214
-    9: note 53 86% gate 13 cond 4:2 x4 vel 27 ALGO=ALG 23 CUTOFF=10.8kHz DECAY=HOLD FX SEND=93%
+    9: note 53 86% gate 13 cond 4:2 x4 vel 27 ALGO=ALG 23 CUTOFF=10.8kHz DECAY=FULL FX SEND=93%
     11: note 14 82% gate 1 cond 3:4 x3 vel 118
     16: note 29 10% gate 3 cond 2:4 x3 vel 127 RATIO=1.47x
   pattern 2 length 16 euclid 0 0

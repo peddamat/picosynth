@@ -43,7 +43,10 @@ struct DemoMk3 final : Mk3Backend {
     std::atomic<uint32_t> shown{0};
     std::atomic<bool> chain{false};
 
-    void Press(Button b) { CHECK(events.Push({InputEvent::Type::Button, uint8_t(b), 1.0f})); }
+    void Press(Button b) {
+        CHECK(events.Push({InputEvent::Type::Button, uint8_t(b), 1.0f}));
+        CHECK(events.Push({InputEvent::Type::Button, uint8_t(b), 0.0f}));  // on FILE, a push that is held plays
+    }
     bool ReadInput(InputEvent& e, int) override {
         ++rounds;
         if (events.Pop(e)) return true;

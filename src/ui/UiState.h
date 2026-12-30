@@ -99,7 +99,7 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 
 // Everything the screens depend on. The same state always gives the same pixels.
 // Something that was done and has no page of its own to say so. Stands in the title for a moment.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns };
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked };
 
 struct UiState {
     View view = View::Sound;
@@ -110,6 +110,7 @@ struct UiState {
     bool pickHeld = false;
     EngineId pickChoice = EngineId::DaisyVa, pickBefore = EngineId::DaisyVa;
     int touchedEncoder = -1;
+    uint16_t padsHeld = 0;  // bit per pad that plays a note
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
     uint8_t mutedTracks = 0;
@@ -167,6 +168,8 @@ struct UiState {
     Action asked = Action::None;  // destroys something, and waits for a second press
     Notice notice = Notice::None;
     int noticeScene = 0;  // of SamePatterns: the scene that was copied
+    int noticeMark = 0;   // of Marked: its number
+    bool canMark = false;  // SHIFT + SETTINGS keeps a picture of the screens
     DeviceState device{};
     Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};

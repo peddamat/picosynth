@@ -226,7 +226,12 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
                 case 2: if (random(4) == 0) s.view = View(random(4)); break;
-                case 3: s.touchedEncoder = random(9) - 1; break;
+                case 3:
+                    s.touchedEncoder = random(9) - 1;
+                    s.padsHeld = uint16_t(random(3) == 0 ? 1 << random(16) : 0);
+                    s.bank.noteUndoCount = uint8_t(random(2)), s.bank.noteRedoCount = uint8_t(random(2));
+                    s.device.turning = random(3) == 0 ? 4 + random(2) : -1;
+                    break;
                 case 4: g_audio.activeVoices = uint8_t(random(256)); ++g_audio.sequence; break;
                 case 5: s.engine = EngineId(random(kNumEngines)); break;
                 case 6:

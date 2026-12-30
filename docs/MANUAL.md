@@ -20,10 +20,11 @@ order. A button marked `HOLD` stays down until the text says to let go.
 2. **Lost? Press CHANNEL**, the button at the top left. It closes every page and brings you to `SOUND`. A page also
    closes with the bright button that opened it.
 3. **Wrong note? Hold SHIFT and hit pad 1.** That is undo, and pad 2 is redo. It covers notes and patterns, not knobs.
+   A whole recording is one undo. Pad 3 takes back only its last note.
    For knobs there is **LOCK**, see lesson 5.
 
 The small words under the big ones on buttons and pads are what they do while you hold **SHIFT**. Only those that are
-lit then do something.
+bright then do something. Dim pads have nothing to do at the moment.
 
 ## 0. Switch it on
 
@@ -333,6 +334,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | give a step another note | **EVENTS**, 4D encoder, pad |
 | record | **REC** while it plays |
 | undo notes, redo | In `SEQ`: the keys `UNDO` and `REDO`. Anywhere: **SHIFT** + pad 1, **SHIFT** + pad 2 |
+| take back one recorded note | **SHIFT** + pad 3 |
 | undo a sound, an engine or a knob, redo | In `SOUND` or `SAMPLER`: the key `UNDO`, **SHIFT** + the same key |
 | remove notes | hold **ERASE** + pads |
 | empty the pattern | In `SEQ`: the key `CLEAR`. Anywhere: **SHIFT** + pad 9 |
@@ -348,6 +350,8 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | rolls, arpeggio | **NOTE REPEAT**, **SHIFT** + **NOTE REPEAT** |
 | speed, groove, loudness | **TEMPO**, **SWING**, **VOLUME** + 4D encoder |
 | save | **SHIFT** + **FILE** |
+| listen to your songs | **FILE**, hold the 4D encoder, let go, turn |
+| change a setting | **SETTINGS**, 4D encoder for the page, push, turn |
 
 ## How this manual was checked
 

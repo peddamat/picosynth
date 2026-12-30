@@ -12,7 +12,7 @@ struct ShiftButton {
     const char* name;  // of the function
     bool (*works)(const UiState&);
 };
-constexpr int kNumShiftButtons = 12;
+constexpr int kNumShiftButtons = 13;
 const ShiftButton& ShiftButtonAt(int i);  // in the order of the page
 
 uint16_t WorkingShiftButtons(const UiState& s);  // bit per row that does something now

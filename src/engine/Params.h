@@ -57,6 +57,7 @@ float CutoffHz(float value01);      // 60 Hz .. 16 kHz
 float Resonance(float value01);     // 0 .. 0.93
 float DecaySeconds(float value01);  // 20 ms .. 1.82 s, time to fall by 60 dB
 bool DecayHolds(float value01);     // fully up: the note sustains while the key is held
+bool EndsByItself(EngineId engine);  // even then, because it plays a recording, a drum or an envelope of its own
 float DetuneCents(float value01);   // 0 .. 50
 
 constexpr int kNumPlaitsModels = 24;

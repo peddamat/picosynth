@@ -85,6 +85,7 @@ const SeqTrackPattern& App::PatternIn(int track, int slot) const {
 void App::KeepOverwritten(int track, int slot, const SeqTrackPattern& old) {
     if (!TrackPatternHasSteps(old) || SamePattern(old, PatternIn(track, slot))) return;
     history_[track].Clear();
+    notes_[track].Clear();
     history_[track].slot = uint8_t(slot);
     history_[track].Add(old, PatternHistory::kNoGesture, PatternHistory::Time::clock::now());
     PublishBank();

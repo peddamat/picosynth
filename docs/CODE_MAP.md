@@ -27,6 +27,7 @@ Never read these from top to bottom.
 | A new page | `Overlay` in `src/ui/UiState.h`, keys in `src/ui/Actions.cpp`, a view in `src/ui`, `Ui.cpp`, `LightsFor` in `src/hal/Lights.cpp`, `CMakeLists.txt`. Page logic in its own file in `src/app`, so `App::Handle` grows little. Test: `TestRandom` in `ui_test`, `TestLights` in `app_test` |
 | What a button or pad does | `Button` and `InputEvent` in `src/core/Events.h`, `App::Handle`. With `SHIFT`: `src/ui/ShiftButtons.cpp`, `ShiftPads.cpp`. Its light: `src/hal/Lights.cpp` |
 | A new control on the controller | Also `src/hal/linux/Mk3Protocol.cpp`, `WebUiHtml.h`, `WebMk3.cpp`, `src/hal/desktop/SdlMk3.cpp` |
+| The log and the marks | `src/app/UseLog.cpp`, `docs/USE_LOG.md`. A new `Button` or `Overlay` needs its name there |
 | A knob or its range | `src/engine/Params.cpp` (rule 3), then the engine |
 | An engine | `src/engine/VoiceEngine.h`, `Params.cpp`, `AudioCore.h` (engine storage), `DSP_SOURCES` in `CMakeLists.txt` |
 | A factory sound | `tools/factory_sounds`, then `python3 tools/make_sounds.py`, build, and level it: `audio_test sounds FOLDER ENGINE > FILE` and `make_sounds.py --levels FILE`, twice. Test: `TestFactorySounds` in `audio_test` |
