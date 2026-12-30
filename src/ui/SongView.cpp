@@ -106,6 +106,7 @@ Knob KnobOf(const UiState& s, int slot) {
         kNumScenes, kMaxSceneBars, 2, int(QuantizeMode::Count), kNumTracks, kPatternSlots, 2, kNumScenes};
     Knob k = MakeKnob(SceneParamName(slot), SceneEncoderValue(slot, s.bank, s.track), kSteps[slot]);
     FormatSceneParam(slot, s.bank, s.track, k.text, sizeof k.text);
+    if (slot == 4) std::snprintf(k.text, sizeof k.text, "%c", TrackLetter(s.track));
     return k;
 }
 
@@ -164,7 +165,7 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
         const int y = kFirst + t * kRowStep;
         const bool muted = (b.sceneMuted[scene] >> t & 1) != 0, selected = t == s.track;
         const Color color = muted ? kFaint : kTrackColors[t];
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         if (selected) fb.RoundFill({kLeft, y - 1, 16, 14}, 3, color);
         fb.TextCentered(kFontLabel, kLeft + 8, y + 11, number, selected ? kBlack : color);
         fb.Text(kFontLabel, kLeft + 26, y + 11, EngineLabel(s.engines[t]), muted ? kFaint : selected ? kText : kDim);

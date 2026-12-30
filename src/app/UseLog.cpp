@@ -38,7 +38,7 @@ std::string PageOf(const UiState& s) {
     std::string page = text;
     if (s.overlay != Overlay::None) page += std::string("/") + NameOf(s.overlay);
     if (s.shiftPage) page += "/shift";
-    std::snprintf(text, sizeof text, ", track %c %s", 'A' + s.track, EngineName(s.engine));
+    std::snprintf(text, sizeof text, ", track %c %s", TrackLetter(s.track), EngineName(s.engine));
     page += text;
     if (p.soundName[0]) page += std::string(" '") + p.soundName + "'";
     std::snprintf(text, sizeof text, ", pattern %d, step %d, octave %d", 1 + (s.bank.activePat[s.track] & 3), s.selectedStep + 1,
@@ -66,7 +66,7 @@ std::string PageOf(const UiState& s) {
     if (s.bank.songChain) page += ", SONG scene " + std::to_string((s.bank.activeScene & 7) + 1);
     if (s.mutedTracks) page += ", muted";
     for (int t = 0; t < kNumTracks; ++t)
-        if (s.mutedTracks >> t & 1) page += std::string(" ") + char('A' + t);
+        if (s.mutedTracks >> t & 1) page += std::string(" ") + TrackLetter(t);
     if (s.asked != Action::None) page += ", asks";
     return page;
 }

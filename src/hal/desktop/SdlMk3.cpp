@@ -435,7 +435,7 @@ void SdlMk3::Draw() {
         c.Outline(r, track && light.level == Light::Bright ? color : 0x0A0B0E);
         if (track) {
             char text[16];
-            std::snprintf(text, sizeof text, "T%d%s", i - 7, muted ? " MUTED" : "");
+            std::snprintf(text, sizeof text, "%c%s", TrackLetter(i - 8), muted ? " MUTED" : "");
             c.Disc(float(r.x + 14), float(r.y + 15), 4.0f, light.level == Light::Off ? 0x475569 : color);
             c.Text(kFontBodyBold, r.x + 26, r.y + 19, text, light.level == Light::Off ? 0x64748B : 0xE2E8F0);
         } else {
