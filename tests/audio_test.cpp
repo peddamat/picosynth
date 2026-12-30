@@ -3756,7 +3756,7 @@ static void TestCountIn() {
         int at, crossings;
         float peak;
     };
-    const auto run = [](int countIn, bool always, float level, float master, bool note, int frames, std::vector<int16_t>& tape) {
+    const auto run = [&](int countIn, bool always, float level, float master, bool note, int frames, std::vector<int16_t>& tape) {
         Core c = std::make_unique<AudioCore>();
         c->Send({AudioEvent::Type::Click, 0, uint8_t(always), level});
         c->Send({AudioEvent::Type::MasterVolume, 0, 0, master});
