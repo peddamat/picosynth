@@ -49,7 +49,7 @@ def encoder_right(player):
 HOME = tap("ViewSound"), expect(page="none", view="sound")
 MIX_KNOBS = [(1, "LEVEL", "Loudness of the chosen track"), (2, "PAN", "Left or right"),
              (3, "SEND A", "How much of the track goes to `CLOUDS`"), (4, "SEND B", "How much goes to the `DELAY`")]
-MIX_4D = [("4D encoder", "Turn: the next or the last effect page. A push does nothing here"),
+MIX_4D = [("4D encoder", "Turn: choose the track. To the left or right: the last or the next effect page. A push does nothing here"),
           ("**A** to **H**", "Choose the track that knobs 1 to 4 are about")]
 MIX_KEYS = [("CLOUDS", "The granular effect. Press again for its other four knobs"), ("DELAY", "The delay"),
             ("MASTER", "Returns and meters"), ("PUMP", "Ducking")]

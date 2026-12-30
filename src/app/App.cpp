@@ -35,6 +35,7 @@ constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
 constexpr auto kArrowsNotice = std::chrono::milliseconds(1500);  // what < and > have done, or a knob has not
 constexpr auto kTapShown = std::chrono::milliseconds(100);
+constexpr float kListStep = 0.06f;  // of a knob for a short list. A whole turn on the MK3 is 2.5
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kTracksShown = std::chrono::milliseconds(2000);  // all tracks on the right screen of SOUND
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
@@ -2350,6 +2351,18 @@ static float TurnStepped(float& knob, float value, int steps, float change) {
     return knob = Clamp01(knob + change);
 }
 
+// A knob that goes through a short list. The MK3 reports even the smallest movement, so they are added up, and what comes
+// back is how many entries to go: one at a time, whatever the speed.
+int App::TurnInList(int slot, float change) {
+    const int knob = int(model_.overlay.load(std::memory_order_relaxed)) * kNumEncoders + slot;
+    if (knob != listKnob_ || (listTurn_ < 0.0f) != (change < 0.0f)) listTurn_ = 0.0f;  // back answers at once
+    listKnob_ = knob;
+    listTurn_ += change;
+    if (std::fabs(listTurn_) < kListStep) return 0;
+    listTurn_ = std::fmod(listTurn_, kListStep);
+    return change > 0.0f ? 1 : -1;
+}
+
 // The next drum for new steps, heard once. The pads stay steps.
 void App::TurnDrum(int track, float turn) {
     const auto relaxed = std::memory_order_relaxed;
@@ -3013,16 +3026,19 @@ void App::Handle(const InputEvent& e) {
             if (overlay == Overlay::Pad) {
                 const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
                 if (dir == 0) break;
+                const bool list = slot < 3 || slot == 4 || slot == 7;
+                const int by = list ? TurnInList(slot, e.value) : 0;
+                if (list && by == 0) break;
                 if (slot == 0) {
-                    brain_.root = uint8_t((int(brain_.root) + dir + 12) % 12);
+                    brain_.root = uint8_t((int(brain_.root) + by + 12) % 12);
                     PublishBrain();
                 } else if (slot == 1) {
                     const int n = int(ScaleId::Count);
-                    brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
+                    brain_.scale = ScaleId((int(brain_.scale) + by + n) % n);
                     PublishBrain();
                 } else if (slot == 2) {
                     const int n = int(ChordType::Count);
-                    brain_.chord = ChordType((int(brain_.chord) + dir + n) % n);
+                    brain_.chord = ChordType((int(brain_.chord) + by + n) % n);
                     PublishBrain();
                 } else if (slot == 3 && !model_.fixedVel.load(relaxed)) {
                     const float sens = model_.padSensitivity.load(relaxed) + e.value;
@@ -3031,7 +3047,7 @@ void App::Handle(const InputEvent& e) {
                     const float fv = std::min(1.0f, std::max(0.1f, model_.fixedVelocity.load(relaxed) + e.value));
                     model_.fixedVelocity.store(fv, relaxed);
                 } else if (slot == 4) {
-                    const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + dir));
+                    const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + by));
                     model_.octave.store(oct, relaxed);
                 } else if (slot == 5) {
                     brain_.on = dir > 0;
@@ -3042,7 +3058,7 @@ void App::Handle(const InputEvent& e) {
                     brain_.followMask = dir > 0 ? uint8_t(brain_.followMask | bit) : uint8_t(brain_.followMask & ~bit);
                     PublishBrain();
                 } else if (slot == 7) {
-                    CycleEngine();
+                    CycleEngine(by);
                 }
                 break;
             }
@@ -3062,9 +3078,10 @@ void App::Handle(const InputEvent& e) {
                     SendToAudio({AudioEvent::Type::MasterVolume, 0, 0, vol});
                 } else if (slot == 3 && dir != 0) {
                     model_.follow.store(dir > 0, relaxed);
-                } else if (slot == 4 && dir != 0) {
-                    const int n = int(RepeatRate::Count);
-                    const int next = std::min(n - 1, std::max(0, int(pattern_.repeat.rate) + dir));
+                } else if (slot == 4) {
+                    const int n = int(RepeatRate::Count), by = TurnInList(slot, e.value);
+                    if (by == 0) break;
+                    const int next = std::min(n - 1, std::max(0, int(pattern_.repeat.rate) + by));
                     pattern_.repeat.rate = RepeatRate(next);
                     model_.repeatRate.store(uint8_t(next), relaxed);
                     PublishPattern();
@@ -3078,9 +3095,10 @@ void App::Handle(const InputEvent& e) {
                     pattern_.repeat.velocity = vel;
                     model_.repeatVel.store(vel, relaxed);
                     PublishPattern();
-                } else if (slot == 7 && dir != 0) {
-                    const int n = int(StripMode::Count);
-                    const int next = (int(model_.stripMode.load(relaxed)) + dir + n) % n;
+                } else if (slot == 7) {
+                    const int n = int(StripMode::Count), by = TurnInList(slot, e.value);
+                    if (by == 0) break;
+                    const int next = (int(model_.stripMode.load(relaxed)) + by + n) % n;
                     ReleaseStripState();
                     model_.stripMode.store(uint8_t(next), relaxed);
                 }
@@ -3175,14 +3193,14 @@ void App::Handle(const InputEvent& e) {
                         trk.steps[sel].velocity = uint8_t(std::min(127, std::max(1, int(v * 127.0f + 0.5f))));
                     } else if (slot == 2) {
                         if (shiftHeld_) {
-                            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                            const int dir = TurnInList(slot, e.value);
                             if (dir != 0) SetCondition(trk.steps[sel], ConditionOf(trk.steps[sel]) + dir);
                         } else {
                             trk.steps[sel].prob = uint8_t(std::min(100, std::max(0, int(v * 100.0f + 0.5f))));
                         }
                     } else {
                         if (shiftHeld_) {
-                            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                            const int dir = TurnInList(slot, e.value);
                             if (dir != 0) {
                                 const int next = std::min(4, std::max(1, int(trk.steps[sel].ratchet) + dir));
                                 trk.steps[sel].ratchet = uint8_t(next);
@@ -3341,7 +3359,7 @@ void App::Handle(const InputEvent& e) {
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
                 TurnToStep(track, dir);
             } else {
-                model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
+                StepTrack(dir);
             }
             break;
         }
@@ -3488,6 +3506,10 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index >= uint8_t(Button::PrevTrack) && e.index <= uint8_t(Button::OctaveUp) &&
                        MoveInList(Button(e.index))) {
                 // The 4D encoder pushed to a side, on a page with a list.
+            } else if ((e.index == uint8_t(Button::PrevTrack) || e.index == uint8_t(Button::NextTrack)) &&
+                       SidesAreEffects(View(model_.view.load(relaxed)), Overlay(model_.overlay.load(relaxed)))) {
+                const int by = e.index == uint8_t(Button::NextTrack) ? 1 : -1;
+                model_.fxPage.store((model_.fxPage.load(relaxed) + by + kNumFxPages) % kNumFxPages, relaxed);
             } else if (e.index == uint8_t(Button::PrevTrack)) {
                 StepTrack(-1);
             } else if (e.index == uint8_t(Button::NextTrack)) {
@@ -3578,9 +3600,13 @@ void App::PushEncoder() {
     SyncSoundPage();
 }
 
-void App::CycleEngine() {
+void App::CycleEngine(int direction) {
     const int track = model_.track.load(std::memory_order_relaxed);
-    SetEngine(track, NextEngine(track, EngineId(model_.engine[track].load(std::memory_order_relaxed))));
+    const EngineId now = EngineId(model_.engine[track].load(std::memory_order_relaxed));
+    EngineId next = NextEngine(track, now);
+    // Back is all the way round, up to the one before.
+    for (int i = 0; direction < 0 && i < kNumEngines && NextEngine(track, next) != now; ++i) next = NextEngine(track, next);
+    SetEngine(track, next);
 }
 
 // Each engine comes with the knobs and the filter it had before, or with its own at the first time.

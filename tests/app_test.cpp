@@ -469,12 +469,12 @@ static void TestProjects() {
             mk3.Push(InputEvent::Type::EncoderTurn, 1, 0.05f);
             waitFor("level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
             mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.3f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            mk3.Press(Button::NextTrack);
+            mk3.Press(Button::NextTrack);
             waitFor("DELAY page", [&] { return mk3.knob[4] == DefaultFxParam(kDelayTime) && mk3.knob[3] > 0.29f; });
             mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.5f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+            mk3.Press(Button::PrevTrack);
+            mk3.Press(Button::PrevTrack);
             mk3.Press(Button::ViewSound);
             shifted(Button::File);
             saved("PROJECT_001.monad");
@@ -504,11 +504,11 @@ static void TestProjects() {
         waitFor("voice 8 has algorithm 8", [&] { return std::fabs(mk3.knob[0] - 7.0f / 31.0f) < 0.001f; });
         mk3.Press(Button::ViewMix);
         waitFor("track 1 at 0 dB", [&] { return mk3.view == int(View::Mix) && mk3.knob[0] == kDefaultLevel; });
-        mk3.Press(Button::NextTrack);
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
         waitFor("its level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
         waitFor("its SEND B", [&] { return std::fabs(mk3.knob[3] - 0.3f) < 0.001f; });
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        mk3.Press(Button::NextTrack);
+        mk3.Press(Button::NextTrack);
         waitFor("the delay", [&] { return std::fabs(mk3.knob[5] - DefaultFxParam(kDelayFeedback) - 0.5f) < 0.001f; });
 
         if (round == 0) {
@@ -2146,6 +2146,7 @@ struct AppProbe {
     static void TestClearAll();
     static void TestAfterEnd();
     static void TestSeqEncoder();
+    static void TestListKnobs();
     static void TestListening();
     static void TestLessons(int how);
     static void TestAutoLesson();
@@ -2818,7 +2819,7 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
               std::strcmp(Ui::KnobOf(state(probe), 3).name, "REPEATS") == 0);
         const SeqStep& step = probe.app->pattern_.tracks[0].steps[probe.app->model_.selectedStep[0].load()];
         const int ratchet = step.ratchet;
-        probe.Turn(3, 0.01f);
+        probe.Turn(3, 0.07f);
         CHECK(step.ratchet == ratchet + 1);
         shift(false);
     }
@@ -4248,7 +4249,7 @@ void monad::AppProbe::TestLock(const std::string& folder) {
                 probe.Press(view);
                 for (int page = 0; page < (view == Button::ViewMix ? kNumFxPages : 1); ++page) {
                     for (int knob = 0; knob < kNumEncoders; ++knob) turn(knob);
-                    if (view == Button::ViewMix) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+                    if (view == Button::ViewMix) probe.Press(Button::NextTrack);
                 }
             }
         }
@@ -6177,6 +6178,63 @@ void AppProbe::TestClearAll() {
     CHECK(asks() && filled(0) == 4);
 }
 
+// Knobs of lists wait for a real movement, and in MIX / FX the 4D encoder goes along the tracks.
+void AppProbe::TestListKnobs() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_lists_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Mix, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.track == 1 && m.fxPage == 0);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.track == kNumTracks - 1);
+    probe.Press(Button::NextTrack);
+    CHECK(m.track == kNumTracks - 1 && m.fxPage == 1);
+    probe.Press(Button::PrevTrack);
+    probe.Press(Button::PrevTrack);
+    CHECK(m.fxPage == kNumFxPages - 1);
+    probe.Press(Button::ViewSound);
+    probe.Press(Button::NextTrack);
+    CHECK(m.track == 0, "elsewhere the sides are the tracks");
+
+    // The smallest report of the MK3 is 0.0025. RATE used to move with each one.
+    const auto reports = [&](int knob, int count, float way) {
+        for (int i = 0; i < count; ++i) probe.Turn(knob, 0.0025f * way);
+    };
+    m.overlay.store(uint8_t(Overlay::Transport));
+    app.pattern_.repeat.rate = RepeatRate(2);
+    reports(4, 20, 1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 2);
+    reports(4, 8, 1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 3);
+    reports(4, 10, -1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 3, "back begins anew");
+    reports(4, 18, -1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 2);
+    probe.Turn(4, 0.05f);
+    probe.Turn(7, 0.02f);
+    CHECK(int(app.pattern_.repeat.rate) == 2 && m.stripMode == int(StripMode::Pitch), "each knob has its own way to go");
+    m.overlay.store(uint8_t(Overlay::Pad));
+    for (int knob : {0, 1, 2, 4}) {
+        const auto value = [&] {
+            return knob == 0 ? int(app.brain_.root) : knob == 1 ? int(app.brain_.scale) : knob == 2 ? int(app.brain_.chord) : int(m.octave);
+        };
+        const int before = value();
+        reports(knob, 10, 1.0f);
+        CHECK(value() == before, "knob %d", knob);
+        reports(knob, 18, 1.0f);
+        CHECK(value() == before + 1, "knob %d: %d", knob, value());
+    }
+    const auto engine = [&] { return int(m.engine[0]); };
+    const int first = engine();
+    probe.Turn(7, 0.07f);
+    CHECK(engine() != first);
+    probe.Turn(7, -0.07f);
+    CHECK(engine() == first, "and back");
+}
+
 // The 4D encoder on SEQ: up and down are the rows, held it opens the sounds, and one hears the step one comes to.
 void AppProbe::TestSeqEncoder() {
     const std::string folder =
@@ -7805,7 +7863,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
-        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder},
+        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder}, {"list knobs", AppProbe::TestListKnobs},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},

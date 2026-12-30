@@ -294,10 +294,10 @@ LESSONS = [
              tap("Scene"), tap("ViewMix"), expect(view="mix", page="none"), tap("Track3"), turn(1, -0.12),
              turn(2, 0.15)),
         Step("""`SEND A` is how much of the track goes into `CLOUDS`, a wide space around it. Turn it up for **C**. `SEND B`
-             feeds the `DELAY`, an echo in time with the song. The 4D encoder goes through the effect pages of the right
-             screen: stop at `DELAY`.""", turn(3, 0.35), turn(4, 0.25), nav(2)),
-        Step("""Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays.
-             That is the breathing of dance music, and it makes room for the kick.""", nav(2), turn(5, 0.5)),
+             feeds the `DELAY`, an echo in time with the song. The keys above the right screen choose the effect: press
+             `DELAY`.""", turn(3, 0.35), turn(4, 0.25), tap("Action2")),
+        Step("""Press the key `PUMP` and turn `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays.
+             That is the breathing of dance music, and it makes room for the kick.""", tap("Action4"), turn(5, 0.5)),
     ]),
 
     Lesson("Perform", 7, "All of this happens while the music plays.", [

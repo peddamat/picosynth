@@ -465,7 +465,10 @@ private:
     void UndoSound();
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
-    void CycleEngine();
+    void CycleEngine(int direction = 1);
+    int TurnInList(int slot, float change);
+    int listKnob_ = -1;  // the knob that listTurn_ belongs to
+    float listTurn_ = 0.0f;
     void SetEngine(int track, EngineId engine);
     std::string ExportName() const;
     void ExportMidi();
