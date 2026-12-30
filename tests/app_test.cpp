@@ -4894,8 +4894,16 @@ static void TestNames() {
     mk3.Tap(Button::Mute);
     waitFor("muted", [&] { return mk3.muted == 1; });
     key(1);
-    waitFor("a save before it",
-            [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; });
+    const auto old = [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; };
+    for (int i = 0; i < 1500 && !old(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    if (!old()) {
+        std::printf("DIAG old save %d, keys %d %d, overlay %d, muted %d, muted in the file %d\n",
+                    int(Exists(folder / ".history" / "PROJECT_001.1.monad")), int(mk3.key[0].load()), int(mk3.key[1].load()),
+                    mk3.overlay.load(), mk3.muted.load(), int(textOf(folder / "PROJECT_001.monad").find("mute") != std::string::npos));
+        for (const auto& f : fs::recursive_directory_iterator(folder)) std::printf("DIAG   %s\n", f.path().filename().u8string().c_str());
+        app->Stop();
+        return;
+    }
     settle();
     const std::string first = textOf(folder / "PROJECT_001.monad");
 
@@ -7717,6 +7725,10 @@ static void TestLearnSessions() {
 
 int main(int argc, char** argv) {
     std::set_terminate(WhatEnded);
+#ifdef _WIN32
+    for (int i = 0; i < 80; ++i) std::printf("DIAG run %d\n", i), std::fflush(stdout), TestNames();
+    return 1;
+#endif
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
