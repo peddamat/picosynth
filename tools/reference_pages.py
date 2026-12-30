@@ -83,7 +83,7 @@ SETTINGS_MORE = [("4D encoder or knob 1", "Choose `Audio`, `Screens and lights`,
                   "`About`"), ("**SETTINGS**", "Close. Settings are kept by themselves")]
 
 DEMO = "Tidal Shelf"
-OPEN_DEMO = tap("File"), expect(page="file"), nav(DEMOS.index(DEMO)), push, expect(engine="DRUM"), wait(1), tap("File")
+OPEN_DEMO = tap("File"), expect(page="file"), nav(DEMOS.index(DEMO)), push, expect(engine="DRUM"), wait(1), expect(page="none")
 
 PARTS = [
     Part("The four views", """The four keys above the left screen choose the view. **CHANNEL**, **ARRANGER** and
@@ -163,17 +163,17 @@ PARTS = [
     ]),
     Part("Sounds and pads", "Pages that choose what the pads play.", [
         Screen("Sounds", "**BROWSER** or **PLUG-IN**, or the key `SOUNDS`.",
-               """All sounds, in tabs by kind. What is marked is loaded for a try: play the pads before you take it. The
-               last tabs hold your own sounds and files.""",
+               """All sounds, in tabs by kind. What is marked is loaded for a try: play the pads before you take it. Taking it
+               closes the page. The last tabs hold your own sounds and files.""",
                open=(*HOME, tap("Browser")), close=(tap("Browser"),), page="sounds",
-               keys=[("USE IT", "Keep the marked sound. It blinks while one is only tried"),
+               keys=[("USE IT", "Keep the marked sound, and close. It blinks while one is only tried"),
                      ("SAVE MINE", "Save the sound of this track under a name"), ("UNDO", "Back to the sound from before"),
-                     ("DONE", "Close")],
+                     ("DONE", "Close. A sound that was only tried goes")],
                shift_keys=[("FAVOURITE", "Key 1: mark or unmark"), ("DELETE", "Key 2: remove one of your own sounds")],
                knobs=[(1, "KIND", "The tab"), (2, "SOUND", "Go through the list"), (3, "ENGINE", "Show one engine only"),
                       (4, "HEAR IT", "`AUTO` plays what you choose"),
                       (5, "LOAD KNOBS", "Whether a sound brings its own knob settings. On the files tab: load as mono")],
-               more=[("4D encoder", "Turn: go through the list. Push: take the sound"),
+               more=[("4D encoder", "Turn: go through the list. Push: take the sound, and close"),
                      ("**SHIFT** + **BROWSER**", "Hear the file again"), ("Pads", "Play the sound")]),
         Screen("Pad mode: drums or notes", "**PAD MODE**. Pressed again it closes the page.",
                """Every pad is one drum of a kit, or one note of all twelve. The left screen has the key and the velocity,
@@ -328,14 +328,16 @@ PARTS = [
     ]),
     Part("Songs and files", "", [
         Screen("Files", "**FILE**. Pressed again it closes. **SHIFT** + **FILE** saves without opening it.",
-               "Your songs and the demo songs. The right screen shows the tracks of the marked one.",
+               """Your songs and the demo songs. The right screen shows the tracks of the marked one. The page closes when the song
+               is open.""",
                open=(*HOME, tap("File")), page="file",
-               keys=[("OPEN", "Open the marked song"), ("SAVE", "Save the open song"), ("NEW", "An empty song. Asks if unsaved"),
+               keys=[("OPEN", "Open the marked song"), ("SAVE", "Save the open song"), ("NEW", "An empty song, and close. Asks if unsaved"),
                      ("VERSIONS", "Earlier saves of this song")],
                shift_keys=[("EXPORT", "Key 1"), ("SAVE AS NEW", "Key 2: a new name, the old one stays"),
                            ("RENAME", "Key 3"), ("DELETE", "Key 4")],
                knobs=[(1, "PROJECT", "Go through the list. A tap on the knob opens")],
-               more=[("4D encoder", "Turn: go through the list. Push: open. **SHIFT** + push: save as new")]),
+               more=[("4D encoder", """Turn: go through the list. Push: open, and close the page. Hold: open and play. The \
+page stays, and turning plays the next one. **SHIFT** + push: save as new""")]),
         Screen("Export", "In Files, **SHIFT** + key 1.", "Writes the open song in a form for a computer.",
                open=(hold("Shift"), tap("Action1"), let_go("Shift")), close=(tap("Action4"),), page="export",
                keys=[("BUNDLE", "The song with its samples"), ("MIDI", "The notes"), ("STEMS", "One audio file per track"),
@@ -350,7 +352,7 @@ PARTS = [
         Screen("Versions", "In Files, the key `VERSIONS`.",
                "Every earlier save, and how it differs from the song that is open.",
                open=(tap("File"), tap("Action4")), close=(tap("Action4"), tap("File")), page="versions", setup="saved",
-               keys=[("OPEN COPY", "Open it as a new song. Nothing is replaced"), ("", ""), ("", ""), ("BACK", "To Files")],
+               keys=[("OPEN COPY", "Open it as a new song, and close. Nothing is replaced"), ("", ""), ("", ""), ("BACK", "To Files")],
                knobs=[(1, "VERSION", "Which save")], more=[("4D encoder", "Turn: choose. Push: `OPEN COPY`")]),
         Screen("Missing files", "Comes by itself when a song is opened and a file of it is not there.",
                "Pick another file for each missing one, or go on without.",

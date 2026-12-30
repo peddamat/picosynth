@@ -60,7 +60,7 @@ def sound(kind, name, engine):
     return [tap("Browser"), expect(page="sounds"), to_kind, nav(names.index(name)), expect(engine=engine)]
 
 
-TAKE = push, tap("Browser"), expect(page="none")
+TAKE = push, expect(page="none")
 
 
 def new_song(player):
@@ -122,9 +122,8 @@ LESSONS = [
     Lesson("Play with a finished song", 6, """The quickest way to hear what all this is for. You only save when you
            choose to, so try anything.""", [
         Step(f"""Press **FILE**. Turn the **4D encoder**, the big knob on the left, until `{DEMO}` is marked, and push
-             it like a button. Wait for `Loaded`.""", *OPEN_DEMO, wait(0.5)),
-        Step("""Press **FILE** again to close the page, then **PLAY**.""", tap("File"), expect(page="none"), tap("Play"),
-             expect(playing=True), wait(1)),
+             it like a button. The page closes when the song is there.""", *OPEN_DEMO, wait(0.5), expect(page="none")),
+        Step("""Press **PLAY**.""", tap("Play"), expect(playing=True), wait(1)),
         Step("""Hold **MUTE**. The lower eight pads are now the eight tracks. Hit pad 1: the drums are gone. Hit it again:
              they are back. Try others, then let go. The pads are what they were before.""",
              hold("Mute"), expect(page="mute"), pad(1), after=[pad(1), let_go("Mute"), expect(page="none")]),
@@ -143,12 +142,12 @@ LESSONS = [
        habits to keep: *hold* a button to borrow the pads for a moment, *press* it to go to its page."""),
 
     Lesson("A beat", 10, "From an empty song to drums that run in a loop.", [
-        Step("""Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. Press
-             **FILE** to close the page. You are on the first track, **A**.""",
-             tap("Track4"), tap("File"), new_song, tap("File"), expect(page="none", track=1, playing=False)),
+        Step("""Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. The
+             page closes, and you are on the first track, **A**.""",
+             tap("Track4"), tap("File"), new_song, expect(page="none", track=1, playing=False)),
         Step("""Give the track drums. Press **BROWSER** and turn knob 1 until `KITS` is marked. Turn the 4D encoder to
-             `909 Classic`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it, and
-             press **BROWSER** to close.""", *sound("kits", "909 Classic", "KIT"), pad(1), after=[*TAKE, expect(engine="KIT", track=1)]),
+             `909 Classic`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it. That
+             closes the page.""", *sound("kits", "909 Classic", "KIT"), pad(1), after=[*TAKE, expect(engine="KIT", track=1)]),
         Step("""Press **PAD MODE** twice, so that every pad is a drum. Pad 1 is the kick, 3 the snare, 7 a closed hi-hat
              and 11 an open one. Try them, and hit the kick last: **new steps get what you hit last.**""",
              tap("PadMode", 2), expect(pads="pad", page="none"), pad(3, 7, 11, 1)),
@@ -175,7 +174,7 @@ LESSONS = [
 
     Lesson("A bass line that is always in tune", 7, "The loop keeps running. You never have to stop it to work.", [
         Step("""Press **B** and then **BROWSER**. Turn knob 1 to `BASS` and the 4D encoder to `Rubber Line`, and play it on
-             the pads. Push to take it, and press **BROWSER** to close.""",
+             the pads. Push to take it.""",
              tap("Track2"), expect(track=2), *sound("bass", "Rubber Line", "ANALOG"), pad(1), after=[*TAKE, expect(engine="ANALOG")]),
         Step("""Press **KEYBOARD**. Turn knob 1 until `ROOT` says `A`. The pads now play A minor from low to high, and the
              right screen shows which pad is which note. Pads in colour are the root, the note that feels like home. Press
@@ -197,7 +196,7 @@ LESSONS = [
 
     Lesson("Chords with one finger", 6, "Two ways: a sound that is a whole chord, and pads that are chords.", [
         Step("""Press **C** and **BROWSER**. Turn knob 1 to `PAD` and the 4D encoder to `Wide Chord`. Every single note
-             of this sound is a chord. Take it and close the page.""",
+             of this sound is a chord. Take it.""",
              tap("Track3"), expect(track=3), *sound("pad", "Wide Chord", "PLAITS"), pad(1),
              after=[*TAKE, expect(engine="PLAITS")]),
         Step("""Chords need more room than one bar. Press **ARRANGER**, hold **SHIFT** and press **DUPLICATE**, whose small
@@ -328,7 +327,7 @@ LESSONS = [
            `{DEMO}` for it, as in lesson 1, and save your own song first.""", [
         Step("""With the song playing, press **SAMPLING**. Set `FROM` to `OUTPUT`, `START` to `AT BAR`, `LENGTH` to `1 bar`,
              `TO TRACK` to 8 and `SLICES` to 8.""",
-             *OPEN_DEMO, tap("File"), tap("Play"), tap("Sampling"), expect(page="sampling"), turn(1, 0.5), turn(3, 0.5),
+             *OPEN_DEMO, expect(page="none"), tap("Play"), tap("Sampling"), expect(page="sampling"), turn(1, 0.5), turn(3, 0.5),
              turn(5, 0.2), turn(6, 1), turn(7, 0.47)),
         Step("""Press **REC**. It waits for the bar, records it and stops by itself. The right screen shows the take.""",
              tap("Rec"), wait(5), expect(rec=False)),
@@ -361,7 +360,7 @@ AFTER = """
 |---|---|
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
-| choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push, **BROWSER** |
+| choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push. In `SOUND` the 4D encoder opens the page too |
 | change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |

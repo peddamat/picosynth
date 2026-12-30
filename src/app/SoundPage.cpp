@@ -446,6 +446,7 @@ void App::SetSoundTab(int tab) {
     if (tab < 0 || tab >= BrowserState::kTabs || tab == b.tab) return;
     b.tab = uint8_t(tab);
     b.message[0] = 0;
+    fileCloses_ = {};
     preview_.wanted = false;
     DropPreview();
     ChooseBank();
@@ -616,11 +617,15 @@ void App::UseSound() {
         if (audition_.haveBase && audition_.pending) ApplySound(audition_.track, audition_.kept);
         audition_.haveBase = audition_.pending = false;
         LoadSelectedFile(name, shiftHeld_ || b.mono);
+        const int track = model_.track.load(std::memory_order_relaxed);
+        fileCloses_ = {track, loads_[track].serial};  // if it cannot be read, the page says why
         return;
     }
     SyncSoundPage();
     if (audition_.wanted || !HighlightedOnTrack()) AuditionNow();  // pressed before it was on the track
     KeepSound();
+    Sound sound;
+    if (SoundAt(b.tab, SelectedEntry(), sound)) CloseChoice(Overlay::Browser);  // or else its bank is still on its way
 }
 
 // What is tried out stays.

@@ -1097,3 +1097,19 @@ knob back. With `LEVEL` locked to 0 and two repeats, the second hit played at fu
 - **The hits of a step are one note.** A repeat is marked as such (`Trigger::again`) and leaves the locks alone. It does not
   set them again either, so a knob that is turned between two hits counts for the next one.
 - The owner agreed that this changes songs: 229 steps in 14 of the 20 demo songs have both, and so may songs of his own.
+
+## A choice closes its page (F2 of the feedback plan, L8 of the workflow plan, 29 December 2026)
+
+The owner took a sound, the page stayed, and he had to look for the way out. **A page that is there for one choice closes
+when it is made. A page with knobs to set stays.**
+
+- **Sounds:** the push and `USE IT` take and close. On `FILES` the page waits until the file is on the track. If it cannot be
+  read, the page stays and says why. While the bank of a voice is still being read, nothing has been taken, so it stays.
+- **Files:** `OPEN`, `NEW` and a short push close. **A held push listens and stays**, so the page waits for the encoder to be
+  let go, also when the project was there before. Turning on while it is read means still looking, and stays. So does an
+  error, and a project of a newer version, because the page says what was left out.
+- **Versions** closes together with `FILE`: the old save is the song that is open now.
+- The page for missing files still opens after that, over the view.
+- `DONE` on the page of the sounds stays, for leaving without a choice.
+- **Pattern** also has one choice, but stays until holding `PATTERN` keeps it open (L5). Otherwise one could no longer go back
+  and forth between patterns while playing.

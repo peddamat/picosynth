@@ -41,7 +41,7 @@ struct DemoMk3 final : Mk3Backend {
     std::atomic<uint32_t> rounds{0};
     std::atomic<int> scene{-1};
     std::atomic<uint32_t> shown{0};
-    std::atomic<bool> chain{false};
+    std::atomic<bool> chain{false}, files{false};  // files: the FILE page shows
 
     void Press(Button b) {
         CHECK(events.Push({InputEvent::Type::Button, uint8_t(b), 1.0f}));
@@ -55,7 +55,7 @@ struct DemoMk3 final : Mk3Backend {
     }
     bool Blit(int, const Rect&, const uint16_t*, int) override { return true; }
     void ShowPanel(const PanelState& p) override {
-        scene = int(p.activeScene), chain = p.songChain;
+        scene = int(p.activeScene), chain = p.songChain, files = p.overlay == Overlay::File;
         ++shown;
     }
 };
@@ -114,7 +114,7 @@ std::vector<float> Render(const fs::path& bundles, int steps, double stepFrames,
     };
     mk3.Press(Button::File);
     for (int i = 0; i < 200 && !mk3.chain; ++i) {  // every demo has the song chain on, a new project has not
-        mk3.Press(Button::NavPush);
+        if (mk3.files) mk3.Press(Button::NavPush);  // it closes when the demo is there
         playFor(50);
     }
     CHECK(mk3.chain, "the demo did not load");

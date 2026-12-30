@@ -20,8 +20,8 @@ fi
 modprobe -a hid_generic usbhid
 
 data="$home/monad-data"
-mkdir -p "$data"/{SAMPLES,PROJECTS,SOUNDS,EXPORT,PATTERNS,BUNDLES}
+mkdir -p "$data"/{SAMPLES,PROJECTS,SOUNDS,EXPORT,PATTERNS,BUNDLES,MARKS}
 exec "$program" --mk3 --pipe-audio "'$PWD/tools/play_on_windows.py'" \
     --samples "$data/SAMPLES" --projects "$data/PROJECTS" --sounds "$data/SOUNDS" --export "$data/EXPORT" \
-    --patterns "$data/PATTERNS" --bundles "$data/BUNDLES" --settings "$data/picosynth.conf" \
+    --patterns "$data/PATTERNS" --bundles "$data/BUNDLES" --marks "$data/MARKS" --settings "$data/picosynth.conf" \
     --factory presets/samples --demos demos "$@"
