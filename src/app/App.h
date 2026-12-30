@@ -177,6 +177,7 @@ private:
         std::atomic<bool> setsBuffer{false};
         std::atomic<bool> perform{false}, performHeld{false};
         std::atomic<uint16_t> padsHeld{0};
+        std::atomic<int8_t> padNewest{-1};  // of those that play a note, the one that was hit last
         std::atomic<uint32_t> taps{0};
         std::atomic<uint32_t> throwHeld{0};
         std::atomic<uint8_t> throwPage{0};
@@ -904,6 +905,10 @@ private:
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad
     uint8_t padHeldCount_[16] = {};
+    uint32_t padHeldSince_[16] = {};  // counts the hits
+    uint32_t padHits_ = 0;
+    void FindNewestPad();
+    uint16_t PadThatSounds(uint16_t held) const;
     uint8_t padHeldTrack_[16] = {};
     // The step that REC wrote when a pad was hit. It gets its length when the pad is let go.
     struct RecordedNote {
