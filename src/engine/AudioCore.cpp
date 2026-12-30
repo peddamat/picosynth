@@ -616,7 +616,7 @@ void AudioCore::Process(float* stereo, size_t frames) {
             seq_.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
                 applyMutes();
                 const int ti = tr.track & 7;
-                if (tr.noteOn) {  // a note ends the locks before it
+                if (tr.noteOn && !tr.again) {  // a note ends the locks before it, but REPEATS are one note
                     uint16_t locked = 0;
                     for (int l = 0; tr.locks && l < kStepLocks; ++l)
                         if (tr.locks[l].slot >= 0) locked |= uint16_t(1u << tr.locks[l].slot);
