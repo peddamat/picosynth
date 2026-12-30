@@ -76,6 +76,8 @@ sleep 3
 echo mk3 > "$dir/plugged"
 wait $!
 [ "$(cat "$dir/answer")" = mk3 ] || fail "it did not find an MK3 that was plugged in later"
+[ "$(grep -c start "$dir/gadget.log")" -ge 1 ] || fail "it did not look for a computer"
+[ -z "$(cut -d ' ' -f 1 "$dir/gadget.log" | uniq -d)" ] || fail "a start without a stop before the next one"
 
 reset computer
 run host || fail "host failed"

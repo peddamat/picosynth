@@ -8,22 +8,31 @@ dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAILED ($shell): $*"; find "$dir" | sort; cat "$dir/log"; exit 1; }
 
-export PICOSYNTH_CONFIGFS="$dir/cfg" PICOSYNTH_SYS="$dir/sys" PICOSYNTH_RUN="$dir/run" PICOSYNTH_FFS="$dir/ffs"
+export PICOSYNTH_CONFIGFS="$dir/cfg" PICOSYNTH_SYS="$dir/sys" PICOSYNTH_FFS="$dir/ffs"
 export PICOSYNTH_DR_MODE="$dir/dr_mode" PICOSYNTH_CPUINFO="$dir/cpuinfo" PICOSYNTH_ADBD="$dir/adbd" PICOSYNTH_DHCP_CONF="$dir/udhcpd.conf"
 G="$dir/cfg/usb_gadget/rockchip"
 
 # Stand-ins for everything that would touch this computer. They only write down what they were asked.
-mkdir -p "$dir/bin" "$dir/run" "$dir/ffs/adb" "$dir/sys/class/udc" "$G/os_desc"
+mkdir -p "$dir/bin" "$dir/servers" "$dir/ffs/adb" "$dir/sys/class/udc" "$G/os_desc"
 for tool in ifconfig mount udhcpd start-stop-daemon; do
     printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$tool" "$dir/log" > "$dir/bin/$tool"
 done
 printf '#!/bin/sh\nexit 0\n' > "$dir/bin/mountpoint"
-printf '#!/bin/sh\nexit 1\n' > "$dir/bin/pidof"
+# udhcpd stays, as on the board, and leaves no pid file. Each one is a file with its process id as the name.
+cat >> "$dir/bin/udhcpd" <<END
+echo x >> "$dir/started"
+touch "$dir/servers/\$((1000 + \$(wc -l < "$dir/started")))"
+END
+cat > "$dir/bin/pidof" <<END
+#!/bin/sh
+[ "\$1" = udhcpd ] && [ -n "\$(ls "$dir/servers")" ] && ls "$dir/servers" | tr '\n' ' '
+END
+printf '#!/bin/sh\nfor pid; do rm "%s/$pid" || exit 1; done\n' "$dir/servers" > "$dir/bin/kill"
 printf '#!/bin/sh\n' > "$dir/bin/sleep"
 chmod +x "$dir"/bin/*
 # "busybox sh" would use its own tools before those in PATH, so they become functions there.
 {
-    for tool in ifconfig mount udhcpd start-stop-daemon mountpoint pidof sleep; do
+    for tool in ifconfig mount udhcpd start-stop-daemon mountpoint pidof kill sleep; do
         name="$(echo "$tool" | tr - _)"
         [ "$name" = "$tool" ] && echo "$tool() { \"$dir/bin/$tool\" \"\$@\"; }"
     done
@@ -32,6 +41,7 @@ chmod +x "$dir"/bin/*
 echo "Serial		: 1234abcd" > "$dir/cpuinfo"
 : > "$dir/log"
 run() { $shell "$dir/S50" "$@" >> "$dir/log" 2>&1; }
+servers() { ls "$dir/servers" | wc -l; }
 linked() { for f in "$G"/configs/b.1/f[0-9]; do [ -L "$f" ] && basename "$(readlink "$f")"; done | tr '\n' ' '; }
 
 run start || fail "a host is an error"
@@ -58,6 +68,17 @@ run start || fail "a second start failed"
 
 run stop || fail "stop failed"
 [ "$(cat "$G/UDC")" = none ] || fail "stop left it on the port"
+[ "$(servers)" -eq 0 ] || fail "stop left udhcpd running"
+run stop || fail "a second stop failed"
+
+# What usb-port does until it finds something. One udhcpd that stayed in every round once used up the board's memory.
+for round in 1 2 3; do
+    : > "$G/UDC"
+    run start || fail "start failed in round $round"
+    [ "$(servers)" -eq 1 ] || fail "$(servers) times udhcpd after the start in round $round"
+    [ "$round" -eq 2 ] || run stop || fail "stop failed in round $round"  # and once without a stop
+done
+[ "$(servers)" -eq 0 ] || fail "udhcpd is still running after all rounds"
 
 # With adbd. A real UDC reads back empty after "none".
 : > "$G/UDC"
