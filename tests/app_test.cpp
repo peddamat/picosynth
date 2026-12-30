@@ -5097,6 +5097,8 @@ static void TestNames() {
 
     // DELETE the open one. One press only asks, and turning a knob means no.
     shift(true);
+    settle();
+    waitFor("DELETE", [&] { return mk3.key[3] == ActionKey::Ready; });  // no key works until the name was looked at
     for (int round = 0; round < 2; ++round) {
         key(3);
         waitFor("the question of DELETE", [&] { return mk3.key[3] == ActionKey::Asks; });
