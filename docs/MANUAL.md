@@ -260,7 +260,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Perform, step 2](manual/09-02.png)
 
-3. Lead the band: press **CHORDS** twice, turn `BRAIN` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a chord for *all* tracks. The bass line you wrote follows to the new chord at the next bar. Press **CHORDS** to stop leading.
+3. Lead the band: press **CHORDS** twice, turn `CHORD LINK` (knob 6) to `ON`, and press the key `LEAD`. Each pad is now a chord for *all* tracks. The bass line you wrote follows to the new chord at the next bar. Press **CHORDS** to stop leading.
 
    ![Perform, step 3](manual/09-03.png)
 
@@ -317,7 +317,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | You do not know where you are | | **CHANNEL** |
 | The pads make no sound | They are steps, or choose a note | Look which of **PAD MODE**, **KEYBOARD**, **CHORDS**, **STEP** is bright, and whether **EVENTS** is. Press **PAD MODE** |
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
-| The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on, or a step pad is held | Press **EVENTS**, or the button of a view |
+| The top of the screen says `ONLY STEP` and knobs act on one note only | **EVENTS** is on, or a step pad is held | Press **EVENTS**, or the button of a view |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
 | New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |

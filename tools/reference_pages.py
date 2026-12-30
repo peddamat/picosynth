@@ -293,7 +293,7 @@ PARTS = [
                open=(*HOME, tap("Tempo")), close=(tap("Tempo"),), page="transport",
                keys=[("PLAY", "Start or stop"), ("ENGINE", "The next engine"), ("MUTE", "Mute this track"), ("", "")],
                knobs=[(1, "TEMPO", "Beats per minute"), (2, "SWING", "Delays every second step"),
-                      (3, "MASTER", "Loudness of the output"), (4, "SCREEN FOLLOWS", "The screens turn to the playing step"),
+                      (3, "MASTER", "Loudness of the output"), (4, "FOLLOW STEP", "The screens turn to the playing step"),
                       (5, "RATE", "Of note repeat"), (6, "GATE", "Length of a repeated note"),
                       (7, "VELOCITY", "Of a repeated note"), (8, "STRIP", "What the touch strip does")],
                more=[("4D encoder", "Turn: tempo, swing or volume. Push: tap the tempo"),

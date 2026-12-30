@@ -325,8 +325,8 @@ Every pad is one drum of a kit, or one note of all twelve. The left screen has t
 | 3 `CHORD` | The kind of chord on `CHORDS` |
 | 4 `SENSITIVITY` | How hard one has to hit. With **FIXED VEL** on, it is the velocity of every hit |
 | 5 `OCTAVE` | The octave of the pads, the same as **<** and **>** |
-| 6 `BRAIN` | Lets tracks follow the chords |
-| 7 `FOLLOW` | Whether this track follows. Drums never do |
+| 6 `CHORD LINK` | Lets tracks follow the chords |
+| 7 `THIS TRACK` | Whether this track follows. Drums never do |
 | 8 `ENGINE` | Turn to go to the next engine |
 
 | Key above the right screen | What it does |
@@ -334,7 +334,7 @@ Every pad is one drum of a kit, or one note of all twelve. The left screen has t
 | 1 `PLAY` | Start or stop |
 | 2 `ENGINE` | The next engine on this track, at once |
 | 3 `MUTE` | Mute or unmute this track |
-| 4 `LEAD` | With `BRAIN` on, each pad becomes a chord that all tracks follow from the next bar |
+| 4 `LEAD` | With `CHORD LINK` on, each pad becomes a chord that all tracks follow from the next bar |
 
 | Also | What it does |
 |---|---|
@@ -356,8 +356,8 @@ Only the notes of the key, from low to high. Coloured pads are the root.
 | 3 `CHORD` | The kind of chord on `CHORDS` |
 | 4 `SENSITIVITY` | How hard one has to hit. With **FIXED VEL** on, it is the velocity of every hit |
 | 5 `OCTAVE` | The octave of the pads, the same as **<** and **>** |
-| 6 `BRAIN` | Lets tracks follow the chords |
-| 7 `FOLLOW` | Whether this track follows. Drums never do |
+| 6 `CHORD LINK` | Lets tracks follow the chords |
+| 7 `THIS TRACK` | Whether this track follows. Drums never do |
 | 8 `ENGINE` | Turn to go to the next engine |
 
 | Key above the right screen | What it does |
@@ -365,7 +365,7 @@ Only the notes of the key, from low to high. Coloured pads are the root.
 | 1 `PLAY` | Start or stop |
 | 2 `ENGINE` | The next engine on this track, at once |
 | 3 `MUTE` | Mute or unmute this track |
-| 4 `LEAD` | With `BRAIN` on, each pad becomes a chord that all tracks follow from the next bar |
+| 4 `LEAD` | With `CHORD LINK` on, each pad becomes a chord that all tracks follow from the next bar |
 
 | Also | What it does |
 |---|---|
@@ -387,8 +387,8 @@ One chord of the key on every pad.
 | 3 `CHORD` | The kind of chord on `CHORDS` |
 | 4 `SENSITIVITY` | How hard one has to hit. With **FIXED VEL** on, it is the velocity of every hit |
 | 5 `OCTAVE` | The octave of the pads, the same as **<** and **>** |
-| 6 `BRAIN` | Lets tracks follow the chords |
-| 7 `FOLLOW` | Whether this track follows. Drums never do |
+| 6 `CHORD LINK` | Lets tracks follow the chords |
+| 7 `THIS TRACK` | Whether this track follows. Drums never do |
 | 8 `ENGINE` | Turn to go to the next engine |
 
 | Key above the right screen | What it does |
@@ -396,7 +396,7 @@ One chord of the key on every pad.
 | 1 `PLAY` | Start or stop |
 | 2 `ENGINE` | The next engine on this track, at once |
 | 3 `MUTE` | Mute or unmute this track |
-| 4 `LEAD` | With `BRAIN` on, each pad becomes a chord that all tracks follow from the next bar |
+| 4 `LEAD` | With `CHORD LINK` on, each pad becomes a chord that all tracks follow from the next bar |
 
 | Also | What it does |
 |---|---|
@@ -405,7 +405,7 @@ One chord of the key on every pad.
 
 ### Lead the tracks
 
-**To get there:** Press **CHORDS** until its page is there, turn `BRAIN` to `ON`, then the key `LEAD`.
+**To get there:** Press **CHORDS** until its page is there, turn `CHORD LINK` to `ON`, then the key `LEAD`.
 
 A pad chooses the chord for every track that follows. It changes at the next bar. `LEAD` again, or **CHORDS**, ends it.
 
@@ -416,7 +416,7 @@ A pad chooses the chord for every track that follows. It changes at the next bar
 | 1 `PLAY` | Start or stop |
 | 2 `ENGINE` | The next engine on this track, at once |
 | 3 `MUTE` | Mute or unmute this track |
-| 4 `LEAD` | With `BRAIN` on, each pad becomes a chord that all tracks follow from the next bar |
+| 4 `LEAD` | With `CHORD LINK` on, each pad becomes a chord that all tracks follow from the next bar |
 
 ## Steps, patterns and song
 
@@ -705,7 +705,7 @@ Speed, swing, loudness and note repeat. The button you used decides what the 4D 
 | 1 `TEMPO` | Beats per minute |
 | 2 `SWING` | Delays every second step |
 | 3 `MASTER` | Loudness of the output |
-| 4 `FOLLOW` | The screens turn to the playing step |
+| 4 `FOLLOW STEP` | The screens turn to the playing step |
 | 5 `RATE` | Of note repeat |
 | 6 `GATE` | Length of a repeated note |
 | 7 `VELOCITY` | Of a repeated note |

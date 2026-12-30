@@ -25,9 +25,9 @@ float Limit(float v) { return std::max(0.0f, std::min(1.0f, v)); }
 Title TitleOf(const UiState& s, int screen) {
     Title t;
     if (screen == 0) {
-        static const char* const targets[4] = {"tempo", "swing", "volume", "repeat rate"};
+        static const char* const targets[4] = {"tempo", "swing", "level", "repeat rate"};
         std::snprintf(t.text, sizeof t.text, "TEMPO & LEVEL");
-        std::snprintf(t.detail, sizeof t.detail, "4D encoder: %s", targets[s.transportFocus & 3]);
+        std::snprintf(t.detail, sizeof t.detail, "4D: %s", targets[s.transportFocus & 3]);
         return t;
     }
     std::snprintf(t.text, sizeof t.text, "NOTE REPEAT");
@@ -80,7 +80,7 @@ void DrawFollow(Framebuffer& fb, const UiState& s, int) {
         fb.Text(kFontBody, r.x + 8, r.y + 46, on ? text : "off", on ? ink : kFaint);
     };
     lamp(kFollow.y, "REC", s.rec, "records pads", kRecord, kBlack);
-    lamp(kFollow.y + 69, "FOLLOW", s.follow, "the screen does", kRaised, kText);
+    lamp(kFollow.y + 69, "FOLLOW", s.follow, "playing step", kRaised, kText);
 }
 
 void DrawRates(Framebuffer& fb, const UiState& s, int) {
