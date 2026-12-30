@@ -1276,3 +1276,22 @@ The owner pressed `REC`, played, and thought that nothing was saved. All hits ha
 - **`REPLACE` empties the steps for one round**, from the first hit on, just before they would play. After that it adds.
   It has no button until task 6.
 - **The keys of a computer are not recorded**, also not while stopped, where they used to change the chosen step.
+
+## Count-in, click and the Recording page (30 December 2026)
+
+Task 6 of `docs/FEEL_PLAN.md`.
+
+- **The count is negative time.** The sequencer starts up to 32 steps before the first one. Nothing is due there, so no
+  other code has to know about it. `Position()` is negative, `Playing()` is false, and `Running()` is true.
+- **When it counts.** Only with `REC` on, while stopped, after `PLAY`. A first pad starts at once, because the pad is the
+  start. `RESTART` does not count either: whoever presses it wants the first step now.
+- **A hit in the last half step of the count belongs to step 1**, with its offset. An earlier one is heard, and that is all.
+  `AUTO` records nothing during the count.
+- **The click is added after the limiter and the recorder**, so that no take and no export has it, and the limiter does not
+  duck the music for it. It is delayed as much as the limiter delays the music. It follows the master volume. The line
+  output has it too, because there is only one.
+- **`REC ONLY` is the default.** The count-in is heard also with `CLICK` off: it would be a silent wait.
+- **Click, count-in, note length and `ADD`/`REPLACE` belong to the device**, `TIGHT` and `OVERLAP` to the pattern. The
+  former are about how somebody works, the latter about how the pattern sounds. `DEFAULTS` on `SETTINGS` leaves them alone.
+- **`OVERLAP` shows `1 VOICE`** on engines that have only one. They always cut.
+- The Shift page has up to 15 buttons now, and moves its lines closer together if it has to.

@@ -31,6 +31,9 @@ const ShiftButton& ShiftButtonAt(int i) {
         {Button::StripPerform, "PERFORM", "keep on the pads", Always},
         {Button::Macro, "MACRO", "assign knobs", Always},
         {Button::NoteRepeat, "NOTE REPEAT", "arpeggio", Always},
+        {Button::Rec, "REC", "count-in, click", Always},
+        {Button::Tap, "TAP", "click on, off", Always},
+        {Button::Erase, "ERASE", "REC adds, replaces", Always},
         {Button::Browser, "BROWSER", "hear the file", InBrowser},
         {Button::Settings, "SETTINGS", "mark this moment", [](const UiState& s) { return s.canMark; }},
         {Button::Select, "SELECT", "learn, in ten lessons",
@@ -48,10 +51,10 @@ const ShiftButton& ShiftButtonAt(int i) {
     return kButtons[i];
 }
 
-uint16_t WorkingShiftButtons(const UiState& s) {
-    uint16_t rows = 0;
+uint32_t WorkingShiftButtons(const UiState& s) {
+    uint32_t rows = 0;
     for (int i = 0; i < kNumShiftButtons; ++i)
-        if (ShiftButtonAt(i).works(s)) rows |= uint16_t(1u << i);
+        if (ShiftButtonAt(i).works(s)) rows |= 1u << i;
     return rows;
 }
 

@@ -28,8 +28,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Settings = 20,
                                Goodbye = 21,  // a message too
                                Arpeggio, Sampling, Engines, Learn,
-                               StripEffects };
-constexpr int kNumOverlays = int(Overlay::StripEffects) + 1;
+                               StripEffects, Recording };
+constexpr int kNumOverlays = int(Overlay::Recording) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -62,6 +62,7 @@ enum class Action : uint8_t {
     UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
     TestTone, DefaultSettings, ShutDown, CloseSettings,
     KeepTake, DiscardTake, CloseSampling,
+    RecAdds, RecReplaces, CloseRecording,
     Lead,  // the pads choose the chord that the tracks follow
     OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
     AskClear,  // not a key: CLEAR was held, and the keys ask what to empty
@@ -114,7 +115,8 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 inline char TrackLetter(int track) { return char('A' + (track & (kNumTracks - 1))); }
 
 // Pads: what they are now. SongNext and SongNow come from the song itself, see song::NoticeOf.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, NoNote, SongOff, Octave, Steps, SongNext, SongNow };
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, Click, RecMode, AfterEnd, NoNote, SongOff, Octave, Steps,
+                              SongNext, SongNow };
 
 struct UiState {
     View view = View::Sound;
@@ -176,6 +178,8 @@ struct UiState {
     bool stepCopied = false;
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob or note found no room in a step
+    uint8_t click = 1;        // see DeviceSettings
+    bool recReplaces = false;
     int8_t pickedNote = -1;   // the note of the selected step that the knobs of the Step page change, or -1 for all
     bool dupHeld = false;
     int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot

@@ -164,6 +164,25 @@ static void ChangeSnapshot(UiState& s, Random& random) {
 // stay: always this page. Otherwise each page is there too rarely to find everything.
 // One thing at a time, so that a key which lacks it is found.
 template <typename Random>
+static void ChangeRecording(Random& random, UiState& s) {
+    DeviceSettings& d = s.device.settings;
+    switch (random(9)) {
+        case 0: s.click = uint8_t(random(3)); break;
+        case 1: d.clickLevel = random(101); break;
+        case 2: d.countIn = random(3); break;
+        case 3: s.recReplaces = !s.recReplaces; break;
+        case 4: d.noteLength = random(kMaxGate + 1); break;
+        case 5: s.rec = !s.rec; break;
+        case 6: g_pattern.tracks[s.track].tight = uint8_t(random(101)); break;
+        case 7: g_pattern.tracks[s.track].overlap = random(2) == 1; break;
+        default:
+            g_audio.beatsToGo = uint8_t(random(2) ? 0 : random(9));
+            ++g_audio.sequence;
+            break;
+    }
+}
+
+template <typename Random>
 static void ChangeSampling(Random& random) {
     SamplingState& r = g_sampling;
     switch (random(16)) {
@@ -246,6 +265,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
             if (stay == Overlay::Missing && random(3) == 0) ChangeMissing(random);
             if ((stay == Overlay::Learn || lesson) && random(2) == 0) ChangeLearn(s, random, lesson);
             if (stay == Overlay::Sampling && random(2) == 0) ChangeSampling(random);
+            if (stay == Overlay::Recording && random(3) == 0) ChangeRecording(random, s);
             if (stay == Overlay::None && random(20) == 0) ChangeMissing(random);
             if (stay == Overlay::Automation && random(3) == 0) {  // one lock, on a page that may be shown
                 SeqStep& st = g_pattern.tracks[s.track].steps[s.seqPage * kPageSteps + random(kPageSteps)];
@@ -592,6 +612,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     d.settings.sensitivity = random(101);
                     d.settings.fixedVelocity = 13 + random(115);
                     d.settings.midiChannel = 1 + random(kMaxMidiChannel);
+                    ChangeRecording(random, s);
                     d.status.midi = random(3) - 1;
                     d.load = random(101);
                     std::snprintf(d.status.sound, sizeof d.status.sound, random(4) ? "CARD%d" : "", random(100));
@@ -1431,17 +1452,18 @@ int main(int argc, char** argv) {
     TestCost();
     TestMissingTitle();
     TestSongNotice();
-    constexpr unsigned kThreads = 21;
+    constexpr unsigned kThreads = 23;
     std::thread random[kThreads];  // on one core this takes minutes with ThreadSanitizer
     static constexpr Overlay kStay[kThreads] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
                                           Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
-                                          Overlay::None, Overlay::Engines,  Overlay::Learn,      Overlay::None,
+                                          Overlay::None, Overlay::Engines,  Overlay::Learn,      Overlay::Recording,
+                                          Overlay::StripEffects, Overlay::None,
                                           Overlay::Song};
     // One has the Shift page, and the last two the card of a lesson.
     for (unsigned i = 0; i < kThreads; ++i)
-        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 19);
+        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 21);
     for (std::thread& t : random) t.join();
     if (argc > 1) {
         WritePictures(argv[1]);

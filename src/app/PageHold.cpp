@@ -35,7 +35,7 @@ bool PadsHaveTheirOwn(Overlay page) {
 // Pages without a choice that is still open, so they can come back as they were.
 bool ComesBack(Overlay page) {
     return page == Overlay::Pad || page == Overlay::Pattern || page == Overlay::Song || page == Overlay::Transport ||
-           page == Overlay::Arpeggio || page == Overlay::Automation || page == Overlay::Step;
+           page == Overlay::Arpeggio || page == Overlay::Recording || page == Overlay::Automation || page == Overlay::Step;
 }
 
 }  // namespace

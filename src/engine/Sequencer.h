@@ -265,6 +265,7 @@ struct PatternState {
     bool playing = false;
     uint32_t revision = 0;
     uint32_t restartCounter = 0;
+    uint8_t countIn = 0;    // steps that are counted before the first one, when it starts
     uint32_t switchId = 0;  // the last PatternSwitch that is part of this
     uint8_t source[kNumTracks] = {};  // changes when a track gets another pattern, which ends its note
     NoteRepeatState repeat{};
@@ -429,13 +430,11 @@ public:
         if (pattern.restartCounter != lastRestartCounter_) {
             lastRestartCounter_ = pattern.restartCounter;
             ReleaseAllTracks(emit);
-            globalStep_ = 0;
-            stepDisplay_ = 0;
-            sampleCursor_ = 0.0;
-            nextStepSample_ = 0.0;
+            wasPlaying_ = false;
         }
 
         blockStart_ = -1.0;
+        beat_ = -1;
         position_ = 0.0;
         if (!pattern.playing) {
             if (wasPlaying_) ReleaseAllTracks(emit);
@@ -451,8 +450,12 @@ public:
             wasPlaying_ = true;
             globalStep_ = 0;
             stepDisplay_ = 0;
-            sampleCursor_ = 0.0;
+            // Before the first step nothing is due, so the count is only a clock that starts earlier.
+            sampleCursor_ = -double(pattern.countIn) * stepSamples;
             nextStepSample_ = 0.0;
+            nextBeat_ = -int(pattern.countIn / 4);
+            counting_ = pattern.countIn > 0;
+            began_ = !counting_;
         }
 
         const double blockSteps = double(frames) / stepSamples;  // so a held note follows the tempo
@@ -463,6 +466,8 @@ public:
         }
 
         while (sampleCursor_ >= nextStepSample_) {
+            counting_ = false;
+            began_ = true;
             stepDisplay_ = globalStep_;
             if (next.id != switchedId_ && int32_t(next.id - pattern.switchId) > 0 && globalStep_ >= next.atStep) {
                 switchedId_ = next.id;
@@ -489,19 +494,35 @@ public:
         if (sampleCursor_ >= nextStepSample_ - kMaxLead * stepSamples)
             for (int t = 0; t < kNumTracks; ++t) DecideEarly(pattern, next, t, emit);
 
-        blockStart_ = sampleCursor_;
+        if (sampleCursor_ >= 0.0) blockStart_ = sampleCursor_;
+        const double beatSample = double(nextBeat_) * 4.0 * stepSamples;
+        if (sampleCursor_ + double(frames) > beatSample) {
+            beat_ = nextBeat_ & 3;
+            beatCounts_ = nextBeat_ < 0;
+            beatOffset_ = int(std::max(0.0, beatSample - sampleCursor_));
+            ++nextBeat_;
+        }
         sampleCursor_ += double(frames);
         position_ = sampleCursor_ / stepSamples;
     }
 
-    // In steps from the first one, without swing. 0 while stopped.
+    // In steps from the first one, without swing. 0 while stopped, negative while counting in.
     double Position() const { return position_; }
+    bool Running() const { return wasPlaying_; }
+    bool CountingIn() const { return wasPlaying_ && counting_; }
+    // The pattern plays, perhaps only a note that comes before step 1 while it still counts.
+    bool Began() const { return wasPlaying_ && began_; }
+    int BeatsToGo() const { return CountingIn() ? int(std::ceil(-position_ / 4.0)) : 0; }
+    // The beat of its bar that began in the last block, 0 to 3, or -1. And how many frames into the block.
+    int Beat() const { return beat_; }
+    int BeatOffset() const { return beatOffset_; }
+    bool BeatCounts() const { return beatCounts_; }  // it belongs to the count-in
     double SamplesPerStep() const { return stepSamples_ > 0.0 ? stepSamples_ : 6000.0; }
     uint32_t Restart() const { return lastRestartCounter_; }
     uint32_t StepCount() const { return stepDisplay_; }
-    bool Playing() const { return wasPlaying_; }
+    bool Playing() const { return wasPlaying_ && !CountingIn(); }
     int Shift(int track) const { return shift_[track]; }  // from the step of the clock to the one that plays
-    // Samples from the first step to the start of the last block, without swing. Negative while stopped.
+    // Samples from the first step to the start of the last block, without swing. Negative while stopped or counting in.
     double BlockStart() const { return blockStart_; }
 
 private:
@@ -582,6 +603,7 @@ private:
         if (early.lead <= 0.0 || sampleCursor_ < nextStepSample_ - early.lead * stepSamples_) return;
         early.source = switches ? next.source[t] : SourceOf(pattern, next, t);
         early.decided = true;
+        began_ = true;
         Decide(pattern, trk, early.source, t, emit);
         StartDue(t, trk, emit);
     }
@@ -834,6 +856,8 @@ private:
     double blockStart_ = -1.0;
     double position_ = 0.0;
     double nextStepSample_ = 0.0;
+    int nextBeat_ = 0, beat_ = -1, beatOffset_ = 0;
+    bool beatCounts_ = false, counting_ = false, began_ = false;
     uint32_t rngState_ = 0x9E3779B9u;
     uint8_t oneVoice_ = 0;
     Sounding sounding_[kNumTracks][kSounding]{};  // the oldest one first

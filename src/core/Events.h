@@ -106,7 +106,8 @@ struct AudioEvent {
         PreviewLevel,
         HearStep,  // the next note is the one of a step, while nothing plays. Its locks follow, and then the note
         HearLock,  // index: slot. value: 0..1
-        TestTone  // value: seconds, the first half on the left and the second on the right
+        TestTone,  // value: seconds, the first half on the left and the second on the right
+        Click      // on every beat. index: 0 only while counting in, 1 always. value: how loud, 0..1
     };
     Type type;
     uint8_t track;

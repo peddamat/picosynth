@@ -22,6 +22,7 @@
 #include "ui/PadView.h"
 #include "ui/PatternView.h"
 #include "ui/PerformView.h"
+#include "ui/RecordingView.h"
 #include "ui/StripView.h"
 #include "ui/SamplerView.h"
 #include "ui/SamplingView.h"
@@ -101,6 +102,11 @@ theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
     } else if (s.notice == Notice::Pads) {
         static const char* const kPads[] = {"PAD MODE", "KEYBOARD", "CHORDS", "STEP"};
         std::snprintf(t.detail, sizeof t.detail, "The pads: %s", kPads[int(s.padMode) & 3]);
+    } else if (s.notice == Notice::Click) {
+        static const char* const kWhen[] = {"off", "while recording", "always"};
+        std::snprintf(t.detail, sizeof t.detail, "Click: %s", kWhen[std::min(2, int(s.click))]);
+    } else if (s.notice == Notice::RecMode) {
+        std::snprintf(t.detail, sizeof t.detail, "REC %s", s.recReplaces ? "replaces the notes" : "adds to the pattern");
     } else if (s.notice == Notice::Saved) {
         const char* const name = sampler::StateOf(s).project.name;
         const char* const end = std::strrchr(name, '.');
@@ -235,6 +241,22 @@ uint64_t StepLengthKey(const UiState& s, int) {
         const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[at];
         k.Add(at).Add(step.active).Add(step.prob).Add(step.condB).Add(step.ratchet);
         AddNotes(k, step);
+    }
+    return k;
+}
+uint64_t RecCountKey(const UiState& s, int) {
+    const recording::Count c = recording::CountOf(s);
+    return Key().Add(c.number).Add(c.beat).Add(c.says).Add(s.rec);
+}
+uint64_t RecNotesKey(const UiState& s, int) {
+    const SeqTrackPattern& track = theme::PatternOf(s).tracks[s.track];
+    const int first = seq::FirstStep(s, track);
+    Key k;
+    k.Add(s.track).Add(s.muted).Add(first).Add(track.length).Add(track.tight).Add(theme::PatternOf(s).swing);
+    for (int i = 0; i < kPageSteps; ++i) {
+        const SeqStep& step = track.steps[first + i];
+        k.Add(step.active).Add(NoteCount(step));
+        for (int n = 0; n < NoteCount(step); ++n) k.Add(NoteAt(step, n).offset);
     }
     return k;
 }
@@ -633,6 +655,10 @@ const Page& PageFor(const UiState& state, int screen) {
                                                             {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
                                                             {transport::kStrip, transport::DrawStrip, StripKey, 0}}),
     };
+    static const Page recordingPages[2] = {
+        MakePage<recording::TitleOf, recording::KnobOf>(0, {{recording::kCount, recording::DrawCount, RecCountKey, 0}}),
+        MakePage<recording::TitleOf, recording::KnobOf>(1, {{recording::kNotes, recording::DrawNotes, RecNotesKey, 0}}),
+    };
     static const Page stripPages[2] = {
         MakePage<strip::TitleOf, strip::KnobOf>(0, {{strip::kWhat, strip::DrawWhat, StripEffectKey, 0},
                                                     {transport::kStripModes, transport::DrawStripModes, StripModesKey, 0},
@@ -811,6 +837,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::NoCard:
         case Overlay::Goodbye: break;  // above
         case Overlay::Arpeggio: return arpPages[screen];
+        case Overlay::Recording: return recordingPages[screen];
         case Overlay::Sampling: return samplingPages[screen];
         case Overlay::Engines: return enginePages[screen];
         case Overlay::Learn: return learnPages[screen];
@@ -847,6 +874,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::NoCard:
         case Overlay::Goodbye: return NoKnob;
         case Overlay::Arpeggio: return arp::KnobOf;
+        case Overlay::Recording: return recording::KnobOf;
         case Overlay::Sampling: return sampling::KnobOf;
         case Overlay::Engines: return engines::KnobOf;
         case Overlay::Learn: return NoKnob;

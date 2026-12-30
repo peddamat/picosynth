@@ -138,7 +138,7 @@ bool App::HandleHold(const InputEvent& e) {
     if (mix || (button && (b == Button::Duplicate || b == Button::Erase))) {
         const auto now = ButtonHold::Clock::now();
         if (down) {
-            if (b != Button::Duplicate || !shiftHeld_) hold_.Down(b, now);  // SHIFT + DUPLICATE doubles
+            if (mix || !shiftHeld_) hold_.Down(b, now);  // with SHIFT the other two do something else
         } else {
             if (hold_.Up(b, now, kButtonHold) && mix) ToggleNow(model_.track.load(relaxed), b == Button::Solo);
             if (b == Button::Duplicate && Action(model_.asked.load(relaxed)) == Action::CopySound)

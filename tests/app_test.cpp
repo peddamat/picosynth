@@ -1925,6 +1925,7 @@ namespace monad {
 struct AppProbe {
     struct RecordingTake;
     static void TestRecording();
+    static void TestRecordingPage(const std::string& folder);
 
     QueueMk3 mk3;
     std::unique_ptr<App> app = std::make_unique<App>(mk3);
@@ -2215,7 +2216,7 @@ struct AppProbe {
             a.browserLists_[0].selected, a.SelectedEntry(), a.selectedProject_, a.selectedFile_, m.snapshotRow, a.sampler_.versions.selected,
             a.skipped_, a.missingTrack_, a.missingChoice_, a.loads_[0].wanted, a.sampler_.missing.loading,
             int(a.learn_.phase), a.learn_.lesson, a.learn_.keys, m.settingsPage, a.SettingsNow().Same({}), a.tones_, a.sampler_.naming.place, a.sampler_.naming.lower, int(std::hash<std::string>{}(a.sampler_.naming.text)),
-            m.soundPage, m.fxPage, a.pick_.open, int(a.pick_.choice),
+            m.soundPage, m.fxPage, a.pick_.open, int(a.pick_.choice), m.click, m.recReplaces,
             int(std::hash<std::string>{}(a.sampler_.patternNote)), a.audition_.pending, a.audition_.hear, int(a.favourites_.size())};
         // What LOCK has kept.
         float kept = 0.0f;
@@ -2687,7 +2688,9 @@ static void TestLightsOf(const AppProbe::Setup& setup, const std::string& folder
             if (input == int(held) || (onlyLit && light.level == Light::Off)) continue;
             if (input < kButtons) {
                 probe->Press(Button(input));
-                if (input == int(Button::Mute) || input == int(Button::Solo)) probe->Press(Button(input), false);
+                // What these do is only decided when they are let go.
+                if (input == int(Button::Mute) || input == int(Button::Solo) || (input == int(Button::Erase) && int(held) == int(Button::Shift)))
+                    probe->Press(Button(input), false);
             } else
                 probe->Hit(input - kButtons);
             ++g_presses;
@@ -2863,7 +2866,7 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
         s.canMark = place.overlay == Overlay::None;  // twelve lines at most
         shift::Cell cells[kNumShiftButtons];
         const int count = shift::ButtonCells(s, cells);
-        CHECK(count <= 12, "two columns of six");
+        CHECK(count <= 15, "two columns of eight, %d", count);
         for (int i = 0; i < kNumShiftButtons; ++i) {
             const ShiftButton& row = ShiftButtonAt(i);
             const bool here = (row.button != Button::NavPush && row.button != Button::Settings) || row.works(s);
@@ -4089,6 +4092,13 @@ void monad::AppProbe::TestShiftPads(const std::string& folder) {
     probe.Press(Button::Erase);
     probe.Hit(3);
     CHECK(!track.steps[3].active && app.history_[0].UndoCount() == changes + 1, "it erased one step");
+    const bool replaces = app.model_.recReplaces;
+    probe.Press(Button::Erase, false);
+    CHECK(app.model_.recReplaces == replaces, "and that was all");
+    probe.Press(Button::Erase);
+    CHECK(app.model_.recReplaces == replaces, "it may still be for a pad");
+    probe.Press(Button::Erase, false);
+    CHECK(app.model_.recReplaces != replaces, "ADD or REPLACE");
 }
 
 // What counts as one change.
@@ -5087,6 +5097,8 @@ static void TestNames() {
 
     // DELETE the open one. One press only asks, and turning a knob means no.
     shift(true);
+    settle();
+    waitFor("DELETE", [&] { return mk3.key[3] == ActionKey::Ready; });  // no key works until the name was looked at
     for (int round = 0; round < 2; ++round) {
         key(3);
         waitFor("the question of DELETE", [&] { return mk3.key[3] == ActionKey::Asks; });
@@ -5313,6 +5325,7 @@ static void TestSettings() {
     namespace fs = std::filesystem;
     DeviceSettings s, read;
     s.periods = 3, s.backlight = 40, s.sensitivity = 20, s.fixedVelocity = 64;
+    s.click = 2, s.clickLevel = 35, s.countIn = 0, s.recReplaces = 1, s.noteLength = 128;
     const std::string text = WriteDeviceSettings(s);
     CHECK(ReadDeviceSettings(text, read) && read == s);
     CHECK(ReadDeviceSettings("monad-settings 1\nbuffer 2\nfrom_later 7\nend\n", read) && read.periods == 2 && read.backlight == -1);
@@ -8190,6 +8203,72 @@ struct AppProbe::RecordingTake {
     }
 };
 
+// SHIFT + REC, TAP and ERASE, and the page.
+void AppProbe::TestRecordingPage(const std::string& folder) {
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto shifted = [&](Button b) {
+        probe.Press(Button::Shift);
+        probe.Press(b);
+        if (!HasTapAndHold(b)) probe.Press(b, false);
+        probe.Press(Button::Shift, false);
+    };
+    const auto key = [](int n) { return Button(int(Button::Action1) + n); };
+    const DeviceSettings before = app.SettingsNow();
+    CHECK(before.click == 1 && before.clickLevel == 60 && before.countIn == 1 && !before.recReplaces && before.noteLength == 0);
+    const float bpm = app.pattern_.bpm;
+    shifted(Button::Tap);
+    CHECK(m.click == 2 && m.notice == uint8_t(Notice::Click) && app.pattern_.bpm == bpm);
+    app.ServiceClick();
+    CHECK(app.clickSent_ == 60 * 2 + 1);
+    shifted(Button::Tap);
+    app.ServiceClick();
+    CHECK(m.click == 1 && app.clickSent_ == 60 * 2, "only the count-in is heard while nothing is recorded");
+    m.rec = true;
+    app.ServiceClick();
+    CHECK(app.clickSent_ == 60 * 2 + 1);
+    m.rec = false;
+    const PatternState notes = app.pattern_;
+    shifted(Button::Erase);
+    CHECK(m.recReplaces && m.notice == uint8_t(Notice::RecMode) && !app.eraseHeld_ && m.overlay == uint8_t(Overlay::None));
+    CHECK(SamePattern(notes.tracks[0], app.pattern_.tracks[0]));
+    shifted(Button::Erase);
+    CHECK(!m.recReplaces);
+
+    shifted(Button::Rec);
+    CHECK(m.overlay == uint8_t(Overlay::Recording) && !m.rec);
+    probe.Press(key(1));
+    CHECK(m.recReplaces);
+    probe.Press(key(0));
+    CHECK(!m.recReplaces);
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    track.tight = 0, track.overlap = true;
+    for (int knob = 0; knob < 7; ++knob) probe.Turn(knob, knob == 6 ? -1.0f : 1.0f);
+    CHECK(m.click == 2 && m.clickLevel == 100 && m.countIn == 2 && app.pattern_.bpm == kSeqMaxBpm);
+    CHECK(track.tight == 100 && m.noteLength == 16 * kGateUnits && !track.overlap);
+    for (int knob = 0; knob < 7; ++knob) probe.Turn(knob, knob == 6 ? 1.0f : -1.0f);
+    CHECK(m.click == 0 && m.clickLevel == 0 && m.countIn == 0 && app.pattern_.bpm == kSeqMinBpm);
+    CHECK(track.tight == 0 && m.noteLength == 0 && track.overlap);
+    probe.Turn(7, 1.0f);
+    probe.Turn(1, 0.25f);
+    CHECK(app.SettingsNow().clickLevel == 25 && !app.SettingsNow().Same({}) == !before.Same({}));
+    CHECK(!(app.SettingsNow() == before), "so it is saved");
+    probe.Press(key(3));
+    CHECK(m.overlay == uint8_t(Overlay::None));
+    shifted(Button::Rec);
+    shifted(Button::Rec);
+    CHECK(m.overlay == uint8_t(Overlay::None) && !m.rec);
+    // With SHIFT it has no page of its own. A pad or a knob is still erased, see TestShiftPads.
+    probe.Press(Button::Shift);
+    probe.Send(InputEvent::Type::Button, int(Button::Erase), 1.0f);
+    app.ServiceHold();
+    CHECK(app.eraseHeld_ && m.overlay == uint8_t(Overlay::None));
+    probe.Send(InputEvent::Type::Button, int(Button::Erase), 0.0f);
+    CHECK(!app.eraseHeld_ && m.overlay == uint8_t(Overlay::None));
+    probe.Press(Button::Shift, false);
+}
+
 void AppProbe::TestRecording() {
     const std::string folder = (std::filesystem::temp_directory_path() / "picosynth-recording").string();
     std::filesystem::remove_all(folder);
@@ -8257,6 +8336,69 @@ void AppProbe::TestRecording() {
         take.Pad(4, true);
         CHECK(NoteCount(take.Step(0)) == 4 && take.app.model_.stepFull);
     }
+
+    // REC and then PLAY counts in. What is played along with the count is not written, and starts nothing. A little too
+    // early is step 1.
+    for (int bars : {1, 2}) {
+        RecordingTake take(folder);
+        App& app = take.app;
+        app.model_.countIn = bars;
+        app.model_.automation = true;
+        take.probe.Press(Button::Rec);
+        const double call = take.nextCall;
+        take.probe.Press(Button::Play);
+        CHECK(app.pattern_.playing && app.pattern_.countIn == bars * 16 && app.CountingIn());
+        const auto heardAt = [&](double step) {
+            return call + (bars * 16 + step) * RecordingTake::kStep + double(3 * kAudioFrames + Limiter::kLatency) -
+                   double(take.frames);
+        };
+        take.Until(heardAt(-6.0));
+        take.Pad(0, true), take.Pad(0, false);
+        take.probe.Turn(0, 0.2f);
+        CHECK(app.CountingIn() && take.Count() == 0 && LockCount(take.Step(0)) == 0, "it only counts");
+        CHECK(app.core_.SeqStep() == 0);
+        take.Until(heardAt(-0.3));
+        take.Pad(1, true);
+        CHECK(take.Count() == 1 && take.Step(0).active && std::abs(take.Step(0).offset + 0.3 * 256.0) <= 1.0, "%d",
+              take.Step(0).offset);
+        const int note = take.Step(0).note;
+        take.Until(heardAt(1.7));
+        take.Pad(1, false);
+        CHECK(std::abs(take.Step(0).gate - 2.0 * kGateUnits) <= 1.0, "%d", take.Step(0).gate);
+        take.Until(heardAt(20.0));
+        CHECK(!app.CountingIn() && take.TimesHeard(note, 0.0, 14.0) == 0 && take.TimesHeard(note, 14.0, 19.0) == 1);
+    }
+    // Nothing is counted without REC, after a first pad, with COUNT IN off, or when it only starts again.
+    {
+        RecordingTake take(folder);
+        App& app = take.app;
+        take.probe.Press(Button::Play);
+        CHECK(app.pattern_.playing && app.pattern_.countIn == 0);
+        take.probe.Press(Button::Play);
+        take.probe.Press(Button::Rec);
+        take.Until(3000.0);
+        take.Pad(0, true);
+        CHECK(app.pattern_.playing && app.pattern_.countIn == 0);
+        take.probe.Press(Button::Stop);
+        app.model_.countIn = 0;
+        take.probe.Press(Button::Rec);
+        take.probe.Press(Button::Play);
+        CHECK(app.pattern_.playing && app.pattern_.countIn == 0);
+    }
+    // NOTE LENGTH: all notes are as long as it says, however long the pad is held.
+    {
+        RecordingTake take(folder);
+        take.app.model_.noteLength = 4 * kGateUnits;
+        take.probe.Press(Button::Play);
+        take.probe.Press(Button::Rec);
+        take.Until(take.Sounds(2.0));
+        take.Pad(1, true);
+        CHECK(take.Step(2).active && take.Step(2).gate == 4 * kGateUnits);
+        take.Until(take.Sounds(3.0));
+        take.Pad(1, false);
+        CHECK(take.Step(2).gate == 4 * kGateUnits);
+    }
+    TestRecordingPage(folder);
 
     // The time of a hit, and the length. One plays to what one hears, which is later than it is computed.
     for (float swing : {0.0f, 0.5f})

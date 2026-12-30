@@ -32,6 +32,9 @@
 
 namespace monad {
 
+// A knob for a value that has steps, see App.cpp.
+float TurnStepped(float& knob, float value, int steps, float change);
+
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
     // The knobs that each engine keeps while another one is on the track, see GoesWithEngine: 0-3, those of the
@@ -133,6 +136,7 @@ private:
         std::atomic<int> octave{2};
         std::atomic<bool> rec{false};
         std::atomic<bool> recReplaces{false};  // REPLACE instead of ADD, see Recording.cpp
+        std::atomic<int> click{1}, clickLevel{60}, countIn{1}, noteLength{0};  // see DeviceSettings
         std::atomic<bool> follow{true};
         std::atomic<bool> shiftHeld{false};
         std::atomic<bool> eraseHeld{false};
@@ -370,7 +374,13 @@ private:
     void TurnPage(int direction);
     void ServicePage();
     void SetRec(bool on);
-    void StepsStartNow();
+    void StepsStartNow(int countIn = 0);
+    bool CountingIn();
+    void ToggleClick();
+    void ToggleRecordingPage();
+    void SetRecReplaces(bool replaces);
+    void TurnRecordingKnob(int slot, float change);
+    void ServiceClick();
     double HeardAt(SeqTime::Clock::time_point when);
     SeqTrackPattern& PatternAt(int track, uint32_t step, uint8_t& source);
     void PublishRecorded(int track, uint8_t source);
@@ -944,6 +954,9 @@ private:
     Replacing replacing_[kNumTracks];
     SeqTime::Clock::time_point eventAt_{};      // input thread: now, when the last event has arrived
     SeqTime::Clock::time_point playStarted_{};  // and the one that started the pattern
+    float recordingKnobs_[kNumEncoders] = {};
+    int clickBefore_ = 1;       // what SHIFT + TAP goes back to
+    int clickSent_ = -1;        // to the audio thread
     std::atomic<int> devicePeriods_{0};         // the buffer of the sound card, 0 if it is not known
     // A held step pad. The one that was hit last decides which step the knobs change.
     struct StepPad {
@@ -971,6 +984,8 @@ private:
     SeqStep stepClipboard_;
     bool shiftHeld_ = false;
     bool eraseHeld_ = false;
+    bool eraseTap_ = false;  // SHIFT + ERASE, and nothing else since
+    std::chrono::steady_clock::time_point eraseSince_{};
     std::chrono::steady_clock::time_point lastStopTime_{};
     bool hasLastStop_ = false;
     std::chrono::steady_clock::time_point tapTimes_[4]{};

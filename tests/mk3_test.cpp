@@ -910,7 +910,7 @@ void TestButtonLights() {
     ui.view = View::Seq;
     ui.pattern = &pattern;
     s.shiftButtons = WorkingShiftButtons(ui);
-    check(s, {45, 55, 9, 12, 28, 7, 8}, {}, {42, 47, 1, 5, 54, 39, 30, 31, 59});
+    check(s, {45, 55, 9, 12, 28, 7, 8, 39, 40, 43}, {}, {42, 47, 1, 5, 54, 30, 31, 59});
     pattern.tracks[0].length = 33;
     s.shiftButtons = WorkingShiftButtons(ui);
     check(s, {}, {}, {55});  // too long to be doubled

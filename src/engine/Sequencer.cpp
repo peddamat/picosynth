@@ -25,6 +25,7 @@ void Sequencer::Reset() {
     lastRestartCounter_ = 0;
     sampleCursor_ = 0.0;
     nextStepSample_ = 0.0;
+    nextBeat_ = 0, beat_ = -1, beatOffset_ = 0;
     rngState_ = 0x9E3779B9u;
     for (int t = 0; t < kNumTracks; ++t) {
         soundingCount_[t] = 0;
