@@ -248,18 +248,18 @@ void DrawRing(Framebuffer& fb, const UiState& s, int) {
         const bool active = track.steps[i].active;
         fb.Disc(p.x, p.y, active ? large : large * 0.5f, i == playing ? kText : active ? accent : kLine);
     }
-    fb.Disc(kX, kY + 1.0f, 25.0f, kBlack);  // keeps the lines off the number
+    const bool note = !IsKit(s.engine);
+    fb.Disc(kX, kY + 1.0f, note ? 32.0f : 25.0f, kBlack);  // keeps the lines off the text
     char text[16];
     // The note that a push of the 4D encoder or a step pad adds. Drums have the knob DRUM for it, and EUCLID also shows
     // the hits.
-    const bool note = !IsKit(s.engine);
     if (note)
         FormatNoteName(uint8_t(NewDrum(s)), s.engine, text, sizeof text);
     else
         std::snprintf(text, sizeof text, "%d", Hits(track));
     fb.TextCentered(kFontDisplay, int(kX), int(kY) + 6, text, kText);
     if (note)
-        std::snprintf(text, sizeof text, "NEW STEPS");
+        std::snprintf(text, sizeof text, "NEW");
     else
         std::snprintf(text, sizeof text, "OF %d", length);
     fb.TextCentered(kFontSmall, int(kX), int(kY) + 21, text, kDim);
