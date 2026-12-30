@@ -2139,6 +2139,7 @@ struct AppProbe {
     static void TestNewSteps();
     static void TestViewKeys();
     static void TestTapAndHold();
+    static void TestDrumKnob();
     static void TestEnginePopup();
     static void TestListening();
     static void TestLessons(int how);
@@ -5732,6 +5733,59 @@ static void TestAudioFallback() {
 }
 
 // What is tapped stays, and what is held or used is gone when the button is let go.
+// While the pads are the steps of a kit, knob 5 of SEQ is the drum that new steps get.
+void AppProbe::TestDrumKnob() {
+    AppProbe probe;
+    App& app = *probe.app;
+    UiState s;
+    const auto drum = [&] {
+        app.ReadUi(s);
+        return std::string(seq::KnobOf(s, 4).name) == "DRUM" ? std::string(seq::KnobOf(s, 4).text) : std::string("-");
+    };
+    for (const EngineId engine : {EngineId::DaisyDrum, EngineId::Kit}) {
+        app.SetEngine(0, engine);
+        SeqTrackPattern& track = app.pattern_.tracks[0];
+        for (SeqStep& step : track.steps) step = {};
+        app.model_.newNote[0] = App::kNoNewNote;
+        app.PublishPattern();
+        probe.Press(Button::ViewSeq);
+        CHECK(drum() == "-", "the pads are drums themselves");
+        if (PadMode(app.model_.padMode.load()) != PadMode::Step) probe.Press(Button::StepMode);
+        CHECK(drum() == "KICK", "%s", drum().c_str());
+        const uint32_t revision = app.pattern_.revision;
+        const int gate = track.steps[app.model_.selectedStep[0]].gate;
+        std::vector<int> pads;
+        for (int i = 0; i < 60; ++i) {  // to the last one, and every one on the way
+            probe.Turn(4, 0.03f);
+            app.ReadUi(s);
+            const int pad = seq::NewDrumPad(s);
+            if (pads.empty() ? pad != 0 : pad != pads.back()) {
+                CHECK(pad == (pads.empty() ? 1 : pads.back() + 1), "pad %d", pad + 1);
+                CHECK(app.drum_.on && app.drum_.note == app.NewNote(0), "it is heard");
+                pads.push_back(pad);
+            }
+        }
+        CHECK(pads.size() == 15 && pads.back() == 15);
+        CHECK(app.pattern_.revision == revision && track.steps[app.model_.selectedStep[0]].gate == gate, "no step has changed");
+        app.drum_.off = {};
+        app.Service();
+        CHECK(!app.drum_.on);
+        for (int i = 0; i < 200 && drum() != "SNARE"; ++i) probe.Turn(4, -0.02f);
+        CHECK(drum() == "SNARE", "%s", drum().c_str());
+        probe.Hit(4);
+        probe.Release(4);
+        char note[16];
+        FormatNoteName(track.steps[4].note, engine, note, sizeof note);
+        CHECK(track.steps[4].active && std::string(note) == "SNARE", "%s", note);
+        probe.Press(Button::StepMode);  // back to the notes
+        CHECK(drum() == "-");
+    }
+    // A note has a length, and no drum.
+    app.SetEngine(0, EngineId::DaisyVa);
+    probe.Press(Button::StepMode);
+    CHECK(PadMode(app.model_.padMode.load()) == PadMode::Step && drum() == "-");
+}
+
 void AppProbe::TestTapAndHold() {
     AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, "");
     App& app = *probe.app;
@@ -7537,7 +7591,7 @@ int main(int argc, char** argv) {
         {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
-        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
+        {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},

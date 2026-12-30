@@ -130,7 +130,7 @@ The steps of the chosen track on the left, one page of 16. On the right all eigh
 |---|---|
 | 4D encoder | Turn: choose a step. Push: put a note there or remove it |
 | **<** and **>** | Turn the pages, when the pattern is longer than 16 steps |
-| **STEP** | The pads become the steps |
+| **STEP** | The pads become the steps. On a track with drums the right screen then shows the 16 drums, and knob 5 is `DRUM`: the one that new steps get |
 | **SHIFT** + pads | Edit the pattern, see the Shift page |
 
 ### SAMPLER

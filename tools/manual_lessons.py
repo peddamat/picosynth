@@ -63,6 +63,21 @@ def sound(kind, name, engine):
 TAKE = push, expect(page="none")
 
 
+def choose_drum(wanted):
+    """With the pads as steps: knob 5 to the drum of this pad."""
+    def turn_to(player):
+        player.mark("Knob5", "TURN")
+        for _ in range(200):
+            away = wanted - 1 - round(player.panel.state["encoders"][4] * 15)
+            if away == 0:
+                return
+            player.panel.send(f"et:4:{0.012 if away > 0 else -0.012}")
+            time.sleep(0.05)
+        player.fail(f"knob 5 never got to the drum of pad {wanted}")
+
+    return turn_to
+
+
 def new_song(player):
     player.tap("Action3")
     player.panel.settle(longest=0.4)
@@ -153,9 +168,8 @@ LESSONS = [
         Step("""Press **STEP**. Now the 16 pads are the 16 steps of one bar. Hit 1, 9 and 11 for three kicks, and press
              **PLAY**. The running light is where the loop is.""", tap("StepMode"), expect(view="seq", pads="step"),
              pad(1, 9, 11), expect(steps=[1, 9, 11], note="KICK"), tap("Play"), expect(playing=True)),
-        Step("""Now the snare. Press **PAD MODE**, hit pad 3, and press **STEP** again. The top of the left screen says
-             `new steps: SNARE`. Hit 5 and 13.""",
-             tap("PadMode"), expect(pads="pad"), pad(3), tap("StepMode"), expect(pads="step", page="none"), pad(5, 13),
+        Step("""Now the snare. The right screen shows the drums. Turn knob 5 until `DRUM` says `SNARE`, and hit 5 and 13.""",
+             choose_drum(3), pad(5, 13),
              expect(steps=[1, 5, 9, 11, 13], note="SNARE")),
         Step("""Or play it in by hand. Press **PAD MODE**, then **REC**. Hit pad 7, the hi-hat, between the beats
              while the bar goes round. Press **REC** again. What you played is in the loop.""",
@@ -364,6 +378,7 @@ AFTER = """
 | change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS** |
 | choose the key, the scale, the kind of chord | hold **KEYBOARD** or **CHORDS**, or press it when it is bright |
+| write a beat | **STEP**, knob 5 for the drum, then the pads |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details. **STEP** again: back to the notes |
 | write a few steps in between | Hit the drum or note, hold **STEP**, hit the pads, let go |
 | give a step another note | **EVENTS**, 4D encoder, pad |

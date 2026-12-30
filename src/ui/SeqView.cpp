@@ -1,4 +1,5 @@
 #include "ui/SeqView.h"
+#include "ui/PadView.h"
 #include "ui/StepView.h"
 
 #include <algorithm>
@@ -45,8 +46,33 @@ int Hits(const SeqTrackPattern& track) {
     return hits;
 }
 
+bool ChoosesDrum(const UiState& s) { return s.padMode == PadMode::Step && IsKit(s.engine); }
+
+int NewDrum(const UiState& s) {
+    return NoteForNewStep(s.engine, s.newNote, PatternOf(s).tracks[s.track].steps[Selected(s)].note);
+}
+
+int NewDrumPad(const UiState& s) { return DrumPadOf(s.engine, s.octave, NewDrum(s), s.newNote >= 0); }
+
+void DrawDrums(Framebuffer& fb, const UiState& s, int) {
+    fb.Fill(pad::kPads, kBlack);
+    const int chosen = NewDrumPad(s);
+    for (int pad = 0; pad < 16; ++pad) {
+        const Rect r{pad % 4 * kColumnW + 4, pad::kPads.y + (3 - pad / 4) * 33, kColumnW - 8, 30};
+        char label[16];
+        FormatPadLabel(PadMode::Pad, pad, s.octave, s.engine, s.brain, label, sizeof label);
+        const bool lit = pad == chosen;
+        fb.RoundFill(r, 4, lit ? Accent(s) : kPanel);
+        fb.Text(kFontTitle, r.x + 8, r.y + 21, label, lit ? kBlack : kText);
+    }
+}
+
 Title TitleOf(const UiState& s, int screen) {
     Title t;
+    if (screen == 1 && ChoosesDrum(s)) {
+        std::snprintf(t.text, sizeof t.text, "DRUM FOR NEW STEPS");
+        return t;
+    }
     if (screen == 1) {
         const SeqTrackPattern& track = PatternOf(s).tracks[s.track];
         std::snprintf(t.text, sizeof t.text, "ALL TRACKS");
@@ -80,6 +106,12 @@ Knob KnobOf(const UiState& s, int slot) {
     const PatternState& pat = PatternOf(s);
     const SeqTrackPattern& track = pat.tracks[s.track];
     const float value = SeqEncoderValue(slot, pat, s.track, Selected(s));
+    if (slot == 4 && ChoosesDrum(s)) {
+        const int note = NewDrum(s);
+        Knob drum = MakeKnob("DRUM", float(std::max(0, NewDrumPad(s))) / 15.0f, 16);
+        FormatNoteName(uint8_t(note), s.engine, drum.text, sizeof drum.text);
+        return drum;
+    }
     Knob k = MakeKnob(SeqParamName(slot), value, slot == 0 ? SelectableSteps(track) : slot == 3 ? kSeqSteps : 0);
     FormatSeqParam(slot, pat, s.track, Selected(s), k.text, sizeof k.text);
     if (slot == 0) std::snprintf(k.text, sizeof k.text, "%d", Selected(s) + 1);

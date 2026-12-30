@@ -1118,3 +1118,13 @@ The owner had to press `PAD MODE` and `STEP` too often for one beat. What was ta
 - **A slow press counts as a hold.** So a lesson asks for the hold itself, or says `only briefly`.
 - **The last button counts.** If a second one goes down, the first is let go.
 - The controller, the web page and the simulator now report that these buttons are let go. `PageHold.cpp` has all of it.
+
+## `DRUM` on the right screen of `SEQ` (F3 of the feedback plan, 30 December 2026)
+
+The owner's idea: use the other screen to choose the drum, so that the pads can stay steps.
+
+- **While the pads are the steps of a kit**, the right screen shows its 16 drums as they lie on the pads, and knob 5 is `DRUM`:
+  the drum that new steps get. Each one is heard once. It changes no step, so there is nothing to undo.
+- It takes the place of all tracks, the circle and `NOTE LENGTH`. That knob stays on the page of a held step, and all of it
+  comes back when the pads are drums again.
+- It is the same choice as hitting the drum (`newNote`), so both ways agree and the title says it.
