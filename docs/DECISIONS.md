@@ -1137,3 +1137,15 @@ The owner's idea: use the other screen to choose the drum, so that the pads can 
 - It takes the place of all tracks, the circle and `NOTE LENGTH`. That knob stays on the page of a held step, and all of it
   comes back when the pads are drums again.
 - It is the same choice as hitting the drum (`newNote`), so both ways agree and the title says it.
+
+## The song says what it does, and CLEAR can empty everything (30 December 2026)
+
+The owner heard patterns change that he had not touched, four times. Each time the song was on. `docs/MK3_FEEDBACK_PLAN.md`
+has the marks.
+
+- **The title says it one bar before, and at the change.** A light alone was there already, and was not enough.
+- **`ALL TRACKS` switches the song off.** Otherwise it goes round through empty patterns, and the first new beat disappears
+  after four bars.
+- **`CLEAR` acts when it is let go.** Holding it opens the question, and a pattern should not be gone before that. On an
+  empty pattern a tap asks at once.
+- **Steps after `LENGTH` cannot be reached.** They were never heard, but one could write into them without noticing.

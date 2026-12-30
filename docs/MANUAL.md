@@ -345,6 +345,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | undo a sound, an engine or a knob, redo | In `SOUND` or `SAMPLER`: the key `UNDO`, **SHIFT** + the same key |
 | remove notes | hold **ERASE** + pads |
 | empty the pattern | In `SEQ`: the key `CLEAR`. Anywhere: **SHIFT** + pad 9 |
+| empty everything, but keep the sounds | In `SEQ`: hold the key `CLEAR`, then `ALL TRACKS` |
 | copy to another pattern, to another track | hold **DUPLICATE** + pad 1 to 4, + group button |
 | make it twice as long | **SHIFT** + **DUPLICATE**. **<** and **>** turn the pages |
 | move notes in time, in pitch | **SHIFT** + pads 7 and 8, **SHIFT** + pads 13 to 16 |

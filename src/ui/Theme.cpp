@@ -93,7 +93,7 @@ bool AboutProjects(Overlay page) {
 }
 
 bool ShowsNotice(const UiState& s) {
-    return s.notice == Notice::Marked || (s.notice != Notice::None && !AboutProjects(s.overlay));
+    return s.notice == Notice::Marked || ((s.notice != Notice::None || s.asked == Action::AskClear) && !AboutProjects(s.overlay));
 }
 
 int AnchorX(int column, int width) {

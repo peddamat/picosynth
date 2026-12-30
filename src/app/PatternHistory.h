@@ -20,6 +20,7 @@ public:
     uint8_t slot = 0;  // the pattern slot that this belongs to
 
     void Clear() {
+        ++position_;
         undo_.clear();
         redo_.clear();
         gesture_ = kNoGesture;
@@ -38,10 +39,21 @@ public:
         redo_.clear();
         if (undo_.size() == kDepth) undo_.erase(undo_.begin());
         undo_.push_back(before);
+        ++position_;
     }
 
-    bool Undo(State& now) { return Move(undo_, redo_, now); }
-    bool Redo(State& now) { return Move(redo_, undo_, now); }
+    bool Undo(State& now) {
+        const bool moved = Move(undo_, redo_, now);
+        position_ -= moved;
+        return moved;
+    }
+    bool Redo(State& now) {
+        const bool moved = Move(redo_, undo_, now);
+        position_ += moved;
+        return moved;
+    }
+    // Says whether the last change is still the one it was, also when the oldest ones are gone.
+    uint32_t Position() const { return position_; }
     int UndoCount() const { return int(undo_.size()); }
     int RedoCount() const { return int(redo_.size()); }
 
@@ -56,7 +68,7 @@ private:
     }
 
     std::vector<State> undo_, redo_;
-    uint32_t gesture_ = kNoGesture;
+    uint32_t gesture_ = kNoGesture, position_ = 0;
     Time last_{};
 };
 

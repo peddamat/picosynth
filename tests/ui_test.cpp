@@ -13,6 +13,7 @@
 #include "hal/Mk3Backend.h"
 #include "ui/MissingView.h"
 #include "ui/SeqView.h"
+#include "ui/SongView.h"
 #include "ui/SoundView.h"
 #include "ui/Ui.h"
 
@@ -398,7 +399,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     s.dupHeld = !s.dupHeld;
                     s.shiftHeld = random(3) == 0;
                     s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
-                    s.notice = Notice(random(4));
+                    s.notice = Notice(random(int(Notice::SongNow) + 1));
                     s.noticeScene = random(kNumScenes);
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
@@ -1360,6 +1361,43 @@ static void TestLessonTexts() {
     CHECK(wide == 0, "%d texts of the lessons are too wide", wide);
 }
 
+// The title says one bar before that the song goes on, and says it again when it has.
+static void TestSongNotice() {
+    static AudioSnapshot audio;
+    static PatternState pattern;
+    pattern.playing = audio.seqPlaying = true;
+    UiState s;
+    s.audio = &audio;
+    s.pattern = &pattern;
+    PatternBankSummary& b = s.bank;
+    b.songChain = true;
+    b.sceneInSong = 0b0100101;  // 1, 3 and 6
+    b.activeScene = 2;
+    b.sceneBars[2] = 2;
+    b.sceneStartStep = 100;
+    uint8_t scene = 99;
+    const auto at = [&](int step) { return audio.seqStep = 100 + step, song::NoticeOf(s, scene); };
+    CHECK(at(0) == Notice::SongNow && scene == 2);
+    CHECK(at(7) == Notice::SongNow && at(8) == Notice::None && at(15) == Notice::None);
+    CHECK(at(16) == Notice::SongNext && scene == 5);
+    CHECK(at(31) == Notice::SongNext && at(32) == Notice::None, "it is over, and the next one is not known yet");
+    b.activeScene = 5;
+    CHECK(at(20) == Notice::None && at(63) == Notice::SongNext && scene == 0, "four bars, and back to the first");
+    b.sceneBars[5] = 1;
+    CHECK(at(7) == Notice::SongNow && at(8) == Notice::SongNext);
+    b.queuedScene = 3;
+    CHECK(at(8) == Notice::None, "one was chosen, which its page shows");
+    b.queuedScene = -1;
+    b.sceneInSong = 1 << 5;
+    CHECK(at(8) == Notice::None && at(0) == Notice::None, "a song of one scene goes round");
+    b.sceneInSong = 0xFF;
+    b.songChain = false;
+    CHECK(at(8) == Notice::None);
+    b.songChain = true;
+    pattern.playing = audio.seqPlaying = false;
+    CHECK(at(8) == Notice::None);
+}
+
 int main(int argc, char** argv) {
     TestLessonTexts();
     TestAlignment();
@@ -1368,6 +1406,7 @@ int main(int argc, char** argv) {
     TestDrumsPage();
     TestCost();
     TestMissingTitle();
+    TestSongNotice();
     constexpr unsigned kThreads = 21;
     std::thread random[kThreads];  // on one core this takes minutes with ThreadSanitizer
     static constexpr Overlay kStay[kThreads] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,

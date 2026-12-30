@@ -129,7 +129,7 @@ struct QueueMk3 final : Mk3Backend {
     // A push of the 4D encoder may work only when it is let go.
     void Press(Button b) {
         Push(InputEvent::Type::Button, int(b), 1.0f);
-        if (b == Button::NavPush || HasTapAndHold(b)) Push(InputEvent::Type::Button, int(b), 0.0f);
+        if (b == Button::NavPush || HasTapAndHold(b) || IsActionKey(b)) Push(InputEvent::Type::Button, int(b), 0.0f);
     }
     // ENGINE, so many further, and take it.
     void NextEngine(int clicks = 1) {
@@ -1936,7 +1936,7 @@ struct AppProbe {
     }
     void Press(Button b, bool down = true) {
         Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f);
-        if ((b == Button::NavPush || HasTapAndHold(b)) && down) Send(InputEvent::Type::Button, int(b), 0.0f);
+        if ((b == Button::NavPush || HasTapAndHold(b) || IsActionKey(b)) && down) Send(InputEvent::Type::Button, int(b), 0.0f);
     }
     // As if the 4D encoder had been down for so long.
     void HoldEncoder(int ms) {
@@ -2141,6 +2141,8 @@ struct AppProbe {
     static void TestTapAndHold();
     static void TestDrumKnob();
     static void TestEnginePopup();
+    static void TestClearAll();
+    static void TestAfterEnd();
     static void TestListening();
     static void TestLessons(int how);
     static void TestAutoLesson();
@@ -5285,7 +5287,7 @@ static void TestUseLog() {
         CHECK(text.rfind(card ? "picosynth mark 8\n" : "picosynth mark 1\n", 0) == 0);
         const size_t picture = text.find("picture 480 272\n");
         CHECK(picture != std::string::npos);
-        for (const char* line : {" group C\n", " knob 2 VELOCITY ", " = SEQ/file, track 3 ", " MARK "})
+        for (const char* line : {" group C\n", " knob 2 VELOCITY ", " = SEQ/file, track C ", " MARK "})
             CHECK(text.substr(0, picture).find(line) != std::string::npos, "%s is not in\n%s", line, text.substr(0, picture).c_str());
         size_t pixels = 0;
         for (size_t i = picture + 16; i + 2 < text.size(); i += 3) pixels += size_t(uint8_t(text[i])) + 1;
@@ -6068,6 +6070,130 @@ void AppProbe::TestViewKeys() {
         key(page.key);
         CHECK(m.fxPage == page.page && names() == page.names && state(page.key) == ActionKey::On, "%s", names().c_str());
     }
+}
+
+// CLEAR held on SEQ asks what to empty, and UNDO brings all of it back in one step.
+void AppProbe::TestClearAll() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_clear_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const auto send = [&](int i, bool down) {
+        probe.Send(InputEvent::Type::Button, int(Button::Action1) + i, down ? 1.0f : 0.0f);
+    };
+    const auto key = [&](int i) { send(i, true), send(i, false); };
+    const auto hold = [&] {
+        send(1, true);
+        app.clearSince_ -= std::chrono::milliseconds(600);
+        app.ServiceClearKey();
+        send(1, false);
+    };
+    const auto asks = [&] { return Action(int(app.model_.asked)) == Action::AskClear; };
+    const auto filled = [&](int track) { return int(app.bank_.filledMask[track]); };
+    const auto ready = [&](int i) { return probe.Panel().keys[i].state == ActionKey::Ready; };
+    // Patterns 1 and 3 of track A and 2 of track C have notes, and a knob of track D has moved.
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int slot = 0; slot < kPatternSlots; ++slot) app.patternBank_[t][slot] = SeqTrackPattern{};
+    for (int t = 0; t < kNumTracks; ++t) app.pattern_.tracks[t] = app.patternBank_[t][0], app.bank_.filledMask[t] = 0;
+    app.PublishPattern();
+    app.ToggleStep(0, 4);
+    app.patternBank_[0][2].steps[7].active = true, app.bank_.filledMask[0] |= 4;
+    app.patternBank_[2][1].steps[1].active = true, app.bank_.filledMask[2] |= 2;
+    SetLock(app.pattern_.tracks[3].steps[0], kCutoff, 0.5f);
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    const auto before = [&] { return filled(0) == 5 && filled(2) == 2 && filled(3) == 1; };
+    CHECK(before() && !asks());
+
+    hold();
+    CHECK(asks() && before(), "it only asks");
+    CHECK(ready(0) && ready(1) && ready(3), "THIS TRACK, ALL TRACKS, CANCEL");
+    key(3);
+    CHECK(!asks() && before(), "CANCEL");
+    hold();
+    probe.Turn(1, 0.01f);
+    CHECK(!asks(), "anything else is a no as well");
+
+    hold();
+    key(0);
+    CHECK(!asks() && filled(0) == 0 && filled(2) == 2 && filled(3) == 1, "THIS TRACK");
+    key(3);
+    CHECK(before() && app.pattern_.tracks[0].steps[4].active, "UNDO");
+    key(2);
+    CHECK(filled(0) == 0 && filled(2) == 2, "REDO");
+    key(3);
+    CHECK(before());
+
+    // All of them. The song would only go round through empty patterns.
+    app.bank_.songChain = true;
+    hold();
+    key(1);
+    for (int t = 0; t < kNumTracks; ++t) CHECK(filled(t) == 0, "track %d", t);
+    CHECK(!app.bank_.songChain && Notice(int(app.model_.notice)) == Notice::SongOff);
+    CHECK(!ready(1), "there is nothing left to clear");
+    probe.Press(Button(int(Button::Track1) + 2));
+    CHECK(app.bank_.undoCount == 1, "from any track");
+    key(3);
+    CHECK(before() && app.bank_.songChain, "one step for all of it");
+
+    // What is new since then comes first, and stays when the rest comes back.
+    app.bank_.songChain = false;
+    probe.Press(Button::Track1);
+    hold();
+    key(1);
+    app.ToggleStep(0, 9);
+    app.KeepHistory(nullptr);
+    CHECK(filled(0) == 1);
+    probe.Press(Button(int(Button::Track1) + 2));
+    key(3);
+    CHECK(filled(2) == 2 && filled(3) == 1 && filled(0) == 5, "the third pattern of track A too");
+    CHECK(app.pattern_.tracks[0].steps[9].active && !app.pattern_.tracks[0].steps[4].active, "but not over the new notes");
+
+    // A tap is about the pattern of the track. Without notes there, it asks about the others.
+    probe.Press(Button::Track1);
+    key(1);
+    CHECK(!asks() && filled(0) == 4);
+    key(1);
+    CHECK(asks() && filled(0) == 4);
+}
+
+// The 4D encoder and the pads stop at LENGTH.
+void AppProbe::TestAfterEnd() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_end_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    track = SeqTrackPattern{};
+    track.length = 8;
+    app.PublishPattern();
+    app.SelectStep(0, 0);
+    for (int i = 0; i < 7; ++i) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 7);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 0, "round again");
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.selectedStep[0] == 7);
+    probe.Turn(0, 1.0f);
+    CHECK(m.selectedStep[0] == 7, "the knob");
+    CHECK(Notice(int(m.notice)) != Notice::AfterEnd);
+    const int revision = int(app.pattern_.revision);
+    probe.Hit(8);
+    probe.Release(8);
+    probe.Send(InputEvent::Type::StepToggle, 12, 1.0f);
+    CHECK(!track.steps[8].active && !track.steps[12].active && m.selectedStep[0] == 7 && int(app.pattern_.revision) == revision);
+    CHECK(Notice(int(m.notice)) == Notice::AfterEnd);
+    probe.Hit(6);
+    probe.Release(6);
+    CHECK(track.steps[6].active && m.selectedStep[0] == 6);
+    track.length = 1;
+    app.PublishPattern();
+    app.ServicePage();
+    CHECK(m.selectedStep[0] == 0);
+    probe.Turn(0, 0.5f);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 0, "a pattern of one step");
 }
 
 // The page of the engines: held with the 4D encoder, or opened with ENGINE and PLUG-IN.
@@ -7595,6 +7721,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
+        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
