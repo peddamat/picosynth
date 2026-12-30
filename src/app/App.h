@@ -346,7 +346,7 @@ private:
     void EndDrum();
     struct {
         bool on = false;
-        uint8_t track = 0, note = 0;
+        uint8_t track = 0, count = 0, notes[kStepNotes] = {};
         std::chrono::steady_clock::time_point off{};
     } drum_;  // that DRUM lets one hear, or the 4D encoder
     void TurnToStep(int track, int direction);

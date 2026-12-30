@@ -32,7 +32,7 @@ track 1 SAMPLER pattern 1, START 0%, END 100%, SLICES 8 SL, PITCH +0st, CUTOFF 9
   pattern 1 length 32 euclid 0 0
     1: note 48 100% gate 16 cond 1:1 x1 vel 108
     5: note 48 100% gate 56 cond 1:1 x1 vel 108 CUTOFF=324Hz DECAY=1100ms
-    9: note 48 75% gate 8 cond 1:2 x1 vel 108
+    9: note 48 75% gate 8 cond 1:2 x1 vel 108 + 51 vel 108 gate 8 time 0 + 55 vel 108 gate 8 time 0
     20: note 48 100% gate 8 cond 1:1 x1 vel 108
   pattern 2 length 16 euclid 0 0
   pattern 3 length 16 euclid 0 0

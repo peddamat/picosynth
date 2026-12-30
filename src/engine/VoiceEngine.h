@@ -57,6 +57,9 @@ public:
     // fallback re-triggering in AudioCore).
     virtual bool IsPolyphonic() const { return false; }
 
+    // True when several notes that start together are all heard. The drums of one engine are, although each is one voice.
+    virtual bool PlaysChords() const { return IsPolyphonic(); }
+
     // What the notes that sound now cost, as a part of the audio time on the board. AudioCore adds up all tracks, and
     // ends the quietest notes that fade out already when it is too much. An estimate: it must not come from a clock, or
     // a song would sound different each time.

@@ -1200,3 +1200,24 @@ has the marks.
   the same effect at once.
 - **What is chosen can be tried at once, with the page open.** The place of the finger is the amount.
 - **Held, `PERFORM` is as before**: the pads are effects, and the strip is their amount.
+
+## Four notes in a step, and `OVERLAP` (task 2 of the FEEL plan, 30 December 2026)
+
+A step held one note, so a chord was recorded as its last note, and a long note ended with the next step.
+
+- **Up to four notes, each with its own loudness and length.** `SeqStep` still is its first note, because nearly all steps
+  have only that one, and up to three more come after it (`NoteAt`). A step has 40 bytes instead of 20, and the
+  patterns that go to the audio thread are twice as large. What that costs has to be measured on the board.
+- **A chord is edited as one.** `NOTE` moves all its notes, `VELOCITY` and `NOTE LENGTH` change all by the same amount, and
+  all of them stop when one is at its limit. So turning back brings the chord back as it was.
+- **The tricks roll the dice once for a chord**, which keeps its shape. If one of its notes would leave the range, `OCTAVE`
+  moves none.
+- **Turning to a step lets one hear all its notes**, until the longest one ends.
+- **`OVERLAP` belongs to the pattern.** With it a new note ends only the same note. Without it, it ends all, as before. Empty
+  patterns have it, patterns with notes from an older file do not, so no song changes. It has no button yet.
+- **An engine with one voice always ends the note before, and plays the last note of a chord**, as it does for held pads.
+  `DRUMS` of older songs has one voice per drum and plays them all. It no longer strikes a drum again when another pad is let go.
+- **A track holds 16 sounding notes.** After that the oldest one ends.
+- **MIDI export** writes all notes of a chord, also for an engine that plays one: the file is for other instruments.
+- **The demo songs guard this.** `demo_test` compares a checksum of all notes and locks that the sequencer sends for the 20
+  songs, block by block, with those from before the change.

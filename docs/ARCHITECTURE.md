@@ -189,8 +189,8 @@ Sizes on the Cortex-A7, from `sizeof` at commit 255335b:
 | `AudioCore` | 512,000 | Contains 17 `EngineStorage`: 2 for each track, 1 for the preview |
 | `Ui` | 528 | Its four framebuffers of 255 KB are on the heap |
 | `EngineStorage` | 25,456 | As large as the largest engine, `PlaitsVoice` |
-| `PatternState` | 9,300 | Three per `Snapshot` |
-| `SeqTrackPattern`, `SeqStep` | 1,156 and 18 | 64 steps |
+| `PatternState` | 20,928 | Three per `Snapshot` |
+| `SeqTrackPattern`, `SeqStep` | 2,564 and 40 | 64 steps of up to four notes |
 | `AudioEvent`, `InputEvent` | 8 | |
 
 The effects, the delay memory and the stutter memory are allocated once, in constructors. What is allocated later is

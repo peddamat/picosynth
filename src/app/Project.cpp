@@ -139,6 +139,11 @@ bool FxChoiceOf(int slot, Choice& c) {
     }
 }
 
+// What a pattern has whose record does not say it. Songs from before OVERLAP have to sound as they did.
+bool PlainOverlap(const SeqTrackPattern& pattern) {
+    return std::none_of(pattern.steps, pattern.steps + kSeqSteps, [](const SeqStep& step) { return step.active; });
+}
+
 // ---- Writing -------------------------------------------------------------------------------------
 
 // One line: a key, numbers that say which one it is, and fields.
@@ -191,16 +196,28 @@ void WriteStep(std::string& out, const SeqStep& s, EngineId engine, int track, i
     const SeqStep d;
     const int locks = LockCount(s);
     // What a step without a note would play is kept, because switching it on brings that back.
-    if (!s.active && locks == 0 && s.note == d.note && s.velocity == d.velocity && s.prob == d.prob &&
-        s.gate == d.gate && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet &&
+    if (!s.active && locks == 0 && SameNotes(s, d) && s.prob == d.prob && s.condA == d.condA && s.condB == d.condB && s.ratchet == d.ratchet &&
         s.trick == d.trick)
         return;
     LineWriter line(out, "step", {track, slot, step});
     if (!s.active) line.Add("active", "off");
-    line.Int("note", s.note);
-    line.Int("vel", s.velocity);
+    // One value for each note. Those that all are as in a new step are left out.
+    const auto notes = [&](const char* name, bool always, float unit, int (*of)(const StepNote&)) {
+        std::string list;
+        bool plain = true;
+        for (int i = 0; i < NoteCount(s); ++i) {
+            char number[32];
+            std::snprintf(number, sizeof number, "%s%.9g", i ? "," : "", double(float(of(NoteAt(s, i))) / unit));
+            list += number;
+            plain = plain && of(NoteAt(s, i)) == of(d);
+        }
+        if (always || !plain) line.Add(name, list);
+    };
+    notes("note", true, 1.0f, [](const StepNote& n) { return int(n.note); });
+    notes("vel", true, 1.0f, [](const StepNote& n) { return int(n.velocity); });
     if (s.prob != d.prob) line.Int("prob", s.prob);
-    if (s.gate != d.gate) line.Float("gate", float(s.gate) / float(kGateUnits));
+    notes("gate", false, float(kGateUnits), [](const StepNote& n) { return int(n.gate); });
+    notes("time", false, float(kOffsetUnits), [](const StepNote& n) { return int(n.offset); });
     if (s.condA != d.condA || s.condB != d.condB) line.Add("cond", std::to_string(s.condA) + ":" + std::to_string(s.condB));
     if (s.ratchet != d.ratchet) line.Int("ratchet", s.ratchet);
     if (s.trick != d.trick) line.Add("trick", kTricks[int(s.trick)]);
@@ -340,6 +357,19 @@ private:
     void Throws(const std::string& text, uint32_t& held);
     void Patterns(const std::string& text, uint8_t (&slots)[kNumTracks]);
 
+    // Calls read(text, note) for each value of a list, one per note of the step. Returns how many there were.
+    template <typename Read>
+    int ForNotes(const std::string& text, SeqStep& s, Read&& read) {
+        int count = 0;
+        for (size_t at = 0; at <= text.size();) {
+            const size_t comma = std::min(text.find(',', at), text.size());
+            if (count == kStepNotes) return Newer(), count;
+            read(text.substr(at, comma - at), NoteAt(s, count++));
+            at = comma + 1;
+        }
+        return count;
+    }
+
     // Whether the record is one that exists here, such as track 3.
     bool Which(const Record& r, std::initializer_list<int> counts) {
         if (r.which.size() != counts.size()) return Damaged(), false;
@@ -357,6 +387,7 @@ private:
     ProjectData& p_;
     bool ok_ = true;
     uint8_t hasPattern_ = 0;  // bit per track whose record says which pattern it is on
+    uint32_t hasOverlap_ = 0;  // bit per pattern whose record says it
 };
 
 void Reader::Knob(const std::string& text, float& value, const Choice* c) {
@@ -437,9 +468,17 @@ void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
     if (f.name == "active") {
         Name(f.value, s.active, kOffOn);
     } else if (f.name == "note") {
-        Int(f.value, s.note, 0, 127, Fixed);
+        s.extra = uint8_t(std::max(1, ForNotes(f.value, s, [&](const std::string& v, StepNote& n) { Int(v, n.note, 0, 127, Fixed); })) - 1);
     } else if (f.name == "vel") {
-        Int(f.value, s.velocity, 0, 127, Fixed);
+        ForNotes(f.value, s, [&](const std::string& v, StepNote& n) { Int(v, n.velocity, 0, 127, Fixed); });
+    } else if (f.name == "time") {  // in steps
+        ForNotes(f.value, s, [&](const std::string& v, StepNote& n) {
+            float time = 0.0f;
+            Float(v, time, -100000.0f, 100000.0f);
+            const float most = float(kMaxOffset) / float(kOffsetUnits);
+            if (time < -most || time > most) Newer();
+            n.offset = int16_t(std::lround(std::max(-most, std::min(most, time)) * float(kOffsetUnits)));
+        });
     } else if (f.name == "prob") {
         Int(f.value, s.prob, 0, 100, Fixed);
     } else if (f.name == "ratchet") {
@@ -447,11 +486,13 @@ void Reader::Step(const Field& f, SeqStep& s, EngineId engine) {
     } else if (f.name == "trick") {
         Name(f.value, s.trick, kTricks);
     } else if (f.name == "gate") {  // in steps
-        float gate = 0.0f;
-        Float(f.value, gate, 0.0f, 100000.0f);
-        if (!ok_) return;
-        if (gate > float(kMaxNoteSteps)) Newer();
-        s.gate = uint16_t(std::max(1.0f, std::min(float(kMaxGate), gate * float(kGateUnits) + 0.5f)));
+        ForNotes(f.value, s, [&](const std::string& v, StepNote& n) {
+            float gate = 0.0f;
+            Float(v, gate, 0.0f, 100000.0f);
+            if (!ok_) return;
+            if (gate > float(kMaxNoteSteps)) Newer();
+            n.gate = uint16_t(std::max(1.0f, std::min(float(kMaxGate), gate * float(kGateUnits) + 0.5f)));
+        });
     } else if (f.name == "cond") {
         const size_t colon = f.value.find(':');
         if (colon == std::string::npos) return Newer();
@@ -509,6 +550,10 @@ void Reader::Finish() {
     // A track that does not say is on the pattern of the current scene.
     for (int t = 0; t < kNumTracks; ++t)
         if (!(hasPattern_ >> t & 1)) p_.tracks[t].activePattern = p_.scenes[p_.activeScene].patternIdx[t];
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int slot = 0; slot < kPatternSlots; ++slot)
+            if (!(hasOverlap_ >> (t * kPatternSlots + slot) & 1))
+                p_.tracks[t].patterns[slot].overlap = PlainOverlap(p_.tracks[t].patterns[slot]);
     for (Macro& macro : p_.macros)
         for (int i = 0; i < macro.count; ++i) {
             MacroTarget& t = macro.targets[i];
@@ -676,7 +721,10 @@ void Reader::ReadLine(const std::string& line) {
             if (f.name == "length") Int(f.value, pattern.length, 1, kSeqSteps, Room);
             else if (f.name == "euclid") Int(f.value, pattern.euclidK, 0, kSeqSteps, Room);
             else if (f.name == "rotate") Int(f.value, pattern.euclidRotate, 0, kSeqSteps - 1, Room);
-            else Newer();
+            else if (f.name == "overlap") {
+                Name(f.value, pattern.overlap, kOffOn);
+                hasOverlap_ |= 1u << ((r.which[0] - 1) * kPatternSlots + r.which[1] - 1);
+            } else Newer();
         }
     } else {
         if (!Which(r, {kNumTracks})) return;
@@ -955,11 +1003,13 @@ std::string WriteProject(const ProjectData& p) {
         for (int slot = 0; slot < kPatternSlots; ++slot) {
             const SeqTrackPattern& pattern = track.patterns[slot];
             const SeqTrackPattern d;
-            if (pattern.length != d.length || pattern.euclidK != d.euclidK || pattern.euclidRotate != d.euclidRotate) {
+            const bool overlap = pattern.overlap != PlainOverlap(pattern);
+            if (pattern.length != d.length || pattern.euclidK != d.euclidK || pattern.euclidRotate != d.euclidRotate || overlap) {
                 LineWriter line(out, "pattern", {t + 1, slot + 1});
                 line.Int("length", pattern.length);
                 line.Int("euclid", pattern.euclidK);
                 line.Int("rotate", pattern.euclidRotate);
+                if (overlap) line.Add("overlap", kOffOn[pattern.overlap]);
             }
             for (int i = 0; i < kSeqSteps; ++i)
                 WriteStep(out, pattern.steps[i], track.engine, t + 1, slot + 1, i + 1);
@@ -1023,6 +1073,8 @@ LoadError ReadProject(const std::string& text, ProjectData& project) {
         // FX SEND did nothing before the effects existed, but it was stored as 25 %.
         if (!effects)
             for (ProjectTrack& track : parsed->tracks) track.params[kFxSend] = 0.0f;
+        for (ProjectTrack& track : parsed->tracks)
+            for (SeqTrackPattern& pattern : track.patterns) pattern.overlap = PlainOverlap(pattern);
     } else {
         for (int t = 0; t < kNumTracks; ++t)
             for (int i = 0; i < kNumParams; ++i) parsed->tracks[t].params[i] = DefaultParam(EngineId::DaisyVa, t, i);

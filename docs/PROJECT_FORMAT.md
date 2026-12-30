@@ -81,10 +81,15 @@ pattern 1 1 length=12 euclid=5 rotate=0
 step 1 1 1 note=48 vel=108 gate=1
 step 1 1 5 note=48 vel=108 lock.cutoff=0.3 lock.decay=0.6
 step 1 1 9 note=48 vel=90 prob=75 cond=1:2 ratchet=2
+pattern 1 2 length=16 euclid=0 rotate=0 overlap=on
+step 1 2 1 note=48,51,55 vel=108,90,84 gate=2,1.5,1.5 time=0,0.0625,0.125
 end
 ```
 
-`pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64. `patch 1 dx7=...` holds the 128
+`pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64.
+A step holds up to four notes. `note`, `vel`, `gate` and `time` then have one value for each, in the same order, and a note
+without a value has the default. `time` is how far the note is from its step, -0.6875 to 0.6875 steps, and is left out if all
+notes are on it. `overlap=on` lets the notes of a pattern ring on over the next ones. `patch 1 dx7=...` holds the 128
 bytes of a DX7 voice, and with `daisy=`, `plaits=`, `kit=` or `poly=` those of a patch of that engine (`AUDIO_ENGINE.md`). `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
 off. `order=`, `octaves=`, `hold=`, `strum=` (ms) and `strumorder=` on the `repeat` record are the arpeggio and
 the strum, each written only if it is not the default. `trick=` on a `step` is `octave`, `inkey`, `loudness`, `skipnext`,
@@ -102,6 +107,8 @@ from those. The names of the first four knobs depend on the engine, as on the sc
 - **Named values, absent means default.** Adding a field never breaks an old file. Changing a default needs a new
   version number. Knobs are always written. Steps and patterns leave out what has its default, and unused macros are
   left out, so an older program can still save over a project that has none.
+- **A pattern without `overlap=` has it off if it has notes, and on if it is empty.** So songs from before it sound as they did,
+  and new patterns have it. It is written only where that rule is not enough.
 - **A track without `pattern=` starts on the pattern of the current scene.** The program always writes it, because it
   can differ from the scene, for one after choosing a pattern without `STORE NOW`.
 - **Choices are stored by what they pick** (`clouds.mode=stretch`, `model=modal`, `pitch=-5`), never as a knob
@@ -113,7 +120,8 @@ from those. The names of the first four knobs depend on the engine, as on the sc
   choice depends on the font.
 - **Nothing unknown is overwritten.** If a file holds something this version does not know, it loads without it,
   the screen says so, and saving creates a new project. That covers records, fields, names, and numbers that are
-  too high, such as step 65, `length=65`, `gate=65` or the chord `note=48,51,55`.
+  too high, such as step 65, `length=65`, `gate=65` or a fifth note in a step. Versions
+  before 30 December 2026 read only the first note of a step, and say so.
 - **Damage is refused.** That is a broken line, a missing `end`, or a value that no version could mean, such as
   `note=128` or `pan=2`.
 - **Version 1 stays readable** (`src/app/ProjectV1.cpp`). New saves are written as version 2, which older programs

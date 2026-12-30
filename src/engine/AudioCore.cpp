@@ -449,9 +449,9 @@ void AudioCore::Apply(const AudioEvent& e) {
                 t.deferredVel = e.value;
                 break;
             }
-            if (t.heldCount == 8) {
-                std::memmove(t.held, t.held + 1, 7);
-                t.heldCount = 7;
+            if (t.heldCount == Sequencer::kSounding) {
+                std::memmove(t.held, t.held + 1, Sequencer::kSounding - 1);
+                --t.heldCount;
             }
             t.held[t.heldCount++] = e.index;
             t.note = e.index;
@@ -472,7 +472,7 @@ void AudioCore::Apply(const AudioEvent& e) {
                 t.strip.NoteOff();
             } else if (t.note == e.index) {  // fall back to the note still held on mono engines
                 t.note = t.held[kept - 1];
-                if (!t.slotPtr[t.activeBank]->IsPolyphonic())
+                if (!t.slotPtr[t.activeBank]->PlaysChords())
                     t.slotPtr[t.activeBank]->NoteOn(t.note, 1.0f);
             }
             break;
@@ -624,6 +624,10 @@ void AudioCore::Process(float* stereo, size_t frames) {
                     switchedMuteId_.store(seq_.SwitchedMuteId(), std::memory_order_release);
                 }
             };
+            uint8_t oneVoice = 0;
+            for (int t = 0; t < kNumTracks; ++t)
+                if (!tracks_[t].slotPtr[tracks_[t].activeBank]->PlaysChords()) oneVoice |= uint8_t(1u << t);
+            seq_.SetOneVoice(oneVoice);
             seq_.AdvanceBlock(pat, next, kControlFrames, [&](const Sequencer::Trigger& tr) {
                 applyMutes();
                 const int ti = tr.track & 7;

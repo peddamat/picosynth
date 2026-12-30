@@ -178,7 +178,7 @@ private:
         bool hearsStep = false;  // see AudioEvent::Type::HearStep
         uint8_t deferredNote = 0;
         float deferredVel = 0.0f;
-        uint8_t held[8] = {};  // held notes, newest last
+        uint8_t held[Sequencer::kSounding] = {};  // held notes, newest last
         int heldCount = 0;
         uint8_t note = 45;
     };

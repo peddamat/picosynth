@@ -843,6 +843,8 @@ static void TestNoHeap() {
             SeqStep& st = pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps];
             st.active = true;
             st.gate = uint16_t(1 + (i * 37) % kMaxGate);
+            for (int n = 1; n <= i / 16 % kStepNotes; ++n) AddNote(st, {uint8_t(48 + 5 * n), 90, uint16_t(1 + i * 53 % kMaxGate), 0});
+            pat.tracks[i / 16 % kNumTracks].overlap = (i / 16 & 4) != 0;
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
             st.ratchet = uint8_t(1 + (i / 16) % 3);
@@ -1615,7 +1617,8 @@ static void TestLongNotes() {
     };
     const auto start = [&](int gate) {
         pat = {}, next = {};
-        for (SeqTrackPattern& track : pat.tracks) track = {};
+        for (SeqTrackPattern& track : pat.tracks) track = {}, track.overlap = false;
+        for (SeqTrackPattern& track : next.tracks) track.overlap = false;
         pat.playing = true;
         pat.bpm = 120.0f;
         pat.tracks[0].steps[0].active = true;
@@ -1705,7 +1708,7 @@ static bool SameStep(const SeqStep& a, const SeqStep& b) {
         const StepLock *x = FindLock(a, slot), *y = FindLock(b, slot);
         if (!x != !y || (x && x->value != y->value)) return false;
     }
-    return a.active == b.active && a.note == b.note && a.velocity == b.velocity && a.gate == b.gate && a.prob == b.prob &&
+    return a.active == b.active && SameNotes(a, b) && a.prob == b.prob &&
            a.condA == b.condA && a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
 }
 
@@ -1972,6 +1975,187 @@ static void TestTricks() {
         softest = std::min(softest, hit.velocity), loudest = std::max(loudest, hit.velocity);
     }
     CHECK(softest < 0.55f && softest > 0.4f && loudest == 1.0f, "%f %f", double(softest), double(loudest));
+}
+
+// Steps with several notes, and notes that ring on over the next step.
+static void TestChords() {
+    constexpr int kStepBlocks = 375;  // at 120 BPM
+    struct Event {
+        int block, note;
+        bool on, locks, again;
+        float velocity;
+    };
+    const auto pat = std::make_unique<PatternState>();
+    SeqTrackPattern& trk = pat->tracks[1];
+    const auto start = [&](std::initializer_list<StepNote> notes) {
+        *pat = {};
+        pat->playing = true;
+        pat->bpm = 120.0f;
+        SeqStep& step = trk.steps[0];
+        step.active = true;
+        static_cast<StepNote&>(step) = *notes.begin();
+        for (const StepNote& note : notes) CHECK(AddNote(step, note));
+        SetLock(step, kCutoff, 0.5f);
+    };
+    const auto play = [&](int steps, uint8_t oneVoice = 0) {
+        Sequencer seq;
+        seq.SetOneVoice(oneVoice);
+        std::vector<Event> events;
+        std::vector<int> sounding;
+        for (int block = 0; block <= steps * kStepBlocks + 1; ++block) {
+            pat->playing = block <= steps * kStepBlocks;
+            seq.AdvanceBlock(*pat, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                CHECK(tr.track == 1);
+                events.push_back({block, tr.note, tr.noteOn, tr.locks != nullptr, tr.again, tr.velocity});
+                const auto at = std::find(sounding.begin(), sounding.end(), int(tr.note));
+                CHECK((at == sounding.end()) == tr.noteOn, "note %d starts or ends twice", tr.note);
+                if (tr.noteOn) sounding.push_back(tr.note);
+                else sounding.erase(at);
+                CHECK(int(sounding.size()) <= Sequencer::kSounding);
+            });
+        }
+        CHECK(sounding.empty(), "STOP ends them all");
+        return events;
+    };
+    const auto about = [](int a, int b) { return std::abs(a - b) <= 1; };
+    const auto endOf = [](const std::vector<Event>& events, int note) {
+        for (const Event& e : events)
+            if (!e.on && e.note == note) return e.block;
+        return -1;
+    };
+    const auto starts = [](const std::vector<Event>& events) {
+        std::vector<int> notes;
+        for (const Event& e : events)
+            if (e.on) notes.push_back(e.note);
+        return notes;
+    };
+
+    // They start together, the first one brings the locks, and each has its own length and loudness.
+    start({{48, 127, 8, 0}, {52, 64, 16, 0}, {55, 32, 40, 0}});
+    std::vector<Event> events = play(8);
+    CHECK((starts(events) == std::vector<int>{48, 52, 55}));
+    for (int i = 0; i < 3; ++i) {
+        CHECK(events[size_t(i)].on && events[size_t(i)].block == events[0].block);
+        CHECK(events[size_t(i)].locks == (i == 0) && events[size_t(i)].again == (i > 0));
+    }
+    CHECK(events[0].velocity == 1.0f && events[1].velocity == 64.0f / 127.0f && events[2].velocity == 32.0f / 127.0f);
+    CHECK(about(endOf(events, 48), kStepBlocks / 2) && about(endOf(events, 52), kStepBlocks) &&
+          about(endOf(events, 55), kStepBlocks * 5 / 2));
+
+    // The next step ends them all, or with OVERLAP only the note that it plays itself.
+    trk.steps[1].active = true, trk.steps[1].note = 55, trk.steps[1].gate = 4;
+    for (int n = 0; n < 3; ++n) NoteAt(trk.steps[0], n).gate = 64;
+    trk.overlap = false;
+    events = play(8);
+    for (int note : {48, 52, 55}) CHECK(about(endOf(events, note), kStepBlocks), "note %d", note);
+    trk.overlap = true;
+    events = play(8);
+    CHECK(about(endOf(events, 55), kStepBlocks) && about(endOf(events, 48), 4 * kStepBlocks) &&
+          about(endOf(events, 52), 4 * kStepBlocks));
+
+    // An engine with one voice gets the last note only, and the next step always ends it. The locks still come.
+    events = play(8, 1 << 1);
+    CHECK((starts(events) == std::vector<int>{55, 55}) && events[0].locks && about(endOf(events, 55), kStepBlocks));
+
+    // REPEATS plays all of them each time.
+    start({{48, 100, 16, 0}, {55, 100, 16, 0}});
+    trk.steps[0].ratchet = 3;
+    events = play(8);
+    CHECK((starts(events) == std::vector<int>{48, 55, 48, 55, 48, 55}));
+
+    // Dice are rolled once for a chord, which keeps its shape.
+    for (StepTrick trick : {StepTrick::Octave, StepTrick::Loudness}) {
+        start({{50, 60, 4, 0}, {54, 30, 4, 0}});
+        trk.steps[0].trick = trick;
+        trk.length = 1;
+        std::vector<Event> on;
+        for (const Event& e : play(60))
+            if (e.on) on.push_back(e);
+        bool moved = false;
+        CHECK(on.size() >= 118);
+        for (size_t i = 0; i + 1 < on.size(); i += 2) {
+            CHECK(on[i + 1].note == on[i].note + 4 && std::fabs(on[i].velocity - 2.0f * on[i + 1].velocity) < 1e-5f);
+            moved |= on[i].note != on[0].note || on[i].velocity != on[0].velocity;
+        }
+        CHECK(moved);
+    }
+
+    // More notes than a track can hold: the oldest ones end.
+    start({{20, 100, kMaxGate, 0}});
+    ClearLocks(trk.steps[0]);
+    for (int s = 0; s < 16; ++s) {
+        trk.steps[s].active = true;
+        for (int n = 0; n < kStepNotes; ++n) NoteAt(trk.steps[s], n) = {uint8_t(20 + s * 4 + n), 100, kMaxGate, 0};
+        trk.steps[s].extra = kStepNotes - 1;
+    }
+    CHECK(starts(play(15)).size() == 64);
+
+    // Editing a step.
+    SeqStep step;
+    CHECK(AddNote(step, {52, 90, 8, 0}) && AddNote(step, {55, 20, 16, 0}) && AddNote(step, {60, 120, 8, 0}));
+    CHECK(NoteCount(step) == 4 && !AddNote(step, {62, 100, 8, 0}) && NoteCount(step) == 4, "a fifth one has no room");
+    CHECK(AddNote(step, {55, 30, 16, 0}) && NoteCount(step) == 4 && NoteAt(step, 2).velocity == 30, "the same note again");
+    CHECK(!TransposeNotes(step, 68) && step.note == 48 && TransposeNotes(step, 67) && step.note == 115 && NoteAt(step, 3).note == 127);
+    TransposeNotes(step, -67);
+    ChangeVelocity(step, 100);
+    CHECK(step.velocity == 115 && NoteAt(step, 2).velocity == 37 && NoteAt(step, 3).velocity == 127, "the differences stay");
+    ChangeGate(step, 1);
+    CHECK(step.gate == 9 && NoteAt(step, 2).gate > 16);
+    CHECK(!RemoveNote(step, 47) && RemoveNote(step, 48) && step.note == 52 && NoteCount(step) == 3);
+    CHECK(RemoveNote(step, 60) && RemoveNote(step, 52) && step.note == 55 && !RemoveNote(step, 55), "the last one stays");
+    CHECK(AddNote(step, {59, 90, 8, 0}));
+    GiveNote(step, EngineId::Poly, -1);
+    CHECK(NoteCount(step) == 2, "nothing was played, so the step comes back as it was");
+    GiveNote(step, EngineId::Poly, 55);
+    CHECK(NoteCount(step) == 1 && step.note == 55);
+
+    // What is done to a pattern is done to all notes.
+    SeqTrackPattern a{}, b{}, out{};
+    a.length = b.length = 16;
+    a.steps[0].active = b.steps[0].active = true;
+    a.steps[0].velocity = 77;
+    AddNote(b.steps[0], {60, 100, 8, 0}), AddNote(b.steps[0], {64, 100, 8, 0});
+    CHECK(!SamePattern(a, b));
+    out = b;
+    CHECK(TransposePattern(out, 2) && NoteAt(out.steps[0], 2).note == 66 && !SamePattern(out, b));
+    out = a;
+    out.overlap = false;
+    CHECK(!SamePattern(out, a));
+    WeavePatterns(a, b, out);
+    CHECK(NoteCount(out.steps[0]) == 3 && NoteAt(out.steps[0], 2).note == 64 && NoteAt(out.steps[0], 2).velocity == 77);
+}
+
+// What the engines make of a chord.
+static void TestChordEngines() {
+    const auto render = [](EngineId engine, std::initializer_list<int> notes) {
+        Core c = std::make_unique<AudioCore>();
+        float params[kNumParams];
+        for (int p = 0; p < kNumParams; ++p) params[p] = DefaultParam(engine, 0, p);
+        c->SwapEngine(0, engine, params);
+        RenderStereo(*c, 9600);
+        const auto pat = std::make_unique<PatternState>();
+        pat->playing = true;
+        pat->bpm = 120.0f;
+        SeqStep& step = pat->tracks[0].steps[0];
+        step.active = true;
+        step.note = uint8_t(*notes.begin());
+        for (int note : notes) AddNote(step, {uint8_t(note), 108, 32, 0});
+        c->SetPattern(*pat);
+        return RenderStereo(*c, 24000);
+    };
+    const auto differ = [](const std::vector<float>& a, const std::vector<float>& b) {
+        float most = 0.0f;
+        for (size_t i = 0; i < a.size(); ++i) most = std::max(most, std::fabs(a[i] - b[i]));
+        return most;
+    };
+    for (EngineId engine : {EngineId::DaisyVa, EngineId::Plaits})
+        CHECK(render(engine, {48, 55, 60}) == render(engine, {60}), "%s plays the last note", EngineName(engine));
+    for (EngineId engine : {EngineId::Poly, EngineId::MsfaDx7})
+        CHECK(differ(render(engine, {48, 55}), render(engine, {55})) > 0.01f && differ(render(engine, {48, 55}), render(engine, {48})) > 0.01f,
+              "%s plays both", EngineName(engine));
+    for (EngineId engine : {EngineId::DaisyDrum, EngineId::Kit})
+        CHECK(differ(render(engine, {36, 42}), render(engine, {42})) > 0.01f && differ(render(engine, {36, 42}), render(engine, {36})) > 0.001f,
+              "%s plays both", EngineName(engine));
 }
 
 static void TestRecorder() {
@@ -3460,6 +3644,8 @@ int main(int argc, char** argv) {
     TestArp();
     TestRecorder();
     TestTricks();
+    TestChords();
+    TestChordEngines();
     TestTransportAndStrip();
     TestPatternsAndPlocks();
     TestStepLocks();

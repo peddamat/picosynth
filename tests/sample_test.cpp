@@ -799,10 +799,16 @@ static ProjectData RandomProject(std::minstd_rand& random) {
         for (SeqTrackPattern& pattern : t.patterns) {
             pattern.length = uint8_t(1 + pick(kSeqSteps)), pattern.euclidK = uint8_t(pick(kSeqSteps + 1));
             pattern.euclidRotate = uint8_t(pick(kSeqSteps));
+            pattern.overlap = pick(2) != 0;
             for (SeqStep& s : pattern.steps) {
                 if (pick(2)) continue;
-                s = {uint8_t(pick(128)), uint8_t(pick(128)), uint8_t(pick(101)), uint16_t(1 + pick(kMaxGate)), uint8_t(1 + pick(4)),
-                     uint8_t(1 + pick(4)), uint8_t(1 + pick(4)), {}, pick(2) != 0};
+                s = {};
+                for (int n = pick(kStepNotes * 2); n >= 0; --n)
+                    AddNote(s, {uint8_t(pick(128)), uint8_t(pick(128)), uint16_t(1 + pick(kMaxGate)),
+                                int16_t(pick(2 * kMaxOffset + 1) - kMaxOffset)});
+                s.prob = uint8_t(pick(101));
+                s.condA = uint8_t(1 + pick(4)), s.condB = uint8_t(1 + pick(4)), s.ratchet = uint8_t(1 + pick(4));
+                s.active = pick(2) != 0;
                 s.trick = StepTrick(pick(int(StepTrick::Count)));
                 for (int l = pick(6); l > 0; --l) SetLock(s, pick(kNumLockSlots), part());
             }
@@ -873,14 +879,23 @@ static std::string DescribeProject(const ProjectData& p) {
         add(" patch %d %08x\n", int(track.hasPatch), track.hasPatch ? sum : 0u);
         for (int slot = 0; slot < kPatternSlots; ++slot) {
             const SeqTrackPattern& pattern = track.patterns[slot];
-            add("  pattern %d length %d euclid %d %d\n", slot + 1, int(pattern.length), int(pattern.euclidK),
+            add("  pattern %d length %d euclid %d %d", slot + 1, int(pattern.length), int(pattern.euclidK),
                 int(pattern.euclidRotate));
+            // Only where it is not as in a file from before it.
+            const bool notes = std::any_of(pattern.steps, pattern.steps + kSeqSteps, [](const SeqStep& s) { return s.active; });
+            if (pattern.overlap == notes) add(" overlap %d", int(pattern.overlap));
+            out += "\n";
             for (int i = 0; i < kSeqSteps; ++i) {
                 const SeqStep& s = pattern.steps[i];
                 if (!s.active && LockCount(s) == 0) continue;
                 add("    %d: %s %d %d%% gate %d cond %d:%d x%d", i + 1, s.active ? "note" : "none", int(s.note),
                     int(s.prob), int(s.gate), int(s.condA), int(s.condB), int(s.ratchet));
                 add(" vel %d", int(s.velocity));
+                if (s.offset != 0) add(" time %d", int(s.offset));
+                for (int n = 1; n < NoteCount(s); ++n) {
+                    const StepNote& more = NoteAt(s, n);
+                    add(" + %d vel %d gate %d time %d", int(more.note), int(more.velocity), int(more.gate), int(more.offset));
+                }
                 if (s.trick != StepTrick::None) add(" trick %s", StepTrickName(s.trick));
                 for (int l = 0; l < kNumLockSlots; ++l) {
                     const StepLock* lock = FindLock(s, l);
@@ -1005,7 +1020,8 @@ static void TestProjectFormat() {
     const std::string tooLong = "file 1 path=\"" + std::string(100, 'a') + "/" + std::string(100, 'b') + "\"";
     for (const char* newer : {"colour 1 2 3", "colour a=\"", "tempo groove=3", "track 9 engine=dx7", "track 1 engine=organ",
                               "param 1 warmth=0.5", "track 1 engine=plaits\nparam 1 model=vowel", "step 1 1 65 note=48",
-                              "step 1 5 1 note=48", "step 1 1 1 note=48,51,55", "step 1 1 1 gate=65", "step 1 1 1 nudge=-0.08",
+                              "step 1 5 1 note=48", "step 1 1 1 note=48,51,55,58,60", "step 1 1 1 gate=65", "step 1 1 1 nudge=-0.08",
+                              "step 1 1 1 time=0.9", "pattern 1 1 overlap=some",
                               "step 1 1 1 ratchet=8", "step 1 1 1 cond=first", "step 1 1 1 lock.warmth=1", "pattern 1 1 length=65",
                               "step 1 1 1 lock.pan=0 lock.level=0 lock.sendb=0 lock.reso=0 lock.cutoff=0", "scene 9 bars=1",
                               "scene 1 patterns=1,1,1,1,1,1,1,1,1", "scene 1 patterns=5", "song muted=1,9", "fx clouds.mode=spectral",
@@ -1016,6 +1032,21 @@ static void TestProjectFormat() {
         CHECK(read(head2 + newer + "\nend\n") == LoadError::None && back->fromNewer, "%s", newer);
     CHECK(read(head2 + "step 1 1 1 note=50,53 gate=65\nend\n") == LoadError::None &&
           back->tracks[0].patterns[0].steps[0].note == 50 && back->tracks[0].patterns[0].steps[0].gate == kMaxGate);
+    // Several notes in a step. What a list does not say of a note is as in a new step.
+    CHECK(read(head2 + "step 1 1 5 note=48,51,55 vel=108,90 gate=2,1.5,1.5 time=0,-0.125,0.6875\nend\n") == LoadError::None &&
+          !back->fromNewer);
+    const SeqStep& chord = back->tracks[0].patterns[0].steps[4];
+    CHECK(NoteCount(chord) == 3 && chord.note == 48 && NoteAt(chord, 1).note == 51 && NoteAt(chord, 2).note == 55);
+    CHECK(NoteAt(chord, 1).velocity == 90 && NoteAt(chord, 2).velocity == StepNote{}.velocity && NoteAt(chord, 2).gate == 24);
+    CHECK(chord.offset == 0 && NoteAt(chord, 1).offset == -32 && NoteAt(chord, 2).offset == kMaxOffset);
+    // Patterns from before OVERLAP have it off, or they would sound different. Empty ones have it.
+    CHECK(!back->tracks[0].patterns[0].overlap && back->tracks[0].patterns[1].overlap && back->tracks[1].patterns[0].overlap);
+    CHECK(WriteProject(*back).find("overlap") == std::string::npos, "older programs can read a file that does not use it");
+    CHECK(read(head2 + "pattern 1 1 length=16 euclid=0 rotate=0 overlap=on\nstep 1 1 5 note=48\npattern 2 1 overlap=off\nend\n") ==
+              LoadError::None && !back->fromNewer);
+    CHECK(back->tracks[0].patterns[0].overlap && !back->tracks[1].patterns[0].overlap);
+    CHECK(read(head + "step 1 1 1 1 48 100 100 8 1 1 1 4 99\nend\n") == LoadError::None &&
+          !back->tracks[0].patterns[0].overlap && back->tracks[0].patterns[1].overlap, "version 1");
     CHECK(read(head2 + "pattern 1 1 length=64 euclid=64 rotate=63\nstep 1 1 64 note=50\nend\n") == LoadError::None &&
           !back->fromNewer && back->tracks[0].patterns[0].length == 64 && back->tracks[0].patterns[0].steps[63].active);
     CHECK(read(head + "pattern 1 1 17 0 0\nend\n") == LoadError::BadProject, "version 1 had 16 steps");
@@ -1025,7 +1056,11 @@ static void TestProjectFormat() {
         for (SeqTrackPattern& pattern : t.patterns) {
             pattern.length = kSeqSteps;
             for (SeqStep& s : pattern.steps) {
-                s = {100, 100, 77, kMaxGate - 1, 3, 4, 3, {}, true};
+                s = {};
+                for (int n = 0; n < kStepNotes; ++n)
+                    NoteAt(s, n) = {uint8_t(100 + n), uint8_t(100 + n), uint16_t(kMaxGate - 1 - n), int16_t(n - kMaxOffset)};
+                s.extra = kStepNotes - 1;
+                s.prob = 77, s.condA = 3, s.condB = 4, s.ratchet = 3, s.active = true;
                 for (int l = 0; l < kStepLocks; ++l) SetLock(s, kNumLockSlots - 1 - l, 0.123f);
             }
         }
@@ -1040,7 +1075,7 @@ static void TestProjectFormat() {
     for (const char* bad : {"tempo bpm=nan", "tempo bpm=1e9", "tempo bpm=", "tempo bpm", "tempo bpm=90x", "tempo =90", "tempo 1 bpm=90",
                             "track engine=dx7", "track 0 engine=dx7", "track 1 2 engine=dx7", "track 1 level=2", "track -1 level=1",
                             "param 1 cutoff=-0.1", "step 1 1 note=48", "step 1 1 1 note=128", "step 1 1 1 note=",
-                            "step 1 1 1 vel=-1", "step 1 1 1 gate=nan", "step 1 1 1 cond=0:2", "step 1 1 1 lock.pan=2",
+                            "step 1 1 1 vel=-1", "step 1 1 1 gate=nan", "step 1 1 1 note=48,,50", "step 1 1 1 note=48,128", "step 1 1 1 time=x", "step 1 1 1 cond=0:2", "step 1 1 1 lock.pan=2",
                             "pattern 1 1 length=0", "scene 1 patterns=1,,1", "scene 1 bars=0", "song muted=0", "meta title=\"open",
                             "meta title=\"a\"b", "meta title=\"a\\", "file 1 path=\"../secret.wav\"", "file 1 path=\"/etc/passwd\"",
                             "file 1 path=\"a/../../b.wav\"", "file 1 path=\"C:x.wav\"", "file 1 path=\"a\\\\b.wav\"", "file 1 path=\"\"",

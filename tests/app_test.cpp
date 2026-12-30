@@ -5792,7 +5792,7 @@ void AppProbe::TestDrumKnob() {
             const int pad = seq::NewDrumPad(s);
             if (pads.empty() ? pad != 0 : pad != pads.back()) {
                 CHECK(pad == (pads.empty() ? 1 : pads.back() + 1), "pad %d", pad + 1);
-                CHECK(app.drum_.on && app.drum_.note == app.NewNote(0), "it is heard");
+                CHECK(app.drum_.on && app.drum_.notes[0] == app.NewNote(0), "it is heard");
                 pads.push_back(pad);
             }
         }
@@ -6387,9 +6387,19 @@ void AppProbe::TestSeqEncoder() {
     app.SelectStep(0, 0);
     app.EndDrum();
     probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
-    CHECK(m.selectedStep[0] == 1 && app.drum_.on && app.drum_.note == 40 && app.drum_.track == 0);
+    CHECK(m.selectedStep[0] == 1 && app.drum_.on && app.drum_.notes[0] == 40 && app.drum_.track == 0);
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(app.drum_.off - std::chrono::steady_clock::now());
     CHECK(left.count() > 100 && left.count() < 1000, "for as long as it sounds in the pattern: %d ms", int(left.count()));
+    CHECK(app.drum_.count == 1);
+    StepNote fifth;
+    fifth.note = 47;
+    fifth.gate = kGateUnits / 4;
+    CHECK(AddNote(track.steps[1], fifth));
+    app.SelectStep(0, 0);
+    app.EndDrum();
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(app.drum_.count == 2 && app.drum_.notes[0] == 40 && app.drum_.notes[1] == 47, "the whole chord");
+    CHECK(app.drum_.off - std::chrono::steady_clock::now() > std::chrono::milliseconds(100), "as long as the longest note");
     probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
     CHECK(m.selectedStep[0] == 2 && !app.drum_.on, "an empty step");
     m.notice.store(uint8_t(Notice::None));
@@ -7410,6 +7420,18 @@ void AppProbe::TestFiles() {
         return n;
     }();
     CHECK(count == 1 + kNumTracks);
+    // A chord starts at once. A later note ends the same one, and with OVERLAP no other.
+    ProjectData chords;
+    chords.tracks[0].engine = EngineId::Poly;
+    SeqTrackPattern& held = chords.tracks[0].patterns[0];
+    held.steps[0].active = held.steps[1].active = true;
+    held.steps[0].gate = 64;
+    AddNote(held.steps[0], {55, 90, 64, 0});
+    held.steps[1].note = 55, held.steps[1].gate = 16;
+    const auto has = [&](const std::string& bytes) { return WriteMidi(chords).find(bytes) != std::string::npos; };
+    CHECK(has(std::string("\x00\x90\x30\x6C\x00\x90\x37\x5A\x18\x80\x37\x00\x00\x90\x37\x6C\x18\x80\x37\x00\x30\x80\x30\x00", 24)));
+    held.overlap = false;
+    CHECK(has(std::string("\x00\x90\x30\x6C\x00\x90\x37\x5A\x18\x80\x30\x00\x00\x80\x37\x00\x00\x90\x37\x6C\x18\x80\x37\x00", 24)));
     project.songChain = true;
     for (int i = 0; i < kNumScenes; ++i) project.scenes[i].inChain = i < 4;
     CHECK(ExportParts(project).size() == 4, "the four scenes of the song");
