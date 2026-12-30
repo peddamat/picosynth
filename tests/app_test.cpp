@@ -2822,7 +2822,7 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
               std::strcmp(Ui::KnobOf(state(probe), 3).name, "REPEATS") == 0);
         const SeqStep& step = probe.app->pattern_.tracks[0].steps[probe.app->model_.selectedStep[0].load()];
         const int ratchet = step.ratchet;
-        probe.Turn(3, 0.01f);
+        probe.Turn(3, 0.07f);
         CHECK(step.ratchet == ratchet + 1);
         shift(false);
     }
