@@ -1,6 +1,6 @@
 # What the owner found on the MK3, 29 December 2026
 
-Status: **plan, waits for the owner's answers in section 3.** Written against `6e613f9`, the version he played.
+Status: **approved by the owner on 29 December 2026, with the answers in section 3.** Written against `6e613f9`, the version he played.
 
 He went through the instrument and the lessons of `LEARN` and marked what bothered him. This plan says what each mark
 showed, what is done already, and what should change. It adds to [`WORKFLOW_PLAN.md`](WORKFLOW_PLAN.md) and narrows its
@@ -28,12 +28,14 @@ rule 1 ("tap: go there and stay"): not on a page that is there for one choice.
 | Control | Today | Then |
 |---|---|---|
 | Turn | Knob 1 | Opens the sounds, with the next one marked and heard. Push takes it |
-| Left, right | Track before, next track | Opens the engines, with the neighbour marked and heard: from `KIT`, right is `POLY`. Push takes it |
+| Left, right | Track before, next track | The same, but one sees it: a row of the eight tracks, **A** to **H** in the colours of their buttons, each with its engine, takes the place of the row of engines |
 | Short push, held | Sounds, engines | As now |
 
 - What is marked is only tried. Closing the page without a push brings the old sound back, as today. So rule 3 of the
   workflow plan stays: turning moves, pushing takes.
-- Tracks have their eight buttons **A** to **H**. In the other views, left and right stay the track.
+- The row of engines went because it looked like a list that left and right move in. The engines are on their own page
+  (held 4D encoder, `ENGINE`, **PLUG-IN**), and the title says which one the track has.
+- No colour for each engine, as any engine can be on any track. The colours are those of the tracks everywhere.
 - **Risk:** a hand that brushes the encoder while playing changes what is heard until the page is closed. If that happens
   in practice, the first click only opens the page and marks what the track has.
 
@@ -85,25 +87,25 @@ They come last, because F1 to F3 change them.
   other hats as well, not only two kicks. The card says `Pattern 1 plays` or `Pattern 2 plays` while they change, and the
   lesson ends with going back and forth.
 
-## 3. Questions for the owner
+## 3. Decided by the owner (29 December 2026)
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 |---|---|---|
 | 1 | Turning the 4D encoder on `SOUND` opens the sounds with the next one already heard? | Yes |
-| 2 | Left and right on `SOUND` go through the engines, and no longer through the tracks? The other way is to leave them and draw the row so that it does not look like a list | Yes, the engines |
+| 2 | Left and right on `SOUND` go through the engines, and no longer through the tracks? | No. They stay on the tracks, and the screen makes it clear: the tracks in the colours of their buttons |
 | 3 | The Pattern page closes after a pad? Then changing back and forth while playing needs the page held open, as L5 will do | Yes, but together with L5 and not before |
 | 4 | Opening a project closes `FILE`? To listen to several, one holds the push | Yes |
 | 5 | Both ways of F3, or only one? | Both. `STEP` held is faster, `DRUM` is easier to find |
-| 6 | "Play in key" was a bit light. What was missing: the octave buttons, another scale, chords, or a longer line? | The octave buttons and one other scale. More only if you say so |
+| 6 | "Play in key" was a bit light. What was missing: the octave buttons, another scale, chords, or a longer line? | The octave buttons and one other scale. Nothing more |
 
 ## 4. Tasks, one PR each
 
 | Task | What | Needs |
 |---|---|---|
-| F1 | 4D encoder on `SOUND` | 1, 2 |
-| F2 | Pages close, with L8 | 3, 4 |
-| F3a | L5, tap and hold | Approved |
-| F3b | `DRUM` on the right screen | 5 |
-| F4 | Lessons | F1 to F3, 6 |
+| F1 | 4D encoder on `SOUND`, and the row of tracks | |
+| F2 | Pages close, with L8. The Pattern page only with F3a | |
+| F3a | L5, tap and hold | |
+| F3b | `DRUM` on the right screen | |
+| F4 | Lessons | F1 to F3 |
 
 Each one also corrects the reference, the manual and the lessons that it touches.
