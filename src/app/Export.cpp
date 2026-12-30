@@ -1,6 +1,8 @@
 #include "app/Export.h"
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 namespace monad {
 
@@ -46,24 +48,19 @@ std::vector<Note> NotesOf(const ProjectData& p, const std::vector<ExportPart>& p
     std::vector<Note> notes;
     const uint32_t swing = uint32_t(std::max(0.0f, std::min(kSeqMaxSwing, p.swing)) * 0.5f * kTicksPerStep + 0.5f);
     uint32_t step = 0;
-    std::vector<size_t> open;  // may sound still
-    const auto add = [&](uint32_t start, uint32_t most, const SeqStep& s, bool overlap) {
-        const size_t before = open.size();
-        size_t kept = 0;
-        for (size_t i = 0; i < before; ++i) {
-            Note& old = notes[open[i]];
-            bool cut = !overlap;
-            for (int n = 0; n < NoteCount(s); ++n) cut = cut || (NoteAt(s, n).note & 127) == old.note;
-            if (cut) old.end = std::min(old.end, start);
-            if (old.end > start) open[kept++] = open[i];
-        }
-        open.resize(kept);
+    struct Start {
+        uint32_t at, length, step;
+        bool overlap;
+        StepNote note;
+    };
+    std::vector<Start> starts;
+    const auto add = [&](uint32_t start, uint32_t most, const SeqStep& s, const SeqTrackPattern& pattern, bool overlap) {
         for (int n = 0; n < NoteCount(s); ++n) {
             const StepNote& note = NoteAt(s, n);
+            const float loose = float(100 - std::min(100, int(pattern.tight))) * 0.01f;
+            const int moved = int(start) + int(std::lround(float(note.offset) * loose * float(kTicksPerStep) / float(kOffsetUnits)));
             const uint32_t length = uint32_t(std::max(1, std::min(kMaxGate, int(note.gate)))) * kTicksPerStep / kGateUnits;
-            open.push_back(notes.size());
-            notes.push_back({start, start + std::max(1u, std::min(most, length)), uint8_t(note.note & 127),
-                             uint8_t(std::max(1, std::min(127, int(note.velocity))))});
+            starts.push_back({uint32_t(std::max(0, moved)), std::max(1u, std::min(most, length)), step, overlap, note});
         }
     };
     for (const ExportPart& part : parts) {
@@ -80,13 +77,27 @@ std::vector<Note> NotesOf(const ProjectData& p, const std::vector<ExportPart>& p
             const bool overlap = pattern.overlap && p.tracks[track].engine != EngineId::DaisyVa && p.tracks[track].engine != EngineId::Plaits;
             const int ratchet = std::max(1, std::min(kMaxRatchet, int(s.ratchet)));
             if (ratchet == 1) {
-                add(at, UINT32_MAX, s, overlap);
+                add(at, UINT32_MAX, s, pattern, overlap);
                 continue;
             }
             const uint32_t sub = kTicksPerStep / uint32_t(ratchet);
             const uint32_t each = uint32_t(kTicksPerStep * 0.65f) / uint32_t(ratchet);
-            for (int r = 0; r < ratchet; ++r) add(at + uint32_t(r) * sub, each, s, overlap);
+            for (int r = 0; r < ratchet; ++r) add(at + uint32_t(r) * sub, each, s, pattern, overlap);
         }
+    }
+    std::stable_sort(starts.begin(), starts.end(), [](const Start& a, const Start& b) { return a.at < b.at; });
+    std::vector<std::pair<size_t, uint32_t>> open;  // the notes that may sound still, and their steps
+    for (const Start& start : starts) {
+        const uint8_t pitch = uint8_t(start.note.note & 127);
+        size_t kept = 0;
+        for (const auto& [i, from] : open) {
+            Note& old = notes[i];
+            if (old.note == pitch || (!start.overlap && from != start.step)) old.end = std::min(old.end, start.at);
+            if (old.end > start.at) open[kept++] = {i, from};
+        }
+        open.resize(kept);
+        open.push_back({notes.size(), start.step});
+        notes.push_back({start.at, start.at + start.length, pitch, uint8_t(std::max(1, std::min(127, int(start.note.velocity))))});
     }
     return notes;
 }

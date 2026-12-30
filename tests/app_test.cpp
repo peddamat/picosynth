@@ -7036,6 +7036,11 @@ void AppProbe::TestFiles() {
     held.steps[1].note = 55, held.steps[1].gate = 16;
     const auto has = [&](const std::string& bytes) { return WriteMidi(chords).find(bytes) != std::string::npos; };
     CHECK(has(std::string("\x00\x90\x30\x6C\x00\x90\x37\x5A\x18\x80\x37\x00\x00\x90\x37\x6C\x18\x80\x37\x00\x30\x80\x30\x00", 24)));
+    held.steps[1].offset = -64;  // a quarter of a step, six ticks
+    CHECK(has(std::string("\x00\x90\x37\x5A\x12\x80\x37\x00\x00\x90\x37\x6C", 12)));
+    held.tight = 50;
+    CHECK(has(std::string("\x00\x90\x37\x5A\x15\x80\x37\x00\x00\x90\x37\x6C", 12)));
+    held.steps[1].offset = 0;
     held.overlap = false;
     CHECK(has(std::string("\x00\x90\x30\x6C\x00\x90\x37\x5A\x18\x80\x30\x00\x00\x80\x37\x00\x00\x90\x37\x6C\x18\x80\x37\x00", 24)));
     project.songChain = true;

@@ -3,7 +3,7 @@ tempo bpm=100 swing=0.1
 track 1 engine=poly
 track 2 engine=plaits
 track 3 engine=kit
-pattern 1 1 length=32 euclid=0 rotate=0 overlap=on
+pattern 1 1 length=32 euclid=0 rotate=0 tight=50 overlap=on
 step 1 1 1 note=48,51,55,58 vel=108,90,84,70 gate=4,3.5,3.5,2
 step 1 1 9 note=46,50 vel=100,100 time=0.0625,-0.125
 step 1 1 17 note=44,48,51 vel=90,80,70 ratchet=2 lock.cutoff=0.3

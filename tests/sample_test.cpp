@@ -800,6 +800,7 @@ static ProjectData RandomProject(std::minstd_rand& random) {
             pattern.length = uint8_t(1 + pick(kSeqSteps)), pattern.euclidK = uint8_t(pick(kSeqSteps + 1));
             pattern.euclidRotate = uint8_t(pick(kSeqSteps));
             pattern.overlap = pick(2) != 0;
+            pattern.tight = uint8_t(pick(2) * pick(101));
             for (SeqStep& s : pattern.steps) {
                 if (pick(2)) continue;
                 s = {};
@@ -881,6 +882,7 @@ static std::string DescribeProject(const ProjectData& p) {
             const SeqTrackPattern& pattern = track.patterns[slot];
             add("  pattern %d length %d euclid %d %d", slot + 1, int(pattern.length), int(pattern.euclidK),
                 int(pattern.euclidRotate));
+            if (pattern.tight != 0) add(" tight %d", int(pattern.tight));
             // Only where it is not as in a file from before it.
             const bool notes = std::any_of(pattern.steps, pattern.steps + kSeqSteps, [](const SeqStep& s) { return s.active; });
             if (pattern.overlap == notes) add(" overlap %d", int(pattern.overlap));
@@ -1076,7 +1078,7 @@ static void TestProjectFormat() {
                             "track engine=dx7", "track 0 engine=dx7", "track 1 2 engine=dx7", "track 1 level=2", "track -1 level=1",
                             "param 1 cutoff=-0.1", "step 1 1 note=48", "step 1 1 1 note=128", "step 1 1 1 note=",
                             "step 1 1 1 vel=-1", "step 1 1 1 gate=nan", "step 1 1 1 note=48,,50", "step 1 1 1 note=48,128", "step 1 1 1 time=x", "step 1 1 1 cond=0:2", "step 1 1 1 lock.pan=2",
-                            "pattern 1 1 length=0", "scene 1 patterns=1,,1", "scene 1 bars=0", "song muted=0", "meta title=\"open",
+                            "pattern 1 1 length=0", "pattern 1 1 tight=101", "scene 1 patterns=1,,1", "scene 1 bars=0", "song muted=0", "meta title=\"open",
                             "meta title=\"a\"b", "meta title=\"a\\", "file 1 path=\"../secret.wav\"", "file 1 path=\"/etc/passwd\"",
                             "file 1 path=\"a/../../b.wav\"", "file 1 path=\"C:x.wav\"", "file 1 path=\"a\\\\b.wav\"", "file 1 path=\"\"",
                             "file 1 path=\"a//b.wav\"", "file 1 path=\"a/\"", "file 1 path=\"./a.wav\"", "file 1 path=\"..\"",

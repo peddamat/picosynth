@@ -114,7 +114,7 @@ holding it while turning a knob keeps it.
 | Pads 11, 12: Copy, Paste | The pattern |
 | Pads 13 to 16: Semitone, Octave | Move all notes of the pattern |
 | Pads 3, 4: Step Undo, Step Redo | One recorded note at a time |
-| Pads 5, 6: Quantize | Stay dark |
+| Pads 5, 6: Quantize | `TIGHT` 100 % and 50 %. Once more: as played |
 | `DUPLICATE`: Double | Doubles the pattern |
 
 On the Step page they are about the step, on the Song page about the scene (copy and clear), and on pages without music they
