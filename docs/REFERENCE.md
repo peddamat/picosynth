@@ -182,7 +182,7 @@ The mixer of all eight tracks on the left, one effect on the right.
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: the next or the last effect page. A push does nothing here |
+| 4D encoder | Turn: choose the track. To the left or right: the last or the next effect page. A push does nothing here |
 | **A** to **H** | Choose the track that knobs 1 to 4 are about |
 
 ### MIX / FX: CLOUDS, second page
