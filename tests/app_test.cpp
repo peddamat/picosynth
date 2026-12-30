@@ -428,6 +428,11 @@ static void TestProjects() {
             const float banks = float(BrowserState::Banks) / float(BrowserState::kTabs - 1);
             waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - banks) < 0.01f; });
             const float voice8 = 7.0f / float(kDx7BankVoices - 1);
+            // All voices of this bank have one name. The first that is heard must not pass for the others.
+            waitFor("the first voice", [&] { return mk3.knob[1] == 0.0f; });
+            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            waitFor("the second voice", [&] { return mk3.knob[1] > 0.0f; });
+            waitFor("it is on the track", engineIs(EngineId::MsfaDx7));
             // One step, then wait until the screen shows it. A second turn sent before that is still on its way
             // when the knob reads voice 8, and goes on to voice 9. ThreadSanitizer on a busy computer once took 2 s.
             waitFor("voice 8", [&] {
@@ -4473,8 +4478,10 @@ static void TestActionKeys() {
     app->SetBundleFolder((folder / "bundles").u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        // The disks of the CI for Windows sometimes take many seconds.
+        for (int i = 0; i < 30000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s. Page %d, keys %d %d %d %d", what, int(mk3.overlay), int(mk3.key[0]), int(mk3.key[1]),
+              int(mk3.key[2]), int(mk3.key[3]));
     };
     const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
     const auto shifted = [&](int i) {
