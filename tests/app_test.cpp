@@ -4467,8 +4467,10 @@ static void TestActionKeys() {
     app->SetBundleFolder((folder / "bundles").u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        // The disks of the CI for Windows sometimes take many seconds.
+        for (int i = 0; i < 30000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done(), "timed out: %s. Page %d, keys %d %d %d %d", what, int(mk3.overlay), int(mk3.key[0]), int(mk3.key[1]),
+              int(mk3.key[2]), int(mk3.key[3]));
     };
     const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
     const auto shifted = [&](int i) {
