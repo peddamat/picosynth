@@ -492,11 +492,11 @@ static void TestProjects() {
         waitFor("voice 8 has algorithm 8", [&] { return std::fabs(mk3.knob[0] - 7.0f / 31.0f) < 0.001f; });
         mk3.Press(Button::ViewMix);
         waitFor("track 1 at 0 dB", [&] { return mk3.view == int(View::Mix) && mk3.knob[0] == kDefaultLevel; });
-        mk3.Press(Button::NextTrack);
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
         waitFor("its level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
         waitFor("its SEND B", [&] { return std::fabs(mk3.knob[3] - 0.3f) < 0.001f; });
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        mk3.Press(Button::NextTrack);
+        mk3.Press(Button::NextTrack);
         waitFor("the delay", [&] { return std::fabs(mk3.knob[5] - DefaultFxParam(kDelayFeedback) - 0.5f) < 0.001f; });
 
         if (round == 0) {

@@ -290,7 +290,7 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 | 2 `SOUND` | Go through the list |
 | 3 `ENGINE` | Show one engine only |
 | 4 `HEAR IT` | `AUTO` plays what you choose |
-| 5 `LOAD KNOBS` | Whether a sound brings its own knob settings. On the files tab: load as mono |
+| 5 `KNOBS` | `FROM THE SOUND`, or `KEEP MINE`: the knobs of the track stay as they are. On the files tab: load as mono |
 
 | Key above the right screen | What it does |
 |---|---|
@@ -447,13 +447,14 @@ Everything about one step. The right screen lists what is locked here: knob valu
 
 | Also | What it does |
 |---|---|
+| Knobs of `SOUND`, `MIX / FX` | To lock one to a step: in that view, hold the pad of the step and turn it. If the pads are not steps, hold **STEP** first |
 | **STEP** | Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you let go, and what was there before comes back |
 
 ### Events
 
 **To get there:** **EVENTS**. Press it again, or `DONE`, to finish.
 
-The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or `MIX / FX` lock their value to it.
+The step page that stays open. The pads choose the note of the marked step. It ends when you press the button of a view.
 
 ![Events](reference/17-events.png)
 

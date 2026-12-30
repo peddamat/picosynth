@@ -59,7 +59,7 @@ flowchart LR
 | Knob `KIND`, or 4D encoder to the sides | The tabs: `ALL`, sixteen kinds from `KITS` to `FX`, `START` (a plain sound of each engine), `MINE`, `BANKS`, `FILES`. The highlighted sound of the new list goes onto the track after 200 ms of rest, so turning past lists is quiet. On `FILES` it is the preview |
 | Knob `ENGINE` | `ALL`, or only the sounds of one engine. Kinds that it does not have are dim, and `KIND` skips them. The highlighted sound stays if it fits, or else the new one is heard as with `KIND` |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
-| Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |
+| Knob `KNOBS` | `FROM THE SOUND` loads the whole sound. `KEEP MINE` changes the engine, model or voice and keeps the knobs that still mean the same |
 | `SAVE MINE` | Keeps the sound of the track, which is what one hears (also what was only tried out), and asks for its name. It is then on `MINE` |
 | `SHIFT` + `FAVOURITE` | Puts a factory sound on `MINE` too, or takes it off |
 | `SHIFT` + `DELETE`, twice | On `MINE`, deletes a saved sound. Tracks that have it keep their knobs |
@@ -199,7 +199,7 @@ On 24 December 2026.
 
 1. On the `PLAITS` tab our sounds stand above the 24 models (mockups 1 to 3).
 2. There is no list across engines and no category filter. The category is shown beside each name.
-3. `LOAD KNOBS` = `NO` changes the engine, model or voice and keeps the knobs that still mean the same.
+3. `KNOBS` = `KEEP MINE` changes the engine, model or voice and keeps the knobs that still mean the same.
 4. The `SAMPLER` and `DX7` tabs take over everything `BROWSER` does today, in 10c.
 5. A sound leaves `FX SEND` alone.
 6. When a sound changes the engine, the step locks are kept and the page warns.
