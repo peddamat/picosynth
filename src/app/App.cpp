@@ -34,6 +34,7 @@ constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
 constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
+constexpr auto kTracksShown = std::chrono::milliseconds(2000);  // all tracks on the right screen of SOUND
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
 constexpr auto kCompareAgain = std::chrono::milliseconds(500);  // the VERSIONS page, while one goes on playing
 constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
@@ -2640,6 +2641,20 @@ void App::ServiceUseLog() {
 void App::ServiceNotice() {
     if (Notice(model_.notice.load(std::memory_order_relaxed)) != Notice::None && Clock::now() >= noticeEnds_)
         model_.notice.store(uint8_t(Notice::None), std::memory_order_relaxed);
+    if (model_.tracksShown.load(std::memory_order_relaxed) && Clock::now() >= tracksEnd_)
+        model_.tracksShown.store(false, std::memory_order_relaxed);
+}
+
+// The 4D encoder pushed to a side. SOUND looks much the same for every track, so there the right screen shows for a moment
+// where one has come to.
+void App::StepTrack(int direction) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int next = (model_.track.load(relaxed) + direction + kNumTracks) % kNumTracks;
+    model_.track.store(next, relaxed);
+    SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+    const bool shows = View(model_.view.load(relaxed)) == View::Sound && Overlay(model_.overlay.load(relaxed)) == Overlay::None;
+    tracksEnd_ = Clock::now() + kTracksShown;
+    model_.tracksShown.store(shows, relaxed);
 }
 
 // SHIFT + FILE. The page only opens if something is wrong, or if one is among the projects anyway.
@@ -2839,6 +2854,11 @@ void App::Handle(const InputEvent& e) {
         if (e.value >= 0.5f) MarkMoment();
         return;
     }
+    // Knobs 5 to 8 and the keys above them belong to the picture of the sound, so it comes back for them.
+    if ((e.type == InputEvent::Type::EncoderTurn && e.index >= 4) ||
+        (e.type == InputEvent::Type::EncoderTouch && e.index >= 4 && e.value > kHoverTouch) ||
+        (e.type == InputEvent::Type::Button && e.value >= 0.5f && e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)))
+        model_.tracksShown.store(false, relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
     // SHIFT + the pad for clearing asks about a scene, so it is also the answer.
     const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
@@ -3215,7 +3235,7 @@ void App::Handle(const InputEvent& e) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
-                Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
+                TurnToSounds(dir);
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                 SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
@@ -3403,13 +3423,9 @@ void App::Handle(const InputEvent& e) {
                        MoveInList(Button(e.index))) {
                 // The 4D encoder pushed to a side, on a page with a list.
             } else if (e.index == uint8_t(Button::PrevTrack)) {
-                const int next = (track + kNumTracks - 1) % kNumTracks;
-                model_.track.store(next, relaxed);
-                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+                StepTrack(-1);
             } else if (e.index == uint8_t(Button::NextTrack)) {
-                const int next = (track + 1) % kNumTracks;
-                model_.track.store(next, relaxed);
-                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+                StepTrack(1);
             } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
                 // ERASE + pad empties steps whatever the pads play, so there the arrows choose which.
                 if (PerformActive() && !eraseHeld_ && !dupHeld_ && (performHeld_ || !shiftHeld_)) {
@@ -3591,6 +3607,7 @@ void App::ReadUi(UiState& s) {
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
     s.notice = Notice(model_.notice.load(relaxed));
+    s.tracksShown = model_.tracksShown.load(relaxed);
     s.noticeScene = model_.noticeScene.load(relaxed);
     s.noticeMark = model_.noticeMark.load(relaxed);
     s.canMark = useLog_.On();

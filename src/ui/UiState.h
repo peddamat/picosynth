@@ -123,6 +123,7 @@ struct UiState {
     bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
+    bool tracksShown = false;  // SOUND: left or right has just changed the track, so the right screen shows all of them
     int soundPage = 0;  // of the knobs of an engine that has two, 0 or 1
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP

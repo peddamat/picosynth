@@ -31,7 +31,7 @@ the way of the rest:
 | # | Goal | Today | Actions |
 |---|---|---|---|
 | 1 | Start a new song, or go on with one | **FILE**, `NEW`, **FILE**, then a sound for every track. The last song is open again after switching on | 3, and 4 to 5 per track |
-| 2 | Find a sound | **BROWSER**, 4D encoder, push, **BROWSER**. Knob 1 for another engine | 4 or 5 |
+| 2 | Find a sound | On `SOUND`: 4D encoder, push, **BROWSER**. Elsewhere **BROWSER** first. Knob 1 for another engine | 3 to 5 |
 | 3 | Make a drum beat | **STEP** and pads for kicks. For each other drum **PAD MODE**, its pad, **STEP**, pads. Or **REC** and play | 15 for 3 kicks, 2 snares, 3 hats (17 before L2) |
 | 4 | Play a part in key and record it | **KEYBOARD** twice, **REC**, play, **REC** | 4 and the notes |
 | 5 | Chords and a progression | **CHORDS** twice and play. Recorded only with a sound that is a chord itself, such as `Wide Chord` | 2 and the pads |
@@ -130,7 +130,7 @@ What people do after each other, and what is in the way:
 
 | Screen | Choices offered | Verdict |
 |---|---|---|
-| `SOUND` | 8 knobs, `SOUNDS` `ENGINE` `MORE KNOBS` `UNDO` | Good. The tabs look as if one could choose them, and since L4 one can: hold the 4D encoder |
+| `SOUND` | 8 knobs, `SOUNDS` `ENGINE` `MORE KNOBS` `UNDO` | Good. The tabs look as if one could choose them, and since L4 one can: hold the 4D encoder. Turning it opens the sounds, and left or right shows all tracks for a moment |
 | `SEQ` | 8 knobs, all tracks, the circle | Good overview. Since L2 the title says what a new step will be |
 | `SAMPLER` | Sample, file list | The list is also in the sound page. Keep both: here one sees the wave. The key `RECORD` is there since L3 |
 | `MIX / FX` | Track strip, five effect pages | Good. Since L3 each page has its key |

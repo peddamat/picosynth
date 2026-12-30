@@ -2159,6 +2159,7 @@ struct AppProbe {
     static void TestAutomationPage(const std::string& folder);
     static void TestShiftPage(const std::string& folder);
     static void TestSoundPage();
+    static void TestSoundEncoder();
     static void TestSoundKinds();
     static void TestSoundFiles();
     static void TestFiles();
@@ -6341,6 +6342,78 @@ void AppProbe::TestTraps() {
 
 // With names of tests, only those run.
 // The sound page: a sound is put on the track to be heard, and only USE IT keeps it.
+// The 4D encoder on SOUND: turning brings up the sounds, and to a side the right screen shows which track it is now.
+void AppProbe::TestSoundEncoder() {
+    AppProbe probe;
+    App& app = *probe.app;
+    const auto shown = [&] {
+        UiState s;
+        app.ReadUi(s);
+        return s.tracksShown;
+    };
+    const auto overlay = [&] { return Overlay(app.model_.overlay.load()); };
+    const auto knobs = [&] {
+        std::vector<float> v{float(app.model_.engine[0].load())};
+        for (int p = 0; p < kNumParams; ++p) v.push_back(app.model_.params[0][p].load());
+        return v;
+    };
+    const auto rest = [&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        app.ServiceSounds();
+    };
+    probe.Press(Button::ViewSound);
+    CHECK(!shown());
+    probe.Press(Button::NextTrack);
+    CHECK(app.model_.track == 1 && shown());
+    probe.Press(Button::PrevTrack);
+    probe.Press(Button::PrevTrack);
+    CHECK(app.model_.track == kNumTracks - 1 && shown(), "round the end");
+    app.ServiceNotice();
+    CHECK(shown(), "for a while");
+    app.tracksEnd_ = {};
+    app.ServiceNotice();
+    CHECK(!shown() && app.model_.track == kNumTracks - 1);
+
+    // Knobs 5 to 8 and their keys are about the picture of the sound. Knobs 1 to 4 are on the other screen.
+    probe.Press(Button::NextTrack);
+    probe.Send(InputEvent::Type::EncoderTouch, 0, 1.0f);
+    CHECK(app.model_.track == 0 && shown());
+    probe.Send(InputEvent::Type::EncoderTouch, 0, 0.0f);
+    probe.Send(InputEvent::Type::EncoderTouch, 4, 1.0f);
+    CHECK(!shown());
+    probe.Send(InputEvent::Type::EncoderTouch, 4, 0.0f);
+    probe.Press(Button::ViewSeq);
+    probe.Press(Button::NextTrack);
+    CHECK(app.model_.track == 1 && !shown(), "SEQ shows them anyway");
+    probe.Press(Button::PrevTrack);
+    probe.Press(Button::ViewSound);
+
+    // Turning opens the page and changes no knob.
+    const std::vector<float> before = knobs();
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(overlay() == Overlay::Browser && knobs() == before);
+    rest();
+    CHECK(app.audition_.pending && knobs() != before, "the marked sound is heard");
+    probe.Press(Button::Browser);
+    CHECK(overlay() == Overlay::None && knobs() == before, "closing brings the old one back");
+
+    // Once the track has a sound with a name, the first click is the next one in the list.
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    rest();
+    probe.Press(Button::NavPush);
+    const int at = app.SelectedEntry();
+    const std::vector<float> taken = knobs();
+    if (overlay() == Overlay::Browser) probe.Press(Button::Browser);
+    CHECK(app.soundName_[0][0] && knobs() == taken);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(overlay() == Overlay::Browser && app.SelectedEntry() == at + 1);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(app.SelectedEntry() == at);
+    rest();
+    probe.Press(Button::Browser);
+    CHECK(knobs() == taken);
+}
+
 void AppProbe::TestSoundPage() {
     AppProbe probe;
     App& app = *probe.app;
@@ -7252,7 +7325,7 @@ int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
         {"reconnected screens", TestReconnectedScreens}, {"audio fallback", TestAudioFallback},
         {"lights", TestLights}, {"perform", TestPerform}, {"automation", TestAutomation}, {"lock after engine", TestLockAfterEngine}, {"macros", TestMacros},
-        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"sound kinds", AppProbe::TestSoundKinds}, {"sound files", AppProbe::TestSoundFiles},
+        {"sampler", TestSampler}, {"browser", TestBrowser}, {"sound page", AppProbe::TestSoundPage}, {"sound encoder", AppProbe::TestSoundEncoder}, {"sound kinds", AppProbe::TestSoundKinds}, {"sound files", AppProbe::TestSoundFiles},
         {"files", AppProbe::TestFiles}, {"projects", TestProjects}, {"names", TestNames},
         {"newer project", TestNewerProject}, {"trim", TestTrim},
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},

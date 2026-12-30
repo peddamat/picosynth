@@ -40,6 +40,12 @@ def record_a_knob(player):
     player.marks = []
 
 
+def encoder_right(player):
+    player.mark("NavPush", "RIGHT")
+    player.panel.press("NextTrack")
+    player.panel.settle()
+
+
 HOME = tap("ViewSound"), expect(page="none", view="sound")
 MIX_KNOBS = [(1, "LEVEL", "Loudness of the chosen track"), (2, "PAN", "Left or right"),
              (3, "SEND A", "How much of the track goes to `CLOUDS`"), (4, "SEND B", "How much goes to the `DELAY`")]
@@ -94,7 +100,8 @@ PARTS = [
                       (3, "engine knob 3", "Here `FOLD`"), (4, "engine knob 4", "Here `SUB`"),
                       (5, "CUTOFF", "Low-pass filter"), (6, "RESO", "Resonance of the filter"),
                       (7, "DECAY", "How long a note lasts"), (8, "FX SEND", "How much goes to `CLOUDS`")],
-               more=[("4D encoder", "Turn: the same as knob 1. Push: the next engine"),
+               more=[("4D encoder", """Turn: open the sounds, with the next one marked and heard. Push: open the sounds. Hold: the engines.
+                      Left and right: another track. For a moment the right screen shows all of them, as in `SEQ`"""),
                      ("**A** to **H**", "Choose a track")]),
         Screen("SOUND, more knobs", "`SOUND`, then the key `MORE KNOBS`.",
                """Four more knobs of the sound. The lit key `MORE KNOBS` goes back. On a kit they are the loudness of the
@@ -104,6 +111,13 @@ PARTS = [
                      ("UNDO", "Take back the last change")],
                knobs=[(1, "ENV AMT", "How far the envelope opens the filter"), (2, "ENV DECAY", "How fast it closes again"),
                       (3, "GLIDE", "Slide from note to note"), (4, "VEL", "How much a harder hit changes")]),
+        Screen("SOUND, all tracks", "On `SOUND`, push the 4D encoder to the left or right.",
+               """The track before or the next one. So that you see where you are, the right screen shows all eight tracks for
+               2 seconds, as `SEQ` does. Touch one of knobs 5 to 8 and `FILTER & AMP` is back at once.""",
+               open=(*HOME, encoder_right), close=(tap("Track1"),), view="sound",
+               keys=[("SOUNDS", "The page of sounds"), ("ENGINE", "The next engine"), ("MORE KNOBS", "The second page of knobs"),
+                     ("UNDO", "Take back the last change")],
+               more=[("Knobs 1 to 8", "As on `SOUND`, for the track that is marked now")]),
         Screen("SEQ", "**ARRANGER**, or the key `SEQ`.",
                """The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle
                that shows the rhythm.""",

@@ -1073,3 +1073,16 @@ Asked for by the owner, so that a hand on the 4D encoder is enough to go through
   the part above 1 kHz changes by less than 0.5 dB, and from 0.2 to 0.9 by 15 dB.
 - **It opens by itself once**, at the first start without a project of one's own. `lessons_done` and `learn_shown` are in the
   settings file. `DEFAULTS` keeps them.
+
+## The 4D encoder on `SOUND` (F1 of the feedback plan, 29 December 2026)
+
+The owner played the version of that day and marked two things on `SOUND`.
+
+- **Turning opens the sounds, with the next one marked and heard.** It was a second knob 1 before. A push takes the sound,
+  and closing the page brings the old one back, so nothing is lost by turning. If the track has no sound with a name, the
+  first click marks and plays the first one of the list.
+- **Left and right stay the track, and the right screen shows it.** The row of engines looks as if it were what they move
+  through. So for 2 seconds (`kTracksShown`) the right screen has the picture of `SEQ`: all tracks, with the chosen one marked,
+  and its circle. The title and the picture are those of `SEQ`, the four knobs are still those of the sound.
+- The filter comes back at once when knobs 5 to 8 are touched or a key above that screen is pressed: both are about it.
+- Only on `SOUND` with no page open. `SEQ` shows the tracks anyway, and **A** to **H** say themselves which track they are.

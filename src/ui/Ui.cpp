@@ -543,6 +543,9 @@ const Page& PageFor(const UiState& state, int screen) {
                                                     {sound::kEnvelope, sound::DrawEnvelope, EnvelopeKey, 0},
                                                     {sound::kSend, sound::DrawSend, SendKey, 0}}),
     };
+    // The picture of SEQ. The knobs below it are still those of the sound.
+    static const Page tracksPage = MakePage<seq::TitleOf, sound::KnobOf>(1, {{seq::kMatrix, seq::DrawMatrix, MatrixKey, 0},
+                                                                             {seq::kRing, seq::DrawRing, RingKey, 0}});
     static const Page seqPages[2] = {
         MakePage<seq::TitleOf, seq::KnobOf>(0, {{seq::kStepGrid, seq::DrawStepGrid, StepGridKey, 0}}),
         MakePage<seq::TitleOf, seq::KnobOf>(1, {{seq::kMatrix, seq::DrawMatrix, MatrixKey, 0},
@@ -761,7 +764,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Engines: return enginePages[screen];
         case Overlay::Learn: return learnPages[screen];
     }
-    if (state.view == View::Sound) return soundPages[screen];
+    if (state.view == View::Sound) return state.tracksShown && screen == 1 ? tracksPage : soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
     if (state.view == View::Sampler) return samplerPages[screen];
     return mixPages[screen == 1 && state.fxPage == mix::kReturnsPage ? 2 : screen];
@@ -816,12 +819,13 @@ bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
     const int card = learn::CardScreen(state);
     const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
                          state.fxPage != shownFxPage_ || state.perform != shownPerform_ ||
-                         state.shiftPage != shownShift_ || card != shownCard_;  // what was under it comes back
+                         state.shiftPage != shownShift_ || state.tracksShown != shownTracks_ || card != shownCard_;  // what was under it comes back
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
     shownFxPage_ = state.fxPage;
     shownPerform_ = state.perform;
     shownShift_ = state.shiftPage;
+    shownTracks_ = state.tracksShown;
     shownCard_ = card;
 
     for (int screen = 0; screen < 2; ++screen) {

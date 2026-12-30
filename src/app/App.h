@@ -155,6 +155,7 @@ private:
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> asked{0};  // Action
         std::atomic<uint8_t> notice{0};  // Notice
+        std::atomic<bool> tracksShown{false};  // UiState::tracksShown
         std::atomic<uint8_t> noticeScene{0};
         std::atomic<int> noticeMark{0};
         std::atomic<uint8_t> activePat{0};
@@ -534,6 +535,8 @@ private:
     bool Confirmed(Action action);
     void ShowNotice(Notice notice, std::chrono::milliseconds time);
     void ServiceNotice();
+    void StepTrack(int direction);
+    void TurnToSounds(int direction);
     void SaveFromAnywhere();
     void SelectTrack(int track);
     void CloseSampling();
@@ -775,7 +778,7 @@ private:
     bool takeSaving_ = false, takeDropped_ = false;
     int takeKept_ = -1;  // the track of the last one since the page was opened
     bool quietSave_ = false;  // SHIFT + FILE: the title says how it went
-    std::chrono::steady_clock::time_point noticeEnds_{};
+    std::chrono::steady_clock::time_point noticeEnds_{}, tracksEnd_{};
     int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
     uint32_t takeSerial_ = 0;
     uint8_t takeSlices_ = 1;
