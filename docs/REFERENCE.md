@@ -290,7 +290,7 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 | 2 `SOUND` | Go through the list |
 | 3 `ENGINE` | Show one engine only |
 | 4 `HEAR IT` | `AUTO` plays what you choose |
-| 5 `LOAD KNOBS` | Whether a sound brings its own knob settings. On the files tab: load as mono |
+| 5 `KNOBS` | `FROM THE SOUND`, or `KEEP MINE`: the knobs of the track stay as they are. On the files tab: load as mono |
 
 | Key above the right screen | What it does |
 |---|---|
