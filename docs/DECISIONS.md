@@ -1085,6 +1085,8 @@ The owner played the version of that day and marked two things on `SOUND`.
   through. So for 2 seconds (`kTracksShown`) the right screen has the picture of `SEQ`: all tracks, with the chosen one marked,
   and its circle. The title and the picture are those of `SEQ`, the four knobs are still those of the sound.
 - The filter comes back at once when knobs 5 to 8 are touched or a key above that screen is pressed: both are about it.
+- On a page that has nothing to turn, such as `PATTERN`, the 4D encoder does nothing. It used to change the view under it,
+  unseen, and here it would have replaced the page by the sounds.
 - Only on `SOUND` with no page open. `SEQ` shows the tracks anyway, and **A** to **H** say themselves which track they are.
 
 ## A choice closes its page (F2 of the feedback plan, L8 of the workflow plan, 29 December 2026)

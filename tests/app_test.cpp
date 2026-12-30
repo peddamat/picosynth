@@ -6419,6 +6419,16 @@ void AppProbe::TestSoundEncoder() {
     rest();
     probe.Press(Button::Browser);
     CHECK(knobs() == taken);
+
+    // A page without anything to turn stays, and so does what is under it.
+    for (const Button view : {Button::ViewSound, Button::ViewSeq, Button::ViewMix}) {
+        probe.Press(view);
+        probe.Press(Button::Pattern);
+        const int step = app.model_.selectedStep[0], fx = app.model_.fxPage;
+        probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+        CHECK(overlay() == Overlay::Pattern && knobs() == taken && app.model_.selectedStep[0] == step && app.model_.fxPage == fx);
+        probe.Press(Button::Pattern);
+    }
 }
 
 void AppProbe::TestSoundPage() {
