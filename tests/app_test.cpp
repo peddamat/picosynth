@@ -457,12 +457,12 @@ static void TestProjects() {
             mk3.Push(InputEvent::Type::EncoderTurn, 1, 0.05f);
             waitFor("level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
             mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.3f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            mk3.Press(Button::NextTrack);
+            mk3.Press(Button::NextTrack);
             waitFor("DELAY page", [&] { return mk3.knob[4] == DefaultFxParam(kDelayTime) && mk3.knob[3] > 0.29f; });
             mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.5f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+            mk3.Press(Button::PrevTrack);
+            mk3.Press(Button::PrevTrack);
             mk3.Press(Button::ViewSound);
             shifted(Button::File);
             saved("PROJECT_001.monad");
@@ -4253,7 +4253,7 @@ void monad::AppProbe::TestLock(const std::string& folder) {
                 probe.Press(view);
                 for (int page = 0; page < (view == Button::ViewMix ? kNumFxPages : 1); ++page) {
                     for (int knob = 0; knob < kNumEncoders; ++knob) turn(knob);
-                    if (view == Button::ViewMix) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+                    if (view == Button::ViewMix) probe.Press(Button::NextTrack);
                 }
             }
         }
