@@ -3234,6 +3234,8 @@ void App::Handle(const InputEvent& e) {
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
+            } else if (overlay != Overlay::None) {
+                // This page has nothing to turn, and what is under it must not change unseen.
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
                 TurnToSounds(dir);
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
