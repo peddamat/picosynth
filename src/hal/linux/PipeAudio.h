@@ -9,7 +9,7 @@
 namespace monad {
 
 // Sound for a PC that has the MK3 on USB but nothing to listen to it with: raw S16 stereo at 48 kHz into a shell
-// command, such as pacat in WSL. The command sets the pace, because a write waits until it has taken the last one.
+// command, such as tools/play_on_windows.py in WSL. The command sets the pace, because a write waits until it has taken the last one.
 class PipeAudioBackend final : public AudioBackend {
 public:
     explicit PipeAudioBackend(std::string command) : command_(std::move(command)) {}

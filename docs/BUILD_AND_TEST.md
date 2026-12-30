@@ -118,29 +118,31 @@ All three builds have to pass before a pull request is ready.
 ## The real MK3 on a Windows PC
 
 The simulator (`monad-pico`) has no driver for the MK3. The Linux program does, and runs in WSL with the MK3 passed
-through by [usbipd-win](https://github.com/dorssel/usbipd-win). If the MK3's own outputs cannot be used, `--pipe-audio`
-sends the sound to Windows through WSLg. It needs `pacat` in WSL (`sudo apt install pulseaudio-utils`). `SAMPLING`
-has no input this way.
+through by [usbipd-win](https://github.com/dorssel/usbipd-win). The sound comes out of the PC, not out of the MK3.
 
-In an administrator PowerShell, once: `usbipd bind --hardware-id 17cc:1600`. After each time the MK3 is plugged in:
+**Once**, in an administrator PowerShell, then unplug the MK3 and plug it in again:
 
 ```powershell
-usbipd attach --wsl --hardware-id 17cc:1600
+usbipd bind --force --hardware-id 17cc:1600
 ```
 
-Then in WSL, in the checkout, after building `monad-pico-web`:
+`--force` is needed because the driver of Native Instruments holds the MK3 ("Device busy"). Their programs cannot use it
+until `usbipd unbind --hardware-id 17cc:1600` and another replug.
 
-```bash
-sudo modprobe -a hid_generic usbhid
-d=$HOME/monad-data; mkdir -p $d/{SAMPLES,PROJECTS,SOUNDS,EXPORT,PATTERNS,BUNDLES}
-sudo PULSE_SERVER=unix:/mnt/wslg/PulseServer ~/picosynth-build/picosynth/desktop/monad-pico-web --mk3 \
-    --pipe-audio 'pacat --raw --format=s16le --rate=48000 --channels=2 --latency-msec=40' \
-    --samples $d/SAMPLES --projects $d/PROJECTS --sounds $d/SOUNDS --export $d/EXPORT --patterns $d/PATTERNS \
-    --bundles $d/BUNDLES --settings $d/picosynth.conf --factory presets/samples --demos demos
+**Each time**, after `tools/check.sh quick` has built the program:
+
+```powershell
+wsl -u root -e /home/USER/source/picosynth/tools/mk3_on_pc.sh
 ```
 
 End it with Ctrl+C before the MK3 is detached or unplugged: a screen transfer that is cut short locks both screens
-until a power cycle. The delay is longer than on the board, so judge timing there.
+until a power cycle.
+
+- `--pipe-audio COMMAND` of `monad-pico-web` writes raw sound into a command. Here that is `tools/play_on_windows.py`,
+  which has 60 ms on their way to the sound card. Judge timing on the board.
+- `pacat`, over the sound server of WSL, crackled on the owner's PC, also with 150 ms.
+- The player asks Windows for a stream without sound effects, so it is quieter than other programs where Dolby is on.
+- `SAMPLING` has no input this way.
 
 ## CI
 

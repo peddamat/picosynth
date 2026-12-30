@@ -95,6 +95,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `tools/make_manual.py` | Writes `docs/MANUAL.md` and its pictures from `tools/manual_lessons.py`, by playing every step on the real program (`tools/panel.py` drives it and draws the controller). Do not edit the manual by hand. After a change to a button or page, run it with `--check`: it names the step that no longer works |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
+| `tools/mk3_on_pc.sh` | On the owner's PC, in WSL: runs the groovebox on the real MK3, with the sound coming out of the PC (`docs/BUILD_AND_TEST.md`). `play_on_windows.py` and `windows_player.cs` play the sound |
 | `tools/worktree.sh` | Makes and removes the worktree of a task |
 | `tools/agent_hook.py` | The hook of `.claude/settings.json`. `--test` checks its rules |
 | `tools/make_sounds.py` | Writes `presets/factory.sounds` from the sounds in `tools/factory_sounds`, a module per engine (`docs/PRESETS.md`) |
