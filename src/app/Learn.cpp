@@ -59,6 +59,8 @@ LearnFacts App::LearnNow() {
     f.bpm = pattern_.bpm;
     f.muted = model_.muted.load(relaxed);
     f.newNote = NewNote(f.track);
+    f.octave = model_.octave.load(relaxed);
+    f.scale = brain_.scale;
     f.kit = IsKit(EngineId(model_.engine[0].load(relaxed)));
     f.oneBar = pattern_.tracks[0].length == 16 && pattern_.tracks[1].length == 16;
     f.moreKnobs = model_.soundPage.load(relaxed) == 1;
@@ -122,7 +124,8 @@ LearnFacts App::LearnNow() {
 // What the step needs next: the control, the words, and the button that has to be held with it.
 App::LearnHint App::HintNow(const LearnFacts& now) const {
     const LearnStep& step = LessonAt(learn_.lesson).steps[size_t(learn_.step)];
-    LearnHint hint{step.target, step.say, step.why, step.held};
+    const char* const why = step.tells ? step.tells(now) : step.why;
+    LearnHint hint{step.target, step.say, why, step.held};
     if (step.done(now, learn_.start)) {  // it only waits for the hand to rest, so nothing asks to go on
         hint.target = {};
         return hint;
@@ -138,7 +141,7 @@ App::LearnHint App::HintNow(const LearnFacts& now) const {
     for (const LearnNeed& need : step.needs) {
         if (lost || need.ok(now, learn_.start)) continue;
         // What is missing is explained by the step itself, so its reason stays.
-        hint = {need.target, need.say, step.why, need.held};
+        hint = {need.target, need.say, why, need.held};
         aim = need.aim;
         break;
     }
