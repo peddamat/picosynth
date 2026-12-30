@@ -110,7 +110,7 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 inline char TrackLetter(int track) { return char('A' + (track & (kNumTracks - 1))); }
 
 // Pads: what they are now. SongNext and SongNow come from the song itself, see song::NoticeOf.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, SongOff, Octave, Steps, SongNext, SongNow };
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, NoNote, SongOff, Octave, Steps, SongNext, SongNow };
 
 struct UiState {
     View view = View::Sound;

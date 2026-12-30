@@ -156,8 +156,8 @@ Knob KnobOf(const UiState& s, int slot) {
                 k = MakeKnob("LOAD AS", b.mono ? 1.0f : 0.0f, 2);
                 std::snprintf(k.text, sizeof k.text, "%s", b.mono ? "MONO" : "STEREO");
             } else {
-                k = MakeKnob("LOAD KNOBS", b.loadKnobs ? 1.0f : 0.0f, 2);
-                std::snprintf(k.text, sizeof k.text, "%s", b.loadKnobs ? "YES" : "NO");
+                k = MakeKnob("KNOBS", b.loadKnobs ? 1.0f : 0.0f, 2);
+                std::snprintf(k.text, sizeof k.text, "%s", b.loadKnobs ? "FROM THE SOUND" : "KEEP MINE");
             }
             break;
         case kLevel:

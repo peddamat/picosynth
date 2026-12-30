@@ -1351,6 +1351,8 @@ static void TestLessonTexts() {
         }
     }
     CHECK(wide == 0, "%d texts of the lessons are too wide", wide);
+    for (const char* text : {"FROM THE SOUND", "KEEP MINE"})
+        CHECK(TextWidth(kFontBodyBold, text) <= theme::kColumnW - theme::kInset, "%s: %d", text, TextWidth(kFontBodyBold, text));
 }
 
 // The title says one bar before that the song goes on, and says it again when it has.

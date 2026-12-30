@@ -6205,6 +6205,14 @@ void AppProbe::TestSeqEncoder() {
     CHECK(left.count() > 100 && left.count() < 1000, "for as long as it sounds in the pattern: %d ms", int(left.count()));
     probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
     CHECK(m.selectedStep[0] == 2 && !app.drum_.on, "an empty step");
+    m.notice.store(uint8_t(Notice::None));
+    probe.Turn(4, 0.1f);
+    CHECK(Notice(int(m.notice)) == Notice::NoNote, "NOTE LENGTH does nothing one could hear");
+    app.SelectStep(0, 1);
+    m.notice.store(uint8_t(Notice::None));
+    probe.Turn(4, -0.1f);
+    CHECK(Notice(int(m.notice)) == Notice::None && track.steps[1].gate != kGateUnits * 2);
+    app.SelectStep(0, 2);
     app.pattern_.playing = true;
     app.PublishPattern();
     probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);

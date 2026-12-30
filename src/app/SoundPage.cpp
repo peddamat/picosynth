@@ -96,7 +96,7 @@ void App::ApplySound(int track, const TrackSound& s) {
     PublishMacros();
 }
 
-// What the track would be with this sound. Without LOAD KNOBS, the knobs that still mean the same stay.
+// What the track would be with this sound. With KNOBS on KEEP MINE, the knobs that still mean the same stay.
 App::TrackSound App::WithSound(const TrackSound& base, const Sound& sound) const {
     TrackSound t = base;
     t.engine = sound.engine;
