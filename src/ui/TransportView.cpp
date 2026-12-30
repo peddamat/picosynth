@@ -42,6 +42,8 @@ Knob KnobOf(const UiState& s, int slot) {
     Knob k = MakeKnob(TransportOverlayParamName(slot),
                       TransportOverlayEncoderValue(slot, pat, s.masterVolume, s.follow, s.stripMode), steps[slot]);
     FormatTransportOverlayParam(slot, pat, s.masterVolume, s.follow, s.stripMode, k.text, sizeof k.text);
+    static constexpr int kTurned[4] = {0, 1, 2, 4};  // by the 4D encoder, for each button that opens the page
+    k.marked = slot == kTurned[s.transportFocus & 3];
     return k;
 }
 
@@ -78,7 +80,7 @@ void DrawFollow(Framebuffer& fb, const UiState& s, int) {
         fb.Text(kFontBody, r.x + 8, r.y + 46, on ? text : "off", on ? ink : kFaint);
     };
     lamp(kFollow.y, "REC", s.rec, "records pads", kRecord, kBlack);
-    lamp(kFollow.y + 69, "FOLLOW", s.follow, "playing step", kRaised, kText);
+    lamp(kFollow.y + 69, "FOLLOW", s.follow, "the screen does", kRaised, kText);
 }
 
 void DrawRates(Framebuffer& fb, const UiState& s, int) {

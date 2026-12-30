@@ -159,6 +159,7 @@ private:
         std::atomic<bool> tracksShown{false};  // UiState::tracksShown
         std::atomic<uint8_t> noticeScene{0};
         std::atomic<int> noticeMark{0};
+        std::atomic<uint8_t> noticeNew{0}, noticeGone{0}, noticeSteps{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};

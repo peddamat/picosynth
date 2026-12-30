@@ -6806,6 +6806,12 @@ void AppProbe::TestNewSteps() {
             added += isNew;
             CHECK(track.steps[n].note == (isNew ? int(kSnare) : int(before.steps[n].note)), "step %d", n);
         }
+        int fresh = 0, gone = 0;
+        for (int n = 0; n < int(track.length); ++n) {
+            fresh += track.steps[n].active && !before.steps[n].active;
+            gone += !track.steps[n].active && before.steps[n].active;
+        }
+        CHECK(m.notice == int(Notice::Varied) && m.noticeNew == fresh && m.noticeGone == gone, "it says how many");
     }
     CHECK(added > 0);
 

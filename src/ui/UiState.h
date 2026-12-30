@@ -114,7 +114,7 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 inline char TrackLetter(int track) { return char('A' + (track & (kNumTracks - 1))); }
 
 // Pads: what they are now. SongNext and SongNow come from the song itself, see song::NoticeOf.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, NoNote, SongOff, Octave, Steps, SongNext, SongNow };
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, NoNote, Varied, SongOff, Octave, Steps, SongNext, SongNow };
 
 struct UiState {
     View view = View::Sound;
@@ -186,6 +186,7 @@ struct UiState {
     Notice notice = Notice::None;
     int noticeScene = 0;  // of SamePatterns: the scene that was copied
     int noticeMark = 0;   // of Marked: its number
+    int noticeNew = 0, noticeGone = 0, noticeSteps = 0;  // of Varied: notes added, removed, and changed
     bool canMark = false;  // SHIFT + SETTINGS keeps a picture of the screens
     DeviceState device{};
     Goodbye goodbye = Goodbye::Wait;

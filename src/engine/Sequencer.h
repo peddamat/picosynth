@@ -127,6 +127,13 @@ struct SeqStep {
     StepTrick trick = StepTrick::None;
 };
 
+// Without the locks. Of an empty step nothing is heard.
+inline bool SoundsSame(const SeqStep& a, const SeqStep& b) {
+    if (!a.active || !b.active) return a.active == b.active;
+    return a.note == b.note && a.velocity == b.velocity && a.prob == b.prob && a.gate == b.gate && a.condA == b.condA &&
+           a.condB == b.condB && a.ratchet == b.ratchet && a.trick == b.trick;
+}
+
 // What a step gets when it is added. played: the note that was played last, or -1. held: what the step has.
 inline uint8_t NoteForNewStep(EngineId engine, int played, uint8_t held) {
     if (played >= 0) return uint8_t(played);

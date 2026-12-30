@@ -62,6 +62,7 @@ struct Knob {
     uint8_t steps = 0;     // of a choice. 0 = continuous, 1 = nothing to choose, 2 = a switch
     bool bipolar = false;  // starts from the middle
     bool locked = false;   // some step of the track moves it
+    bool marked = false;   // the 4D encoder turns it too
 };
 Knob MakeKnob(const char* name, float value, int steps = 0, bool bipolar = false);
 void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob);

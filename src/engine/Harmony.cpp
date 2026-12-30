@@ -305,7 +305,7 @@ float PadVelocity(float strength, float sensitivity) {
 
 const char* PadOverlayParamName(int slot, bool fixedVel) {
     static const char* const names[kNumEncoders] = {
-        "ROOT", "SCALE", "CHORD", "FIX VEL", "OCTAVE", "BRAIN", "FOLLOW", "ENGINE",
+        "ROOT", "SCALE", "CHORD", "FIX VEL", "OCTAVE", "CHORD LINK", "THIS TRACK", "ENGINE",
     };
     if (slot == 3 && !fixedVel) return "SENSITIVITY";
     return (slot >= 0 && slot < kNumEncoders) ? names[slot] : "";
