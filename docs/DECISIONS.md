@@ -1086,3 +1086,19 @@ The owner played the version of that day and marked two things on `SOUND`.
   and its circle. The title and the picture are those of `SEQ`, the four knobs are still those of the sound.
 - The filter comes back at once when knobs 5 to 8 are touched or a key above that screen is pressed: both are about it.
 - Only on `SOUND` with no page open. `SEQ` shows the tracks anyway, and **A** to **H** say themselves which track they are.
+
+## A choice closes its page (F2 of the feedback plan, L8 of the workflow plan, 29 December 2026)
+
+The owner took a sound, the page stayed, and he had to look for the way out. **A page that is there for one choice closes
+when it is made. A page with knobs to set stays.**
+
+- **Sounds:** the push and `USE IT` take and close. On `FILES` the page waits until the file is on the track. If it cannot be
+  read, the page stays and says why. While the bank of a voice is still being read, nothing has been taken, so it stays.
+- **Files:** `OPEN`, `NEW` and a short push close. **A held push listens and stays**, so the page waits for the encoder to be
+  let go, also when the project was there before. Turning on while it is read means still looking, and stays. So does an
+  error, and a project of a newer version, because the page says what was left out.
+- **Versions** closes together with `FILE`: the old save is the song that is open now.
+- The page for missing files still opens after that, over the view.
+- `DONE` on the page of the sounds stays, for leaving without a choice.
+- **Pattern** also has one choice, but stays until holding `PATTERN` keeps it open (L5). Otherwise one could no longer go back
+  and forth between patterns while playing.

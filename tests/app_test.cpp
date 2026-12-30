@@ -192,6 +192,7 @@ static void OpenFirstProject(QueueMk3& mk3, EngineId engine, const WaitFor& wait
     waitFor("OPEN", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[0] == ActionKey::Ready; });
     mk3.Press(Button::NavPush);
     waitFor("the project", [&] { return mk3.engine == int(engine); });
+    waitFor("FILE closes", [&] { return mk3.overlay != int(Overlay::File); });
 }
 
 // The key for ENGINE is one of the views, so the FILE page is closed for it and opened again.
@@ -330,7 +331,9 @@ static void TestBrowser() {
 
     mk3.Press(Button::NavPush);
     waitFor("first file on the track", [&] { return mk3.engine == int(EngineId::Sampler); });
-    CHECK(mk3.overlay == int(Overlay::Browser), "it stays open for the next track");
+    waitFor("closed with the file", browserIs(false));
+    mk3.Press(Button::Browser);
+    waitFor("browser for another file", browserIs(true));
     mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
     waitFor("preview beside a loaded file", [&] { return last < -0.1f; });
     mk3.Press(Button::Browser);
@@ -351,6 +354,9 @@ static void TestBrowser() {
         mk3.Push(InputEvent::Type::NoteOn, 48, 1.0f);
         return last < -0.1f;
     });
+    waitFor("closed with the second file", browserIs(false));
+    mk3.Press(Button::Browser);
+    waitFor("browser for the SoundFont", browserIs(true));
 
     mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);  // the SoundFont is the first of the files
     mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
@@ -433,13 +439,14 @@ static void TestProjects() {
                 return false;
             });
             waitFor("preview of a voice", [&] { return std::fabs(last) > 0.001f; });
-            waitFor("DX7 voice", [&] {
-                mk3.Press(Button::NavPush);
-                return mk3.engine == int(EngineId::MsfaDx7);
-            });
+            mk3.Press(Button::NavPush);  // only one: it closes the page, and the next would be for the view under it
+            waitFor("DX7 voice", engineIs(EngineId::MsfaDx7));
+            waitFor("closed with the voice", [&] { return mk3.overlay == int(Overlay::None); });
             track(1);
             waitFor("track 2", engineIs(EngineId::DaisyVa));
-            mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // and on to the files
+            mk3.Press(Button::Browser);
+            waitFor("the sounds", [&] { return mk3.overlay == int(Overlay::Browser); });
+            for (int i = 0; i < BrowserState::kTabs; ++i) mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.026f);  // to the files
             waitFor("WAV list", [&] { return std::fabs(mk3.knob[0] - 1.0f) < 0.01f; });
             mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
             mk3.Press(Button::NavPush);
@@ -475,17 +482,12 @@ static void TestProjects() {
             mk3.Press(Button::File);
             waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
             track(1);
-            waitFor("project in a new App", [&] {
-                if (mk3.engine == int(EngineId::Sampler)) return true;
-                mk3.Press(Button::NavPush);
-                return false;
-            });
+            OpenFirstProject(mk3, EngineId::Sampler, waitFor);
         }
         waitFor("project is back", engineIs(EngineId::Sampler));
         waitFor("its sample plays", hearDown);
         track(0);
         waitFor("its DX7 voice", engineIs(EngineId::MsfaDx7));
-        mk3.Press(Button::File);
         waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
         waitFor("voice 8 has algorithm 8", [&] { return std::fabs(mk3.knob[0] - 7.0f / 31.0f) < 0.001f; });
         mk3.Press(Button::ViewMix);
@@ -554,6 +556,8 @@ static void TestNewerProject() {
         mk3.Press(Button::NavPush);
         return false;
     });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    CHECK(mk3.overlay == int(Overlay::File), "the page says that something was left out");
     save("PROJECT_001.monad");
     CHECK(textOf("later.monad") == newer);
     const std::string first = textOf("PROJECT_001.monad");
@@ -609,16 +613,11 @@ static void TestTrim() {
         });
     };
     mk3.Press(Button::File);
-    waitFor("the project", [&] {
-        if (mk3.engine == int(EngineId::Plaits)) return true;
-        mk3.Press(Button::NavPush);
-        return false;
-    });
+    OpenFirstProject(mk3, EngineId::Plaits, waitFor);
     saveUntil("saved with its trim", [](const std::string& t) {
         return t.find("tempo") != std::string::npos && t.find("trim=-6") != std::string::npos;
     });
-    mk3.Press(Button::File);
-    waitFor("closed", [&] { return mk3.overlay == int(Overlay::None); });
+    CHECK(mk3.overlay == int(Overlay::None));
     mk3.NextEngine();
     waitFor("another engine", [&] { return mk3.engine != int(EngineId::Plaits); });
     saveUntil("saved without a trim", [](const std::string& t) {
@@ -1504,6 +1503,8 @@ static void TestBundle() {
             return last < -0.1f;
         });
         if (round == 0) {
+            mk3.Press(Button::File);
+            waitFor("FILE", [&] { return mk3.overlay == int(Overlay::File); });
             makeBundle();
             waitFor("the bundle", [&] { return Exists(bundle / "Night Bus.monad"); });
             CHECK(textOf(bundle / "samples" / "low" / "down.wav") == wav);
@@ -4681,8 +4682,10 @@ static void TestContinue() {
         CHECK(mk3.key[0] == ActionKey::Asks && mk3.engine == third && mk3.muted == 1);
         key(mk3, 0);
         waitFor("the oldest version", [&] { return mk3.engine == int(first) && mk3.muted == 0; });
-        page(mk3, waitFor, Overlay::File);
+        page(mk3, waitFor, Overlay::None);
         CHECK(textOf(folder / "PROJECT_001.monad") == saved && !Exists(folder / "PROJECT_002.monad"));
+        mk3.Press(Button::File);
+        waitFor("SAVE", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[1] == ActionKey::Ready; });
         key(mk3, 1);
         waitFor("a project of its own", [&] { return textOf(folder / ".last") == "PROJECT_002.monad"; });
         CHECK(textOf(folder / "PROJECT_002.monad") == oldest && textOf(folder / "PROJECT_001.monad") == saved);
@@ -4718,9 +4721,13 @@ static void TestContinue() {
         CHECK(mk3.engine == third && mk3.steps != 0);
         key(mk3, 2);
         waitFor("an empty project", [&] { return mk3.engine == int(first) && mk3.steps == 0 && mk3.muted == 0; });
-        key(mk3, 2);  // nothing to lose now
-        settle();
-        CHECK(mk3.key[2] == ActionKey::Ready);
+        page(mk3, waitFor, Overlay::None);
+        mk3.Press(Button::File);
+        page(mk3, waitFor, Overlay::File);
+        key(mk3, 2);  // nothing to lose now, so it does not ask
+        page(mk3, waitFor, Overlay::None);
+        mk3.Press(Button::File);
+        waitFor("SAVE", [&] { return mk3.overlay == int(Overlay::File) && mk3.key[1] == ActionKey::Ready; });
         key(mk3, 1);
         waitFor("saved", [&] { return textOf(folder / ".last") == "PROJECT_003.monad"; });
     });
@@ -4918,7 +4925,7 @@ static void TestNames() {
     shift(true);
     for (int round = 0; round < 2; ++round) {
         key(3);
-        waitFor("the question", [&] { return mk3.key[3] == ActionKey::Asks; });
+        waitFor("the question of DELETE", [&] { return mk3.key[3] == ActionKey::Asks; });
         settle();
         CHECK(Exists(folder / "PROJECT_001.monad"));
         if (round == 0) {
@@ -4934,7 +4941,7 @@ static void TestNames() {
     waitFor("OPEN", [&] { return mk3.key[0] == ActionKey::Ready; });
     settle();
     key(0);
-    waitFor("the question", [&] { return mk3.key[0] == ActionKey::Asks; });
+    waitFor("the question of OPEN", [&] { return mk3.key[0] == ActionKey::Asks; });
     app->Stop();
     app.reset();
     RemoveAll(folder);
@@ -6451,8 +6458,7 @@ void AppProbe::TestSoundPage() {
 
     turn(1.0f);
     const std::vector<float> chosen = knobs();
-    key(0);  // USE IT
-    key(3);  // DONE
+    key(0);  // USE IT, which closes the page
     CHECK(app.model_.overlay == uint8_t(Overlay::None) && knobs() == chosen && app.soundName_[0][0]);
     saved = app.CollectProject();
     CHECK(std::strcmp(saved.tracks[0].sound, app.soundName_[0]) == 0);
@@ -6571,8 +6577,11 @@ void AppProbe::TestSoundKinds() {
     const Sound* const kit = app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())];
     CHECK(app.SelectedEntry() == 0 && !onTrack(kit) && !app.audition_.pending, "it has to rest first");
     CHECK(use() == ActionKey::Ready);
+    const auto closed = [&] { return Overlay(app.model_.overlay.load()) == Overlay::None; };
     probe.Press(Button::NavPush);
-    CHECK(onTrack(kit) && !app.audition_.pending && b.canUndo && use() == ActionKey::Off);
+    CHECK(onTrack(kit) && !app.audition_.pending && closed(), "taken, so the page closes");
+    probe.Press(Button::Browser);
+    CHECK(onTrack(kit) && use() == ActionKey::Off);
     // SHIFT + BROWSER lets it be heard first.
     app.SetSoundTab(BrowserState::Bells);
     const Sound* const bell = app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())];
@@ -6585,8 +6594,9 @@ void AppProbe::TestSoundKinds() {
     CHECK(onTrack(bell) && !app.audition_.pending);
     app.SetSoundTab(BrowserState::Organ);
     probe.Press(Button::Action1);
-    CHECK(onTrack(app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())]) && !app.audition_.pending);
-    probe.Press(Button(int(Button::Action1) + 2));  // UNDO
+    CHECK(onTrack(app.SoundsOfTab(b.tab)[size_t(app.SelectedEntry())]) && !app.audition_.pending && closed());
+    app.ApplySound(0, app.WithSound(app.CaptureSound(0), *chosen));
+    probe.Press(Button::Browser);
     CHECK(onTrack(chosen));
 
     // What is highlighted is heard, whatever has moved the highlight. First KIND, past other lists.
@@ -6688,6 +6698,7 @@ void AppProbe::TestSoundFiles() {
     CHECK(settle());
     app.UseSound();
     CHECK(settle() && !app.audition_.pending && app.sources_[0].check.known);
+    probe.Press(Button::Browser);
     const std::string kept = app.sources_[0].file;
     // A synth on top of it, and back again without a file on its way.
     app.SetSoundFilter(0);
@@ -6702,7 +6713,7 @@ void AppProbe::TestSoundFiles() {
     CHECK(settle());
     app.UseSound();
     CHECK(settle() && engine() == EngineId::SoundFont && app.trackFile_[0].font);
-    probe.Press(Button::Browser);
+    CHECK(Overlay(app.model_.overlay.load()) == Overlay::None);
 
     // UNDO goes back to the synth from before, and REDO loads the file again. The steps do not hold it in RAM.
     app.KeepSounds(nullptr);
@@ -6754,6 +6765,26 @@ void AppProbe::TestSoundFiles() {
     app.loader_.RequestList();
     for (int i = 0; i < 1000 && app.loader_.Files().revision < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
     CHECK(app.loader_.Files().count == 0);
+
+    // A file closes the page when it is on the track. The page stays for one that cannot be read, to say why.
+    WriteLevelWav(card / "a_good.wav", 12000, 4800);
+    std::ofstream(card / "b_bad.wav", std::ios::binary) << "not a sound";
+    const auto page = [&] { return Overlay(app.model_.overlay.load()); };
+    const auto files = [&] {
+        for (int i = 0; i < 2000 && app.loader_.Files().count != 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        app.SetSoundTab(BrowserState::Files);
+        app.RefreshFileList();
+    };
+    if (page() != Overlay::Browser) probe.Press(Button::Browser);
+    app.loader_.RequestList();
+    files();
+    while (std::string(app.BrowserFile()) != "b_bad.wav") app.SelectBrowserFile(1);
+    app.UseSound();
+    CHECK(settle() && page() == Overlay::Browser && app.sampler_.status == SamplerState::Status::Error);
+    app.SelectBrowserFile(-1);
+    CHECK(std::string(app.BrowserFile()) == "a_good.wav");
+    app.UseSound();
+    CHECK(settle() && page() == Overlay::None && engine() == EngineId::Sampler && app.trackFile_[0].sample);
     app.loader_.Stop();
     std::filesystem::remove_all(card);
 }
@@ -6887,7 +6918,8 @@ void AppProbe::TestListening() {
     push(false);
     until("A", [&] { return open("A.monad") && !app.projectBusy_; });
     during(500);
-    CHECK(!playing());
+    CHECK(!playing() && page() == Overlay::None, "a short push has chosen");
+    probe.Press(Button::File);
     turn(1);
     during(600);
     CHECK(open("A.monad") && !playing() && !app.MusicOn());
@@ -6903,7 +6935,8 @@ void AppProbe::TestListening() {
     const auto starts = app.pattern_.restartCounter;
     probe.Press(Button::NavPush);
     during(100);
-    CHECK(playing() && !app.projectBusy_ && app.pattern_.restartCounter == starts);
+    CHECK(playing() && !app.projectBusy_ && app.pattern_.restartCounter == starts && page() == Overlay::None);
+    probe.Press(Button::File);
 
     // Turning: the next one, although a sample is missing. The page for that does not come in between.
     turn(1);
@@ -6943,7 +6976,9 @@ void AppProbe::TestListening() {
     CHECK(open("D.monad") && playing() && !app.projectBusy_);
     probe.Press(Button::NavPush);
     until("C again", [&] { return open("C.monad") && playing(); });
-    CHECK(!app.sampler_.project.stays);
+    during(50);
+    CHECK(!app.sampler_.project.stays && page() == Overlay::None);
+    probe.Press(Button::File);
 
     // STOP before it has started, and NEW, end it.
     turn(-1);

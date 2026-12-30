@@ -30,15 +30,15 @@ the way of the rest:
 
 | # | Goal | Today | Actions |
 |---|---|---|---|
-| 1 | Start a new song, or go on with one | **FILE**, `NEW`, **FILE**, then a sound for every track. The last song is open again after switching on | 3, and 4 to 5 per track |
-| 2 | Find a sound | On `SOUND`: 4D encoder, push, **BROWSER**. Elsewhere **BROWSER** first. Knob 1 for another engine | 3 to 5 |
+| 1 | Start a new song, or go on with one | **FILE**, `NEW`, then a sound for every track. The last song is open again after switching on | 3, and 4 to 5 per track |
+| 2 | Find a sound | On `SOUND`: 4D encoder, push. Elsewhere **BROWSER** first. Knob 1 for another kind | 2 to 4 |
 | 3 | Make a drum beat | **STEP** and pads for kicks. For each other drum **PAD MODE**, its pad, **STEP**, pads. Or **REC** and play | 15 for 3 kicks, 2 snares, 3 hats (17 before L2) |
 | 4 | Play a part in key and record it | **KEYBOARD** twice, **REC**, play, **REC** | 4 and the notes |
 | 5 | Chords and a progression | **CHORDS** twice and play. Recorded only with a sound that is a chord itself, such as `Wide Chord` | 2 and the pads |
 | 6 | Tempo and swing | **TEMPO**, 4D encoder, **SWING**, 4D encoder, **SWING** | 5 |
 
 1. **New song.** One way is right, but it should lead somewhere: `NEW` with a choice of *bands*, eight tracks with fitting
-   sounds, one of them empty (L7). `NEW` also stays on the `FILE` page (L7).
+   sounds, one of them empty (L7).
 2. **Sound.** Two ways for two questions. "I want a bass" is the common one, but the tabs are engines, so one has to know
    that basses are in three of them (L8). "I want the DX7" is the other: since L4, a page with six tiles, as the owner proposed.
    Hearing sounds before taking them works very well. `SAMPLER` and `SF2` cannot be chosen before a file is loaded, and

@@ -124,15 +124,12 @@ std::vector<LearnStep> PlayASong() {
                   Nav(1), [](const F& f, const F&) { return f.demoOpen || f.project == f.demo; }}
             .SkipIf(noDemo).Needs({kInFile})
             .Aim([](const F& f, const F&) { return Nav(WayTo(f.project, f.demo)); }),
-        LearnStep{"Push the 4D encoder to open it", "Turning chooses, pushing takes. It is the same everywhere.", PushNav(),
+        LearnStep{"Push the 4D encoder to open it", "Turning chooses, pushing takes. It is the same everywhere.\nThe page closes when the song is there.", PushNav(),
                   [](const F& f, const F&) { return f.demoOpen; }}
             .SkipIf(noDemo).Got("The song is open")
             .Needs({kInFile, {[](const F& f, const F&) { return f.demoOpen || f.project == f.demo; }, Nav(1),
                               "Turn the 4D encoder to Tidal Shelf", -1,
                               [](const F& f, const F&) { return Nav(WayTo(f.project, f.demo)); }}}),
-        LearnStep{"Press FILE again", "The button that opens a page also closes it.", Press(Button::File), NoPage}
-            .Needs({{[](const F& f, const F&) { return f.page == Overlay::File || f.page == Overlay::None; },
-                     Press(Button::ViewSound), "Press the key SOUND"}}),
         LearnStep{"Press PLAY", "Eight tracks play together. A to H are their buttons.", Press(Button::Play), Playing},
         LearnStep{"Keep MUTE down and hit pad 1", "While you hold MUTE, pads 1 to 8 are the tracks.\nPad 1 is track A, the drums.",
                   Hit(Pads(1)), [](const F& f, const F&) { return (f.muted & 1) != 0; }}
@@ -207,7 +204,7 @@ std::vector<LearnStep> ChooseASound() {
         LearnStep{"Turn the 4D encoder through the sounds", "Each one plays your notes at once. Take your time.", Nav(1),
                   [](const F& f, const F&) { return f.moves >= 3 && f.trying; }}
             .Needs({kPlaying, kOnB, kInBrowser, allEngines, {onBass, Turn(1, 1), "Turn KIND to BASS", -1, toBass}}),
-        LearnStep{"Push the 4D encoder to keep this one", "Until you push, the track goes back to what it had.", PushNav(),
+        LearnStep{"Push the 4D encoder to keep this one", "The page closes. Without a push, the old sound comes back.", PushNav(),
                   [](const F& f, const F&) { return f.bassNamed && !f.trying; }}
             .Got("The bass has a new sound")
             .Needs({kOnB, kInBrowser,
@@ -216,9 +213,6 @@ std::vector<LearnStep> ChooseASound() {
                     {[](const F& f, const F&) { return f.trying || f.bassNamed || f.tab == BrowserState::Bass; }, Turn(1, 1),
                      "Turn KIND to BASS", -1, toBass},
                     {[](const F& f, const F&) { return f.trying || f.bassNamed; }, Nav(1), "Turn the 4D encoder to a sound you like"}}),
-        LearnStep{"Press BROWSER to close the page", "Every track can have any sound, at any time.", Press(Button::Browser), NoPage}
-            .Needs({{[](const F& f, const F&) { return f.page == Overlay::Browser || f.page == Overlay::None; },
-                     Press(Button::ViewSound), "Press the key SOUND"}}),
     };
 }
 

@@ -1293,6 +1293,7 @@ void App::SelectBrowserFile(int direction) {
     const int next = std::min(list.count - 1, std::max(0, list.selected + direction));
     if (next == list.selected) return;
     list.selected = next;
+    fileCloses_ = {};  // still looking
     std::memcpy(list.name, all.files[list.files[next]].name, sizeof list.name);
     if (sampler_.status == SamplerState::Status::Error) sampler_.status = SamplerState::Status::Idle;
     if (sampler_.browser.autoPreview) RequestPreview(kPreviewDelay);
@@ -1419,6 +1420,7 @@ void App::HandleLoadResult(const LoadResult& result) {
         if (load.keepEngine && !tried) seenSound_[track] = SoundStepOf(track);
         loadFailed_ &= uint8_t(~(1u << track));
         sampler_.status = SamplerState::Status::Idle;
+        if (fileCloses_.track == track && fileCloses_.serial == result.serial) CloseChoice(Overlay::Browser);
         return;
     }
     if (takeTrack_ == track && takeSerial_ == result.serial) takeTrack_ = -1;
@@ -1748,6 +1750,7 @@ void App::SelectProject(int direction) {
     selectedProject_ = std::min(list.count - 1, std::max(0, selectedProject_ + direction));
     std::memcpy(selectedProjectName_, list.files[selectedProject_].name, sizeof selectedProjectName_);
     if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+    listen_.closes = false;  // still looking
     ListenSoon();
     PublishSampler();
 }
@@ -1784,6 +1787,7 @@ void App::LoadSelectedProject() {
     const bool unsaved = MayLose();
     if (!unsaved && MusicOn() && HighlightedIsOpen()) {  // turning has opened it already, and it must not start again
         sampler_.project.status = projectFromNewer_ ? ProjectState::Status::LoadedPart : ProjectState::Status::Loaded;
+        listen_.closes = true;
         PublishSampler();
         return;
     }
@@ -1791,6 +1795,7 @@ void App::LoadSelectedProject() {
     projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
     if (projectBusy_) {
         listen_.next = MusicOn();
+        listen_.closes = true;
         sampler_.project.status = ProjectState::Status::Loading;
     }
     PublishSampler();
@@ -1815,6 +1820,16 @@ void App::NewProject() {
     std::fill(project->scenes, project->scenes + kNumScenes, EmptyScene());
     StartUnnamed(*project, ProjectState::Status::New);
     SelectTrack(0);
+    CloseChoice(Overlay::File);
+}
+
+// A page that is there for one choice goes when it is made, if nobody has gone on to another one since.
+void App::CloseChoice(Overlay page) {
+    const auto relaxed = std::memory_order_relaxed;
+    if (Overlay(model_.overlay.load(relaxed)) != page) return;
+    model_.overlay.store(uint8_t(Overlay::None), relaxed);
+    if (missingOver_ == page) missingOver_ = Overlay::None;  // the page for missing files may still open
+    if (page == Overlay::Browser) SyncSoundPage();
 }
 
 void App::SelectTrack(int track) {
@@ -1854,7 +1869,7 @@ void App::OpenVersion() {
     const ProjectData* project = versions_->saves[v.rows[v.selected].ago - 1].project.get();
     if (!project || (Unsaved() && !Confirmed(Action::OpenVersion))) return;
     StartUnnamed(*project, ProjectState::Status::OpenedCopy);
-    model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);
+    CloseChoice(Overlay::Versions);
 }
 
 void App::CompareVersion() {
@@ -1937,7 +1952,7 @@ void App::ServiceProjects() {
             continue;
         }
         if (result.error != LoadError::None) {
-            listen_.down = false;
+            listen_.down = listen_.closes = false;
             state.status = ProjectState::Status::Error;
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
             if (quiet) model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // says why

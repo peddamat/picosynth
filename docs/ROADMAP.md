@@ -52,7 +52,7 @@ written down yet.
 | 8 | Chords and melody in the sequencer | More than one note per step, writing the arpeggio into steps, recording chord changes for `BRAIN` | Desktop, needs a plan (project format) |
 | 9 | Computer round trip | MIDI import, whole bundles as one download, delete and rename in the files page | Desktop |
 | 10 | Updates without a PC | Update the program from a file on the card, keeping the previous one to fall back to | Board |
-| 11 | Fewer steps, no way to get lost | Engine popup, keys that fit the view, tap or hold, a start that sounds. L1 to L10 in `WORKFLOW_PLAN.md` | **Approved.** L1 to L4 and L10 (`LEARN`) are done, L5 comes next. `LEARN` is to be tried by somebody who does not know the instrument |
+| 11 | Fewer steps, no way to get lost | Engine popup, keys that fit the view, tap or hold, a start that sounds. L1 to L10 in `WORKFLOW_PLAN.md` | **Approved.** L1 to L4, L8 and L10 (`LEARN`) are done, L5 comes next. `LEARN` is to be tried by somebody who does not know the instrument |
 
 ## Milestone 1: Desktop scaffold (done)
 

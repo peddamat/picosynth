@@ -37,7 +37,7 @@ void App::StopListening() {
 void App::ServiceListening() {
     const auto now = Clock::now();
     if (listen_.down && now - listen_.since >= kHoldPlay) {
-        listen_.down = false;
+        listen_.down = listen_.closes = false;
         if (ReadingProject()) listen_.next = true;
         else listen_.plays = !pattern_.playing;  // it has been read already
     }
@@ -45,8 +45,14 @@ void App::ServiceListening() {
     if (listen_.wanted && now >= listen_.due && !projectBusy_) {
         ListenSoon();  // something may have been changed or saved since then
         if (listen_.wanted) LoadSelectedProject();
-        listen_.wanted = false;
+        listen_.wanted = listen_.closes = false;
         PublishSampler();
+    }
+
+    // A short push, or OPEN: the choice is made. What was left out of a project of a newer version stays there to read.
+    if (listen_.closes && !listen_.down && !projectBusy_) {
+        listen_.closes = false;
+        if (sampler_.project.status == ProjectState::Status::Loaded) CloseChoice(Overlay::File);
     }
 
     // It starts when all its files have been read, or have turned out to be missing.

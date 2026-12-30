@@ -50,11 +50,11 @@ bright then do something. Dim pads have nothing to do at the moment.
 
 *6 minutes.* The quickest way to hear what all this is for. You only save when you choose to, so try anything.
 
-1. Press **FILE**. Turn the **4D encoder**, the big knob on the left, until `Tidal Shelf` is marked, and push it like a button. Wait for `Loaded`.
+1. Press **FILE**. Turn the **4D encoder**, the big knob on the left, until `Tidal Shelf` is marked, and push it like a button. The page closes when the song is there.
 
    ![Play with a finished song, step 1](manual/01-01.png)
 
-2. Press **FILE** again to close the page, then **PLAY**.
+2. Press **PLAY**.
 
    ![Play with a finished song, step 2](manual/01-02.png)
 
@@ -82,11 +82,11 @@ bright then do something. Dim pads have nothing to do at the moment.
 
 *10 minutes.* From an empty song to drums that run in a loop.
 
-1. Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. Press **FILE** to close the page. You are on the first track, **A**.
+1. Press **FILE**, then the key `NEW`. If it asks, because the open song was changed, press it once more. The page closes, and you are on the first track, **A**.
 
    ![A beat, step 1](manual/02-01.png)
 
-2. Give the track drums. Press **BROWSER** and turn knob 1 until `KITS` is marked. Turn the 4D encoder to `909 Classic`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it, and press **BROWSER** to close.
+2. Give the track drums. Press **BROWSER** and turn knob 1 until `KITS` is marked. Turn the 4D encoder to `909 Classic`. **Hit some pads: you hear a sound before you take it.** Push the 4D encoder to take it. That closes the page.
 
    ![A beat, step 2](manual/02-02.png)
 
@@ -120,7 +120,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
 *7 minutes.* The loop keeps running. You never have to stop it to work.
 
-1. Press **B** and then **BROWSER**. Turn knob 1 to `BASS` and the 4D encoder to `Rubber Line`, and play it on the pads. Push to take it, and press **BROWSER** to close.
+1. Press **B** and then **BROWSER**. Turn knob 1 to `BASS` and the 4D encoder to `Rubber Line`, and play it on the pads. Push to take it.
 
    ![A bass line that is always in tune, step 1](manual/03-01.png)
 
@@ -146,7 +146,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
 *6 minutes.* Two ways: a sound that is a whole chord, and pads that are chords.
 
-1. Press **C** and **BROWSER**. Turn knob 1 to `PAD` and the 4D encoder to `Wide Chord`. Every single note of this sound is a chord. Take it and close the page.
+1. Press **C** and **BROWSER**. Turn knob 1 to `PAD` and the 4D encoder to `Wide Chord`. Every single note of this sound is a chord. Take it.
 
    ![Chords with one finger, step 1](manual/04-01.png)
 
@@ -331,7 +331,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 |---|---|
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
-| choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push, **BROWSER** |
+| choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push. In `SOUND` the 4D encoder opens the page too |
 | change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS**. The first press also opens a page, the second closes it |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details |
