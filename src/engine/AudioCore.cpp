@@ -806,9 +806,11 @@ void AudioCore::Publish() {
     for (int t = 0; t < kNumTracks; ++t) s.trackShift[t] = int8_t(seq_.Shift(t));
     s.seqPlaying = seq_.Playing();
     s.scopeTrack = uint8_t(scopeTrack_);
-    s.activeVoices = 0;
-    for (int t = 0; t < kNumTracks; ++t)
+    s.activeVoices = s.oneVoice = 0;
+    for (int t = 0; t < kNumTracks; ++t) {
         if (TrackActive(tracks_[t])) s.activeVoices |= uint8_t(1u << t);
+        if (!tracks_[t].slotPtr[tracks_[t].activeBank]->IsPolyphonic()) s.oneVoice |= uint8_t(1u << t);
+    }
     std::memcpy(s.scope, scopeShown_, sizeof scopeShown_);
     for (int t = 0; t < kNumTracks; ++t) s.meter[t] = tracks_[t].meter;
     s.output[0] = outputMeter_[0];

@@ -1184,3 +1184,10 @@ has the marks.
 - **In `MIX / FX` the 4D encoder goes along the tracks**, which lie there side by side. Its left and right are the effect
   pages. That was the other way round, and the owner turned it to reach a track. The keys above the screen choose the
   effect too, so the pages do not need the better place.
+
+## Only the pad that sounds is lit (H4 of the feedback plan, 30 December 2026)
+
+- **An engine with one voice lights the pad of its last note.** With several pads down all of them were lit, although one
+  was heard. When that pad is let go, the note still held comes back, and so does its light.
+- **With `NOTE REPEAT` all held pads stay lit**, because it plays them in turns.
+- **Whether an engine has one voice comes from the engine itself**, through the audio snapshot: `POLY` can be either.

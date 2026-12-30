@@ -517,6 +517,22 @@ void App::ServicePatternQueue() {
     if (plan.Any() || plan.mutes ? plan != planned_ : planned_.Any() || planned_.mutes) SendSwitch(plan);
 }
 
+void App::FindNewestPad() {
+    int newest = -1;
+    for (int p = 0; p < 16; ++p)
+        if (padHeldCount_[p] > 0 && (newest < 0 || padHeldSince_[p] > padHeldSince_[newest])) newest = p;
+    model_.padNewest.store(int8_t(newest), std::memory_order_relaxed);
+}
+
+// UI thread. An engine with one voice plays the last pad, and goes back to one still held when that is let go. NOTE REPEAT
+// plays all of them in turns, and pads that are steps are not notes.
+uint16_t App::PadThatSounds(uint16_t held) const {
+    const auto relaxed = std::memory_order_relaxed;
+    const int newest = model_.padNewest.load(relaxed);
+    if (newest < 0 || (held >> newest & 1) == 0 || model_.noteRepeat.load(relaxed)) return held;
+    return uint16_t(1u << newest);
+}
+
 void App::HandlePadHit(int pad, float velocity) {
     const auto relaxed = std::memory_order_relaxed;
     pad &= 15;
@@ -538,6 +554,7 @@ void App::HandlePadHit(int pad, float velocity) {
         EndRecordedNote(pad);
         StepPadUp(pad);
         EndChord(pad);
+        FindNewestPad();
         model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) & ~(1u << pad)), relaxed);
         RepeatPadUp(pad);
         return;
@@ -652,10 +669,12 @@ void App::HandlePadHit(int pad, float velocity) {
 
     padHeldTrack_[pad] = uint8_t(track);
     padHeldCount_[pad] = uint8_t(count);
+    padHeldSince_[pad] = ++padHits_;
     model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) | 1u << pad), relaxed);
     for (int i = 0; i < count; ++i) {
         padHeldNotes_[pad][i] = notes[i];
     }
+    FindNewestPad();
 
     if (pattern_.repeat.enabled)
         RepeatPadDown(pad, vel);
@@ -3423,6 +3442,7 @@ void App::Handle(const InputEvent& e) {
                     strumCount_ = 0;
                     for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
                     model_.padsHeld.store(0, relaxed);
+                    FindNewestPad();
                     EndStepHold();
                     throwPads_ = 0;
                     model_.throwHeld.store(0, relaxed);
@@ -3733,6 +3753,8 @@ void App::ReadUi(UiState& s) {
     s.sampler = &uiSampler_.Read();
     s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
+    // Each drum of the old engine has a voice of its own.
+    if ((s.audio->oneVoice >> s.track & 1) != 0 && s.engine != EngineId::DaisyDrum) s.padsHeld = PadThatSounds(s.padsHeld);
     s.learn = uiLearn_.Read();
     if (s.notice == Notice::None && s.overlay != Overlay::Song) {
         uint8_t scene = 0;
@@ -3879,7 +3901,7 @@ PanelState App::PanelFor(const UiState& s) {
         for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
     }
     panel.performHeld = model_.performHeld.load(relaxed);
-    panel.padsHeld = model_.padsHeld.load(relaxed);
+    panel.padsHeld = s.padsHeld;
     if (s.overlay == Overlay::Name) panel.namePad = int8_t(NamePadOf(s.sampler->naming));
     if (s.shiftHeld) {
         panel.shiftPads = WorkingShiftPads(s);

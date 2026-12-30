@@ -37,6 +37,7 @@ struct AudioSnapshot {
     bool seqPlaying = false;
     int8_t trackShift[kNumTracks] = {};  // from there to the step that a track plays, see StepTrick
     uint8_t activeVoices = 0;      // bit per track
+    uint8_t oneVoice = 0;          // bit per track: only its last note sounds
     uint8_t scopeTrack = 0;
     float scope[kScopePoints] = {};
     // Peak meters, 1 = full scale. They fall slowly, so the UI misses nothing between two frames.

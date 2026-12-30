@@ -2147,6 +2147,7 @@ struct AppProbe {
     static void TestAfterEnd();
     static void TestSeqEncoder();
     static void TestListKnobs();
+    static void TestPadThatSounds();
     static void TestListening();
     static void TestLessons(int how);
     static void TestAutoLesson();
@@ -6178,6 +6179,44 @@ void AppProbe::TestClearAll() {
     CHECK(asks() && filled(0) == 4);
 }
 
+// An engine with one voice lights the pad whose note sounds, and not all that are held.
+void AppProbe::TestPadThatSounds() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_voice_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const auto lit = [&] {
+        float out[kAudioFrames * 2];
+        for (int i = 0; i < 40; ++i) App::AudioCallback(&app, out, kAudioFrames);
+        const PanelLights lights = LightsFor(probe.Panel());
+        int pads = 0;
+        for (int p = 0; p < 16; ++p) pads |= (lights.pads[p].level == Light::Bright) << p;
+        return pads;
+    };
+    app.SetEngine(0, EngineId::DaisyVa);
+    CHECK(lit() == 0);
+    probe.Hit(3);
+    CHECK(lit() == 1 << 3);
+    probe.Hit(5);
+    probe.Hit(1);
+    CHECK(lit() == 1 << 1, "%x", lit());
+    probe.Release(5);
+    CHECK(lit() == 1 << 1);
+    probe.Release(1);
+    CHECK(lit() == 1 << 3, "back to the one that is still held");
+    app.model_.noteRepeat.store(true);
+    probe.Hit(1);
+    CHECK(lit() == (1 << 1 | 1 << 3), "NOTE REPEAT plays them in turns");
+    app.model_.noteRepeat.store(false);
+    probe.Release(1);
+    probe.Release(3);
+    CHECK(lit() == 0);
+    app.SetEngine(0, EngineId::MsfaDx7);
+    for (int p : {2, 4, 9}) probe.Hit(p);
+    CHECK(lit() == (1 << 2 | 1 << 4 | 1 << 9), "one with more voices lights them all: %x", lit());
+    for (int p : {2, 4, 9}) probe.Release(p);
+}
+
 // Knobs of lists wait for a real movement, and in MIX / FX the 4D encoder goes along the tracks.
 void AppProbe::TestListKnobs() {
     const std::string folder =
@@ -7863,7 +7902,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
-        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder}, {"list knobs", AppProbe::TestListKnobs},
+        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder}, {"list knobs", AppProbe::TestListKnobs}, {"pad that sounds", AppProbe::TestPadThatSounds},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
