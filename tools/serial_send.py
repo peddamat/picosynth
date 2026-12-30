@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copies a file to the board over its serial console on the network (docs/HARDWARE.md), where there is no scp.
 
-    python3 tools/serial_send.py FILE /path/on/the/board [--host 192.168.1.112] [--port 6638]
+    python3 tools/serial_send.py FILE /path/on/the/board [--host 192.168.1.77] [--port 6638]
 
 About 3 minutes for the program. The file goes to the board gzipped and as base64, in parts whose checksums are checked.
 The link can stall in the middle. Then it connects again and goes on with the parts that are missing, also when it is
@@ -126,7 +126,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
     parser.add_argument("target", help="full path on the board")
-    parser.add_argument("--host", default="192.168.1.112")
+    parser.add_argument("--host", default="192.168.1.77")
     parser.add_argument("--port", type=int, default=6638)
     args = parser.parse_args()
     if not args.target.startswith("/"):  # Git Bash on Windows turns /root/x into C:/Program Files/Git/root/x

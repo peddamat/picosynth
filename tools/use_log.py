@@ -100,7 +100,7 @@ def main():
     parser.add_argument("where", nargs="+")
     parser.add_argument("--lines", type=int, default=80)
     parser.add_argument("--all", action="store_true", help="also the marks that are here already")
-    parser.add_argument("--host", default="192.168.1.112")
+    parser.add_argument("--host", default="192.168.1.77")
     parser.add_argument("--port", type=int, default=6638)
     a = parser.parse_args()
     if a.what == "show":
