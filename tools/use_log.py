@@ -18,7 +18,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import serial_send
 
 LOG, PLACES = "/tmp/picosynth-use.log", "/mnt/sd/MARKS/mark_*.mark /tmp/mark_*.mark"
-LINES = 40  # of base64 at once: the console loses characters in longer answers
+LINES = 40  # of base64 at once, to begin with: the console loses characters in longer answers
+# A whole line of base64. "SUM=..." and "DONE=0" are in the same answer and are none, because = is only at the end of one.
+BASE64 = re.compile(r"(?=.)(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
 
 
 def split(data):
@@ -52,17 +54,22 @@ def read_file(console, path):
     """One file, gzipped and as base64 in parts, each of them with its checksum."""
     count = console.run(f"gzip -c '{path}' | base64 > /tmp/use_log.b64; echo LINES=$(wc -l < /tmp/use_log.b64)")
     want = re.search(r"([0-9a-f]{32})  ?/", console.run(f"md5sum '{path}'"))
+    lines, first, at_once, failed = int(re.search(r"LINES=(\d+)", count).group(1)), 1, LINES, 0
     text = ""
-    for first in range(1, int(re.search(r"LINES=(\d+)", count).group(1)) + 1, LINES):
-        for _ in range(6):
-            answer = console.run(f"sed -n '{first},{first + LINES - 1}p' /tmp/use_log.b64 | tee /tmp/use_log.part; "
-                                 "echo SUM=$(md5sum < /tmp/use_log.part | cut -c1-32)").replace("\r", "")
-            part = "".join(line + "\n" for line in answer.split("\n") if re.fullmatch(r"[A-Za-z0-9+/=]{4,76}", line))
-            if hashlib.md5(part.encode()).hexdigest() == re.search(r"SUM=(\w*)", answer).group(1):
-                text += part
-                break
-        else:
+    while first <= lines:
+        answer = console.run(f"sed -n '{first},{first + at_once - 1}p' /tmp/use_log.b64 | tee /tmp/use_log.part; "
+                             "echo SUM=$(md5sum < /tmp/use_log.part | cut -c1-32)").replace("\r", "")
+        part = "".join(line + "\n" for line in answer.split("\n") if BASE64.fullmatch(line))
+        total = re.search(r"SUM=(\w+)", answer)  # not the one in the echo of the command
+        if total and hashlib.md5(part.encode()).hexdigest() == total.group(1):
+            text += part
+            first += at_once
+            failed = 0
+            continue
+        failed += 1
+        if failed == 12:
             raise SystemExit(f"{path} does not arrive intact")
+        at_once = max(2, at_once // 2)  # how much gets through depends on the network
     console.run("rm -f /tmp/use_log.b64 /tmp/use_log.part")
     data = gzip.decompress(base64.b64decode(text))
     if not want or hashlib.md5(data).hexdigest() != want.group(1):
