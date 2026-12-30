@@ -37,7 +37,7 @@ the right hand stays on the pads.
 ```mermaid
 flowchart LR
     A[BROWSER] --> B[Page open<br>nothing changed]
-    B -- turn 4D --> C[Audition<br>the track plays it]
+    B -- turn 4D, KIND or ENGINE --> C[Audition<br>the track plays it]
     B -- USE IT or push --> D
     C -- turn 4D --> C
     C -- USE IT or push --> D[Kept]
@@ -51,16 +51,16 @@ flowchart LR
 | Control | Result |
 |---|---|
 | 4D encoder or knob `SOUND`, turn | The highlighted sound goes onto the track after about 80 ms of rest. Pads and the running pattern play it through filter and effects |
-| `USE IT`, or push the 4D encoder | Keeps the highlighted sound, also one that was not tried out, such as the first of a list. The page stays open. The key is lit while the track does not have that sound |
+| `USE IT`, or push the 4D encoder | Keeps the highlighted sound, also one that was not heard yet. The page stays open. The key is lit while the track does not have that sound |
 | `SHIFT` + `BROWSER` | Plays the highlighted sound again |
 | `UNDO` | The sound the track had when the page opened, also after `USE IT` |
 | `DONE`, or leaving in any other way | Closes. A sound that was not kept goes back: engine, knobs, DX7 voice and macro rest positions |
 | `SHIFT` + `FILE` while auditioning | Saves the old sound and stays on the page, so a project never stores an audition |
-| Knob `KIND`, or 4D encoder to the sides | The tabs: `ALL`, sixteen kinds from `KITS` to `FX`, `START` (a plain sound of each engine), `MINE`, `BANKS`, `FILES` |
-| Knob `ENGINE` | `ALL`, or only the sounds of one engine. Kinds that it does not have are dim, and `KIND` skips them |
+| Knob `KIND`, or 4D encoder to the sides | The tabs: `ALL`, sixteen kinds from `KITS` to `FX`, `START` (a plain sound of each engine), `MINE`, `BANKS`, `FILES`. The highlighted sound of the new list goes onto the track after 200 ms of rest, so turning past lists is quiet. On `FILES` it is the preview |
+| Knob `ENGINE` | `ALL`, or only the sounds of one engine. Kinds that it does not have are dim, and `KIND` skips them. The highlighted sound stays if it fits, or else the new one is heard as with `KIND` |
 | Knob `HEAR IT` | `AUTO` plays one note on the track when the highlight rests and the sequencer is stopped |
 | Knob `LOAD KNOBS` | `YES` loads the whole sound. `NO` changes the engine, model or voice and keeps the knobs that still mean the same |
-| `SAVE MINE` | Keeps the sound of the track (also what was only tried out) and asks for its name. It is then on `MINE` |
+| `SAVE MINE` | Keeps the sound of the track, which is what one hears (also what was only tried out), and asks for its name. It is then on `MINE` |
 | `SHIFT` + `FAVOURITE` | Puts a factory sound on `MINE` too, or takes it off |
 | `SHIFT` + `DELETE`, twice | On `MINE`, deletes a saved sound. Tracks that have it keep their knobs |
 

@@ -18,6 +18,7 @@ namespace monad {
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr auto kAuditionDelay = std::chrono::milliseconds(80);  // of rest, so that turning fast stays quiet
+constexpr auto kListDelay = std::chrono::milliseconds(200);     // for KIND and ENGINE, where one turns past whole lists
 constexpr auto kHearTime = std::chrono::milliseconds(450);
 constexpr float kPageStep = 0.025f;  // knob movement per entry or option
 constexpr float kRounding = 0.002f;  // a project file rounds its numbers
@@ -269,6 +270,7 @@ void App::FavouriteSound() {
     if (at == favourites_.end()) favourites_.push_back(key);
     else favourites_.erase(at);
     sampler_.browser.message[0] = 0;
+    if (tab == BrowserState::Mine) AuditionSoon(kAuditionDelay);  // the next one has moved up
     WriteSoundFiles(true);
     PublishSampler();
 }
@@ -363,7 +365,7 @@ void App::DeleteSound() {
     if (!Confirmed(Action::DeleteSound)) return;
     mine_.sounds.erase(mine_.sounds.begin() + (sound - mine_.sounds.data()));
     deleteSound_[0] = 0;
-    audition_.wanted = false;
+    AuditionSoon(kAuditionDelay);
     WriteSoundFiles(false);
     PublishSampler();
 }
@@ -444,10 +446,10 @@ void App::SetSoundTab(int tab) {
     if (tab < 0 || tab >= BrowserState::kTabs || tab == b.tab) return;
     b.tab = uint8_t(tab);
     b.message[0] = 0;
-    audition_.wanted = false;
     preview_.wanted = false;
     DropPreview();
     ChooseBank();
+    AuditionSoon(kListDelay);
     PublishSampler();
 }
 
@@ -470,9 +472,8 @@ void App::SetSoundFilter(int filter) {
     std::fill(std::begin(soundAt_), std::end(soundAt_), 0);
     soundAt_[BrowserState::Banks] = bank;
     b.filter = uint8_t(filter);
-    HighlightSound(highlighted.engine, highlighted.name.c_str());
+    if (!HighlightSound(highlighted.engine, highlighted.name.c_str()) || !HighlightedOnTrack()) AuditionSoon(kListDelay);
     b.message[0] = 0;
-    audition_.wanted = false;
     PublishSampler();
 }
 
@@ -490,10 +491,21 @@ void App::SelectSound(int direction) {
     soundAt_[b.tab] = next;
     b.message[0] = 0;
     ChooseBank();
-    StopHearing();
-    audition_.wanted = true;
-    audition_.due = Clock::now() + kAuditionDelay;
+    AuditionSoon(kAuditionDelay);
     PublishSampler();
+}
+
+// Whatever moves the highlight calls this, so that the highlighted sound is the one that is heard.
+void App::AuditionSoon(std::chrono::milliseconds rest) {
+    const BrowserState& b = sampler_.browser;
+    StopHearing();
+    audition_.wanted = false;
+    if (b.tab == BrowserState::Files) {
+        if (b.autoPreview && BrowserFile()) RequestPreview(rest);
+        return;
+    }
+    audition_.wanted = SoundCount(b.tab) > 0;
+    audition_.due = Clock::now() + rest;
 }
 
 // Puts the highlighted sound on the track, once it has rested there.
@@ -523,7 +535,15 @@ void App::ServiceSounds() {
     SyncSoundPage();
     if (!audition_.open) return;
     const auto now = Clock::now();
-    if (audition_.wanted && now >= audition_.due) AuditionNow();
+    if (audition_.wanted && now >= audition_.due) {
+        Sound sound;
+        if (SoundAt(sampler_.browser.tab, SelectedEntry(), sound) && HighlightedOnTrack()) {  // with the knobs as they are
+            audition_.wanted = false;
+            audition_.hear = sampler_.browser.autoPreview && !pattern_.playing;
+        } else {
+            AuditionNow();
+        }
+    }
     const int track = audition_.track;
     const bool loading = loads_[track].wanted || loadingTrack_ == track;
     if (audition_.hear && !loading && pendingEngine_[track] < 0 && !core_.SwapInFlight(track)) {
@@ -568,7 +588,7 @@ void App::HearAgain() {
     audition_.hear = true;
 }
 
-// Opening a tab puts nothing on the track, so its first sound is highlighted and not there yet. True if there is no sound.
+// Opening the page puts nothing on the track, so what is highlighted may not be there yet. True if there is no sound.
 bool App::HighlightedOnTrack() const {
     Sound sound;
     const int track = model_.track.load(std::memory_order_relaxed);
@@ -649,7 +669,7 @@ void App::SoundPageKnob(int slot, float change) {
                 b.mono = up;
             } else if (b.loadKnobs != up) {
                 b.loadKnobs = up;
-                if (audition_.pending) audition_.wanted = true, audition_.due = Clock::now();
+                if (audition_.pending) AuditionNow();
             }
             break;
         default: return;
