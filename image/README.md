@@ -88,7 +88,7 @@ to the PC. First done on 25 December 2026, from an image of 21 December.
    python3 tools/serial_send.py reboot-loader /tmp/reboot-loader
    ```
 
-3. On the console (`nc 192.168.1.112 6638`), save what flashing erases, stop the groovebox, let go of the card and restart
+3. On the console (`nc 192.168.1.77 6638`), save what flashing erases, stop the groovebox, let go of the card and restart
    into the download mode. `/tmp` must still hold the helper, so do not power-cycle in between.
 
    ```sh

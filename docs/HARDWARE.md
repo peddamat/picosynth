@@ -217,7 +217,7 @@ Seen once, on 25 December 2026, after a power-up with the MK3 attached. The MK3 
 On the owner's bench an ESP-01 is wired to `UART2` and serves the console as raw TCP:
 
 ```
-nc 192.168.1.112 6638
+nc 192.168.1.77 6638
 ```
 
 Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-stream-server`). Signals: Luckfox pin 4

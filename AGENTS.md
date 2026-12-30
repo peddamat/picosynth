@@ -160,6 +160,6 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter, a powered USB hub and, since 24 December
   2026, the Maschine MK3. The MK3 test (part 3 of `boardtest/README.md`) passed that day. Short USB drops when the MK3 is
   moved are unexplained.
-- The board's serial console is on his LAN at `nc 192.168.1.112 6638` (see "Serial console over the network" in
+- The board's serial console is on his LAN at `nc 192.168.1.77 6638` (see "Serial console over the network" in
   `docs/HARDWARE.md`). Change nothing on the board unless he asks, and log out when done.
 - He uses the simulator on Windows and Linux.
