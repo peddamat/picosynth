@@ -60,6 +60,9 @@ int PadChordNotes(int pad0to15, int octave, uint8_t root, ScaleId scale, ChordTy
 // What a pad plays, up to 4 notes. In PadMode::Step it plays none.
 int PadNotes(PadMode mode, int pad0to15, int octave, const BrainState& brain, uint8_t outNotes[4],
              EngineId engine = EngineId::DaisyVa);
+// The pad of a kit that plays this drum, or -1. The same drum is there in every octave, and some are on two pads: the one
+// with exactly this note, or without `exact` the first one.
+int DrumPadOf(EngineId engine, int octave, int note, bool exact);
 uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale);
 int ScaleSize(ScaleId scale);
 // Puts a note into the key and moves it by scale steps: up for the lower half of the degrees, down for the others, so

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "core/Config.h"
 #include "engine/Kit.h"
@@ -190,6 +191,20 @@ int PadChordNotes(int pad0to15, int octave, uint8_t root, ScaleId scale, ChordTy
         outNotes[i] = uint8_t(ClampInt(note, 0, 127));
     }
     return count;
+}
+
+int DrumPadOf(EngineId engine, int octave, int note, bool exact) {
+    char want[16], name[16];
+    FormatNoteName(uint8_t(note & 127), engine, want, sizeof want);
+    int same = -1;
+    for (int pad = 15; pad >= 0; --pad) {
+        uint8_t notes[4] = {};
+        PadNotes(PadMode::Pad, pad, octave, BrainState{}, notes, engine);
+        if (exact && notes[0] == note) return pad;
+        FormatNoteName(notes[0], engine, name, sizeof name);
+        if (std::strcmp(want, name) == 0) same = pad;
+    }
+    return same;
 }
 
 uint8_t QuantizeToScale(uint8_t note, uint8_t root, ScaleId scale) {

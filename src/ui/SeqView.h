@@ -19,11 +19,17 @@ int FirstStep(const UiState& s, const SeqTrackPattern& track);
 int Hits(const SeqTrackPattern& track);  // active steps within its length
 int NoteOf(const UiState& s, const SeqStep& step);  // of an empty step: what it gets when it is added
 
+// While the pads are the steps of a kit, the right screen shows its drums, and knob 5 chooses the one for new steps.
+bool ChoosesDrum(const UiState& s);
+int NewDrum(const UiState& s);  // its note
+int NewDrumPad(const UiState& s);  // the pad that it is on, or -1
+
 theme::Title TitleOf(const UiState&, int screen);
 theme::Knob KnobOf(const UiState&, int slot);
 void DrawStepGrid(Framebuffer&, const UiState&, int);
 void DrawMatrix(Framebuffer&, const UiState&, int);
 void DrawRing(Framebuffer&, const UiState&, int);
+void DrawDrums(Framebuffer&, const UiState&, int);  // in pad::kPads
 
 }  // namespace seq
 }  // namespace monad

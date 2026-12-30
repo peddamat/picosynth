@@ -226,6 +226,10 @@ uint64_t PadsKey(const UiState& s, int) {
     return k;
 }
 
+uint64_t DrumsKey(const UiState& s, int) {
+    return Key().Add(s.track).Add(s.engine).Add(s.octave).Add(seq::NewDrum(s)).Add(seq::NewDrumPad(s));
+}
+
 uint64_t TempoKey(const UiState& s, int) {
     return Key().Add(s.track).Add(theme::PatternOf(s).bpm).Add(theme::PatternOf(s).swing);
 }
@@ -554,6 +558,7 @@ const Page& PageFor(const UiState& state, int screen) {
         MakePage<seq::TitleOf, seq::KnobOf>(1, {{seq::kMatrix, seq::DrawMatrix, MatrixKey, 0},
                                                 {seq::kRing, seq::DrawRing, RingKey, 0}}),
     };
+    static const Page drumsPage = MakePage<seq::TitleOf, seq::KnobOf>(1, {{pad::kPads, seq::DrawDrums, DrumsKey, 0}});
     static const Page samplerPages[2] = {
         MakePage<sampler::TitleOf, sound::KnobOf>(0, {{sampler::kWave, sampler::DrawWave, WaveKey, 0}}),
         MakePage<sampler::TitleOf, sound::KnobOf>(1, {{sampler::kFiles, sampler::DrawFiles, FilesKey, 0},
@@ -768,7 +773,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Learn: return learnPages[screen];
     }
     if (state.view == View::Sound) return state.tracksShown && screen == 1 ? tracksPage : soundPages[screen];
-    if (state.view == View::Seq) return seqPages[screen];
+    if (state.view == View::Seq) return screen == 1 && seq::ChoosesDrum(state) ? drumsPage : seqPages[screen];
     if (state.view == View::Sampler) return samplerPages[screen];
     return mixPages[screen == 1 && state.fxPage == mix::kReturnsPage ? 2 : screen];
 }

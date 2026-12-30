@@ -98,7 +98,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![A beat, step 4](manual/02-04.png)
 
-5. Now the snare. Press **PAD MODE**, hit pad 3, and press **STEP** again. The top of the left screen says `new steps: SNARE`. Hit 5 and 13.
+5. Now the snare. The right screen shows the drums. Turn knob 5 until `DRUM` says `SNARE`, and hit 5 and 13.
 
    ![A beat, step 5](manual/02-05.png)
 
@@ -335,6 +335,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS** |
 | choose the key, the scale, the kind of chord | hold **KEYBOARD** or **CHORDS**, or press it when it is bright |
+| write a beat | **STEP**, knob 5 for the drum, then the pads |
 | write steps | Hit the drum or note, press **STEP**, then the pads. Hold a pad for its details. **STEP** again: back to the notes |
 | write a few steps in between | Hit the drum or note, hold **STEP**, hit the pads, let go |
 | give a step another note | **EVENTS**, 4D encoder, pad |

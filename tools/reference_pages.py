@@ -129,7 +129,8 @@ PARTS = [
                       (7, "EUCLID", "Spread this many notes evenly"), (8, "ROTATE", "Shift that rhythm")],
                more=[("4D encoder", "Turn: choose a step. Push: put a note there or remove it"),
                      ("**<** and **>**", "Turn the pages, when the pattern is longer than 16 steps"),
-                     ("**STEP**", "The pads become the steps"), ("**SHIFT** + pads", "Edit the pattern, see the Shift page")]),
+                     ("**STEP**", "The pads become the steps. On a track with drums the right screen then shows the 16 drums, and "
+                      "knob 5 is `DRUM`: the one that new steps get"), ("**SHIFT** + pads", "Edit the pattern, see the Shift page")]),
         Screen("SAMPLER", "The key `SAMPLER`.",
                """The recording of the chosen track on the left, the files that can be loaded on the right. A track with a
                sample or a SoundFont also has knobs here, as in the picture, see [Engine knobs](#engine-knobs).""",

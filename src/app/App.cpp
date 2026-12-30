@@ -2102,6 +2102,17 @@ void App::SetNewNote(int track, int note) {
     euclidTrack_ = -1;  // the steps that EUCLID has made keep the note from before
 }
 
+// See seq::ChoosesDrum.
+bool App::ChoosesDrum(int track) const {
+    const auto relaxed = std::memory_order_relaxed;
+    return PadMode(model_.padMode.load(relaxed)) == PadMode::Step && IsKit(EngineId(model_.engine[track].load(relaxed)));
+}
+
+void App::EndDrum() {
+    if (drum_.on) SendToAudio({AudioEvent::Type::NoteOff, drum_.track, drum_.note, 0.0f});
+    drum_.on = false;
+}
+
 // After EUCLID or VARIATION. Steps that were there keep their notes.
 void App::NewStepsTakeNote(int track, const SeqTrackPattern& before) {
     const EngineId engine = EngineId(model_.engine[track].load(std::memory_order_relaxed));
@@ -2273,6 +2284,7 @@ void App::Service() {
     ServiceStepHold();
     ServiceHold();
     ServicePageHold();
+    if (drum_.on && Clock::now() >= drum_.off) EndDrum();
     ServiceEngineSwaps();
     ServiceLoader();
     ServiceSampling();
@@ -2298,6 +2310,22 @@ static float TurnStepped(float& knob, float value, int steps, float change) {
     const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
     if (at(knob) != at(value)) knob = value;
     return knob = Clamp01(knob + change);
+}
+
+// The next drum for new steps, heard once. The pads stay steps.
+void App::TurnDrum(int track, float turn) {
+    const auto relaxed = std::memory_order_relaxed;
+    const EngineId engine = EngineId(model_.engine[track].load(relaxed));
+    const int octave = model_.octave.load(relaxed), from = NoteForNewStep(engine, NewNote(track), SelectedStep(track).note);
+    const int now = std::max(0, DrumPadOf(engine, octave, from, NewNote(track) >= 0));
+    const int pad = int(TurnStepped(noteKnobs_[0], float(now) / 15.0f, 15, turn) * 15.0f + 0.5f);
+    if (pad == now) return;
+    uint8_t notes[4] = {};
+    PadNotes(PadMode::Pad, pad, octave, brain_, notes, engine);
+    SetNewNote(track, notes[0]);
+    EndDrum();
+    drum_ = {true, uint8_t(track), notes[0], Clock::now() + std::chrono::milliseconds(200)};
+    SendToAudio({AudioEvent::Type::NoteOn, drum_.track, drum_.note, 0.8f});
 }
 
 void App::TurnSnapshotKnob(int slot, float change) {
@@ -3121,6 +3149,10 @@ void App::Handle(const InputEvent& e) {
                     if (g >= 2 && (euclidTrack_ != track || euclidRevision_ != pattern_.revision)) {
                         beforeEuclid_ = trk;
                         euclidTrack_ = track;
+                    }
+                    if (g == 0 && ChoosesDrum(track)) {
+                        TurnDrum(track, e.value);
+                        break;  // the pattern is the same
                     }
                     if (g == 0) {
                         const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),

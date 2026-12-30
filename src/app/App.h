@@ -338,6 +338,14 @@ private:
     static constexpr uint16_t kNoNewNote = 0xFFFF, kOnDrums = 0x80;
     int NewNote(int track) const;
     void SetNewNote(int track, int note);
+    bool ChoosesDrum(int track) const;
+    void TurnDrum(int track, float turn);
+    void EndDrum();
+    struct {
+        bool on = false;
+        uint8_t track = 0, note = 0;
+        std::chrono::steady_clock::time_point off{};
+    } drum_;  // that DRUM lets one hear
     void NewStepsTakeNote(int track, const SeqTrackPattern& before);
     SeqStep& SelectedStep(int track);
     void StepPadDown(int pad);

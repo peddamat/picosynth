@@ -712,6 +712,31 @@ static void TestTouchedTitle() {
     InitDefaultPatterns(g_pattern);
 }
 
+// The page of DRUM: one drum lies on two pads, and which one is lit depends on whether it was chosen.
+static void TestDrumsPage() {
+    InitDefaultPatterns(g_pattern);
+    UiState s = Default(0);
+    s.view = View::Seq;
+    s.padMode = PadMode::Step;
+    s.engine = EngineId::DaisyDrum;
+    g_pattern.tracks[s.track].steps[s.selectedStep].note = 48;
+    Ui ui;
+    FakePanel panel;
+    int pads = 0;
+    for (const int note : {-1, 48, 36, 38, -1}) {
+        s.newNote = note;
+        const int before = pads;
+        pads = seq::NewDrumPad(s);
+        CHECK(pads == (note == 48 ? 12 : note == 38 ? 2 : 0) && (note != 48 || before != pads), "note %d: pad %d", note, pads + 1);
+        ui.Render(s, panel);
+        Ui freshUi;
+        FakePanel fresh;
+        freshUi.Render(s, fresh);
+        CHECK(Same(panel.screens[1], fresh.screens[1]), "note %d leaves old pixels", note);
+    }
+    InitDefaultPatterns(g_pattern);
+}
+
 static void TestCost() {
     Ui ui;
     FakePanel panel;
@@ -1332,6 +1357,7 @@ int main(int argc, char** argv) {
     TestAlignment();
     TestStepAt();
     TestTouchedTitle();
+    TestDrumsPage();
     TestCost();
     TestMissingTitle();
     constexpr unsigned kThreads = 21;

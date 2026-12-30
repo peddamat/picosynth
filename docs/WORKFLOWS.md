@@ -33,7 +33,7 @@ the way of the rest:
 |---|---|---|---|
 | 1 | Start a new song, or go on with one | **FILE**, `NEW`, then a sound for every track. The last song is open again after switching on | 3, and 4 to 5 per track |
 | 2 | Find a sound | On `SOUND`: 4D encoder, push. Elsewhere **BROWSER** first. Knob 1 for another kind | 2 to 4 |
-| 3 | Make a drum beat | For each drum: hit it, hold **STEP**, hit its steps. Or **REC** and play | 14 for 3 kicks, 2 snares, 3 hats (17 before L2) |
+| 3 | Make a drum beat | For each drum: hit it, hold **STEP**, hit its steps. Or stay on **STEP** and choose with knob 5, `DRUM`. Or **REC** and play | 14 for 3 kicks, 2 snares, 3 hats (17 before L2) |
 | 4 | Play a part in key and record it | **KEYBOARD**, **REC**, play, **REC** | 3 and the notes |
 | 5 | Chords and a progression | **CHORDS** and play. Recorded only with a sound that is a chord itself, such as `Wide Chord` | 1 and the pads |
 | 6 | Tempo and swing | Hold **TEMPO**, 4D encoder, hold **SWING**, 4D encoder | 4 |
