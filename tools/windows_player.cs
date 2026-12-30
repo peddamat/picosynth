@@ -17,6 +17,8 @@ interface IDeviceEnumerator {
 [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IDevice {
     [PreserveSig] int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    [PreserveSig] int OpenPropertyStore(int access, out IntPtr store);
+    [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
 }
 
 [StructLayout(LayoutKind.Sequential)] struct ClientProperties { public int size, offload, category, options; }
@@ -52,10 +54,20 @@ public static class WasapiPlayer {
 
     static void Check(int hr, string what) { if (hr < 0) throw new Exception(what + " 0x" + hr.ToString("X8")); }
 
-    static IClient Open(bool raw, IntPtr format) {
+    static IDevice Default() {
         IDevice device;
-        object o;
         Check(((IDeviceEnumerator)new DeviceEnumerator()).GetDefaultAudioEndpoint(0, 0, out device), "endpoint");
+        return device;
+    }
+
+    static string Id(IDevice device) {
+        string id;
+        Check(device.GetId(out id), "id");
+        return id;
+    }
+
+    static IClient Open(IDevice device, bool raw, IntPtr format) {
+        object o;
         Guid id = typeof(IClient).GUID;
         Check(device.Activate(ref id, 23, IntPtr.Zero, out o), "activate");
         var client = (IClient)o;
@@ -77,9 +89,11 @@ public static class WasapiPlayer {
         Marshal.WriteInt32(format, 4, 48000); Marshal.WriteInt32(format, 8, 192000);
         Marshal.WriteInt16(format, 12, 4); Marshal.WriteInt16(format, 14, 16); Marshal.WriteInt16(format, 16, 0);
 
-        IClient client = effects ? null : Open(true, format);
+        IDevice device = Default();
+        string playsOn = Id(device);
+        IClient client = effects ? null : Open(device, true, format);
         bool raw = client != null;
-        if (!raw) client = Open(false, format);
+        if (!raw) client = Open(device, false, format);
         var wanted = new AutoResetEvent(false);
         Check(client.SetEventHandle(wanted.SafeWaitHandle.DangerousGetHandle()), "event");
         object o;
@@ -105,6 +119,12 @@ public static class WasapiPlayer {
                     return;
                 }
                 got += n;
+            }
+            // Windows goes on playing on the old device when the default changes, so ask once a second.
+            if (written % 100 == 99 && Id(Default()) != playsOn) {
+                client.Stop();
+                Console.Error.WriteLine("player: the default output changed");
+                return;
             }
             uint queued;
             for (;;) {

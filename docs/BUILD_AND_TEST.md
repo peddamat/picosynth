@@ -140,6 +140,7 @@ until a power cycle.
 
 - `--pipe-audio COMMAND` of `monad-pico-web` writes raw sound into a command. Here that is `tools/play_on_windows.py`,
   which has 60 ms on their way to the sound card. Judge timing on the board.
+- It follows the default output of Windows, and starts its player again if that one ends.
 - `pacat`, over the sound server of WSL, crackled on the owner's PC, also with 150 ms.
 - The player asks Windows for a stream without sound effects, so it is quieter than other programs where Dolby is on.
 - `SAMPLING` has no input this way.
