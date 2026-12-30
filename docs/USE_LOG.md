@@ -29,6 +29,10 @@ with the value that they ended on and how far they were turned, where 1 is the w
 `python3 tools/use_log.py fetch FOLDER` reads the last lines and every new mark over the serial console, checks them and
 writes a PNG for each mark. It says what time it is now on the board. `show FILE.mark` does the same for a file from the card.
 
+**On the owner's PC** (`tools/mk3_on_pc.sh`) the marks are in `~/monad-data/MARKS` in WSL, not on the board, and the log is
+`/tmp/picosynth-use.log` there. If the board has no marks, look here: `python3 tools/use_log.py show COPY/*.mark` on a copy,
+because the PNG goes beside the file and the folder belongs to root.
+
 `--log FILE`, `--marks DIR` and `--no-log` of the Linux program change the places or turn it off. The simulator has no log.
 
 ## How it works
