@@ -19,6 +19,7 @@
 #include "hal/linux/Card.h"
 #include "hal/linux/DeviceInfo.h"
 #include "hal/linux/MidiPort.h"
+#include "hal/linux/PipeAudio.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
@@ -105,6 +106,7 @@ int Usage(FILE* out) {
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
+                 "  --pipe-audio COMMAND  no ALSA device: raw S16 stereo at 48 kHz goes into this command\n"
                  "  --help        show this help\n");
     return out == stdout ? 0 : 1;
 }
@@ -119,6 +121,7 @@ int main(int argc, char** argv) {
     int periods = 0;
     bool noAudio = false, downmix = false, requireMount = false;
     std::vector<std::string> wavs;
+    std::string pipeCommand;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
     std::string sounds = "/mnt/sd/SOUNDS";
@@ -190,6 +193,8 @@ int main(int argc, char** argv) {
             requireMount = true;
         } else if (is("--downmix")) {
             downmix = true;
+        } else if (is("--pipe-audio") && i + 1 < argc) {
+            pipeCommand = argv[++i];
         } else if (is("--no-audio")) {
             noAudio = true;
         } else {
@@ -266,7 +271,11 @@ int main(int argc, char** argv) {
     AlsaBackend alsa(card, unsigned(periods ? periods : wantedPeriods));
     LinuxNullAudioBackend silent;
     AudioFallback withCard(alsa, silent);
-    AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : withCard;
+    PipeAudioBackend pipe(pipeCommand);
+    AudioFallback withPipe(pipe, silent);
+    const bool useCard = !noAudio && pipeCommand.empty();
+    AudioFallback& output = pipeCommand.empty() ? withCard : withPipe;
+    AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : output;
     if (!audio.Start(App::AudioCallback, app.get())) {
         std::fprintf(stderr, "Null audio failed: %s\n", silent.Error());
         std::fflush(stderr);
@@ -274,13 +283,14 @@ int main(int argc, char** argv) {
         if (mk3Usb) mk3Usb->Close();
         return 1;
     }
-    if (!noAudio && !withCard.OnCard()) {
-        std::fprintf(stderr, "ALSA open failed: %s (falling back to null audio)\n", alsa.Error());
+    if (!noAudio && !output.OnCard()) {
+        std::fprintf(stderr, "Audio output failed: %s (falling back to null audio)\n",
+                     useCard ? alsa.Error() : pipe.Error());
         std::fflush(stderr);
     }
 
     AlsaInput lineIn(card);
-    if (!noAudio) app->SetAudioInput(&lineIn);
+    if (useCard) app->SetAudioInput(&lineIn);
     app->Start();
 
     // Only there while a computer is on the USB port, and only on the board.
@@ -305,11 +315,11 @@ int main(int argc, char** argv) {
 
     int reported = 0;
     for (int round = 1; !g_stop && !app->ShutDownAsked(); ++round) {
-        if (!noAudio && withCard.Service()) {
-            std::printf("Audio: %s\n", withCard.OnCard() ? alsa.Description() : "sound card lost, the song goes on silently");
+        if (!noAudio && output.Service()) {
+            std::printf("Audio: %s\n", output.OnCard() ? audio.Description() : "output lost, the song goes on silently");
             std::fflush(stdout);
         }
-        if (!noAudio && app->WantedPeriods() != wantedPeriods) {
+        if (useCard && app->WantedPeriods() != wantedPeriods) {
             wantedPeriods = app->WantedPeriods();
             alsa.SetPeriods(unsigned(wantedPeriods));
             withCard.Reopen();
@@ -321,11 +331,11 @@ int main(int argc, char** argv) {
         const bool showNow = app->DeviceShown();
         if (mk3Usb && (showNow || backlight >= 0 || mk3Usb->Backlight() >= 0)) mk3Usb->SetBacklight(backlight);
         if (showNow && (!shown || round % 4 == 0)) {
-            const bool onCard = !noAudio && withCard.OnCard();
+            const bool onCard = useCard && withCard.OnCard();
             std::snprintf(device.sound, sizeof device.sound, "%s", onCard ? alsa.CardId().c_str() : "");
             device.periods = onCard ? int(alsa.Periods()) : -1;
             device.setsBuffer = onCard;
-            device.dropouts = noAudio ? -1 : alsa.Xruns();
+            device.dropouts = useCard ? alsa.Xruns() : -1;
             device.backlight = mk3Usb ? mk3Usb->Backlight() : -1;
             device.freeMb = FreeMemoryMb();
             device.midi = midi.Open() ? 1 : 0;
