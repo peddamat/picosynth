@@ -216,6 +216,10 @@ void SdlMk3::HandleKey(int key, bool down) {
         Push(InputEvent::Type::PadHit, key - SDL_SCANCODE_1, down ? 1.0f : 0.0f);
         return;
     }
+    if (key == SDL_SCANCODE_RETURN && !down) {
+        Push(InputEvent::Type::Button, int(Button::NavPush), 0.0f);
+        return;
+    }
     if (!down) return;
     const auto press = [this](Button b, int offset = 0) { Push(InputEvent::Type::Button, int(b) + offset, 1.0f); };
     if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F4)

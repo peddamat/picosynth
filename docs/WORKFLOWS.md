@@ -19,7 +19,7 @@ the way of the rest:
    goes from the steps to the pads and back for each drum (L5).
 2. **Buttons that should only change the pads also open a page.** `KEYBOARD` has to be pressed twice, every time.
 3. **The same control does unlike things.** A push of the 4D encoder takes a sound, writes a step, loads a file or
-   replaces the engine, depending on the page. The last one surprises. Since L3 it can be undone.
+   replaces the engine, depending on the page. The last one surprised. Since L4 a push opens the sounds there.
 4. **The keys above the right screen are wasted in the four views.** `PLAY` and `MUTE` have buttons of their own, `ENGINE`
    changes the sound without asking, and the fourth is empty. Undo, needed most, is on no key. *Solved by L3.*
 5. **Starting is empty.** `NEW` gives eight times the same synth, so a beginner has nine actions before the first drum.
@@ -40,7 +40,7 @@ the way of the rest:
 1. **New song.** One way is right, but it should lead somewhere: `NEW` with a choice of *bands*, eight tracks with fitting
    sounds, one of them empty (L7). `NEW` also stays on the `FILE` page (L7).
 2. **Sound.** Two ways for two questions. "I want a bass" is the common one, but the tabs are engines, so one has to know
-   that basses are in three of them (L8). "I want the DX7" is the other: a popup with six tiles, as the owner proposed (L4).
+   that basses are in three of them (L8). "I want the DX7" is the other: since L4, a page with six tiles, as the owner proposed.
    Hearing sounds before taking them works very well. `SAMPLER` and `SF2` cannot be chosen before a file is loaded, and
    nothing says so.
 3. **Beat.** Three ways are right, since people differ: writing steps, playing, and `EUCLID`. Since L2, new
@@ -130,11 +130,12 @@ What people do after each other, and what is in the way:
 
 | Screen | Choices offered | Verdict |
 |---|---|---|
-| `SOUND` | 8 knobs, `SOUNDS` `ENGINE` `MORE KNOBS` `UNDO` | The tabs look as if one could choose them (L4) |
+| `SOUND` | 8 knobs, `SOUNDS` `ENGINE` `MORE KNOBS` `UNDO` | Good. The tabs look as if one could choose them, and since L4 one can: hold the 4D encoder |
 | `SEQ` | 8 knobs, all tracks, the circle | Good overview. Since L2 the title says what a new step will be |
 | `SAMPLER` | Sample, file list | The list is also in the sound page. Keep both: here one sees the wave. The key `RECORD` is there since L3 |
 | `MIX / FX` | Track strip, five effect pages | Good. Since L3 each page has its key |
-| Sounds (**BROWSER**, **PLUG-IN**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right fit since L1 |
+| Engines (held 4D encoder, `ENGINE`, **PLUG-IN**) | Six tiles, the pads, four knobs, `CANCEL` | New with L4 |
+| Sounds (**BROWSER**) | Engine tabs, list, `USE IT` | Hearing first is excellent. Tabs should be what one looks for (L8). The four tiles on the right fit since L1 |
 | Pads (**PAD MODE** …) | Key, scale, chord, octave, `LEAD` | Good page, opened too often (L5). `LEAD` is found nowhere else and ends with the page. That is right for a mode this strange |
 | Step (**EVENTS**, held pad) | All of one step, four locks | Good. `HIT A PAD` is the kind of hint every page should have |
 | Tempo and level | Tempo, swing, repeat, strip | Fine as a page for settings, not for one turn (L5) |
@@ -154,7 +155,7 @@ Ordered by how much harm it does. All seen in the program, except number 7. **L1
 parts of 2, 5 and 8.** They stay in the list, so that nobody builds them again.
 
 1. The key `ENGINE`, and a push of the 4D encoder on `SOUND`, replace the engine at once. The name of the sound is gone.
-   Going round once more brings the knobs back, but neither undo nor the screen says so. *`UNDO` does since L3. L4 ends the rest.*
+   Going round once more brings the knobs back, but neither undo nor the screen says so. *Solved by L3 and L4.*
 2. A change in a scene made with `COPY` changes the other scene too. *Since L1 the title says so. L6 will end it.*
 3. `DRUM` chosen with `ENGINE` keeps the filter of a synth (`CUTOFF` 2.7 kHz instead of 10.2). That is far too low for
    hi-hats.

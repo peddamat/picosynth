@@ -830,7 +830,7 @@ Decided overnight on 25 December 2026, approved by the owner the same day.
 
 25 December 2026. `docs/PRESETS.md` has the page. What it left open:
 
-- **`PLUG-IN` opens the sound page** and no longer steps through the engines. `ENGINE` above the screen and a push of the
+- (Replaced by L4 at the end of this file.) **`PLUG-IN` opens the sound page** and no longer steps through the engines. `ENGINE` above the screen and a push of the
   4D encoder on `SOUND` still do.
 - **The `TRACK` knob of the old browser is gone.** The track buttons choose the track, and choosing one brings back what
   was only tried out.
@@ -887,9 +887,9 @@ are not five sounds in many copies, and allowed GPL code. The rest was decided w
 - **Kinds first, engine second.** Sixteen kinds, as the controller has sixteen pads. The tabs scroll, because 21 names do
   not fit.
 - **The 24 bare models of `PLAITS` are no longer in the list.** The `MODEL` knob has them, and `START` has a plain sound.
-- **Together with the workflow plan:** the bar in `SOUND`, the key `ENGINE` and knob 8 of the pad page have the same order,
-  `KIT`, `POLY`, `ANALOG`, `PLAITS`, `DX7`, `SF2`, `SAMPLER` (`kEngineOrder`). `DRUM` shows only on a track that has it. A new
-  step of a kit is its kick until a pad was hit.
+- **Together with the workflow plan:** the page of the engines, the bar in `SOUND` and knob 8 of the pad page have the same
+  order, `KIT`, `POLY`, `ANALOG`, `PLAITS`, `DX7`, `SF2`, `SAMPLER` (`kEngineOrder`). `DRUM` shows only on a track that has
+  it. A new step of a kit is its kick until a pad was hit.
 - **All tracks share a limit for notes** (`AudioCore::LimitNotes`, the owner's yes on 26 December 2026). One track may play
   eight notes of `POLY`, but chords with a long release pile up on several tracks, and then the sound card runs dry. Each
   engine says what its notes cost. Above 45 % of the audio time the quietest `POLY` notes that fade out already end within
@@ -955,7 +955,27 @@ Every new step was a kick, or `C3`. The owner approved that it takes the note th
   the file is there, and a file that was deleted meanwhile is missing.
 - **`FX SEND` is undone too**, since its knob is on the page. Level, pan and send B are not: `MIX / FX` has no `UNDO`.
 - **Copying a sound still asks**, because its `UNDO` is on the other track.
-- **`CHANNEL` changes nothing**, however often it is pressed. The key `MORE KNOBS` shows the other knobs of `KIT`, `POLY`,
-  `ANALOG` and `PLAITS`.
+- **`CHANNEL` changes nothing**, however often it is pressed. The key `MORE KNOBS` shows the other
+  knobs of `KIT`, `POLY`, `ANALOG` and `PLAITS`.
 - **The keys of `MIX / FX` replace the row of page names.** `CLOUDS` again shows its other four knobs. The 4D encoder still
   turns through the pages.
+
+## The engine popup (L4 of the workflow plan, 26 December 2026)
+
+- **Holding the 4D encoder for 0.35 s borrows the page of the engines**, over the four views and the pad page. Letting go
+  takes the engine. `ENGINE` and `PLUG-IN` open the same page to stay, and a push takes. On other pages the encoder has a
+  job of its own, and a push there still works at once.
+- **Over a view, a short push works when the encoder comes up.** Going down, nobody knows yet whether it will be held. A
+  turn during those 0.35 s is dropped, because a push slips easily and would then change the engine.
+- **The marked engine is on the track at once**, with the knobs it had before or its own. The whole visit is one step for
+  `UNDO`, and a project saved meanwhile has the old engine.
+- **Any other button puts the old engine back and then does its own job.** `PLAY`, `STOP`, `RESTART`, `TAP`, **<** and
+  **>** do not, so that an engine can be heard in the pattern and in another octave. That differs from the plan, which
+  said any button.
+- **The pads always play there**, also while they are steps.
+- **`SAMPLER` and `SF2` without a file** keep the old sound while marked, and taking them opens their sounds, which bring
+  a file. (It opened the list of files until the sound library came.)
+- **A short push on `SOUND` opens the sounds.** Nothing steps through the engines blindly any more, except knob 8 of the
+  pad page, which shows the name while it turns.
+- **The controllers report when the encoder is let go**: the MK3, the web page and `Enter` in the simulator.
+- **Open until somebody tries it on the MK3:** whether 0.35 s is right, and whether the encoder turns well while pushed.

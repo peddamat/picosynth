@@ -419,7 +419,7 @@ body.learning .chassis{cursor:crosshair}
             <div></div>
             <button class="nav-arrow" data-btn="21" title="Previous track. In the browser: file type">&#9664;</button>
             <div class="nav-well">
-              <div id="nav-enc" class="nav-knob" title="4D Nav Encoder: Click=Push, Wheel=Turn">
+              <div id="nav-enc" class="nav-knob" title="4D Nav Encoder: Click=Push, Hold=Engines, Wheel=Turn">
                 <div class="nav-cap"></div>
               </div>
             </div>
@@ -548,6 +548,7 @@ function releaseAll() {
   send('b:30:0');
   send('b:45:0');
   send('b:39:0');
+  send('b:25:0');
 }
 
 // --- Screens & RGB565 decoder ---
@@ -687,7 +688,16 @@ for (let i = 0; i < 8; i++) {
 
 // --- 4D Nav Encoder ---
 const navEnc = document.getElementById('nav-enc');
-navEnc.addEventListener('click', () => send('b:25:1'));
+let navDown = false;
+navEnc.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  navEnc.setPointerCapture(e.pointerId);
+  navDown = true;
+  send('b:25:1');
+});
+const navUp = () => { if (navDown) send('b:25:0'); navDown = false; };
+navEnc.addEventListener('pointerup', navUp);
+navEnc.addEventListener('pointercancel', navUp);
 navEnc.addEventListener('wheel', e => {
   e.preventDefault();
   if (e.deltaY !== 0) send('nt:' + (e.deltaY < 0 ? 1 : -1));
@@ -992,7 +1002,7 @@ document.getElementById('btn-files').addEventListener('click', () => window.open
 // A binding maps a source ('cc:channel:number', 'note:channel:number' or 'pb:channel') to a target.
 const MIDI_STORE = 'monad-midi-map';
 // Buttons that act while held: SHIFT and every hold button on the page.
-const HOLD_BUTTONS = [26, ...[...document.querySelectorAll('[data-hold-btn]')].map(b => Number(b.dataset.holdBtn))];
+const HOLD_BUTTONS = [25, 26, ...[...document.querySelectorAll('[data-hold-btn]')].map(b => Number(b.dataset.holdBtn))];
 let bindings = {};
 try { bindings = JSON.parse(localStorage.getItem(MIDI_STORE)) || {}; } catch (_) {}
 

@@ -121,7 +121,7 @@ void LightButtons(const PanelState& s, PanelLights& l) {
     light(Button::Duplicate);
     light(Button::Select, s.overlay == Overlay::Song);
     light(Button::Shift);
-    light(Button::Engine, s.overlay == Overlay::Browser);
+    light(Button::Engine, s.overlay == Overlay::Engines);
     light(Button::Mute, (s.mutedTracks & track) != 0);
     light(Button::Solo, (s.soloTracks & track) != 0);
     // A change that waits for the bar, after the button was let go.

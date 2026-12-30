@@ -9,6 +9,7 @@
 #include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/CopyView.h"
+#include "ui/EngineView.h"
 #include "ui/EraseView.h"
 #include "ui/FileView.h"
 #include "ui/MacroView.h"
@@ -463,6 +464,13 @@ uint64_t MuteWaitingKey(const UiState& s, int) {
 }
 uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 
+uint64_t EngineTileKey(const UiState& s, int place) {
+    const EngineId engine = kEngineOrder[place];
+    return Key().Add(s.track).Add(place < engines::Offered(s.pickBefore)).Add(s.pickChoice == engine).Add(s.pickBefore == engine)
+        .Add(engines::MissesFile(s, engine));
+}
+uint64_t EngineHintsKey(const UiState& s, int) { return Key().Add(s.pickHeld); }
+
 uint64_t CopyKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.engine).Add(s.copy.what).Add(s.copy.changes).Add(s.copy.asks).Add(s.asked == Action::CopySound);
@@ -662,6 +670,15 @@ const Page& PageFor(const UiState& state, int screen) {
                                             {copy::kGroups, copy::DrawGroups, CopyKey, 0},
                                             {copy::kHints, copy::DrawHints, CopyKey, 0}}),
     };
+    static const Page enginePages[2] = {
+        [] {
+            Page page = MakePage<engines::TitleOf, NoKnob>(0, {{engines::kHints, engines::DrawHints, EngineHintsKey, 0}});
+            for (int i = 0; i < kNumEngines; ++i)
+                page.widgets[page.count++] = {engines::TileRect(i), engines::DrawTile, EngineTileKey, i};
+            return page;
+        }(),
+        MakePage<engines::TitleOf, engines::KnobOf>(1, {{pad::kPads, pad::DrawPads, PadsKey, 0}}),
+    };
     static const Page erasePages[2] = {
         MakePage<erase::TitleOf, erase::KnobOf>(0, {{erase::kPicture, erase::DrawSteps, EraseKey, 0}}),
         MakePage<erase::TitleOf, erase::KnobOf>(1, {{erase::kPicture, erase::DrawPads, EraseKey, 0}}),
@@ -729,6 +746,7 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Goodbye: break;  // above
         case Overlay::Arpeggio: return arpPages[screen];
         case Overlay::Sampling: return samplingPages[screen];
+        case Overlay::Engines: return enginePages[screen];
     }
     if (state.view == View::Sound) return soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
@@ -762,6 +780,7 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Goodbye: return NoKnob;
         case Overlay::Arpeggio: return arp::KnobOf;
         case Overlay::Sampling: return sampling::KnobOf;
+        case Overlay::Engines: return engines::KnobOf;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }

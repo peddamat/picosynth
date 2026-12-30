@@ -15,6 +15,7 @@ unsigned AvailableEngines(const UiState&);  // bit per engine: those that ENGINE
 
 theme::Title TitleOf(const UiState&, int screen);
 theme::Knob KnobOf(const UiState&, int slot);  // also on the SAMPLER view
+theme::Knob KnobOfSlot(const UiState&, int slot);
 void DrawEngines(Framebuffer&, const UiState&, int);
 void DrawScope(Framebuffer&, const UiState&, int);
 void DrawFilter(Framebuffer&, const UiState&, int);

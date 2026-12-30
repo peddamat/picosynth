@@ -20,7 +20,7 @@ from panel import BRIGHT, DIM, OFF, TRACK_COLORS, Program
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PICTURES = "docs/manual"
 OVERLAYS = ("none pad transport pattern sounds file macro step song versions name mute solo snapshot automation copy "
-            "erase missing nocard export settings goodbye arpeggio sampling").split()
+            "erase missing nocard export settings goodbye arpeggio sampling engines").split()
 VIEWS = ["sound", "seq", "sampler", "mix"]
 PAD_MODES = ["pad", "keyboard", "chords", "step"]
 
