@@ -636,6 +636,7 @@ A reminder of the second functions. They work at once, without waiting for this 
 | Pads 7, 8 | Move all notes a step earlier or later |
 | Pads 9, 10 | Clear the notes, clear the recorded knobs |
 | Pads 11, 12 | Copy and paste the pattern (on the step page: the step) |
+| Pads 5, 6 | All notes on the grid, or half way to it (`TIGHT` 100 % and 50 %). The same pad again: as played. Dark while every note is on its step |
 | Pads 13 to 16 | Semitone down and up, octave down and up |
 | **FILE** | Save, from anywhere |
 | **DUPLICATE** | Double the pattern |
