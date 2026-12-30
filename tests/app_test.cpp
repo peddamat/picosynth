@@ -429,12 +429,12 @@ static void TestProjects() {
             waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - banks) < 0.01f; });
             const float voice8 = 7.0f / float(kDx7BankVoices - 1);
             // One step, then wait until the screen shows it. A second turn sent before that is still on its way
-            // when the knob reads voice 8, and goes on to voice 9 (ThreadSanitizer is slow enough for this).
+            // when the knob reads voice 8, and goes on to voice 9. ThreadSanitizer on a busy computer once took 2 s.
             waitFor("voice 8", [&] {
                 const float before = mk3.knob[1];
                 if (std::fabs(before - voice8) < 0.001f) return true;
                 mk3.Push(InputEvent::Type::NavTurn, 0, before < voice8 ? 1.0f : -1.0f);
-                for (int i = 0; i < 1000 && mk3.knob[1] == before; ++i)
+                for (int i = 0; i < 30000 && mk3.knob[1] == before; ++i)
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 return false;
             });
