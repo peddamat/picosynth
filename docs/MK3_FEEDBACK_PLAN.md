@@ -168,4 +168,65 @@ Both times he had just turned `NOTE LENGTH` when the next scene came. The only s
 | 3 | Letters for tracks on every screen? | Yes |
 | 4 | He wanted the push to bring up the sounds, and was on `SEQ`. There it puts a note on the step. Should it open the sounds there too? | The short push stays the step. A long press opens the sounds: the page of the engines, which it brings up now, is of no use to him there |
 
-Order: G1, G2, G3, G4, after F4.
+Order: G1, G2, G3, G4, after F4. Part 3 puts `FEEL_PLAN.md` before them.
+
+---
+
+# Part 3: marks 24 to 40
+
+From the owner's notes of 30 December 2026, in the comments on
+[PR 122](https://github.com/peddamat/picosynth/pull/122), checked against the log and the marks of that session. **What he asked for
+and the answers in section 10 are decided. How it is done, where it says "proposal", is not:** he sees it on the instrument.
+
+**Order (decided):** `FEEL_PLAN.md` ([PR 106](https://github.com/peddamat/picosynth/pull/106)) comes before what is left of this
+plan. F2, F3a and F3b were built already and are finished. Then F4, G1 to G4 and H1 to H5.
+
+## 8. What the marks showed
+
+| Mark | Where | What happened | Goes to |
+|---|---|---|---|
+| 24 | `SEQ` | Turning the 4D encoder to a step makes no sound | G3 |
+| 25 | `SEQ` | The note that new steps get is only small, in the title | G3 |
+| 26, 27 | `SEQ`, `SOUND` | `REC` while stopped, then 24 hits. All went to step 33, and `EVENTS` was on as well | `FEEL_PLAN.md`, H1 |
+| 28 | `SOUND` | **The song again.** Track 1 went from pattern C to D and to A, with nothing touched. `Silver Flute` is the sound of that track | G1 |
+| 29 | `SEQ` | **The octave of `SF2` never changed.** That pattern has 64 steps, so **>** turned the page three times, to steps 17, 33 and 49. The octave stayed at 1 | G3 |
+| 30 | Pads | An engine with one voice lights every pad that is held | H4 |
+| 31, 35 | Several | `BRAIN`, `FOLLOW`, `SONG`, `LOCK STEP 1` and `AUTO` say nothing to him | H3 |
+| 32 | Strip | He wants to choose an effect for the touch strip | H5 |
+| 33 | `TEMPO & LEVEL` | `RATE` moves one entry with every report of the knob, however small the movement | H2 |
+| 34 | `TEMPO & LEVEL` | `VOLUME` and `SWING` only change what the 4D encoder turns, and hardly say so | H3 |
+| 36 | `SEQ` | `VARIATION` nine times, and no word about what it did | H3 |
+| 37 to 39 | `MIX / FX` | **`EVENTS` was on**, from before `SOUND`, `SAMPLER` and `SEQ`. `LEVEL` went from +6 dB to off and back, but only for step 16 | H1 |
+| 40 | `MIX / FX` | Turning the 4D encoder changes the effect page, left and right the track. He wants it the other way round | H2 |
+
+## 9. What should change
+
+| Task | What |
+|---|---|
+| **G1, more** | It was the song in marks 21, 23 and 28. Proposal: the title says it one bar before, `SONG: scene 7 next`, and `CLEAR` on `ALL TRACKS` also switches the song off and says so. Otherwise it goes round through empty patterns |
+| **G3, more** | Turning to a step plays its note while stopped, with its loudness and locks. Nothing while playing or on an empty step. The note for new steps is large on engines that have no `DRUM`. **<** and **>** say what they did: `Octave 3`, or `Steps 17-32` |
+| **H1. `EVENTS` ends with the view** | It switches itself off when one leaves for another view. To lock a knob of another view to a step: hold the pad of the step and turn. If the pads are not steps, hold **STEP** first. This replaces "`EVENTS` stays on when the view changes" in `WORKFLOW_PLAN.md` |
+| **H2. Knobs and encoder** | Knobs that go through a list collect the movement first, everywhere: `RATE`, `STRIP`, `ROOT`, `SCALE`, `CHORD`, `OCTAVE`, `ENGINE`, and what else moves per report. In `MIX / FX`, turning the 4D encoder chooses the track, left and right the effect page |
+| **H3. Words** | The names of section 10, **first as pictures for him**. `VARIATION` says what it did, such as `2 steps changed`. The value that the 4D encoder turns on `TEMPO & LEVEL` is marked |
+| **H4. The pad that sounds** | On an engine with one voice only the pad whose note sounds is lit |
+| **H5. `PERFORM` on the strip** | `PITCH` and `MOD` stay. A tap on **PERFORM** opens the list of effects, and the strip does what is chosen. Held, the pads are effects as now |
+
+## 10. Decided by the owner (30 December 2026)
+
+| Question | Answer |
+|---|---|
+| Recording as played before the rest? | Yes |
+| Give up `MOD` for effects on the strip? | No. `PERFORM` is the free place |
+| `EVENTS` ends when one leaves the view? | Yes |
+| New names? | Try them, and show pictures. He will probably change some |
+
+| Now | To try |
+|---|---|
+| `SONG` | `SONG: SCENE 3` |
+| `LOCK STEP 1` | `ONLY STEP 1` |
+| `AUTO` | `RECORDING KNOBS` |
+| `BRAIN` | `CHORD LINK` |
+| `FOLLOW` on the pad pages | `THIS TRACK` |
+| `FOLLOW` on `TEMPO & LEVEL` | `SCREEN FOLLOWS` |
+
+**Still in his songs:** knobs turned while `EVENTS` was on have left locks on steps. If one step sounds odd, that may be why.
