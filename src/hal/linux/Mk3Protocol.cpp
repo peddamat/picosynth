@@ -27,7 +27,7 @@ constexpr Button kNoButton = Button(255);
 // What the buttons do, in the order of report 0x80 (docs/HARDWARE.md). Byte 0 is its ID.
 constexpr Button kButtonLights[63] = {
     kNoButton,
-    // CHANNEL, PLUG-IN, ARRANGER, MIXER (see PanelLights::left), BROWSER, SAMPLING, < >, FILE, SETTINGS, AUTO, MACRO
+    // CHANNEL, PLUG-IN, ARRANGER, MIXER, BROWSER, SAMPLING, < >, FILE, SETTINGS, AUTO, MACRO
     Button::ViewSound, Button::Engine, Button::ViewSeq, Button::ViewMix, Button::Browser, Button::Sampling,
     Button::PagePrev, Button::PageNext, Button::File, Button::Settings, Button::Auto, Button::Macro,
     // above the screens
@@ -44,8 +44,6 @@ constexpr Button kButtonLights[63] = {
     Button::Variation, Button::Duplicate, Button::Select, Button::Solo, Button::Mute,
     Button::OctaveUp, Button::PrevTrack, Button::NextTrack, Button::OctaveDown,  // around the 4D encoder
 };
-
-constexpr int kLeftView[5] = {-1, int(View::Sound), -1, int(View::Seq), int(View::Mix)};  // the first bytes of the same report
 
 // SAMPLING, the groups and the 4D encoder have colours. The other lights only know off, dim and bright.
 constexpr bool HasColor(int byte) { return byte == 6 || (byte >= 30 && byte <= 37) || byte >= 59; }
@@ -419,7 +417,7 @@ void BuildMk3ButtonLedReport(const PanelLights& lights, uint8_t out[63]) {
     out[0] = 0x80;
     for (int i = 1; i < 63; ++i) {
         if (kButtonLights[i] == kNoButton) continue;
-        const Light& light = i < 5 && kLeftView[i] >= 0 ? lights.left[kLeftView[i]] : lights[kButtonLights[i]];
+        const Light& light = lights[kButtonLights[i]];
         out[i] = HasColor(i) ? ColorLight(light) : light.level == Light::Bright ? 127 : light.level == Light::Dim ? 16 : 0;
     }
 }

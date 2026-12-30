@@ -1313,6 +1313,8 @@ static void TestLessonTexts() {
             for (const LearnNeed& need : step.needs) fits(kFontTitle, need.say, learn::kWordsWidth, i);
             if (step.got) fits(kFontValue, step.got, learn::kWordsWidth, i);
             const std::string why = step.why;
+            if (const char* const twin = TwinText(step.target))
+                CHECK(why.find(twin) != std::string::npos, "two buttons blink, and it does not say so: %s", step.say);
             const size_t cut = why.find('\n');
             CHECK(cut == why.rfind('\n'), "lesson %d has three lines: %s", i + 1, step.why);
             fits(kFontBody, why.substr(0, cut).c_str(), learn::kWordsWidth, i);
