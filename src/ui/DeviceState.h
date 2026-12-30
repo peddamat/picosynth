@@ -14,11 +14,15 @@ struct DeviceSettings {
     int sensitivity = int(kDefaultPadSensitivity * 100.0f + 0.5f);  // of the pads, percent
     int fixedVelocity = 110;                                        // MIDI
     int midiChannel = 1;  // of track 1. Tracks 2 to 8 follow
+    // Of the Recording page: when the click is heard (never, while recording, always), how loud in percent, the bars that
+    // are counted, REPLACE instead of ADD, and the length of a note (kGateUnits per step, 0 as it is held).
+    int click = 1, clickLevel = 60, countIn = 1, recReplaces = 0, noteLength = 0;
     // Not on the page: which lessons of LEARN are done, a bit for each, and whether it has opened by itself.
     int lessonsDone = 0, learnShown = 0;
 
     bool operator==(const DeviceSettings& o) const {
-        return Same(o) && lessonsDone == o.lessonsDone && learnShown == o.learnShown;
+        return Same(o) && lessonsDone == o.lessonsDone && learnShown == o.learnShown && click == o.click &&
+               clickLevel == o.clickLevel && countIn == o.countIn && recReplaces == o.recReplaces && noteLength == o.noteLength;
     }
     bool operator!=(const DeviceSettings& o) const { return !(*this == o); }
     // What the page shows, and what DEFAULTS puts back.

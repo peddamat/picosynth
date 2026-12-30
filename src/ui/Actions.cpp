@@ -39,6 +39,7 @@ constexpr Page kSong = {{Action::StoreScene, Action::CopyScene, Action::ClearSce
 constexpr Page kPattern = {{Action::MixPatterns, Action::SavePattern, Action::LoadPattern, Action::None}, {}};
 constexpr Page kMissing = {{Action::UseFile, Action::SkipFile, Action::SkipAllFiles, Action::None}, {}};
 constexpr Page kSampling = {{Action::KeepTake, Action::DiscardTake, Action::None, Action::CloseSampling}, {}};
+constexpr Page kRecording = {{Action::RecAdds, Action::RecReplaces, Action::None, Action::CloseRecording}, {}};
 constexpr Page kHeldMix = {{Action::AllOn, Action::ChangeNow, Action::ChangeNextBar, Action::None}, {}};
 
 constexpr Page kHeldCopy = {{Action::CopyPatternOnly, Action::CopySoundOnly, Action::CopyBoth, Action::None}, {}};
@@ -77,6 +78,7 @@ const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::Automation) return kAutomation;
     if (overlay == Overlay::Browser) return kSounds;
     if (overlay == Overlay::Sampling) return kSampling;
+    if (overlay == Overlay::Recording) return kRecording;
     if (overlay == Overlay::Learn) return kLearn;
     return kDefault;
 }
@@ -145,7 +147,10 @@ const char* NameOf(Action action) {
         case Action::Lead: return "LEAD";
         case Action::KeepTake: return "KEEP";
         case Action::DiscardTake: return "DISCARD";
-        case Action::CloseSampling: return "DONE";
+        case Action::CloseSampling:
+        case Action::CloseRecording: return "DONE";
+        case Action::RecAdds: return "ADD";
+        case Action::RecReplaces: return "REPLACE";
         case Action::OpenSounds: return "SOUNDS";
         case Action::CancelEngine: return "CANCEL";
         case Action::MoreKnobs: return "MORE KNOBS";
@@ -220,6 +225,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::ShutDown:
         case Action::CloseSettings:
         case Action::CloseSampling:
+        case Action::CloseRecording:
         case Action::CloseAutomation:
         case Action::CloseLearn:
         case Action::SkipStep:
@@ -280,6 +286,8 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::FxPump: on = s.fxPage == mix::kPumpPage; break;
         case Action::Play: on = theme::Playing(s); break;
         case Action::Lead: on = s.brain.leading; break;
+        case Action::RecAdds: on = !s.recReplaces; break;
+        case Action::RecReplaces: on = s.recReplaces; break;
         // One press is enough: the page shows what it does, and it is used while playing.
         case Action::RestoreSnapshot: works = on = snapshot::Moved(s) > 0; break;
         case Action::RestoreTrack: works = snapshot::MovedOnTrack(s, s.track) > 0; break;

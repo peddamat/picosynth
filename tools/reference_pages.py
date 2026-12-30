@@ -52,6 +52,18 @@ def rec_is_lit(player):  # it blinks, and the picture should show it bright
         time.sleep(0.02)
 
 
+def play_loosely(player):  # beside the steps, so that there is something to see
+    player.tap("PadMode")
+    player.tap("Rec")
+    for pad, wait in ((1, 0.0), (3, 0.31), (1, 0.42), (5, 0.28), (3, 0.33), (1, 0.2)):
+        time.sleep(wait)
+        player.pad(pad)
+    player.tap("Rec")
+    player.tap("Stop")
+    player.tap("StepMode")
+    player.marks = []
+
+
 def encoder_right(player):
     player.mark("NavPush", "RIGHT")
     player.panel.press("NextTrack")
@@ -283,7 +295,8 @@ PARTS = [
                      ("**FILE**", "Save, from anywhere"), ("**DUPLICATE**", "Double the pattern"),
                      ("**LOCK**", "Restore the knobs at once"), ("**AUTO**", "The page of recorded knobs"),
                      ("**PERFORM**", "Keep the effects on the pads"), ("**MACRO**", "Assign knobs"),
-                     ("**NOTE REPEAT**", "The arpeggio")]),
+                     ("**NOTE REPEAT**", "The arpeggio"), ("**REC**", "Count-in and click"),
+                     ("**TAP**", "The click on or off"), ("**ERASE**", "`REC` adds or replaces")]),
         Screen("Perform", "Hold **PERFORM**. **SHIFT** + **PERFORM** keeps it until the next tap.",
                """Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** only chooses what
                the touch strip does.""",
@@ -326,9 +339,26 @@ PARTS = [
                the song and is on step 1. While it plays, recording begins at once.""",
                open=(*HOME, tap("PadMode"), tap("Rec"), step(rec_is_lit)), close=(tap("Rec"), tap("StepMode")), view="sound",
                more=[("Pads", "Up to four notes in a step. How long you hold a pad is the length of its note"),
-                     ("**PLAY**", "Starts without a note"), ("**STOP**", "Ends the recording too"),
+                     ("**PLAY**", "Counts in and starts. What you play before the first step is not written"),
+                     ("**STOP**", "Ends the recording too"),
+                     ("**SHIFT** + **TAP**", "The click always, or as the next page says"),
+                     ("**SHIFT** + **ERASE**", "`REC` replaces the notes that are there, or adds to them"),
                      ("**SHIFT** + pads 5, 6", "Afterwards: put the notes on the grid, or half way to it"),
                      ("**SHIFT** + pads 1, 3", "Take back all of it, or its last note")]),
+        Screen("What REC does", "**SHIFT** + **REC**. Pressed again it closes.",
+               """The count-in and the click on the left. On the right the first 16 steps that are shown: the dots are the notes as
+               they were played, the squares below are where they sound.""",
+               open=(*HOME, step(play_loosely), hold("Shift"), tap("Rec"), let_go("Shift"), turn(5, 0.5)),
+               close=(tap("Action4"), hold("Shift"), pad(1), pad(1), let_go("Shift")),
+               page="recording",
+               keys=[("ADD", "New notes are added to the pattern"),
+                     ("REPLACE", "The first round takes the old notes away, from the first hit on"), ("", ""), ("DONE", "Close")],
+               knobs=[(1, "CLICK", "Never, while `REC` is on, or always. The count-in is always heard"),
+                      (2, "CLICK LEVEL", "How loud. It is never in a sample or an export"),
+                      (3, "COUNT IN", "Bars before the first step, after **REC** and **PLAY**"), (4, "TEMPO", "Of the song"),
+                      (5, "TIGHT", "How far the notes go to the grid. 0% is as you played. You can turn it back at any time"),
+                      (6, "NOTE LENGTH", "As long as you hold the pad, or always the same"),
+                      (7, "OVERLAP", "Notes ring on over the next one. Engines with one voice always cut")]),
         Screen("Recorded knobs (automation)", "**SHIFT** + **AUTO**. To record: **AUTO** while it plays.",
                "Every knob that the pattern moves by itself, and its value along the steps.",
                open=(*HOME, step(record_a_knob), hold("Shift"), tap("Auto"), let_go("Shift")),

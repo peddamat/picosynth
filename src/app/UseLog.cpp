@@ -128,7 +128,8 @@ const char* NameOf(Overlay page) {
     static constexpr const char* kNames[kNumOverlays] = {
         "",         "pad",    "transport", "pattern", "sounds", "file",  "macro",   "step",     "song",    "versions", "name",     "mute",
         "solo",     "snapshots", "automation", "duplicate", "erase", "missing", "no card", "export", "settings", "goodbye",  "arpeggio", "sampling",
-        "engines",  "learn"};
+        "engines",  "learn",    "recording"};
+    static_assert(sizeof kNames / sizeof kNames[0] == kNumOverlays && int(Overlay::Recording) + 1 == kNumOverlays);
     return kNames[int(page) % kNumOverlays];
 }
 

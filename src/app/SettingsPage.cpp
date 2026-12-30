@@ -34,6 +34,11 @@ DeviceSettings App::SettingsNow() const {
     s.sensitivity = int(model_.padSensitivity.load(relaxed) * 100.0f + 0.5f);
     s.fixedVelocity = std::max(kMinFixedVelocity, int(model_.fixedVelocity.load(relaxed) * 127.0f + 0.5f));
     s.midiChannel = model_.midiChannel.load(relaxed);
+    s.click = model_.click.load(relaxed);
+    s.clickLevel = model_.clickLevel.load(relaxed);
+    s.countIn = model_.countIn.load(relaxed);
+    s.recReplaces = model_.recReplaces.load(relaxed);
+    s.noteLength = model_.noteLength.load(relaxed);
     s.lessonsDone = model_.lessonsDone.load(relaxed);
     s.learnShown = model_.learnShown.load(relaxed);
     return s;
@@ -46,6 +51,11 @@ void App::ApplySettings(const DeviceSettings& s) {
     model_.padSensitivity.store(float(s.sensitivity) / 100.0f, relaxed);
     model_.fixedVelocity.store(float(s.fixedVelocity) / 127.0f, relaxed);
     model_.midiChannel.store(s.midiChannel, relaxed);
+    model_.click.store(s.click, relaxed);
+    model_.clickLevel.store(s.clickLevel, relaxed);
+    model_.countIn.store(s.countIn, relaxed);
+    model_.recReplaces.store(s.recReplaces != 0, relaxed);
+    model_.noteLength.store(s.noteLength, relaxed);
     model_.lessonsDone.store(s.lessonsDone, relaxed);
     model_.learnShown.store(s.learnShown != 0, relaxed);
 }

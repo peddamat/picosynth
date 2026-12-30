@@ -1,5 +1,6 @@
 #include "ui/ShiftView.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -12,12 +13,12 @@ using namespace theme;
 
 namespace {
 
-constexpr int kFirstLine = 74, kLineStep = 25, kColumn2 = kScreenW / 2 + 12;
+constexpr int kFirstLine = 74, kLineStep = 25, kKeyH = 16, kColumn2 = kScreenW / 2 + 12;
 
 // A key and what it does, as theme::Hint, but without its ground when it does nothing now. Returns where it ends.
-int Key(Framebuffer& fb, int x, int baseline, const char* key, bool works) {
+int Key(Framebuffer& fb, int x, int baseline, const char* key, bool works, int height = kKeyH) {
     const int w = TextWidth(kFontLabel, key) + 11;
-    if (works) fb.RoundFill({x, baseline - 12, w, 16}, 3, kRaised);
+    if (works) fb.RoundFill({x, baseline - 12, w, height}, 3, kRaised);
     fb.Text(kFontLabel, x + 6, baseline, key, works ? kText : kFaint);
     return x + w + 7;
 }
@@ -66,10 +67,12 @@ void DrawButtons(Framebuffer& fb, const UiState& s, int) {
     fb.Fill(kList, kBlack);
     Cell cells[kNumShiftButtons];
     const int count = ButtonCells(s, cells);
-    const int lines = count > 10 ? 6 : 5, step = count > 10 ? 21 : kLineStep;
+    // As many lines as it takes, and closer together if they are many.
+    const int lines = std::max(5, (count + 1) / 2);
+    const int step = std::min(kLineStep, (kBottom - kFirstLine) / (lines - 1)), height = std::min(kKeyH, step - 1);
     for (int i = 0; i < count && i < 2 * lines; ++i) {
-        const int x = i < lines ? kLeft : kColumn2, y = kFirstLine + i % lines * step;
-        const int at = Key(fb, x, y, cells[i].key, cells[i].works);
+        const int x = i < lines ? kLeft : kColumn2, y = kFirstLine - (kKeyH - height) + i % lines * step;
+        const int at = Key(fb, x, y, cells[i].key, cells[i].works, height);
         fb.Text(kFontBody, at, y, cells[i].name, cells[i].works ? kText : kFaint);
     }
 }

@@ -12,9 +12,9 @@ struct ShiftButton {
     const char* name;  // of the function
     bool (*works)(const UiState&);
 };
-constexpr int kNumShiftButtons = 14;
+constexpr int kNumShiftButtons = 17;
 const ShiftButton& ShiftButtonAt(int i);  // in the order of the page
 
-uint16_t WorkingShiftButtons(const UiState& s);  // bit per row that does something now
+uint32_t WorkingShiftButtons(const UiState& s);  // bit per row that does something now
 
 }  // namespace monad

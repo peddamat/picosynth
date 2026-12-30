@@ -4,6 +4,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "engine/Sequencer.h"
+
 namespace monad {
 
 namespace {
@@ -22,6 +24,11 @@ constexpr Entry kEntries[] = {
     {"pad_sensitivity", &DeviceSettings::sensitivity, 0, 100, 0},
     {"midi_channel", &DeviceSettings::midiChannel, 1, kMaxMidiChannel, 1},
     {"fixed_velocity", &DeviceSettings::fixedVelocity, kMinFixedVelocity, 127, 127},
+    {"click", &DeviceSettings::click, 0, 2, 1},
+    {"click_level", &DeviceSettings::clickLevel, 0, 100, 60},
+    {"count_in", &DeviceSettings::countIn, 0, 2, 1},
+    {"rec_replaces", &DeviceSettings::recReplaces, 0, 1, 0},
+    {"note_length", &DeviceSettings::noteLength, 0, kMaxGate, 0},
     {"lessons_done", &DeviceSettings::lessonsDone, 0, kAllLessons, 0},
     {"learn_shown", &DeviceSettings::learnShown, 0, 1, 0},
 };

@@ -702,7 +702,7 @@ void App::StartThrow(int pad) {
     model_.throwHeld.store(model_.throwHeld.load(relaxed) | 1u << id, relaxed);
     SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), float(tracks)});
     throwTracks_[pad] = tracks;
-    if (!model_.rec.load(relaxed) || !pattern_.playing) return;
+    if (!model_.rec.load(relaxed) || !pattern_.playing || CountingIn()) return;
     ThrowLane& lane = pattern_.lane;
     if (lane.length == 0)  // as long as the longest pattern that plays
         for (const SeqTrackPattern& track : pattern_.tracks) lane.length = std::max(lane.length, track.length);
@@ -2298,7 +2298,7 @@ static float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
 // Turns a knob for a value that has steps. It remembers movements smaller than one of them, unless the value is now
 // another one, because of another step, track, length or project.
-static float TurnStepped(float& knob, float value, int steps, float change) {
+float TurnStepped(float& knob, float value, int steps, float change) {
     const auto at = [steps](float v) { return int(v * float(steps) + 0.5f); };
     if (at(knob) != at(value)) knob = value;
     return knob = Clamp01(knob + change);
@@ -2462,7 +2462,7 @@ void App::TurnTrackKnob(int slot, int encoder, float change) {
     const float value = Clamp01(Knob(track, slot) + change);
     SetKnob(track, slot, value);
 
-    if (!model_.automation.load(relaxed) || !pattern_.playing) return;
+    if (!model_.automation.load(relaxed) || !pattern_.playing || CountingIn()) return;
     ServiceAutomation();  // steps that have already passed keep the value from before this turn
     if (track != recordingTrack_) StopAutomation();
     recordingTrack_ = track;
@@ -2875,6 +2875,9 @@ void App::RunAction(Action action) {
         case Action::KeepTake: KeepTake(); break;
         case Action::DiscardTake: DiscardTake(); break;
         case Action::CloseSampling: CloseSampling(); break;
+        case Action::RecAdds:
+        case Action::RecReplaces: SetRecReplaces(action == Action::RecReplaces); break;
+        case Action::CloseRecording: ToggleRecordingPage(); break;
         case Action::UseFile:
         case Action::SkipFile:
         case Action::SkipAllFiles: MissingAction(action); break;
@@ -2999,6 +3002,8 @@ void App::Handle(const InputEvent& e) {
         (e.type == InputEvent::Type::Button && e.value >= 0.5f && e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)))
         model_.tracksShown.store(false, relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
+    if (e.type == InputEvent::Type::Button ? e.value >= 0.5f && e.index != uint8_t(Button::Shift) : e.value != 0.0f)
+        eraseTap_ = false;  // something else is meant. For ERASE itself it is decided further down
     // SHIFT + the pad for clearing asks about a scene, so it is also the answer.
     const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
     if (Declines(e) && !AnswersCopy(e) && !clears) model_.asked.store(uint8_t(Action::None), relaxed);
@@ -3013,6 +3018,10 @@ void App::Handle(const InputEvent& e) {
             if (slot >= 4 && model_.perform.load(relaxed)) break;  // their screen shows the pads
             if (overlay == Overlay::Step) {
                 TurnStepKnob(slot, e.value);
+                break;
+            }
+            if (overlay == Overlay::Recording) {
+                TurnRecordingKnob(slot, e.value);
                 break;
             }
             if (overlay == Overlay::Snapshot) {
@@ -3411,6 +3420,13 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.index == uint8_t(Button::Erase)) {
                 const bool down = e.value >= 0.5f;
+                // With SHIFT it says what REC does. But a pad or a knob while both are down is erased as ever.
+                if (!down && eraseTap_ && Clock::now() - eraseSince_ < kPerformTap) {
+                    SetRecReplaces(!model_.recReplaces.load(relaxed));
+                    ShowNotice(Notice::RecMode, std::chrono::seconds(2));
+                }
+                eraseTap_ = down && shiftHeld_;
+                eraseSince_ = Clock::now();
                 eraseHeld_ = down;
                 model_.eraseHeld.store(down, relaxed);
                 break;
@@ -3432,7 +3448,7 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Play)) {
                 StopListening();
                 pattern_.playing = !pattern_.playing;
-                if (pattern_.playing) StepsStartNow();
+                if (pattern_.playing) StepsStartNow(model_.rec.load(relaxed) ? model_.countIn.load(relaxed) * 16 : 0);
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Restart)) {
                 StopListening();
@@ -3460,6 +3476,10 @@ void App::Handle(const InputEvent& e) {
                     SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
                 }
                 PublishPattern();
+            } else if (e.index == uint8_t(Button::Rec) && shiftHeld_) {
+                ToggleRecordingPage();
+            } else if (e.index == uint8_t(Button::Tap) && shiftHeld_) {
+                ToggleClick();
             } else if (e.index == uint8_t(Button::Rec)) {
                 if (Overlay(model_.overlay.load(relaxed)) == Overlay::Sampling)
                     RecordTake();
@@ -3583,7 +3603,7 @@ void App::PushEncoder() {
         NameAction(Action::NameOk);
     } else if (overlay == Overlay::Settings) {
         PushSettings();
-    } else if (overlay == Overlay::Macro || overlay == Overlay::Automation) {
+    } else if (overlay == Overlay::Macro || overlay == Overlay::Automation || overlay == Overlay::Recording) {
         // Nothing. What is under this page must not change unseen.
     } else if (overlay == Overlay::Song) {
         model_.asked.store(uint8_t(Action::None), relaxed);
@@ -3739,6 +3759,9 @@ void App::ReadUi(UiState& s) {
         s.device.status = uiDevice_.Read();
         s.device.load = int(AudioLoad() * 100.0f + 0.5f);
     }
+    if (s.overlay == Overlay::Recording) s.device.settings = SettingsNow();
+    s.click = uint8_t(model_.click.load(relaxed));
+    s.recReplaces = model_.recReplaces.load(relaxed);
     s.bank = uiBank_.Read();
     s.brain = uiBrain_.Read();
     for (int p = 0; p < kNumParams; ++p) s.params[p] = model_.params[s.track][p].load(relaxed);

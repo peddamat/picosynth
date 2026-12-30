@@ -80,7 +80,9 @@ int Chips(const UiState& s, Chip chips[kMaxChips]) {
         const bool records = s.pattern && s.pattern->playing;
         add(records ? kRecord : Shade(kRecord, 30), records ? kBlack : kRecord, "AUTO", 0);
     }
-    if (s.rec && playing)
+    if (s.rec && playing && s.audio && s.audio->beatsToGo > 0)
+        add(kRecord, kBlack, "REC IN %d", s.audio->beatsToGo);
+    else if (s.rec && playing)
         add(kRecord, kBlack, "REC PATTERN %d", (s.bank.activePat[s.track & 7] & 3) + 1);
     else if (s.rec)
         add(kRecord, kBlack, s.padMode == PadMode::Step ? "REC: PRESS PLAY" : "REC: HIT A PAD TO START", 0);

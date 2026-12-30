@@ -430,7 +430,7 @@ void AudioCore::Apply(const AudioEvent& e) {
     Track& t = tracks_[ti];
     switch (e.type) {
         case AudioEvent::Type::NoteOn:
-            if (!seq_.Playing()) RestoreSlots(ti, 0xFFFF);  // played by hand after the sequencer stopped
+            if (!seq_.Began()) RestoreSlots(ti, 0xFFFF);  // played by hand after the sequencer stopped
             if (ti == pumpSource_) pumpPhase_ = 0.0f;  // also when it is muted
             if (t.pendingBank >= 0) {
                 t.hasDeferredNote = true;
@@ -582,6 +582,10 @@ void AudioCore::Apply(const AudioEvent& e) {
         case AudioEvent::Type::PreviewLevel:
             preview_.gain.Set(e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value));
             break;
+        case AudioEvent::Type::Click:
+            clickOn_ = e.index != 0;
+            clickLevel_ = e.value < 0.0f ? 0.0f : (e.value > 1.0f ? 1.0f : e.value);
+            break;
         case AudioEvent::Type::TestTone:
             toneFrames_ = int(e.value * float(kSampleRate));
             toneAt_ = 0;
@@ -632,7 +636,11 @@ void AudioCore::Process(float* stereo, size_t frames, SeqTime::Clock::time_point
                        tr.velocity});
             });
             applyMutes();
-            seqPosition_.store(uint32_t(seq_.Position() * double(kGateUnits)), std::memory_order_relaxed);
+            seqPosition_.store(uint32_t(std::max(0.0, seq_.Position()) * double(kGateUnits)), std::memory_order_relaxed);
+            if (seq_.BeatsToGo() != lastBeatsToGo_) {
+                lastBeatsToGo_ = seq_.BeatsToGo();
+                Publish();
+            }
             if (seq_.StepCount() != lastSeqStep_ || seq_.Playing() != lastSeqPlaying_) {
                 lastSeqStep_ = seq_.StepCount();
                 lastSeqPlaying_ = seq_.Playing();
@@ -709,6 +717,7 @@ void AudioCore::Process(float* stereo, size_t frames, SeqTime::Clock::time_point
                 for (float x : mix_[c]) peak = std::max(peak, std::fabs(x));
                 Fall(outputMeter_[c], peak);
             }
+            AddClick(master / kMixGain);  // after the recorder, so no take has it
             if (++meterClock_ >= kMeterBlocks) {
                 meterClock_ = 0;
                 bool any = limiter_.Gain() < 1.0f || outputMeter_[0] > 0.0f || outputMeter_[1] > 0.0f;
@@ -725,7 +734,7 @@ void AudioCore::Process(float* stereo, size_t frames, SeqTime::Clock::time_point
 
     SeqTime& time = time_.Back();
     time.at = now;
-    time.playing = seq_.Playing();
+    time.playing = seq_.Running();
     time.restart = seq_.Restart();  // not of pattern_, which may have a newer one by now
     time.samplesPerStep = seq_.SamplesPerStep();
     // The last control block may not be used up yet.
@@ -734,6 +743,24 @@ void AudioCore::Process(float* stereo, size_t frames, SeqTime::Clock::time_point
 }
 
 // 440 Hz, after the master volume, so that it is heard whatever the song does. First left, then right.
+// A short tone on every beat, higher on the first one of a bar. It is as loud as the mix is set to, and what would be
+// too much together is cut, because the limiter is over.
+void AudioCore::AddClick(float gain) {
+    constexpr int kLength = kSampleRate / 25;
+    if (!seq_.Running()) clickAt_ = kLength;
+    if (seq_.Beat() >= 0 && (clickOn_ || seq_.BeatCounts())) {
+        clickAt_ = -seq_.BeatOffset() - Limiter::kLatency;  // which is how late the mix is
+        clickHz_ = seq_.Beat() == 0 ? 1800.0f : 1200.0f;
+    }
+    if (clickAt_ >= kLength) return;
+    for (size_t n = 0; n < kControlFrames; ++n, ++clickAt_) {
+        if (clickAt_ < 0 || clickAt_ >= kLength) continue;
+        const float t = float(clickAt_) / float(kSampleRate), left = 1.0f - float(clickAt_) / float(kLength);
+        const float x = 0.7f * gain * clickLevel_ * left * left * std::exp(-t * 60.0f) * std::sin(6.2831853f * clickHz_ * t);
+        for (auto& channel : mix_) channel[n] = std::max(-1.0f, std::min(1.0f, channel[n] + x));
+    }
+}
+
 void AudioCore::AddTestTone() {
     constexpr float kLevel = 0.125f, kFade = float(kSampleRate) / 100.0f;
     const int half = std::max(1, toneFrames_ / 2);
@@ -807,6 +834,7 @@ void AudioCore::Publish() {
     s.seqStep = seq_.StepCount();
     for (int t = 0; t < kNumTracks; ++t) s.trackShift[t] = int8_t(seq_.Shift(t));
     s.seqPlaying = seq_.Playing();
+    s.beatsToGo = uint8_t(seq_.BeatsToGo());
     s.scopeTrack = uint8_t(scopeTrack_);
     s.activeVoices = 0;
     for (int t = 0; t < kNumTracks; ++t)

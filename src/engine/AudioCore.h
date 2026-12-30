@@ -36,6 +36,7 @@ struct AudioSnapshot {
     uint32_t sequence = 0;         // changes with every new scope picture
     uint32_t seqStep = 0;          // monotonic step index from sequencer clock
     bool seqPlaying = false;
+    uint8_t beatsToGo = 0;         // of the count-in, 0 when it is over
     int8_t trackShift[kNumTracks] = {};  // from there to the step that a track plays, see StepTrick
     uint8_t activeVoices = 0;      // bit per track
     uint8_t scopeTrack = 0;
@@ -151,6 +152,7 @@ private:
     void CompleteSwap(int trackIndex);
     void RenderPreview();
     void AddTestTone();
+    void AddClick(float gain);
     void CaptureScope(const float* block, size_t frames);
     void Publish();
     void PublishScope();
@@ -266,6 +268,10 @@ private:
     bool freezeKnob_ = false;
     Limiter limiter_;
     float outputMeter_[2] = {};
+    bool clickOn_ = false;     // otherwise only the count-in is heard
+    float clickLevel_ = 0.0f;
+    int clickAt_ = 1 << 30;    // frames since the click began, or until it does if negative
+    float clickHz_ = 0.0f;
     int toneFrames_ = 0, toneAt_ = 0;  // length of the test tone, 0 without one, and how far it is
     int meterClock_ = 0;
     bool metersShown_ = false;  // the snapshot holds a meter that is not zero
@@ -284,6 +290,7 @@ private:
     std::atomic<uint32_t> switchedId_{0};
     std::atomic<uint32_t> switchedMuteId_{0};
     bool lastSeqPlaying_ = false;
+    int lastBeatsToGo_ = 0;
     float scopeBuffer_[kScopePoints] = {};
     float scopeShown_[kScopePoints] = {};  // the last complete picture
 };

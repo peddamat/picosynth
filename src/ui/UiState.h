@@ -27,8 +27,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Export = 19,    // a part of FILE
                                Settings = 20,
                                Goodbye = 21,  // a message too
-                               Arpeggio, Sampling, Engines, Learn };
-constexpr int kNumOverlays = int(Overlay::Learn) + 1;
+                               Arpeggio, Sampling, Engines, Learn, Recording };
+constexpr int kNumOverlays = int(Overlay::Recording) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -55,6 +55,7 @@ enum class Action : uint8_t {
     UseSound, SaveSound, UndoSound, CloseSounds, FavouriteSound, DeleteSound,
     TestTone, DefaultSettings, ShutDown, CloseSettings,
     KeepTake, DiscardTake, CloseSampling,
+    RecAdds, RecReplaces, CloseRecording,
     Lead,  // the pads choose the chord that the tracks follow
     OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
     FxClouds, FxDelay, FxMaster, FxPump, CancelEngine,
@@ -101,7 +102,7 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 
 // Everything the screens depend on. The same state always gives the same pixels.
 // Something that was done and has no page of its own to say so. Stands in the title for a moment.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads };  // Pads: what they are now
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, Click, RecMode };  // Pads: what they are now
 
 struct UiState {
     View view = View::Sound;
@@ -162,6 +163,8 @@ struct UiState {
     bool stepCopied = false;
     bool automation = false;  // AUTO records knobs into the steps while the sequencer plays
     bool stepFull = false;    // the last knob or note found no room in a step
+    uint8_t click = 1;        // see DeviceSettings
+    bool recReplaces = false;
     int8_t pickedNote = -1;   // the note of the selected step that the knobs of the Step page change, or -1 for all
     bool dupHeld = false;
     int autoSlot = 0;  // the knob that the Automation page is about, see automation::ShownSlot

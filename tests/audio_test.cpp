@@ -2848,8 +2848,12 @@ static void TestPatternsAndPlocks() {
         CHECK(changed, "MutatePattern must alter at least one step");
     }
 
-    // 3. Per-step p-lock changes cutoff on locked step and restores base cutoff on next step.
-    {
+    // 3. Per-step p-lock changes cutoff on locked step and restores base cutoff on next step. The same after a count-in,
+    // and when the note comes a little before step 1.
+    struct Start {
+        int countIn, offset;
+    };
+    for (const Start start : {Start{0, 0}, Start{4, 0}, Start{4, -64}}) {
         Core c = std::make_unique<AudioCore>();
         Param(*c, 0, kShape, 0.35f);  // bright saw wave
         Param(*c, 0, kCutoff, 0.95f);
@@ -2858,10 +2862,12 @@ static void TestPatternsAndPlocks() {
         PatternState pat{};
         pat.bpm = 120.0f;  // 6000 samples/step
         pat.playing = true;
-        pat.tracks[0].length = 2;
+        pat.countIn = uint8_t(start.countIn);
+        pat.tracks[0].length = 4;
         pat.tracks[0].steps[0].active = true;
         pat.tracks[0].steps[0].note = 45;
         pat.tracks[0].steps[0].gate = 14;
+        pat.tracks[0].steps[0].offset = int16_t(start.offset);
         SetLock(pat.tracks[0].steps[0], kCutoff, 12.0f / 255.0f);  // dark filter
         pat.tracks[0].steps[1].active = true;
         pat.tracks[0].steps[1].note = 45;
@@ -2877,11 +2883,19 @@ static void TestPatternsAndPlocks() {
             return std::sqrt(s / double(x.size() - 1));
         };
 
+        if (start.countIn > 0) {
+            Render(*c, size_t(start.countIn) * 6000 - 800);
+            const std::vector<float> before = Render(*c, 640);
+            const bool early = *std::max_element(before.begin(), before.end()) > 0.01f;
+            CHECK(early == (start.offset < 0), "a note before step 1, and only that one");
+            Render(*c, 160);
+        }
         Render(*c, 2400);  // let smoother settle on step 0 dark cutoff
         const double b0 = brightness(Render(*c, 2800));
         Render(*c, 3200);  // cross into step 1 and let smoother settle on restored cutoff
         const double b1 = brightness(Render(*c, 2800));
-        CHECK(b1 > b0 * 2.0, "p-lock must darken step 0 and restore step 1 (b0=%f b1=%f)", b0, b1);
+        CHECK(b1 > b0 * 2.0, "p-lock must darken step 0 and restore step 1 (b0=%f b1=%f), %d steps before it, note %d off", b0, b1,
+              start.countIn, start.offset);
     }
 }
 
@@ -3735,6 +3749,79 @@ static void TestMuteAtBar() {
 }
 
 // Left, then right, at the same level whatever the master volume is, and then nothing.
+// Four beats before the first step, and a click that is in no recording.
+static void TestCountIn() {
+    constexpr int kStep = 6000, kBar = 16 * kStep;  // at 120 BPM
+    struct Click {
+        int at, crossings;
+        float peak;
+    };
+    const auto run = [](int countIn, bool always, float level, float master, bool note, int frames, std::vector<int16_t>& tape) {
+        Core c = std::make_unique<AudioCore>();
+        c->Send({AudioEvent::Type::Click, 0, uint8_t(always), level});
+        c->Send({AudioEvent::Type::MasterVolume, 0, 0, master});
+        Render(*c, kSampleRate / 5);
+        PatternState pat;
+        pat.bpm = 120.0f;
+        pat.playing = true;
+        pat.countIn = uint8_t(countIn);
+        pat.tracks[3].steps[0].active = note;
+        tape.assign(size_t(2 * frames), int16_t(1));
+        RecordSettings s;
+        s.source = RecordSource::Output;
+        CHECK(c->Tape().Arm(s, tape.data(), uint32_t(frames)));
+        c->SetPattern(pat);
+        std::vector<float> out(size_t(2 * frames));
+        for (int at = 0; at < frames; at += int(kAudioFrames)) {
+            c->Process(out.data() + 2 * at, kAudioFrames);
+            const double position = double(at + int(kAudioFrames)) / kStep - countIn;
+            CHECK(std::fabs(c->ReadTime().position - position) < 0.01, "%f at %d", c->ReadTime().position, at);
+            if (position < -0.1) CHECK(c->SeqStep() == 0);
+        }
+        return out;
+    };
+    const auto clicksOf = [](const std::vector<float>& out) {
+        std::vector<Click> clicks;
+        int quiet = 1 << 20;
+        for (int i = 0; i < int(out.size() / 2); ++i) {
+            const float x = out[size_t(2 * i)];
+            CHECK(x == out[size_t(2 * i + 1)], "both sides");
+            if (std::fabs(x) > 1e-4f) {
+                if (quiet > 5000) clicks.push_back({i, 0, 0.0f});
+                quiet = 0;
+            } else {
+                ++quiet;
+            }
+            if (clicks.empty() || quiet > 5000) continue;
+            clicks.back().peak = std::max(clicks.back().peak, std::fabs(x));
+            if (i > 0 && (x < 0.0f) != (out[size_t(2 * i - 2)] < 0.0f)) ++clicks.back().crossings;
+        }
+        return clicks;
+    };
+    const int frames = 2 * kBar / int(kAudioFrames) * int(kAudioFrames);
+    std::vector<int16_t> tape;
+    for (const bool always : {false, true}) {
+        const std::vector<Click> clicks = clicksOf(run(16, always, 0.6f, 0.8f, false, frames, tape));
+        CHECK(clicks.size() == (always ? 8u : 4u), "%d", int(clicks.size()));
+        for (size_t i = 0; i < clicks.size(); ++i) {
+            const int off = clicks[i].at - int(i) * 4 * kStep - Limiter::kLatency;
+            CHECK(off >= 0 && off <= 2, "click %d is %d off", int(i), off);
+            CHECK(clicks[i].crossings > (i % 4 == 0 ? 120 : 70) && clicks[i].crossings < (i % 4 == 0 ? 160 : 110), "%d", clicks[i].crossings);
+            CHECK(clicks[i].peak > 0.2f && clicks[i].peak < 0.35f, "%f", double(clicks[i].peak));
+        }
+        for (int16_t x : tape) CHECK(x == 0, "the click is in the take");
+    }
+    CHECK(clicksOf(run(0, true, 0.6f, 0.8f, false, frames, tape)).size() == 8 && clicksOf(run(0, false, 0.6f, 0.8f, false, frames, tape)).empty());
+    CHECK(clicksOf(run(16, true, 0.0f, 0.8f, false, frames, tape)).empty() && clicksOf(run(16, true, 1.0f, 0.0f, false, frames, tape)).empty());
+
+    // The first note, a bar later than without the count.
+    std::vector<int16_t> plain;
+    run(0, true, 1.0f, 0.8f, true, frames, plain);
+    run(16, true, 1.0f, 0.8f, true, frames, tape);
+    for (int i = 0; i < 2 * kBar; ++i) CHECK(tape[size_t(i)] == 0, "%d", i);
+    for (int i = 0; i < 2 * kBar; ++i) CHECK(std::abs(tape[size_t(2 * kBar + i)] - plain[size_t(i)]) <= 40, "%d: %d and %d", i, tape[size_t(2 * kBar + i)], plain[size_t(i)]);
+}
+
 static void TestTestTone() {
     Core c = std::make_unique<AudioCore>();
     c->Send({AudioEvent::Type::MasterVolume, 0, 0, 0.0f});
@@ -3761,6 +3848,7 @@ int main(int argc, char** argv) {
 #if !defined(__arm__) && !defined(__SANITIZE_THREAD__)  // about the list of sounds, so once is enough, and slow there
     TestSoundsDiffer(false);
 #endif
+    TestCountIn();
     TestTestTone();
     TestPitch();
     TestKnobs();
