@@ -197,7 +197,7 @@ void App::ServiceSampling() {
             std::snprintf(r.message, sizeof r.message, "%s", LoadErrorText(saved.error));
             continue;
         }
-        std::snprintf(r.message, sizeof r.message, "SAVED, TRACK %d", r.track + 1);
+        std::snprintf(r.message, sizeof r.message, "SAVED, TRACK %c", TrackLetter(r.track));
         r.take = Take::None;
         r.frames = 0;
         r.columns = 0;

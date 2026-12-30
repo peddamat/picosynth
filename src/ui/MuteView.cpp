@@ -63,7 +63,7 @@ void DrawTile(Framebuffer& fb, const UiState& s, int track) {
     fb.Fill(r, kBlack);
     fb.RoundFill(r, kRadius, heard ? Shade(color, 45) : kPanel);
     const Color ink = heard ? kText : kFaint;
-    const char number[2] = {char('1' + track), 0};
+    const char number[2] = {TrackLetter(track), 0};
     fb.Text(kFontDisplay, r.x + 10, r.y + 36, number, ink);
     fb.Text(kFontBodyBold, r.x + 10, r.y + 57, EngineLabel(s.engines[track]), ink);
     bool waits = false;
@@ -98,7 +98,7 @@ void DrawWaiting(Framebuffer& fb, const UiState& s, int) {
         ++row;
         fb.RoundFill(r, kRadius, kPanel);
         fb.RoundFill({r.x + 10, r.y + 9, 14, 14}, 3, kTrackColors[t]);
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         fb.TextCentered(kFontLabel, r.x + 17, r.y + 21, number, kBlack);
         char text[32];
         if (muted && solo && r.w < kListW)  // both do not fit into a narrow row

@@ -195,7 +195,7 @@ void DrawTitle(Framebuffer& fb, const UiState& s, int screen, const Title& title
     fb.Fill(kTitle, kBlack);
     int left = kLeft, right = kRight;
     if (screen == 0) {
-        const char number[2] = {char('1' + (s.track & (kNumTracks - 1))), 0};
+        const char number[2] = {TrackLetter(s.track), 0};
         // The engine is part of the badge, unless the title is its name already. The projects are not about a track, and
         // need the room for their warnings.
         const bool named = AboutProjects(s) || s.shiftPage || !std::strcmp(title.text, EngineTitle(s.engine));

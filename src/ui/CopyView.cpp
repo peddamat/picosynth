@@ -57,7 +57,7 @@ Title TitleOf(const UiState& s, int screen) {
     }
     std::snprintf(t.text, sizeof t.text, "TO");
     if (s.asked == Action::CopySound) {
-        std::snprintf(t.detail, sizeof t.detail, "This replaces its sound! Press %c again.", 'A' + (s.copy.asks & 7));
+        std::snprintf(t.detail, sizeof t.detail, "This replaces its sound! Press %c again.", TrackLetter(s.copy.asks));
         t.color = kNotice;
     } else {
         std::snprintf(t.detail, sizeof t.detail, "%s",
@@ -76,10 +76,10 @@ void DrawFrom(Framebuffer& fb, const UiState& s, int) {
     fb.RoundFill({kLeft, 80, kWidth, 72}, kRadius, Shade(accent, 22));
 
     char name[48], detail[48];
-    std::snprintf(name, sizeof name, sound && pattern ? "Track %d, sound and pattern %d"
-                  : sound                             ? "Track %d, sound"
-                                                      : "Track %d, pattern %d",
-                  s.track + 1, slot + 1);
+    std::snprintf(name, sizeof name, sound && pattern ? "Track %c, sound and pattern %d"
+                  : sound                             ? "Track %c, sound"
+                                                      : "Track %c, pattern %d",
+                  TrackLetter(s.track), slot + 1);
     if (sound) {
         std::snprintf(detail, sizeof detail, "%s", EngineTitle(s.engine));
     } else {
@@ -123,7 +123,7 @@ void DrawGroups(Framebuffer& fb, const UiState& s, int) {
         const bool works = !own && (s.copy.changes >> t & 1) != 0;
         const Color color = kTrackColors[t];
         fb.RoundFill(r, kRadius, asks ? kNotice : works ? Shade(color, 28) : kPanel);
-        const char letter[2] = {char('A' + t), 0};
+        const char letter[2] = {TrackLetter(t), 0};
         fb.Text(kFontTitle, r.x + 8, r.y + 16, letter, asks ? kBlack : works ? color : kFaint);
         const Color ink = asks ? kBlack : works ? kText : kFaint;
         fb.TextRight(kFontLabel, r.x + r.w - 8, r.y + 15, asks ? "AGAIN" : EngineLabel(s.engines[t]), ink);

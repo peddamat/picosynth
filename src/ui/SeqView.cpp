@@ -212,7 +212,7 @@ void DrawMatrix(Framebuffer& fb, const UiState& s, int) {
         const int y = kTop + 1 + t * kRowStep, playing = StepOf(s, t), first = FirstStep(s, track);
         const bool muted = (s.mutedTracks >> t & 1) != 0;
         const Color color = muted ? kLine : kTrackColors[t];
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         if (t == s.track) fb.RoundFill({kLeft, y, 14, kCellH}, 3, color);
         fb.TextCentered(kFontLabel, kLeft + 7, y + 11, number, t == s.track ? (muted ? kText : kBlack) : muted ? kFaint : color);
         for (int i = first; i < std::min(first + kPageSteps, LengthOf(track)); ++i) {

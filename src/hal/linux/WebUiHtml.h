@@ -453,7 +453,7 @@ body.learning .chassis{cursor:crosshair}
         <div>
           <div class="grp-hdr mono">
             <span>Groups A-H (Tracks 1-8)</span>
-            <span id="trk-summary">TRK 1 | ---</span>
+            <span id="trk-summary">TRK A | ---</span>
           </div>
           <div class="grp-grid" id="groups"></div>
         </div>
@@ -919,7 +919,7 @@ function renderPanel() {
   document.getElementById('t-key').textContent =
     (panel.root || 'C') + ' ' + (panel.scale || 'MINOR') + chd + ' O' + (panel.octave ?? 2);
   document.getElementById('trk-summary').textContent =
-    'TRK ' + (panel.track + 1) + ' (' + GROUPS[panel.track] + ') | ' + (panel.engineName || '---') +
+    'TRK ' + GROUPS[panel.track] + ' | ' + (panel.engineName || '---') +
     (isMuted ? ' | M' : '') + (isSolo ? ' | S' : '');
 
   renderStrip();

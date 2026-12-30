@@ -103,6 +103,9 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 
 // Everything the screens depend on. The same state always gives the same pixels.
 // Something that was done and has no page of its own to say so. Stands in the title for a moment.
+// A track has the letter of its button everywhere. Patterns and scenes have numbers.
+inline char TrackLetter(int track) { return char('A' + (track & (kNumTracks - 1))); }
+
 // Pads: what they are now. SongNext and SongNow come from the song itself, see song::NoticeOf.
 enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, SongOff, SongNext, SongNow };
 

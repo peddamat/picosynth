@@ -296,7 +296,7 @@ LESSONS = [
         Step("""`SEND A` is how much of the track goes into `CLOUDS`, a wide space around it. Turn it up for **C**. `SEND B`
              feeds the `DELAY`, an echo in time with the song. The 4D encoder goes through the effect pages of the right
              screen: stop at `DELAY`.""", turn(3, 0.35), turn(4, 0.25), nav(2)),
-        Step("""Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track 1 plays.
+        Step("""Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays.
              That is the breathing of dance music, and it makes room for the kick.""", nav(2), turn(5, 0.5)),
     ]),
 
@@ -346,7 +346,7 @@ LESSONS = [
         Step("""Press **REC**. It waits for the bar, records it and stops by itself. The right screen shows the take.""",
              tap("Rec"), wait(5), expect(rec=False)),
         Step("""Press `KEEP`, and `DONE` to leave.""", tap("Action1"), wait(1), after=[tap("Action4"), tap("Stop")]),
-        Step("""`DONE` took you to the recording: track 8, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the
+        Step("""`DONE` took you to the recording: track H, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the
              bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.""",
              expect(page="none", track=8, engine="SAMPLER", view="sampler", pads="pad"), pad(3)),
     ], "To sample something else, connect it to the line input and leave `FROM` at `LINE IN`.", fresh=True),

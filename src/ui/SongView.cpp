@@ -164,7 +164,7 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
         const int y = kFirst + t * kRowStep;
         const bool muted = (b.sceneMuted[scene] >> t & 1) != 0, selected = t == s.track;
         const Color color = muted ? kFaint : kTrackColors[t];
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         if (selected) fb.RoundFill({kLeft, y - 1, 16, 14}, 3, color);
         fb.TextCentered(kFontLabel, kLeft + 8, y + 11, number, selected ? kBlack : color);
         fb.Text(kFontLabel, kLeft + 26, y + 11, EngineLabel(s.engines[t]), muted ? kFaint : selected ? kText : kDim);

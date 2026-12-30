@@ -104,7 +104,7 @@ Card CardOf(const UiState& s, int card) {
             return c;
         }
         case DevicePage::Midi: {
-            static constexpr const char* kHeadings[] = {"TRACK 1", "TRACK 8", "FROM A COMPUTER"};
+            static constexpr const char* kHeadings[] = {"TRACK A", "TRACK H", "FROM A COMPUTER"};
             if (card > 2) return {};
             Card c = MakeCard(kHeadings[card]);
             if (card < 2) std::snprintf(c.text, sizeof c.text, "Channel %d", d.settings.midiChannel + card * (kNumTracks - 1));
