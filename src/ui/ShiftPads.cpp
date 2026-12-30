@@ -12,7 +12,7 @@ const ShiftPad& ShiftPadOf(int pad) {
     static constexpr ShiftPad kPads[16] = {
         {"Undo", PadEdit::Undo, "undo"}, {"Redo", PadEdit::Redo, "redo"},
         {"Step Undo", PadEdit::NoteUndo, "undo one note"}, {"Step Redo", PadEdit::NoteRedo, "redo it"},
-        {"Quantize", PadEdit::None, ""}, {"Quantize 50%", PadEdit::None, ""},
+        {"Quantize", PadEdit::OnGrid, "on the grid"}, {"Quantize 50%", PadEdit::HalfWay, "half way"},
         {"Nudge <", PadEdit::Earlier, "nudge earlier"}, {"Nudge >", PadEdit::Later, "later"},
         {"Clear", PadEdit::Clear, "clear"}, {"Clear Auto", PadEdit::ClearAuto, "clear knobs"},
         {"Copy", PadEdit::Copy, "copy"}, {"Paste", PadEdit::Paste, "paste"},
@@ -23,6 +23,11 @@ const ShiftPad& ShiftPadOf(int pad) {
 }
 
 bool EditPattern(PadEdit edit, SeqTrackPattern& track) {
+    const auto tighten = [&](int percent) {  // the second time as played again
+        if (!HasTiming(track) && track.tight == 0) return false;
+        track.tight = uint8_t(track.tight == percent ? 0 : percent);
+        return true;
+    };
     switch (edit) {
         case PadEdit::Earlier: return NudgePattern(track, -1);
         case PadEdit::Later: return NudgePattern(track, 1);
@@ -32,6 +37,8 @@ bool EditPattern(PadEdit edit, SeqTrackPattern& track) {
         case PadEdit::SemitoneUp: return TransposePattern(track, 1);
         case PadEdit::OctaveDown: return TransposePattern(track, -12);
         case PadEdit::OctaveUp: return TransposePattern(track, 12);
+        case PadEdit::OnGrid: return tighten(100);
+        case PadEdit::HalfWay: return tighten(50);
         case PadEdit::None:
         case PadEdit::Undo:
         case PadEdit::Redo:
@@ -102,6 +109,8 @@ uint16_t OfferedShiftPads(const UiState& s) {
         const PadEdit edit = ShiftPadOf(pad).edit;
         bool has = edit != PadEdit::None;
         if (about == PadEdits::Scene) has = edit == PadEdit::Copy || edit == PadEdit::Clear;
+        // For the whole pattern only.
+        if (about == PadEdits::Step) has &= edit != PadEdit::OnGrid && edit != PadEdit::HalfWay;
         // A pad that is held is the place of its step.
         if (about == PadEdits::Step && s.stepHeld) has &= edit != PadEdit::Earlier && edit != PadEdit::Later;
         if (has) pads |= uint16_t(1u << pad);

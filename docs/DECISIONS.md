@@ -1031,7 +1031,7 @@ Asked for by the owner, so that a hand on the 4D encoder is enough to go through
   other change to the pattern ends the list of notes, because its places would no longer fit.
 - **On the Step page, a step that is nudged changes places with the one beside it**, and the page goes along. Not while its
   pad is held, because that pad is its place.
-- **Pads 5 and 6 (Quantize) stay dark.** Every recorded note is on a step already. They need recording between the steps.
+- **Pads 5 and 6 (Quantize)** set `TIGHT`, see "Notes off the grid". They are dark while all notes of the pattern are on their steps.
 
 ## The log and the marks (27 December 2026)
 
@@ -1221,3 +1221,20 @@ A step held one note, so a chord was recorded as its last note, and a long note 
 - **MIDI export** writes all notes of a chord, also for an engine that plays one: the file is for other instruments.
 - **The demo songs guard this.** `demo_test` compares a checksum of all notes and locks that the sequencer sends for the 20
   songs, block by block, with those from before the change.
+
+## Notes off the grid, and `TIGHT` (task 3 of the FEEL plan, 30 December 2026)
+
+A note plays at `step + swing + offset x (1 - TIGHT)`. Nothing records an offset yet, that is the next task.
+
+- **A step is decided when its first note is due:** chance, `PLAYS` and `TRICK`. A step without early notes is decided on its
+  own moment, as before, so songs without offsets send exactly the same notes (`demo_test`).
+- **The notes of a decided step wait in a list per track** and start when the clock reaches them. Their repeats are in the
+  same list. Repeats still end when a later step plays.
+- **Early notes at the start.** After `PLAY` there is nothing before step 1, so they start on the grid. When the pattern comes
+  round, or a switch to another pattern is known in time, they are early. After a switch at the last moment, step 1 of
+  the new pattern plays on the grid, and what the old one had started early ends.
+- **The locks come with the first note of a step.** A late note of the step before keeps what is set then.
+- **An engine with one voice plays the note of a chord that starts last**, whatever `TIGHT` is.
+- **`TIGHT` changes only how a pattern plays**, never what is stored. It belongs to the pattern, so undo covers it. Pads 5 and
+  6 with `SHIFT` set 100 % and 50 %. The same pad again goes back to 0 %, or only undo would.
+- **MIDI export** has the timing that is heard, with `TIGHT`.

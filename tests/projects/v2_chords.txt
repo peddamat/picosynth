@@ -29,7 +29,7 @@ fx SOURCE TRK 1
 fx RELEASE 224ms
 track 1 POLY pattern 1, BLEND 50%, SPREAD 30%, ATTACK 2ms, RELEASE 112ms, CUTOFF 1.9kHz, RESO 12%, DECAY 929ms, FX SEND 0%
   level 0.0dB pan C send b 0.000 pump 0.000 file '' mono 0 patch 0 00000000
-  pattern 1 length 32 euclid 0 0 overlap 1
+  pattern 1 length 32 euclid 0 0 tight 50 overlap 1
     1: note 48 100% gate 64 cond 1:1 x1 vel 108 + 51 vel 90 gate 56 time 0 + 55 vel 84 gate 56 time 0 + 58 vel 70 gate 32 time 0
     9: note 46 100% gate 8 cond 1:1 x1 vel 100 time 16 + 50 vel 100 gate 8 time -32
     17: note 44 100% gate 8 cond 1:1 x2 vel 90 + 48 vel 80 gate 8 time 0 + 51 vel 70 gate 8 time 0 CUTOFF=324Hz

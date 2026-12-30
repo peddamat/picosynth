@@ -5,7 +5,8 @@
 namespace monad {
 
 enum class PadEdit : uint8_t {
-    None, Undo, Redo, NoteUndo, NoteRedo, Earlier, Later, Clear, ClearAuto, Copy, Paste, SemitoneDown, SemitoneUp, OctaveDown, OctaveUp
+    None, Undo, Redo, NoteUndo, NoteRedo, Earlier, Later, Clear, ClearAuto, Copy, Paste, SemitoneDown, SemitoneUp, OctaveDown, OctaveUp,
+    OnGrid, HalfWay
 };
 
 struct ShiftPad {

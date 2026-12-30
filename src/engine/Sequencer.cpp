@@ -28,15 +28,12 @@ void Sequencer::Reset() {
     rngState_ = 0x9E3779B9u;
     for (int t = 0; t < kNumTracks; ++t) {
         soundingCount_[t] = 0;
-        hitCount_[t] = 0;
-        hitStep_[t] = 0;
+        waitingCount_[t] = 0;
+        early_[t] = {};
         head_[t] = 0;
         headAt_[t] = 0;
         headBack_[t] = false;
-        shift_[t] = 0;
-        ratchetLeft_[t] = 0;
-        ratchetCountdown_[t] = 0.0;
-        ratchetPeriod_[t] = 0.0;
+        shift_[t] = nextShift_[t] = 0;
     }
     repeatWasActive_ = false;
     repeatCursor_ = 0.0;
@@ -287,7 +284,9 @@ bool SameLocks(const SeqStep& a, const SeqStep& b) {
 }
 
 bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
-    if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate || a.overlap != b.overlap) return false;
+    if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate ||
+        a.overlap != b.overlap || a.tight != b.tight)
+        return false;
     for (int i = 0; i < kSeqSteps; ++i) {
         const SeqStep &x = a.steps[i], &y = b.steps[i];
         if (!SameNotes(x, y) || x.prob != y.prob || x.condA != y.condA ||
@@ -637,6 +636,13 @@ bool TrackPatternHasSteps(const SeqTrackPattern& track) {
     for (int s = 0; s < len; ++s) {
         if (track.steps[s].active || LockCount(track.steps[s]) > 0) return true;
     }
+    return false;
+}
+
+bool HasTiming(const SeqTrackPattern& track) {
+    for (const SeqStep& step : track.steps)
+        for (int i = 0; step.active && i < NoteCount(step); ++i)
+            if (NoteAt(step, i).offset != 0) return true;
     return false;
 }
 

@@ -843,7 +843,8 @@ static void TestNoHeap() {
             SeqStep& st = pat.tracks[i / 16 % kNumTracks].steps[i / 16 % kSeqSteps];
             st.active = true;
             st.gate = uint16_t(1 + (i * 37) % kMaxGate);
-            for (int n = 1; n <= i / 16 % kStepNotes; ++n) AddNote(st, {uint8_t(48 + 5 * n), 90, uint16_t(1 + i * 53 % kMaxGate), 0});
+            for (int n = 1; n <= i / 16 % kStepNotes; ++n) AddNote(st, {uint8_t(48 + 5 * n), 90, uint16_t(1 + i * 53 % kMaxGate), int16_t(i % 353 - kMaxOffset)});
+            pat.tracks[i / 16 % kNumTracks].tight = uint8_t(i / 16 % 3 * 50);
             pat.tracks[i / 16 % kNumTracks].overlap = (i / 16 & 4) != 0;
             st.condA = 1;
             st.condB = uint8_t(1 + (i / 16) % 2);
@@ -2123,6 +2124,174 @@ static void TestChords() {
     CHECK(!SamePattern(out, a));
     WeavePatterns(a, b, out);
     CHECK(NoteCount(out.steps[0]) == 3 && NoteAt(out.steps[0], 2).note == 64 && NoteAt(out.steps[0], 2).velocity == 77);
+}
+
+// Notes that are not on their step.
+static void TestTiming() {
+    struct Event {
+        double at;  // samples since PLAY
+        int note;
+        bool on;
+    };
+    const auto pat = std::make_unique<PatternState>();
+    const auto next = std::make_unique<PatternSwitch>();
+    SeqTrackPattern& trk = pat->tracks[3];
+    Sequencer seq;
+    std::vector<Event> events;
+    std::vector<int> sounding;
+    double now = 0.0;
+    const auto start = [&](float bpm, float swing) {
+        *pat = {}, *next = {};
+        pat->playing = true;
+        pat->bpm = bpm, pat->swing = swing;
+        seq = Sequencer();
+        events.clear(), sounding.clear();
+        now = 0.0;
+    };
+    const auto play = [&](double samples) {
+        for (const double end = now + samples; now < end; now += kControlFrames)
+            seq.AdvanceBlock(*pat, *next, kControlFrames, [&](const Sequencer::Trigger& tr) {
+                if (tr.track != 3 || (!tr.noteOn && !tr.hasNote)) return;
+                const auto at = std::find(sounding.begin(), sounding.end(), int(tr.note));
+                CHECK((at == sounding.end()) == tr.noteOn, "note %d starts or ends twice", tr.note);
+                if (tr.noteOn) sounding.push_back(tr.note);
+                else sounding.erase(at);
+                events.push_back({now, tr.note, tr.noteOn});
+            });
+    };
+    const auto starts = [&] {
+        std::vector<Event> on;
+        for (const Event& e : events)
+            if (e.on) on.push_back(e);
+        return on;
+    };
+    const auto set = [&](int step, int note, int offset, int gate = 4) {
+        SeqStep& s = trk.steps[step];
+        s.active = true;
+        s.note = uint8_t(note), s.offset = int16_t(offset), s.gate = uint16_t(gate);
+    };
+
+    // A note starts at step + swing + offset x (1 - TIGHT), never before that and at most one block later.
+    for (float bpm : {61.0f, 120.0f, 174.3f})
+        for (float swing : {0.0f, 0.5f, kSeqMaxSwing})
+            for (int tight : {0, 50, 100})
+                for (int offset : {-kMaxOffset, -128, -1, 0, 1, 77, 128, kMaxOffset})
+                    for (int step : {6, 7}) {
+                        start(bpm, swing);
+                        const double stepSamples = 48000.0 * 15.0 / double(bpm);
+                        const double begin = step + (step & 1 ? double(swing) * 0.5 : 0.0);
+                        const double due = (begin + offset / 256.0 * (100 - tight) / 100.0) * stepSamples;
+                        trk.tight = uint8_t(tight);
+                        set(step, 50, offset, 16);
+                        AddNote(trk.steps[step], {60, 100, 8, 0});
+                        play(12 * stepSamples);
+                        double heard = -1.0, onGrid = -1.0;
+                        for (const Event& e : starts()) (e.note == 50 ? heard : onGrid) = e.at;
+                        const double from = step & 1 ? due : std::max(due, (step - 1 + double(swing) * 0.5) * stepSamples);
+                        CHECK(heard >= from - 0.01 && heard < from + kControlFrames, "%.0f BPM, swing %.2f, tight %d, offset %d, step %d: %f for %f",
+                              double(bpm), double(swing), tight, offset, step, heard, from);
+                        CHECK(onGrid >= begin * stepSamples - 0.01 && onGrid < begin * stepSamples + kControlFrames);
+                        for (const Event& e : events)
+                            if (!e.on && e.note == 50) CHECK(std::fabs(e.at - heard - stepSamples) <= kControlFrames, "its length stays");
+                    }
+
+    // Step 1: at PLAY there is nothing before it, so it starts on the grid. When the pattern comes round, it is early.
+    start(120.0f, 0.0f);
+    trk.length = 16;
+    set(0, 50, -64);
+    play(17 * 6000.0);
+    CHECK(starts().size() == 2 && starts()[0].at == 0.0 && std::fabs(starts()[1].at - 15.75 * 6000.0) <= kControlFrames);
+    pat->playing = false;
+    play(kControlFrames);
+    CHECK(sounding.empty());
+    // STOP and a restart also forget what was still to come.
+    start(120.0f, 0.0f);
+    set(2, 50, 170);
+    play(2.3 * 6000.0);
+    ++pat->restartCounter;
+    play(1.5 * 6000.0);
+    CHECK(starts().empty());
+
+    // Every step plays exactly once, whatever the timing, and the steps are decided in order.
+    std::minstd_rand random(5);
+    for (int round = 0; round < 40; ++round) {
+        start(60.0f + float(random() % 141), kSeqMaxSwing * float(random() % 5) * 0.25f);
+        const double stepSamples = 48000.0 * 15.0 / double(pat->bpm);
+        trk.length = 64;
+        trk.overlap = round % 2 == 0;
+        trk.tight = uint8_t(round % 3 * 50);
+        for (int s = 0; s < 64; ++s) set(s, 20 + s, int(random() % (2 * kMaxOffset + 1)) - kMaxOffset);
+        play(63.99 * stepSamples);
+        std::vector<int> count(128, 0);
+        for (const Event& e : starts()) ++count[size_t(e.note)];
+        for (int s = 1; s < 63; ++s) CHECK(count[size_t(20 + s)] == 1, "step %d of round %d: %d times", s, round, count[size_t(20 + s)]);
+        CHECK(count[20] >= 1 && count[20] <= 2 && count[83] <= 1);  // step 1 may come early for the second time
+    }
+
+    // Tricks move the playhead in the same way when all notes come early.
+    for (StepTrick trick : {StepTrick::SkipNext, StepTrick::ToStart, StepTrick::TurnBack}) {
+        std::vector<int> played[2];
+        for (int early = 0; early < 2; ++early) {
+            start(120.0f, 0.0f);
+            trk.length = 8;
+            for (int s = 0; s < 8; ++s) set(s, 40 + s, early ? -60 : 0);
+            trk.steps[2].trick = trick;
+            play(16 * 6000.0 - 2000.0);
+            for (const Event& e : starts()) played[early].push_back(e.note);
+        }
+        played[1].resize(played[0].size());
+        CHECK(played[0] == played[1] && played[0].size() >= 15);
+    }
+
+    // A switch that is known in time brings step 1 of the new pattern early. One at the last moment does not lose it.
+    for (const bool inTime : {true, false}) {
+        start(120.0f, 0.0f);
+        trk.length = 16;
+        for (int s = 0; s < 16; ++s) set(s, 40 + s, -64);
+        trk.overlap = false;
+        if (!inTime) play(15.9 * 6000.0);
+        next->id = 1, next->atStep = 16, next->trackMask = 1 << 3, next->source[3] = 1;
+        next->tracks[3] = trk;
+        for (SeqStep& s : next->tracks[3].steps) s.note = uint8_t(s.note + 40);
+        play(17.5 * 6000.0 - now);
+        int first = -1;
+        double at = 0.0;
+        for (const Event& e : starts())
+            if (e.note >= 80 && first < 0) first = e.note, at = e.at;
+        CHECK(first == 80 && std::fabs(at - (inTime ? 15.75 : 16.0) * 6000.0) <= kControlFrames, "note %d at %f", first, at / 6000.0);
+        for (int note : sounding) CHECK(note >= 80, "nothing of the old pattern is left");
+    }
+
+    // At another tempo the rest of the way is as long in steps.
+    start(120.0f, 0.0f);
+    set(4, 50, 128);
+    play(4 * 6000.0 + 1600.0);
+    pat->bpm = 60.0f;
+    play(12000.0);
+    CHECK(starts().size() == 1 && std::fabs(starts()[0].at - (4 * 6000.0 + 1600.0 + 2 * 1400.0)) <= 2 * kControlFrames, "%f", starts()[0].at);
+
+    // One voice: of a chord the note that starts last. REPEATS keep the timing of each note.
+    start(120.0f, 0.0f);
+    set(4, 50, 100, 32);
+    AddNote(trk.steps[4], {60, 100, 32, 20});
+    seq.SetOneVoice(1 << 3);
+    play(8 * 6000.0);
+    CHECK(starts().size() == 1 && starts()[0].note == 50);
+    start(120.0f, 0.0f);
+    set(4, 50, 0);
+    AddNote(trk.steps[4], {60, 100, 4, 64});
+    trk.steps[4].ratchet = 2;
+    play(8 * 6000.0);
+    const std::vector<Event> hits = starts();
+    CHECK(hits.size() == 4);
+    for (int i = 0; i < 4; ++i)
+        CHECK(hits[size_t(i)].note == (i & 1 ? 60 : 50) && std::fabs(hits[size_t(i)].at - (4.0 + 0.25 * i) * 6000.0) <= kControlFrames);
+
+    // Pads 5 and 6 with SHIFT.
+    CHECK(HasTiming(trk));
+    SeqTrackPattern plain{};
+    plain.steps[0].active = true;
+    CHECK(!HasTiming(plain) && !SamePattern(trk, [&] { auto other = trk; other.tight = 50; return other; }()));
 }
 
 // What the engines make of a chord.
@@ -3645,6 +3814,7 @@ int main(int argc, char** argv) {
     TestRecorder();
     TestTricks();
     TestChords();
+    TestTiming();
     TestChordEngines();
     TestTransportAndStrip();
     TestPatternsAndPlocks();

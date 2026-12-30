@@ -173,6 +173,7 @@ struct SeqTrackPattern {
     uint8_t length = 16;
     uint8_t euclidK = 0;
     uint8_t euclidRotate = 0;
+    uint8_t tight = 0;    // percent, from as played to all notes on the grid
     bool overlap = true;  // a note rings on when a later step plays, on engines that play several notes
 };
 
@@ -272,6 +273,7 @@ const char* WeaveModeName(WeaveMode mode);
 void WeavePatterns(const SeqTrackPattern& a, const SeqTrackPattern& b, SeqTrackPattern& dst,
                    WeaveMode mode = WeaveMode::Notes);
 bool TrackPatternHasSteps(const SeqTrackPattern& track);
+bool HasTiming(const SeqTrackPattern& track);  // a note that is not on its step
 
 const char* QuantizeModeName(QuantizeMode q);
 const char* RepeatRateName(RepeatRate rate);
@@ -378,10 +380,8 @@ public:
             const double ratio = stepSamples / stepSamples_;
             sampleCursor_ *= ratio;
             nextStepSample_ *= ratio;
-            for (int t = 0; t < kNumTracks; ++t) {
-                ratchetCountdown_[t] *= ratio;
-                ratchetPeriod_[t] *= ratio;
-            }
+            for (int t = 0; t < kNumTracks; ++t)
+                for (int i = 0; i < waitingCount_[t]; ++i) waiting_[t][i].due *= ratio, waiting_[t][i].period *= ratio;
         }
         stepSamples_ = stepSamples;
 
@@ -418,14 +418,7 @@ public:
         for (int t = 0; t < kNumTracks; ++t) {
             EndOrphan(pattern, next, t, emit);
             EndNotes(t, emit, [&](Sounding& note) { return (note.left -= blockSteps) <= 1e-9; });
-            if (ratchetLeft_[t] > 0) {
-                ratchetCountdown_[t] -= double(frames);
-                if (ratchetCountdown_[t] <= 0.0) {
-                    StartNotes(t, Overlaps(TrackOf(pattern, next, t), t), nullptr, emit);
-                    --ratchetLeft_[t];
-                    ratchetCountdown_[t] += ratchetPeriod_[t];
-                }
-            }
+            StartDue(t, TrackOf(pattern, next, t), emit);
         }
 
         while (sampleCursor_ >= nextStepSample_) {
@@ -437,26 +430,12 @@ public:
             if (next.muteId != switchedMuteId_ && globalStep_ >= next.muteAtStep) switchedMuteId_ = next.muteId;
             for (int t = 0; t < kNumTracks; ++t) {
                 const SeqTrackPattern& trk = TrackOf(pattern, next, t);
-                const int len = std::max(1, std::min(kSeqSteps, int(trk.length)));
-                const int s = PlayedStep(t, trk, len);
-                const SeqStep& step = trk.steps[s];
-                if (step.active) {
-                    const uint32_t condB = std::max<uint32_t>(1u, std::min<uint32_t>(4u, step.condB));
-                    const uint32_t condA = std::max<uint32_t>(1u, std::min<uint32_t>(condB, step.condA));
-                    const uint32_t cycle = globalStep_ / uint32_t(len);
-                    const bool condPass = ((cycle % condB) + 1u) == condA;
-                    const bool probPass = (step.prob >= 100) || ((NextRand() % 100u) < uint32_t(step.prob));
-                    if (condPass && probPass) {
-                        const int rCount = std::max(1, std::min(4, int(step.ratchet)));
-                        TakeNotes(pattern.brain, t, step, len, rCount);
-                        hitStep_[t] = uint8_t(s);
-                        StartNotes(t, Overlaps(trk, t), step.locks, emit);
-                        ratchetLeft_[t] = uint8_t(rCount - 1);
-                        ratchetPeriod_[t] = ratchetCountdown_[t] = stepSamples / double(rCount);
-                    }
-                } else if (step.locks[0].slot >= 0) {
-                    emit(Trigger{uint8_t(t), 0, 0.0f, false, step.locks, false});
-                }
+                const uint8_t source = SourceOf(pattern, next, t);
+                // Decided early, but then another pattern was chosen at the last moment: that one plays.
+                if (!early_[t].decided || early_[t].source != source) Decide(pattern.brain, trk, source, t, emit);
+                early_[t].decided = false;
+                shift_[t] = nextShift_[t];
+                StartDue(t, trk, emit);
             }
             ++globalStep_;
             nextStepSample_ = double(globalStep_) * stepSamples;
@@ -465,6 +444,9 @@ public:
                 nextStepSample_ += double(swing) * 0.5 * stepSamples;
             }
         }
+
+        if (sampleCursor_ >= nextStepSample_ - kMaxLead * stepSamples)
+            for (int t = 0; t < kNumTracks; ++t) DecideEarly(pattern, next, t, emit);
 
         blockStart_ = sampleCursor_;
         sampleCursor_ += double(frames);
@@ -484,32 +466,101 @@ private:
         return next.id == switchedId_ && int32_t(next.id - pattern.switchId) > 0 && (next.trackMask >> track & 1);
     }
 
+    uint8_t SourceOf(const PatternState& pattern, const PatternSwitch& next, int track) const {
+        return FromSwitch(pattern, next, track) ? next.source[track] : pattern.source[track];
+    }
+    static int LengthOf(const SeqTrackPattern& trk) { return std::max(1, std::min(kSeqSteps, int(trk.length))); }
+
     // Without tricks that move the playhead, all tracks are where the clock is.
+    bool Follows(int t, const SeqTrackPattern& trk, int len) const {
+        if (globalStep_ % uint32_t(len) == 0 || headAt_[t] != globalStep_) return true;
+        for (int i = 0; i < len; ++i)
+            if (trk.steps[i].active && MovesPlayhead(trk.steps[i].trick)) return false;
+        return true;
+    }
     int PlayedStep(int t, const SeqTrackPattern& trk, int len) {
         const int plain = int(globalStep_ % uint32_t(len));
-        bool moves = false;
-        for (int i = 0; i < len; ++i) moves |= trk.steps[i].active && MovesPlayhead(trk.steps[i].trick);
         int at = plain;
-        if (moves && plain != 0 && headAt_[t] == globalStep_)
-            at = head_[t] % len;
-        else
+        if (Follows(t, trk, len))
             headBack_[t] = false;
+        else
+            at = head_[t] % len;
         head_[t] = uint8_t((at + (headBack_[t] ? len - 1 : 1)) % len);
         headAt_[t] = globalStep_ + 1;
-        shift_[t] = int8_t(at - plain);
+        nextShift_[t] = int8_t(at - plain);
         return at;
     }
 
-    struct Hit {  // a note as the step plays it now
-        uint8_t note;
+    struct From {     // where a note comes from
+        uint32_t at;  // steps since PLAY
+        uint8_t step, source;
+    };
+    struct Waiting {  // a note of a step that was decided, until it starts
+        double due, period;  // in samples of the clock. The period is that of REPEATS
+        double length;       // in steps
+        From from;
         float velocity;
-        double length;  // in steps
+        uint8_t note;
+        uint8_t hits;    // how many are left, 0: it is done with
+        bool repeated;   // one of them has played
+        bool brings;     // the first note of a step brings its locks
+        StepLock locks[kStepLocks];
     };
     struct Sounding {
-        uint8_t note, step;  // the step that started it
-        double left;         // in steps
+        uint8_t note;
+        From from;
+        double left;  // in steps
     };
-    bool Overlaps(const SeqTrackPattern& trk, int t) const { return trk.overlap && (oneVoice_ >> t & 1) == 0; }
+    static constexpr int kWaiting = 16;
+    static constexpr double kMaxLead = double(kMaxOffset) / double(kOffsetUnits);
+
+    // How early the first note of a step comes, in steps.
+    static double LeadOf(const SeqTrackPattern& trk, const SeqStep& step) {
+        int first = 0;
+        for (int i = 0; step.active && i < NoteCount(step); ++i) first = std::min(first, int(NoteAt(step, i).offset));
+        return double(-first) * Loose(trk) / double(kOffsetUnits);
+    }
+    static double Loose(const SeqTrackPattern& trk) { return double(100 - std::min(100, int(trk.tight))) * 0.01; }
+
+    // The coming step, as soon as its first note is due. Steps of a track are always decided in order.
+    template <typename EmitFn>
+    void DecideEarly(const PatternState& pattern, const PatternSwitch& next, int t, EmitFn&& emit) {
+        Early& early = early_[t];
+        if (early.decided) return;
+        const bool switches = next.id != switchedId_ && int32_t(next.id - pattern.switchId) > 0 && globalStep_ >= next.atStep &&
+                              (next.trackMask >> t & 1) != 0;
+        const SeqTrackPattern& trk = switches ? next.tracks[t] : TrackOf(pattern, next, t);
+        // Looking for it takes long when done for each block.
+        if (!early.known || early.at != globalStep_ || early.revision != pattern.revision || early.switchId != next.id) {
+            const int len = LengthOf(trk);
+            const int s = Follows(t, trk, len) ? int(globalStep_ % uint32_t(len)) : head_[t] % len;
+            early = {LeadOf(trk, trk.steps[s]), globalStep_, pattern.revision, next.id, 0, true, false};
+        }
+        if (early.lead <= 0.0 || sampleCursor_ < nextStepSample_ - early.lead * stepSamples_) return;
+        early.source = switches ? next.source[t] : SourceOf(pattern, next, t);
+        early.decided = true;
+        Decide(pattern.brain, trk, early.source, t, emit);
+        StartDue(t, trk, emit);
+    }
+
+    // Whether the step that comes now plays, and what. Its notes then wait for their moment.
+    template <typename EmitFn>
+    void Decide(const BrainPlay& brain, const SeqTrackPattern& trk, uint8_t source, int t, EmitFn&& emit) {
+        const int len = LengthOf(trk);
+        const int s = PlayedStep(t, trk, len);
+        const SeqStep& step = trk.steps[s];
+        if (!step.active) {
+            if (step.locks[0].slot >= 0) emit(Trigger{uint8_t(t), 0, 0.0f, false, step.locks, false});
+            return;
+        }
+        const uint32_t condB = std::max<uint32_t>(1u, std::min<uint32_t>(4u, step.condB));
+        const uint32_t condA = std::max<uint32_t>(1u, std::min<uint32_t>(condB, step.condA));
+        const uint32_t cycle = globalStep_ / uint32_t(len);
+        const bool condPass = ((cycle % condB) + 1u) == condA;
+        const bool probPass = (step.prob >= 100) || ((NextRand() % 100u) < uint32_t(step.prob));
+        if (condPass && probPass) TakeNotes(brain, trk, {globalStep_, uint8_t(s), source}, t);
+    }
+    bool OneVoice(int t) const { return (oneVoice_ >> t & 1) != 0; }
 
     template <typename EmitFn, typename Which>
     void EndNotes(int t, EmitFn&& emit, Which&& ends) {
@@ -524,47 +575,74 @@ private:
         soundingCount_[t] = uint8_t(kept);
     }
 
-    // What the step plays, tricks and all, for this hit and those of REPEATS.
-    void TakeNotes(const BrainPlay& brain, int t, const SeqStep& step, int len, int repeats) {
+    // What the step plays, tricks and all.
+    void TakeNotes(const BrainPlay& brain, const SeqTrackPattern& trk, From from, int t) {
+        const SeqStep& step = trk.steps[from.step];
         const int count = NoteCount(step);
-        hitCount_[t] = 0;
-        const int first = (oneVoice_ >> t & 1) != 0 ? count - 1 : 0;
         uint8_t notes[kStepNotes];
         float velocities[kStepNotes];
+        int order[kStepNotes];  // by their time. Those at the same time stay in the order of the step
         for (int i = 0; i < count; ++i) {
             notes[i] = NoteAt(step, i).note & 127;
             velocities[i] = float(NoteAt(step, i).velocity) / 127.0f;
+            int at = i;
+            for (; at > 0 && NoteAt(step, order[at - 1]).offset > NoteAt(step, i).offset; --at) order[at] = order[at - 1];
+            order[at] = i;
         }
-        DoTrick(t, step.trick, len, brain.key, notes, velocities, count);
-        for (int i = first; i < count; ++i) {
-            const uint8_t note = Heard(brain, t, notes[i]);
+        DoTrick(t, step.trick, LengthOf(trk), brain.key, notes, velocities, count);
+        const int repeats = std::max(1, std::min(4, int(step.ratchet)));
+        bool brings = true;
+        for (int o = OneVoice(t) ? count - 1 : 0; o < count && waitingCount_[t] < kWaiting; ++o) {
+            const StepNote& from1 = NoteAt(step, order[o]);
+            const uint8_t note = Heard(brain, t, notes[order[o]]);
             bool there = false;  // two notes can become the same one
-            for (int h = 0; h < hitCount_[t]; ++h) there |= hits_[t][h].note == note;
+            for (int i = 0; i < waitingCount_[t]; ++i) there |= waiting_[t][i].from.at == from.at && waiting_[t][i].note == note;
             if (there) continue;
-            double length = double(std::max(1, std::min(kMaxGate, int(NoteAt(step, i).gate)))) / kGateUnits;
-            if (repeats > 1) length = std::min(length, 0.65 / double(repeats));
-            hits_[t][hitCount_[t]++] = {note, velocities[i], length};
+            Waiting& w = waiting_[t][waitingCount_[t]++];
+            w.due = nextStepSample_ + double(from1.offset) * Loose(trk) / double(kOffsetUnits) * stepSamples_;
+            w.period = stepSamples_ / double(repeats);
+            w.length = double(std::max(1, std::min(kMaxGate, int(from1.gate)))) / kGateUnits;
+            if (repeats > 1) w.length = std::min(w.length, 0.65 / double(repeats));
+            w.from = from;
+            w.velocity = velocities[order[o]];
+            w.note = note;
+            w.hits = uint8_t(repeats);
+            w.repeated = false;
+            w.brings = std::exchange(brings, false);
+            std::copy(step.locks, step.locks + kStepLocks, w.locks);
         }
     }
 
-    // locks: of the step. None for the later hits of REPEATS, which keep them.
+    // The notes whose moment has come.
     template <typename EmitFn>
-    void StartNotes(int t, bool overlap, const StepLock* locks, EmitFn&& emit) {
-        EndNotes(t, emit, [&](const Sounding& note) {
-            bool again = !overlap;
-            for (int h = 0; h < hitCount_[t]; ++h) again |= hits_[t][h].note == note.note;
-            return again;
-        });
-        for (int h = 0; h < hitCount_[t]; ++h) {
+    void StartDue(int t, const SeqTrackPattern& trk, EmitFn&& emit) {
+        for (int i = 0; i < waitingCount_[t]; ++i) {
+            Waiting& w = waiting_[t][i];
+            if (w.hits == 0 || w.due > sampleCursor_) continue;
+            if (!w.repeated)  // REPEATS of an earlier step do not go on over the next one
+                for (int k = 0; k < waitingCount_[t]; ++k)
+                    if (waiting_[t][k].repeated && waiting_[t][k].from.at != w.from.at) waiting_[t][k].hits = 0;
+            EndNotes(t, emit, [&](const Sounding& note) {
+                return note.note == w.note || OneVoice(t) || (!trk.overlap && note.from.at != w.from.at);
+            });
             if (soundingCount_[t] == kSounding) {  // the oldest one makes room
                 bool oldest = true;
                 EndNotes(t, emit, [&](const Sounding&) { return std::exchange(oldest, false); });
             }
-            const Hit& hit = hits_[t][h];
-            const bool first = h == 0 && locks != nullptr;
-            emit(Trigger{uint8_t(t), hit.note, hit.velocity, true, first ? locks : nullptr, true, !first});
-            sounding_[t][soundingCount_[t]++] = {hit.note, hitStep_[t], hit.length};
+            const bool brings = w.brings && !w.repeated;
+            emit(Trigger{uint8_t(t), w.note, w.velocity, true, brings ? w.locks : nullptr, true, !brings});
+            sounding_[t][soundingCount_[t]++] = {w.note, w.from, w.length};
+            w.due = (w.repeated ? w.due : sampleCursor_) + w.period;
+            w.repeated = true;
+            --w.hits;
         }
+        int kept = 0;
+        for (int i = 0; i < waitingCount_[t]; ++i)
+            if (waiting_[t][i].hits > 0) {
+                if (kept != i) waiting_[t][kept] = waiting_[t][i];
+                ++kept;
+            }
+        waitingCount_[t] = uint8_t(kept);
     }
 
     // A chord rolls the dice once, so it keeps its shape. Everything random comes from the same generator as CHANCE.
@@ -607,21 +685,23 @@ private:
     // A note can outlast its step by a long time, but not the step itself or the pattern it is in.
     template <typename EmitFn>
     void EndOrphan(const PatternState& pattern, const PatternSwitch& next, int t, EmitFn&& emit) {
-        const uint8_t source = FromSwitch(pattern, next, t) ? next.source[t] : pattern.source[t];
+        const uint8_t source = SourceOf(pattern, next, t);
         const SeqTrackPattern& trk = TrackOf(pattern, next, t);
-        const bool other = source != source_[t];
-        const auto gone = [&](int step) { return other || step >= trk.length || !trk.steps[step].active; };
-        source_[t] = source;
-        EndNotes(t, emit, [&](const Sounding& note) { return gone(note.step); });
-        if (gone(hitStep_[t])) ratchetLeft_[t] = 0;
+        const auto gone = [&](const From& from) {
+            if (early_[t].decided && from.at == globalStep_) return false;  // perhaps of the pattern that comes with this step
+            return from.source != source || from.step >= trk.length || !trk.steps[from.step].active;
+        };
+        EndNotes(t, emit, [&](const Sounding& note) { return gone(note.from); });
+        for (int i = 0; i < waitingCount_[t]; ++i)
+            if (gone(waiting_[t][i].from)) waiting_[t][i].hits = 0;
     }
 
     template <typename EmitFn>
     void ReleaseAllTracks(EmitFn&& emit) {
         for (int t = 0; t < kNumTracks; ++t) {
             EndNotes(t, emit, [](const Sounding&) { return true; });
-            ratchetLeft_[t] = 0;
-            ratchetCountdown_[t] = 0.0;
+            waitingCount_[t] = 0;
+            early_[t] = {};
         }
     }
 
@@ -714,18 +794,20 @@ private:
     uint8_t oneVoice_ = 0;
     Sounding sounding_[kNumTracks][kSounding]{};  // the oldest one first
     uint8_t soundingCount_[kNumTracks]{};
-    Hit hits_[kNumTracks][kStepNotes]{};  // of the last step with notes
-    uint8_t hitCount_[kNumTracks]{};
-    uint8_t hitStep_[kNumTracks]{};  // which step that was
-    uint8_t source_[kNumTracks]{};
+    Waiting waiting_[kNumTracks][kWaiting]{};
+    uint8_t waitingCount_[kNumTracks]{};
+    struct Early {  // what is known about the coming step
+        double lead;
+        uint32_t at, revision, switchId;  // what it was found for
+        uint8_t source;
+        bool known, decided;
+    };
+    Early early_[kNumTracks]{};
 
     uint8_t head_[kNumTracks]{};  // the step that comes next, if the clock is at headAt_ then
     uint32_t headAt_[kNumTracks]{};
     bool headBack_[kNumTracks]{};
-    int8_t shift_[kNumTracks]{};
-    uint8_t ratchetLeft_[kNumTracks]{};
-    double ratchetCountdown_[kNumTracks]{};
-    double ratchetPeriod_[kNumTracks]{};
+    int8_t shift_[kNumTracks]{}, nextShift_[kNumTracks]{};
 
     bool repeatWasActive_ = false;
     double repeatCursor_ = 0.0;

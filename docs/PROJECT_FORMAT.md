@@ -89,7 +89,8 @@ end
 `pattern` and `step` name the track, the pattern and the step. A pattern has up to 64 steps. `gate` is the length of the note in steps, up to 64.
 A step holds up to four notes. `note`, `vel`, `gate` and `time` then have one value for each, in the same order, and a note
 without a value has the default. `time` is how far the note is from its step, -0.6875 to 0.6875 steps, and is left out if all
-notes are on it. `overlap=on` lets the notes of a pattern ring on over the next ones. `patch 1 dx7=...` holds the 128
+notes are on it. `tight=50` on a
+`pattern` moves its notes half of the way to their steps when it plays, up to 100 for all of it. `overlap=on` lets the notes of a pattern ring on over the next ones. `patch 1 dx7=...` holds the 128
 bytes of a DX7 voice, and with `daisy=`, `plaits=`, `kit=` or `poly=` those of a patch of that engine (`AUDIO_ENGINE.md`). `brain=on` on the `key` record lets the tracks of `follow` play in the key, and is left out when it is
 off. `order=`, `octaves=`, `hold=`, `strum=` (ms) and `strumorder=` on the `repeat` record are the arpeggio and
 the strum, each written only if it is not the default. `trick=` on a `step` is `octave`, `inkey`, `loudness`, `skipnext`,

@@ -265,6 +265,8 @@ PARTS = [
                more=[("Pads 1, 2", "Undo, redo"), ("Pads 7, 8", "Move all notes a step earlier or later"),
                      ("Pads 9, 10", "Clear the notes, clear the recorded knobs"),
                      ("Pads 11, 12", "Copy and paste the pattern (on the step page: the step)"),
+                     ("Pads 5, 6", "All notes on the grid, or half way to it (`TIGHT` 100 % and 50 %). The same pad again: as "
+                                   "played. Dark while every note is on its step"),
                      ("Pads 13 to 16", "Semitone down and up, octave down and up"),
                      ("**FILE**", "Save, from anywhere"), ("**DUPLICATE**", "Double the pattern"),
                      ("**LOCK**", "Restore the knobs at once"), ("**AUTO**", "The page of recorded knobs"),

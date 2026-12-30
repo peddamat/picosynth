@@ -721,6 +721,7 @@ void Reader::ReadLine(const std::string& line) {
             if (f.name == "length") Int(f.value, pattern.length, 1, kSeqSteps, Room);
             else if (f.name == "euclid") Int(f.value, pattern.euclidK, 0, kSeqSteps, Room);
             else if (f.name == "rotate") Int(f.value, pattern.euclidRotate, 0, kSeqSteps - 1, Room);
+            else if (f.name == "tight") Int(f.value, pattern.tight, 0, 100, Fixed);
             else if (f.name == "overlap") {
                 Name(f.value, pattern.overlap, kOffOn);
                 hasOverlap_ |= 1u << ((r.which[0] - 1) * kPatternSlots + r.which[1] - 1);
@@ -1004,11 +1005,13 @@ std::string WriteProject(const ProjectData& p) {
             const SeqTrackPattern& pattern = track.patterns[slot];
             const SeqTrackPattern d;
             const bool overlap = pattern.overlap != PlainOverlap(pattern);
-            if (pattern.length != d.length || pattern.euclidK != d.euclidK || pattern.euclidRotate != d.euclidRotate || overlap) {
+            if (pattern.length != d.length || pattern.euclidK != d.euclidK || pattern.euclidRotate != d.euclidRotate ||
+                pattern.tight != d.tight || overlap) {
                 LineWriter line(out, "pattern", {t + 1, slot + 1});
                 line.Int("length", pattern.length);
                 line.Int("euclid", pattern.euclidK);
                 line.Int("rotate", pattern.euclidRotate);
+                if (pattern.tight != d.tight) line.Int("tight", pattern.tight);
                 if (overlap) line.Add("overlap", kOffOn[pattern.overlap]);
             }
             for (int i = 0; i < kSeqSteps; ++i)
