@@ -248,11 +248,11 @@ struct PatternSwitch {
     uint8_t silent = 0;  // what is silent from then on, with solo taken into account
 };
 
-// Pages of a pattern. Its last page may be partly beyond its length. Steps on later pages cannot be selected.
+// Pages of a pattern. Its last page may be partly beyond its length. Steps after the end cannot be selected.
 inline int PageCount(const SeqTrackPattern& track) {
     return (std::max(1, std::min(kSeqSteps, int(track.length))) + kPageSteps - 1) / kPageSteps;
 }
-inline int SelectableSteps(const SeqTrackPattern& track) { return PageCount(track) * kPageSteps; }
+inline int SelectableSteps(const SeqTrackPattern& track) { return std::max(1, std::min(kSeqSteps, int(track.length))); }
 
 const StepLock* FindLock(const SeqStep& step, int slot);  // null if there is none
 bool SetLock(SeqStep& step, int slot, float value01);     // false if the step already has 4 other locks

@@ -12,7 +12,7 @@ namespace browser {
 constexpr Rect kList{theme::kLeft, theme::kTop, theme::kWidth, theme::kBottom - theme::kTop};
 constexpr Rect kDetails{theme::kLeft, theme::kTop, theme::kWidth, theme::kBottom - theme::kTop};
 
-// The fifth knob is LOAD KNOBS, or LOAD AS with a LEVEL beside it on the FILES tab.
+// The fifth knob is KNOBS, or LOAD AS with a LEVEL beside it on the FILES tab.
 enum Slot { kTab, kEntry, kEngine, kHear, kLoad, kLevel };
 
 const char* TabName(int tab);

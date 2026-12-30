@@ -144,8 +144,9 @@ void LightButtons(const PanelState& s, PanelLights& l) {
 
     if (!s.listSideways || s.listLeft) light(Button::PrevTrack);
     if (!s.listSideways || s.listRight) light(Button::NextTrack);
-    if (s.listOpen ? s.listUp : s.octave < 7) light(Button::OctaveUp);
-    if (s.listOpen ? s.listDown : s.octave > 0) light(Button::OctaveDown);
+    const bool rows = UpAndDownAreTracks(View(s.view), s.overlay);
+    if (s.listOpen ? s.listUp : rows || s.octave < 7) light(Button::OctaveUp);
+    if (s.listOpen ? s.listDown : rows || s.octave > 0) light(Button::OctaveDown);
     const bool pages = ArrowsTurnPages(s);
     if (s.perform ? s.throwPage > 0 : pages ? s.seqPage > 0 && !s.stepHeld : s.octave > 0) light(Button::PagePrev);
     if (s.perform ? s.throwPage + 1 < kThrowPages : pages ? s.seqPage + 1 < s.seqPages && !s.stepHeld : s.octave < 7)
@@ -278,6 +279,9 @@ void LightStrip(const PanelState& s, Held held, PanelLights& l) {
             else if (held == Held::Nothing)
                 l.strip[i] = {track, Light::Dim};
         }
+    } else if (s.stripMode == StripMode::Perform && s.stripFromLeft) {
+        for (int i = 0; touched && i <= at(s.stripPos); ++i) l.strip[i] = {track, Light::Bright};
+        if (!touched && held == Held::Nothing) l.strip[0] = {track, Light::Dim};
     } else if (touched) {  // the others do nothing in the middle
         const int finger = at(s.stripPos);
         for (int i = std::min(kMiddle, finger); i <= std::max(kMiddle, finger); ++i) l.strip[i] = {track, Light::Bright};

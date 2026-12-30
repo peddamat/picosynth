@@ -132,7 +132,7 @@ std::string WriteMidi(const ProjectData& p) {
 
     for (int t = 0; t < kNumTracks; ++t) {
         std::string events;
-        Meta(events, 0x03, "Track " + std::to_string(t + 1));
+        Meta(events, 0x03, std::string("Track ") + char('A' + t));
         struct Event {
             uint32_t at;
             uint8_t note, velocity;  // 0 ends the note

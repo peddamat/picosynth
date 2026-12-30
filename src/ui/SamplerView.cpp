@@ -167,7 +167,7 @@ void DrawPool(Framebuffer& fb, const UiState& s, int browser) {
     std::snprintf(text, sizeof text, "MEMORY %.1f OF %.0f MB", Megabytes(state.poolUsed), Megabytes(state.poolLimit));
     fb.Text(kFontSmall, kLeft, kBase, text, kFaint);
     if (state.status == SamplerState::Status::Loading) {
-        std::snprintf(text, sizeof text, "LOADING TO TRACK %d: %d%%", int(state.loadTrack) + 1, int(state.percent));
+        std::snprintf(text, sizeof text, "LOADING TO TRACK %c: %d%%", TrackLetter(state.loadTrack), int(state.percent));
         fb.TextRight(kFontLabel, kRight, kBase, text, kNotice);
     } else if (state.status == SamplerState::Status::Error) {
         fb.TextRight(kFontLabel, kRight, kBase, state.message, kRecord);

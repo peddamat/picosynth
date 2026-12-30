@@ -173,7 +173,7 @@ Title TitleOf(const UiState& s, int screen) {
     std::snprintf(t.text, sizeof t.text, "%d MOVED", MovedOnTrack(s, track));
     char more[32] = "";
     if (shared > 0) std::snprintf(more, sizeof more, ", %d on FX + MACROS", shared);
-    std::snprintf(t.detail, sizeof t.detail, "on track %d%s%s", track + 1,
+    std::snprintf(t.detail, sizeof t.detail, "on track %c%s%s", TrackLetter(track),
                   s.stored.engine[track] != s.knobs.engine[track] ? ", new engine" : "", more);
     return t;
 }
@@ -181,7 +181,7 @@ Title TitleOf(const UiState& s, int screen) {
 Knob KnobOf(const UiState& s, int slot) {
     if (slot == 0) {
         Knob k = MakeKnob("TRACK", float(s.track) / float(kNumTracks - 1), kNumTracks);
-        std::snprintf(k.text, sizeof k.text, "%d", s.track + 1);
+        std::snprintf(k.text, sizeof k.text, "%c", TrackLetter(s.track));
         return k;
     }
     if (slot != 4) return {};
@@ -202,7 +202,7 @@ void DrawCards(Framebuffer& fb, const UiState& s, int) {
         const int moved = MovedOnTrack(s, t);
         const bool selected = t == s.track;
         fb.RoundFill({x, y, kColumnW - 8, kCardH}, 4, selected ? Shade(kTrackColors[t], 24) : kPanel);
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         fb.RoundFill({x + 8, y + 7, 14, 14}, 3, moved > 0 ? kTrackColors[t] : kRaised);
         fb.TextCentered(kFontLabel, x + 15, y + 19, number, moved > 0 ? kBlack : kDim);
         fb.Text(kFontLabel, x + 28, y + 19, EngineLabel(s.engines[t]), moved > 0 || selected ? kText : kDim);
@@ -230,7 +230,7 @@ void DrawList(Framebuffer& fb, const UiState& s, int) {
     const int total = Rows(s, rows);
     if (total == 0) {
         char text[48];
-        std::snprintf(text, sizeof text, "Nothing has moved on track %d", s.track + 1);
+        std::snprintf(text, sizeof text, "Nothing has moved on track %c", TrackLetter(s.track));
         fb.TextCentered(kFontBody, kScreenW / 2, kFirstY + 40, text, kDim);
         return;
     }

@@ -64,7 +64,7 @@ Title TitleOf(const UiState& s, int screen) {
     } else if (s.fxPage == 2) {
         std::snprintf(t.detail, sizeof t.detail, "repeats every %d ms", RepeatMs(s));
     } else if (s.fxPage == kPumpPage) {
-        std::snprintf(t.detail, sizeof t.detail, "track %d ducks the others", PumpSource(s.fx[kPumpSource]) + 1);
+        std::snprintf(t.detail, sizeof t.detail, "track %c ducks the others", TrackLetter(PumpSource(s.fx[kPumpSource])));
     }
     return t;
 }
@@ -94,7 +94,7 @@ Knob KnobOf(const UiState& s, int slot) {
     const int steps = fx == kFxMode ? kNumFxModes : fx == kDelayTime ? kNumDelayTimes : fx == kFxFreeze ? 2 : fx == kPumpSource ? kNumTracks : 0;
     Knob k = MakeKnob(FxParamName(fx), s.fx[fx], steps, fx == kFxPitch || fx == kDelayTone || fx == kFxDensity);
     FormatFxParam(fx, s.fx[fx], k.text, sizeof k.text);
-    if (fx == kPumpSource) std::snprintf(k.text, sizeof k.text, "%d", PumpSource(s.fx[fx]) + 1);
+    if (fx == kPumpSource) std::snprintf(k.text, sizeof k.text, "%c", TrackLetter(PumpSource(s.fx[fx])));
     if (fx == kDelayToClouds) std::snprintf(k.name, sizeof k.name, "DLY TO CLD");
     return k;
 }
@@ -118,7 +118,7 @@ void DrawChannel(Framebuffer& fb, const UiState& s, int track) {
     fb.Fill({x, kMeterBottom + 6, kStripW, 3}, c.selected ? kBlack : kRaised);
     fb.Fill({x + std::min(pan, middle) - 1, kMeterBottom + 6, std::abs(pan - middle) + 2, 3}, kText);
 
-    char text[4] = {char('1' + track), 0};
+    char text[4] = {TrackLetter(track), 0};
     const Rect label{x, area.y + area.h - 19, kStripW, 16};
     const int base = label.y + 13;
     if (c.solo) {
