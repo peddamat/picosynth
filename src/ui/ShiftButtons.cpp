@@ -33,6 +33,8 @@ const ShiftButton& ShiftButtonAt(int i) {
         {Button::NoteRepeat, "NOTE REPEAT", "arpeggio", Always},
         {Button::Browser, "BROWSER", "hear the file", InBrowser},
         {Button::Settings, "SETTINGS", "mark this moment", [](const UiState& s) { return s.canMark; }},
+        {Button::Select, "SELECT", "learn, in ten lessons",
+         [](const UiState& s) { return s.overlay != Overlay::Learn; }},  // there it closes the page anyway
         {Button::PagePrev, "< >", "octave", [](const UiState& s) { return Pages(s) && s.octave > 0; }},
         {Button::PageNext, "< >", "octave", [](const UiState& s) { return Pages(s) && s.octave < 7; }},
         {Button::NavPush, "4D PUSH", "load as mono",

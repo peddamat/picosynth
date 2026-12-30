@@ -9,6 +9,7 @@
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
 #include "ui/DeviceState.h"
+#include "ui/LearnState.h"
 #include "ui/SamplerState.h"
 #include "ui/SamplingState.h"
 #include "ui/SnapshotState.h"
@@ -26,8 +27,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Export = 19,    // a part of FILE
                                Settings = 20,
                                Goodbye = 21,  // a message too
-                               Arpeggio, Sampling, Engines };
-constexpr int kNumOverlays = int(Overlay::Engines) + 1;
+                               Arpeggio, Sampling, Engines, Learn };
+constexpr int kNumOverlays = int(Overlay::Learn) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -57,6 +58,7 @@ enum class Action : uint8_t {
     Lead,  // the pads choose the chord that the tracks follow
     OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
     FxClouds, FxDelay, FxMaster, FxPump, CancelEngine,
+    StartLesson, CloseLearn, ShowStep, SkipStep, RestartLesson, EndLesson,  // LEARN
     Count
 };
 
@@ -177,7 +179,12 @@ struct UiState {
     const SamplerState* sampler = nullptr;
     const SamplingState* sampling = nullptr;
     const AudioSnapshot* audio = nullptr;
+    LearnState learn;
+    bool learnBlink = false;  // the lit half of the blinking that says what comes next
 };
+
+// A lesson waits for this, and it is lit right now. The screens and the lights of the controller blink together.
+inline bool LearnLit(const UiState& s) { return s.learnBlink && s.learn.phase == LearnState::Phase::Do; }
 
 inline bool LocksKnobs(const UiState& s) { return s.eventsMode || s.stepHeld; }
 // The Step page that stays open: a pad gives the step its note.

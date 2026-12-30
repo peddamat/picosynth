@@ -24,6 +24,10 @@ bool HasOwnActions(Overlay overlay);
 // With SHIFT, a page has four other actions or the same ones.
 bool HasShiftActions(Overlay overlay, View view);
 Action ActionOf(Overlay overlay, View view, int key, bool shift);
+// The keys of a lesson, which SELECT puts over those of the page.
+Action LessonKey(int key);
+// A lesson has a song of its own, and that of the user waits. Nothing may touch the files of the user in the meantime.
+bool AllowedInLesson(Action action, int lesson);
 
 ActionKey ActionKeyOf(const UiState& s, int key);
 

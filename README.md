@@ -70,7 +70,15 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
 | `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS`, where a push of the 4D encoder takes a setting and turning changes it |
+| `SHIFT` + `SELECT` (controller and web page) | `LEARN`: ten lessons on the instrument itself, see below |
 | `Tab` | Show the areas sent to the screens |
+
+**`LEARN`** teaches the instrument in ten lessons of two to five minutes, on the controller or the web page. `SHIFT` + `SELECT` opens
+the list, and it opens by itself at the very first start. The 4D encoder chooses a lesson, and a push starts it. A card on the screen says
+what to do and why, and the button, pad or knob that comes next blinks. Everything keeps working as always, so take your time and try
+things: the lesson notices when the step is done, and leads back if something is in the way. `SELECT` shows the keys `SHOW ME`,
+`SKIP`, `START OVER` and `END LESSON`. Your own song waits meanwhile and comes back when you leave the page. Only its undo list is
+empty then.
 
 DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs. It says `FULL` for
 engines whose sounds end by themselves, such as samples and drums.

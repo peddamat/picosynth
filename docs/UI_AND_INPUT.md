@@ -28,6 +28,9 @@ Every backend turns its controls into the same `InputEvent` (`src/core/Events.h`
 
 Only `Shift`, `Erase`, `Duplicate`, `StripPerform`, `Mute`, `Solo`, `NavPush` and all pads use their release. A backend must send it for them.
 
+`App::HandleLearn` (`Learn.cpp`) sees everything first. It takes `SHIFT` + `SELECT`, what happens on the page of the lessons, and
+in a lesson `SELECT` and the keys of the lesson. All else goes on to `App::Handle`, and `SHOW ME` calls that too.
+
 `App::Handle` is the only place that decides what a control means. `App::HandleEngines` (`EnginePopup.cpp`) looks first:
 over a view and the pad page, a push of the 4D encoder works when it is let go, and after 0.35 s it opens the page of the
 engines instead. On `FILE`, `App::ServiceListening` (`ProjectAudition.cpp`) does the same for playing a project. While `MUTE` or `SOLO` is held, `App::HandleHold`
@@ -100,6 +103,9 @@ Two traps with keys:
 - A key that uses a pointer or an index must also contain what it leads to. The same position of `PRESET` is another
   sound in another font. Knobs are safe, because their key contains the text that is shown.
 
+The card of a lesson (`learn::DrawCard`) is no widget. It lies over any page, so `Ui::Render` draws it after the widgets, and
+again when something under it was drawn. The dirty areas are compared after that.
+
 ### How a page is built
 
 `MakePage` gives every page the same parts, from top to bottom:
@@ -130,6 +136,9 @@ What a light means is in the table in [UI_PLAN.md](UI_PLAN.md).
 
 `TestLights` in `app_test` presses every button and pad on many pages and compares what happens with the lights.
 A lit button that does nothing fails, and so does a button that works but is off.
+
+In a lesson, `LightLearn` comes last and lets the control that is next blink in white. `UiState::learnBlink` is the lit half, so the
+screens blink with it. What a step waits for is a `LearnTarget` (`LearnState.h`): one button, pads, a knob or the 4D encoder.
 
 ## Controller backends
 

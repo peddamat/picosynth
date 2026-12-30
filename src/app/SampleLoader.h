@@ -202,6 +202,9 @@ public:
     int LastMark() const { return lastMark_; }  // the highest number that is there, -1 while nobody has looked
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
+    // Projects are opened and saved beside the one that the user works on: the next start still opens that one, and the
+    // copy of its unsaved work stays. Only while no project is being read or written.
+    void SetAside(bool on) { aside_.store(on, std::memory_order_relaxed); }
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
     bool RequestBundle(const char* name, std::string text);
     // name is that in the list: a project file, or a bundle with "/". to is the new name without either.
@@ -291,7 +294,7 @@ private:
     SamplePool& pool_;
     std::string folder_, factoryFolder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
     std::string soundFolder_;
-    std::atomic<bool> writeFailed_{false};
+    std::atomic<bool> writeFailed_{false}, aside_{false};
     std::string exportFolder_ = "exports", patternFolder_ = "patterns";
     std::atomic<int> exportDone_{0};
     SpscRing<PatternResult, 4> patternsDone_;

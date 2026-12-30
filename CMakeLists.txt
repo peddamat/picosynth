@@ -55,6 +55,7 @@ add_library(monad_core STATIC
     src/app/StemRender.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
     src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp src/app/SoundPage.cpp src/app/EnginePopup.cpp
     src/app/ProjectAudition.cpp src/app/UseLog.cpp
+    src/app/Learn.cpp src/app/Lessons.cpp src/ui/LearnView.cpp src/ui/PanelMap.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
     src/app/Arpeggio.cpp src/ui/ArpView.cpp
@@ -146,7 +147,9 @@ if(MONAD_TESTS)
     foreach(name audio_test app_test demo_test)
         target_compile_definitions(${name} PRIVATE MONAD_FACTORY_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/presets/samples")
     endforeach()
-    target_compile_definitions(demo_test PRIVATE MONAD_DEMOS="${CMAKE_CURRENT_SOURCE_DIR}/demos")
+    foreach(name app_test demo_test)
+        target_compile_definitions(${name} PRIVATE MONAD_DEMOS="${CMAKE_CURRENT_SOURCE_DIR}/demos")
+    endforeach()
     # Replacing malloc works with a shared glibc only.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
         include(CheckSymbolExists)

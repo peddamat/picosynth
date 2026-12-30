@@ -1110,8 +1110,9 @@ void App::Stop() {
     if (ran && !opening_) {
         // Without a card, or with a project that is not to be continued, unsaved work has nowhere to go.
         const SampleLoader::Kept kept = keepUnsaved_ ? loader_.StoreRecovery(*MakeRecovery())
-                                        : Unsaved()  ? SampleLoader::Kept::Failed
-                                                     : SampleLoader::Kept::NotNeeded;
+                                        : SongUnsaved()
+                                            ? SampleLoader::Kept::Failed
+                                            : SampleLoader::Kept::NotNeeded;
         goodbye_ = kept == SampleLoader::Kept::NotNeeded ? Goodbye::Saved
                    : kept == SampleLoader::Kept::Yes     ? Goodbye::Kept
                                                          : Goodbye::Lost;
@@ -1753,8 +1754,9 @@ void App::SelectProject(int direction) {
 void App::SaveProject(bool asNew) {
     if (projectBusy_) return;
     savingProject_ = WriteProject(CollectProject());
-    // A bundle stays as it was made. Changes to it go into a project of their own.
-    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_);
+    // A bundle stays as it was made. Changes to it go into a project of their own. So does what a lesson leaves, also while
+    // the list of lessons shows, because lesson 1 can have opened a song of the user.
+    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_) || (learn_.kept && !learn_.ownFile);
     projectBusy_ = loader_.RequestSaveProject(newFile ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
     PublishSampler();
@@ -1776,9 +1778,9 @@ void App::MakeBundle() {
 }
 
 void App::LoadSelectedProject() {
-    if (projectBusy_ || selectedProjectName_[0] == 0) return;
+    if (projectBusy_ || selectedProjectName_[0] == 0 || !LessonAllows(Action::OpenProject)) return;
     listen_.wanted = false;
-    const bool unsaved = Unsaved();
+    const bool unsaved = MayLose();
     if (!unsaved && MusicOn() && HighlightedIsOpen()) {  // turning has opened it already, and it must not start again
         sampler_.project.status = projectFromNewer_ ? ProjectState::Status::LoadedPart : ProjectState::Status::Loaded;
         PublishSampler();
@@ -1917,6 +1919,10 @@ void App::ServiceProjects() {
         }
         if (result.atStart && result.name[0] == 0) {
             state.status = ProjectState::Status::Idle;
+            // Nothing was ever saved here, so somebody may be holding this for the first time.
+            if (welcome_ && keepSettings_ && !model_.learnShown.load(std::memory_order_relaxed) && !pattern_.playing &&
+                Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::None)
+                OpenLearn();
             continue;
         }
         if (result.atStart && result.error != LoadError::None) {
@@ -1943,11 +1949,13 @@ void App::ServiceProjects() {
         if (result.saved) {
             savedProject_ = savingProject_;
             projectFromNewer_ = false;  // that went into a file of its own
+            learn_.ownFile = learn_.kept != nullptr;
             if (quiet) ShowNotice(Notice::Saved, std::chrono::milliseconds(2500));
         } else {
             ApplyProject(*project);
             savedProject_ = WriteProject(CollectProject());
             listen_.plays = plays;
+            learn_.ownFile = false;
         }
         state.status = result.saved        ? ProjectState::Status::Saved
                        : projectFromNewer_ ? ProjectState::Status::LoadedPart
@@ -2229,34 +2237,38 @@ void App::InputLoop() {
     while (running_) {
         if (mk3_.ReadInput(event, strumCount_ > 0 || audition_.slices > 0 ? 1 : 20)) {
             useLog_.Input(event);
-            Handle(event);
-            KeepHistory(&event);
-            KeepSounds(&event);
+            if (!HandleLearn(event)) Pretend(event);
         }
-        ServiceStrum();
-        ServicePerform();
-        ServiceThrowLane();
-        ServicePatternQueue();
-        ServiceBrain();
-        ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
-        KeepHistory(nullptr);
-        ServicePage();
-        ServiceStepHold();
-        ServiceHold();
-        ServiceEngineSwaps();
-        ServiceLoader();
-        ServiceSampling();
-        ServiceProjects();
-        ServiceListening();
-        ServiceVersions();
-        ServiceSounds();
-        KeepSounds(nullptr);  // a file that has arrived
-        ServiceFiles();
-        ServiceRecovery();
-        ServiceSettings();
-        ServiceNotice();
-        ServiceUseLog();
+        Service();
     }
+}
+
+// Everything that waits for something else than the controller.
+void App::Service() {
+    ServiceStrum();
+    ServicePerform();
+    ServiceThrowLane();
+    ServicePatternQueue();
+    ServiceBrain();
+    ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
+    KeepHistory(nullptr);
+    ServicePage();
+    ServiceStepHold();
+    ServiceHold();
+    ServiceEngineSwaps();
+    ServiceLoader();
+    ServiceSampling();
+    ServiceProjects();
+    ServiceListening();
+    ServiceVersions();
+    ServiceSounds();
+    KeepSounds(nullptr);  // a file that has arrived
+    ServiceFiles();
+    ServiceRecovery();
+    ServiceSettings();
+    ServiceNotice();
+    ServiceLearn();
+    ServiceUseLog();
 }
 
 // Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
@@ -2650,6 +2662,7 @@ bool App::Confirmed(Action action) {
 }
 
 void App::RunAction(Action action) {
+    if (!LessonAllows(action)) return;
     if (Action(model_.asked.load(std::memory_order_relaxed)) != action)
         model_.asked.store(uint8_t(Action::None), std::memory_order_relaxed);
     const auto press = [this](Button b) { Handle({InputEvent::Type::Button, uint8_t(b), 1.0f}); };
@@ -2787,6 +2800,12 @@ void App::RunAction(Action action) {
         case Action::DefaultSettings:
         case Action::ShutDown:
         case Action::CloseSettings: SettingsAction(action); break;
+        case Action::StartLesson:
+        case Action::CloseLearn:
+        case Action::ShowStep:
+        case Action::SkipStep:
+        case Action::RestartLesson:
+        case Action::EndLesson: LearnAction(action); break;
         case Action::Lead: SetLeading(!brain_.leading); break;
         case Action::Count: break;
     }
@@ -3600,6 +3619,9 @@ void App::ReadUi(UiState& s) {
     s.sampler = &uiSampler_.Read();
     s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
+    s.learn = uiLearn_.Read();
+    // Faster than anything that blinks with the beat, and lit for longer than it is dark.
+    s.learnBlink = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() % 420 < 270;
     if (pat.playing) s.throwHeld |= pat.lane.At(s.audio->seqStep);
     // The knobs of the page show what they change. The Step page shows both values.
     if (monad::LocksKnobs(s) && s.view != View::Seq && s.overlay == Overlay::None)
@@ -3662,6 +3684,10 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = true;  // left and right are the track
         panel.listUp = count > 0 && shown != slots[0];
         panel.listDown = count > 0 && shown != slots[count - 1];
+    } else if (s.overlay == Overlay::Learn) {
+        panel.listOpen = panel.listSideways = true;
+        panel.listUp = s.learn.lesson > 0;
+        panel.listDown = s.learn.lesson + 1 < kNumLessons;
     } else if (s.overlay == Overlay::Name) {  // the cursor
         panel.listOpen = panel.listSideways = true;
         panel.listLeft = !files.naming.busy && files.naming.place > 0;
@@ -3742,6 +3768,10 @@ PanelState App::PanelFor(const UiState& s) {
         panel.shiftButtons = WorkingShiftButtons(s);
     }
     ListLights(s, panel);
+    panel.learning = s.learn.On();
+    panel.learnKeys = panel.learning && s.learn.keys;
+    if (s.learn.phase == LearnState::Phase::Do) panel.learnTarget = s.learn.target;
+    panel.learnBlink = s.learnBlink;
     panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count > 0;
     panel.activePat = s.bank.activePat[s.track];
     panel.queuedPat = s.bank.queuedPat[s.track];

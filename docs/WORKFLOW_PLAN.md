@@ -110,8 +110,8 @@ into an answer.
 ![Lesson](design/workflows/lesson.png)
 
 `LEARN` plays the lessons of `MANUAL.md` on the device. Only the next control blinks, and the lesson goes on when the
-*result* is there, however one got to it. `SHOW ME` does the step. Texts and checks come from the file that also makes
-the manual, `tools/manual_lessons.py`, so the two cannot differ.
+*result* is there, however one got to it. `SHOW ME` does the step. Built on 27 December 2026 with ten lessons of its own
+instead of those of the manual, see "LEARN" in [`DECISIONS.md`](DECISIONS.md).
 
 ## 3. What it saves
 
@@ -164,7 +164,7 @@ the test of these workflows.
 | **L7. Bands** | The `NEW SONG` page. The bands as text in `presets/`. Needs the owner's ears | M |
 | **L8. Sounds by kind** | Tabs, engine filter, `FILES`, a push closes | M |
 | **L9. What is this?** | One text for each button, pad and knob. A test that none is missing | M |
-| **L10. LEARN** | Lesson card, lights, checks, from the text of the manual | L |
+| **L10. LEARN** (done, before L5 to L9 because the owner asked for it) | Ten lessons, lesson card, lights, checks | L |
 
 Tests for every page: `ui_test`'s random test and `screens`. For L5 and L6 also `app_test`: each button tapped, held,
 held and used, and two held together. A change in a scene must leave all others as they were.

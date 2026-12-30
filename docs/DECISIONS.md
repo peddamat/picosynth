@@ -1039,3 +1039,30 @@ Asked for by the owner, so that a hand on the 4D encoder is enough to go through
 - **The log is in RAM, the marks are on the card.** A log on the card would wear it, and a mark that is gone after switching
   off would be of no use the next morning.
 - **A mark has the pictures as pixels**, not the state. A state would need the same version of the program to show it.
+
+## LEARN (L10 of the workflow plan, 27 December 2026)
+
+- **A step is a result, not a script.** It looks at the state of the program, so it does not matter how one got there and
+  what else was pressed. If something is missing first (the track, the page, a mode that gives the knobs another meaning),
+  that is what blinks. If the song of the lesson cannot be used any more, `START OVER` blinks. `app_test "lessons in a mess"`
+  presses all kinds of things between the steps and then does only what blinks. Every dead end that it found is a rule now.
+- **The lessons are about what people do, not about the pages**: play a song, make a beat, choose a sound, play in key, fix a
+  mistake, shape the sound, make it move, a second pattern, from loop to song, mix and save. Two to five minutes each, in
+  any order. Each begins with its own song that has just what it needs, such as two wrong notes in lesson 5.
+- **The texts are in C++ (`src/app/Lessons.cpp`), not taken from `tools/manual_lessons.py`** as the plan said. The lessons of
+  the manual are longer, name pictures, and check the program from outside with Python. Here every step needs a condition
+  on the state, and a text of two lines. `ui_test` checks that every word fits, `app_test` that every lesson can be done.
+- **The song of the user waits in RAM.** It comes back with the page closed, with its view, track and knobs. The copy of
+  unsaved work and "continue with the last project" are about that song all the time, so a power cut during a lesson loses
+  nothing. Its undo history is lost, because a lesson uses the same one.
+- **A lesson cannot touch the files of the user.** New, rename, delete, versions and (but for lesson 1) open do nothing
+  there. `SAVE` always makes a new file.
+- **`SELECT` shows the keys of the lesson** (`SHOW ME`, `SKIP`, `START OVER`, `END LESSON`), over those of the page. Fixed keys
+  would hide `UNDO`, `CLEAR`, `STORE NOW` and others that the lessons teach. `SHIFT` + `SELECT` opens the page, and ends a lesson.
+- **The card lies over the lower part of the picture**, on the right screen, so knobs, keys and title stay as they are without a
+  lesson. It is on the left screen while the right one says what the pads are (copy, erase, `PERFORM`, pad mode), and in a
+  step about knobs 5 to 8, whose picture is the one to watch.
+- **What comes next blinks in white, faster than the beat.** Everything that has a light uses its light. A knob has none, so its
+  name blinks above it, and the small controller on the card shows where it is.
+- **It opens by itself once**, at the first start without a project of one's own. `lessons_done` and `learn_shown` are in the
+  settings file. `DEFAULTS` keeps them.

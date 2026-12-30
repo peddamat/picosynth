@@ -65,6 +65,7 @@ struct Knob {
 };
 Knob MakeKnob(const char* name, float value, int steps = 0, bool bipolar = false);
 void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob);
+bool Wanted(const UiState& s, int slot);  // a lesson asks for this knob, and it is lit right now
 
 bool AboutProjects(Overlay page);  // these pages are not about a track, and say themselves how saving went
 bool ShowsNotice(const UiState& s);  // in the left title

@@ -23,7 +23,7 @@ bool App::ReadingProject() const { return projectBusy_ && sampler_.project.statu
 void App::ListenSoon() {
     const bool other = MusicOn() && !HighlightedIsOpen();
     // Changes that are not saved are never dropped by turning, only by a push that was asked about them.
-    sampler_.project.stays = other && Unsaved();
+    sampler_.project.stays = other && MayLose();
     listen_.wanted = other && !sampler_.project.stays;
     listen_.due = Clock::now() + kProjectRest;
 }

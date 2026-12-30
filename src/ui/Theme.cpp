@@ -141,6 +141,18 @@ Knob MakeKnob(const char* name, float value, int steps, bool bipolar) {
     return k;
 }
 
+bool Wanted(const UiState& s, int slot) {
+    return LearnLit(s) && s.learn.target.kind == LearnTarget::Kind::Turn && s.learn.target.knob == slot;
+}
+
+namespace {
+// A lesson asks for the button behind this name.
+bool Wanted(const UiState& s, Button button) {
+    const LearnTarget& t = s.learn.target;
+    return LearnLit(s) && t.button == button && (t.kind == LearnTarget::Kind::Press || t.kind == LearnTarget::Kind::Hold);
+}
+}  // namespace
+
 void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob) {
     constexpr int kBarY = 252, kBarH = 4;
     const int column = slot % 4, x = ColumnX(column);
@@ -151,7 +163,10 @@ void DrawKnob(Framebuffer& fb, const UiState& s, int slot, const Knob& knob) {
     if (touched) fb.RoundFill({x - 8, 196, kInnerW + 16, 72}, 4, Shade(accent, 24));
 
     const int nameW = TextWidth(kFontLabel, knob.name), nameX = AnchorX(column, nameW);
-    fb.Text(kFontLabel, nameX, 211, knob.name, touched ? accent : kDim);
+    // The value stays legible while it is turned.
+    const bool wanted = Wanted(s, slot);
+    if (wanted) fb.RoundFill({x - 8, 196, kInnerW + 16, 22}, 4, kNotice);
+    fb.Text(kFontLabel, nameX, 211, knob.name, wanted ? kBlack : touched ? accent : kDim);
     if (knob.locked) fb.Disc(float(column == 3 ? nameX - 8 : nameX + nameW + 6), 206.0f, 3.0f, kText);
     DrawValue(fb, column, 241, knob.text, kText, touched ? kText : kDim);
 
@@ -238,6 +253,10 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         static const char* const names[4] = {"SOUND", "SEQ", "SAMPLER", "MIX / FX"};
         for (int i = 0; i < 4; ++i) {
             const bool active = i == int(s.view);
+            if (Wanted(s, Button(int(Button::ViewSound) + i))) {
+                key(i, names[i], kNotice, kBlack);
+                continue;
+            }
             // An overlay covers the view, which is still there behind it.
             const bool covered = s.overlay != Overlay::None || s.shiftPage;
             key(i, names[i], !active ? kBlack : covered ? kRaised : Accent(s), !active ? kDim : covered ? kText : kBlack);
@@ -245,10 +264,14 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
         return;
     }
     // What the page itself offers stands out from what the keys do everywhere.
-    const bool own = HasOwnActions(s.overlay);
+    const bool own = HasOwnActions(s.overlay) || s.learn.keys;
     for (int i = 0; i < kActionKeys; ++i) {
         const ActionKey k = ActionKeyOf(s, i);
         if (k.action == Action::None) continue;
+        if (Wanted(s, Button(int(Button::Action1) + i))) {
+            key(i, k.name, kNotice, kBlack);
+            continue;
+        }
         switch (k.state) {
             case ActionKey::On: {
                 const Color fill = k.action == Action::RestoreSnapshot                        ? kNotice
@@ -267,15 +290,18 @@ void DrawKeys(Framebuffer& fb, const UiState& s, int screen) {
 
 uint64_t KeysState(const UiState& s, int screen) {
     if (screen == 1) {
-        uint64_t hash = uint64_t(HasOwnActions(s.overlay)) | uint64_t(s.track) << 1;
+        uint64_t hash = uint64_t(HasOwnActions(s.overlay) || s.learn.keys) | uint64_t(s.track) << 1;
         for (int i = 0; i < kActionKeys; ++i) {
             const ActionKey k = ActionKeyOf(s, i);
+            hash = hash * 2 + uint64_t(Wanted(s, Button(int(Button::Action1) + i)));
             hash = (hash * 31 + uint64_t(k.action)) * 31 + k.state;
             for (const char* c = k.name; *c; ++c) hash = hash * 31 + uint64_t(*c);
         }
         return hash;
     }
-    return uint64_t(s.view) | uint64_t(s.overlay != Overlay::None || s.shiftPage) << 4 | uint64_t(s.track) << 8;
+    uint64_t wanted = 0;
+    for (int i = 0; i < 4; ++i) wanted |= uint64_t(Wanted(s, Button(int(Button::ViewSound) + i))) << i;
+    return uint64_t(s.view) | uint64_t(s.overlay != Overlay::None || s.shiftPage) << 4 | uint64_t(s.track) << 8 | wanted << 16;
 }
 
 void ShiftKeys(Framebuffer& fb, int baseline, Overlay page) {

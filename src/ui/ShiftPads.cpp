@@ -92,6 +92,7 @@ PadEdits PadEditsOn(Overlay overlay) {
         case Overlay::Sampling:
         case Overlay::NoCard:
         case Overlay::Goodbye:
+        case Overlay::Learn:
         case Overlay::Name: return PadEdits::Nothing;  // the pads are letters on the last one, also with SHIFT
         default: return PadEdits::Pattern;
     }
