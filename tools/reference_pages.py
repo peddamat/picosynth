@@ -64,6 +64,14 @@ def play_loosely(player):  # beside the steps, so that there is something to see
     player.marks = []
 
 
+def pads_are_steps(player):  # as before EVENTS, for the screens that follow
+    player.panel.settle(quiet=0.08, longest=0.3)
+    if player.panel.state["padMode"] != 3:
+        player.tap("StepMode")
+        time.sleep(2.2)  # until the title does not say so any more
+    player.marks = []
+
+
 def encoder_right(player):
     player.mark("NavPush", "RIGHT")
     player.panel.press("NextTrack")
@@ -228,7 +236,7 @@ PARTS = [
         Screen("Events", "**EVENTS**. Press it again, or `DONE`, to finish.",
                """The step page that stays open. The pads are the notes of the marked step, and knobs in `SOUND` or
                `MIX / FX` lock their value to it.""",
-               open=(tap("Events"),), close=(tap("Events"),), page="step", keys=STEP_KEYS, knobs=STEP_KNOBS,
+               open=(tap("Events"), tap("PadMode"), wait(2.2)), close=(tap("Chords"), tap("Events"), step(pads_are_steps)), page="step", keys=STEP_KEYS, knobs=STEP_KNOBS,
                more=[("4D encoder", "Turn: the next step. Push: put a note there or remove it"),
                      ("Pads", "Bright: a note of the step. A hit on a dark pad adds its note, a short hit on a bright one "
                       "takes it out"),
