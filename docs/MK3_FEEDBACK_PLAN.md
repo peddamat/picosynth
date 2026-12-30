@@ -1,6 +1,6 @@
 # What the owner found on the MK3, 29 December 2026
 
-Status of part 1 (F1 to F4): **approved by the owner on 29 December 2026, with the answers in section 3.** Part 2 is a proposal. Written against `6e613f9`, the version he played.
+Status of part 1 (F1 to F4): **approved by the owner on 29 December 2026, with the answers in section 3.** Part 2 (G1 to G4): **approved on 30 December 2026, with the answers in section 7.** Written against `6e613f9`, the version he played.
 
 He went through the instrument and the lessons of `LEARN` and marked what bothered him. This plan says what each mark
 showed, what is done already, and what should change. It adds to [`WORKFLOW_PLAN.md`](WORKFLOW_PLAN.md) and narrows its
@@ -113,7 +113,7 @@ Each one also corrects the reference, the manual and the lessons that it touches
 
 # Part 2: marks 15 to 23
 
-Status: **proposed on 30 December 2026, not approved.** From the owner's second round of notes, in a comment on
+Status: **approved by the owner on 30 December 2026, with the answers in section 7.** From the owner's second round of notes, in a comment on
 [PR 122](https://github.com/peddamat/picosynth/pull/122). Checked against the log and the marks of that session (version
 `304cc4f7b`). F1 to F4 above are not affected and go on.
 
@@ -154,18 +154,18 @@ Both times he had just turned `NOTE LENGTH` when the next scene came. The only s
 |---|---|
 | **G1. No surprise from the song** | When the song changes the scene, the title says it for a moment, such as `SONG: scene 7`. `CLEAR` held for 0.5 s asks `THIS TRACK` or `ALL TRACKS`, all four patterns with their automation. One step for `UNDO`. Sounds, mixer and scenes stay. The step stops at `LENGTH`, and a pad after the end does nothing but say `after the end`. The log says whether `SONG` is on, with the scene, and names muted tracks instead of a number |
 | **G2. Letters for tracks** | **A** to **H** on every screen and in every message. Patterns and scenes stay numbers. In the log they are the other way round, so that changes too |
-| **G3. 4D encoder on `SEQ`** | Up and down choose the track, as the rows are drawn. The octave has **<** and **>** (with `SHIFT` when there are pages). The push stays the step, question 4 |
+| **G3. 4D encoder on `SEQ`** | Up and down choose the track, as the rows are drawn. The octave has **<** and **>** (with `SHIFT` when there are pages). A short push stays the step. **Held, it opens the sounds** and no longer the engines, which have **PLUG-IN** |
 | **G4. Things one does not see** | **<** and **>** say `Octave 3` for a moment. `LOAD KNOBS` becomes `KNOBS`, with `FROM THE SOUND` or `KEEP MINE`. `NOTE LENGTH` on a step without a note says `no note on this step` |
 
 `NEW` closes its page with F2, and is in the manual. A choice of what is on the tracks, with "empty" among them, is L7.
 
-## 7. Questions
+## 7. Decided by the owner (30 December 2026)
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 |---|---|---|
-| 1 | `CLEAR` held: all patterns of this track, or of all tracks? | Offer both, with automation. Sounds, mixer and scenes stay |
+| 1 | `CLEAR` held: all patterns of this track, or of all tracks? | Yes, offer both, with automation. Sounds, mixer and scenes stay |
 | 2 | On `SEQ`, up and down choose the track instead of the octave? | Yes |
 | 3 | Letters for tracks on every screen? | Yes |
-| 4 | He wanted the push to bring up the sounds, and was on `SEQ`. There it puts a note on the step. Should it open the sounds there too? | No. The push is the only way there to set a step without the pads. `BROWSER` opens the sounds from every view |
+| 4 | He wanted the push to bring up the sounds, and was on `SEQ`. There it puts a note on the step. Should it open the sounds there too? | The short push stays the step. A long press opens the sounds: the page of the engines, which it brings up now, is of no use to him there |
 
 Order: G1, G2, G3, G4, after F4.
