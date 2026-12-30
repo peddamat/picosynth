@@ -131,10 +131,7 @@ void DrawLocks(Framebuffer& fb, const UiState& s, int) {
     constexpr int kBase = kLocks.y + 14;
     fb.Fill(kLocks, kBlack);
     if (LockCount(step) == 0) {
-        if (s.eventsMode)
-            fb.Text(kFontBody, kLocks.x, kBase, "Turn a knob to lock it to the selected step.", kText);
-        else
-            Hint(fb, kLocks.x, kBase, "EVENTS", "lock knobs to the selected step");
+        Hint(fb, kLocks.x, kBase, "STEP + PAD", "hold both and turn a knob to lock it to the step");
         return;
     }
     char text[24];

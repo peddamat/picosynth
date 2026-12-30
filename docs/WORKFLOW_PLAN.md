@@ -175,7 +175,8 @@ replacing it. Recording chords, the click and the count-in are only there, not h
 
 ## 6. Left as it is, on purpose
 
-- **`EVENTS` stays on when the view changes.** That is how one locks a filter. The title says `LOCK STEP`.
+- ~~`EVENTS` stays on when the view changes.~~ Changed on 30 December 2026, after the owner had locked knobs without noticing:
+  it ends with the view, see H1 in `docs/MK3_FEEDBACK_PLAN.md`.
 - **A muted track has a dark group button**, although it can be pressed. On grey pads, off and dim look alike in
   daylight.
 - **`LOCK`, `VERSIONS`, the Mute, Copy, Erase and Perform pages.** They are what the rest should be like.

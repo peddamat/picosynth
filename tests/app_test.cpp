@@ -1651,10 +1651,13 @@ static void TestAutomation() {
     p = save();
     CHECK(locked(*p, kLockLevel) == 0 && locked(*p, kLockPan) == 16 && p->tracks[0].level == level);
 
-    // EVENTS adds to the selected step instead of replacing its lock.
-    mk3.Press(Button::Events);
-    mk3.Press(Button::ViewMix);  // from its page, whose knobs are others
+    // A held step gets the lock too, instead of the knob being moved.
+    mk3.Press(Button::ViewMix);
+    mk3.Press(Button::StepMode);
+    mk3.Press(Button::ViewMix);
+    mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);
     turn(0, 0.1f);
+    mk3.Push(InputEvent::Type::PadHit, 0, 0.0f);
     p = save();
     CHECK(locked(*p, kLockLevel) == 1 && LockCount(p->tracks[0].patterns[0].steps[0]) == 4);
 
@@ -1701,9 +1704,11 @@ static void TestLockAfterEngine() {
     mk3.NextEngine(4);
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
     mk3.Tap(Button::Solo);    // the other tracks would hide it
-    mk3.Press(Button::Events);  // START of the first step
+    mk3.Press(Button::StepMode);
     mk3.Press(Button::ViewSound);
+    mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);  // START of the first step
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.6f);
+    mk3.Push(InputEvent::Type::PadHit, 0, 0.0f);
     mk3.Press(Button::Play);
     waitFor("the locked step", [&] { return last < -0.05f; });
     waitFor("a step without a lock", [&] { return last > 0.05f; });
@@ -3700,15 +3705,36 @@ void monad::AppProbe::TestStepPage(const std::string& folder) {
     app.Undo(0);
     CHECK(StepUsed(track.steps[4]));
 
-    // The knobs of the other pages go into the step until DONE.
-    probe.Press(Button::ViewSound);
-    probe.Turn(kCutoff, -0.1f);
-    CHECK(FindLock(track.steps[4], kCutoff));
-    probe.Press(Button::Events);
-    CHECK(overlay() == Overlay::Step && m.eventsMode, "it comes back first");
     press(3);
     CHECK(overlay() == Overlay::None && !m.eventsMode);
-    const float cutoff = m.params[0][kCutoff];
+    // It ends with the view, so no knob is locked by surprise.
+    for (Button b : {Button::ViewSound, Button::ViewMix, Button::ViewSampler, Button::ViewSeq}) {
+        m.view.store(int(View::Seq));
+        probe.Press(Button::Events);
+        CHECK(m.eventsMode && overlay() == Overlay::Step);
+        probe.Press(b);
+        CHECK(!m.eventsMode && overlay() == Overlay::None && m.view == int(b));
+    }
+    probe.Press(Button::ViewSound);
+    float cutoff = m.params[0][kCutoff];
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(m.params[0][kCutoff] < cutoff && !FindLock(track.steps[4], kCutoff));
+    // Another view: hold STEP, then the pad of the step, and turn. All of it is as before afterwards.
+    cutoff = m.params[0][kCutoff];
+    probe.Send(InputEvent::Type::Button, int(Button::StepMode), 1.0f);
+    CHECK(m.view == int(View::Seq));
+    probe.Hit(4);
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(m.view == int(View::Sound) && FindLock(track.steps[4], kCutoff) && m.params[0][kCutoff] == cutoff);
+    probe.Release(4);
+    CHECK(m.view == int(View::Seq) && track.steps[4].active, "for the next step");
+    probe.Hit(6);
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(FindLock(track.steps[6], kCutoff));
+    probe.Send(InputEvent::Type::Button, int(Button::StepMode), 0.0f);  // first
+    probe.Release(6);
+    CHECK(m.view == int(View::Sound) && overlay() == Overlay::None && !m.stepHeld && PadMode(int(m.padMode)) == PadMode::Chords);
+    cutoff = m.params[0][kCutoff];
     probe.Turn(kCutoff, -0.1f);
     CHECK(m.params[0][kCutoff] < cutoff);
     probe.Press(Button::Events);

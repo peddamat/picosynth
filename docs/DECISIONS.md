@@ -1166,3 +1166,12 @@ has the marks.
 - **`LOAD KNOBS` is called `KNOBS`, with `FROM THE SOUND` or `KEEP MINE`.** `YES` and `NO` did not say what happens to the
   knobs of the track.
 - **`NOTE LENGTH` on an empty step says `no note on this step`.** It changed something nobody can hear, and seemed broken.
+
+## `EVENTS` ends with its view (H1 of the feedback plan, 30 December 2026)
+
+- **A button of a view ends `EVENTS`.** It used to stay on, so that one could lock a filter in `SOUND`. The owner changed
+  knobs there later and did not know that they were for one step only. This replaces what "`EVENTS` has two parts" says.
+- **To lock a knob of another view, hold the pad of the step and turn it there.** If the pads are not steps, hold
+  **STEP** first. The held step brings that view back, so its knobs are the ones that are locked.
+- **Two things that change the view by themselves end it too**: `MACRO`, when it assigns from `SEQ`, and a recording that is
+  kept. Its page is not seen there either.
