@@ -244,7 +244,7 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Mix, step 2](manual/08-02.png)
 
-3. Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track 1 plays. That is the breathing of dance music, and it makes room for the kick.
+3. Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays. That is the breathing of dance music, and it makes room for the kick.
 
    ![Mix, step 3](manual/08-03.png)
 
@@ -304,7 +304,7 @@ And **PERFORM** from lesson 1 works on your own song too. Turn the pages of its 
 
    ![One more: sample yourself, step 3](manual/11-03.png)
 
-4. `DONE` took you to the recording: track 8, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.
+4. `DONE` took you to the recording: track H, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.
 
    ![One more: sample yourself, step 4](manual/11-04.png)
 
