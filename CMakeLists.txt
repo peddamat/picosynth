@@ -59,7 +59,7 @@ add_library(monad_core STATIC
     src/app/Learn.cpp src/app/Lessons.cpp src/ui/LearnView.cpp src/ui/PanelMap.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
-    src/app/Arpeggio.cpp src/ui/ArpView.cpp
+    src/app/Arpeggio.cpp src/ui/ArpView.cpp src/ui/StripView.cpp
     src/app/Sampling.cpp src/ui/SamplingView.cpp
     ${FACTORY_SOUNDS_CPP}
     src/engine/Dx7Bank.cpp src/engine/EnginePatch.cpp src/engine/Harmony.cpp src/engine/Kit.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp

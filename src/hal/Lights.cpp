@@ -279,6 +279,9 @@ void LightStrip(const PanelState& s, Held held, PanelLights& l) {
             else if (held == Held::Nothing)
                 l.strip[i] = {track, Light::Dim};
         }
+    } else if (s.stripMode == StripMode::Perform && s.stripFromLeft) {
+        for (int i = 0; touched && i <= at(s.stripPos); ++i) l.strip[i] = {track, Light::Bright};
+        if (!touched && held == Held::Nothing) l.strip[0] = {track, Light::Dim};
     } else if (touched) {  // the others do nothing in the middle
         const int finger = at(s.stripPos);
         for (int i = std::min(kMiddle, finger); i <= std::max(kMiddle, finger); ++i) l.strip[i] = {track, Light::Bright};

@@ -24,6 +24,12 @@ constexpr int kThrowPads = 16, kThrowPages = kNumThrows / kThrowPads;
 enum GroupThrow : uint8_t { kTapeStop, kReverse, kGateChop, kGroupRepeat, kGroupLowPass, kGroupHighPass, kGroupCrush, kCut };
 const char* ThrowName(int id);
 constexpr bool IsStutter(int id) { return id <= kStutter32 || id == kStutter8T || id == kStutter16T; }
+// What the touch strip does once PERFORM was tapped. The first choice opens and closes the filters of all tracks from the
+// middle. The others are effects of the pads, for as long as a finger is there, and its place is their amount.
+constexpr int kNumStripEffects = 10;
+constexpr int kStripEffects[kNumStripEffects] = {-1, kLowPassThrow, kHighPassThrow, kBitcrush, kDelayThrow,
+                                                 kStutter4, kStutter8, kStutter16, kStutter32, kCloudsThrow};
+const char* StripEffectName(int choice);
 float StutterSteps(int id);  // length of a repeat in sixteenth notes
 
 // What MasterThrows does for one of the two groups: bits of ThrowId, and these.

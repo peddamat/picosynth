@@ -355,6 +355,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | play the whole song | **SCENE**, key `SONG`, **PLAY** |
 | mute, solo | press **MUTE** or **SOLO** for this track, hold it + pads for any |
 | effects on the pads | hold **PERFORM** |
+| what the touch strip does | tap **PERFORM** |
 | rolls, arpeggio | **NOTE REPEAT**, **SHIFT** + **NOTE REPEAT** |
 | speed, groove, loudness | hold **TEMPO**, **SWING** or **VOLUME** + 4D encoder |
 | save | **SHIFT** + **FILE** |

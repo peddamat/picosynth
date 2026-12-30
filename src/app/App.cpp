@@ -22,6 +22,7 @@
 #include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
+#include "ui/StripView.h"
 #include "ui/SongView.h"
 
 namespace monad {
@@ -544,7 +545,7 @@ void App::HandlePadHit(int pad, float velocity) {
         if (eraseHeld_)
             EraseThrow(pad);
         else
-            StartThrow(pad);
+            StartThrow(pad, model_.throwPage.load(relaxed) % kThrowPages * kThrowPads + pad);
         return;
     }
     const int track = model_.track.load(relaxed);
@@ -700,9 +701,30 @@ void App::HandlePerform(bool down) {
         performHeld_ = false;
         model_.stripPos.store(-1.0f, relaxed);
         if (!performUsed_ && Clock::now() - performDown_ < kPerformTap)
-            model_.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+            TapPerform();
     }
     ServicePerform();
+}
+
+// The strip does effects from now on, and the page says which. Another tap closes it.
+void App::TapPerform() {
+    const auto relaxed = std::memory_order_relaxed;
+    const Overlay page = Overlay(model_.overlay.load(relaxed));
+    if (page == Overlay::Goodbye || page == Overlay::NoCard) return;
+    model_.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+    // Not over a name that is being written, nor over what is only there while a button is held.
+    if (page == Overlay::Name || page == Overlay::Mute || page == Overlay::Solo || page == Overlay::Copy ||
+        page == Overlay::Erase || model_.stepHeld.load(relaxed))
+        return;
+    model_.overlay.store(uint8_t(page == Overlay::StripEffects ? Overlay::None : Overlay::StripEffects), relaxed);
+}
+
+void App::SelectStripEffect(int by) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int now = model_.stripEffect.load(relaxed), next = std::min(kNumStripEffects - 1, std::max(0, now + by));
+    if (next == now) return;
+    ReleaseStripState();  // the next touch is the new one
+    model_.stripEffect.store(uint8_t(next), relaxed);
 }
 
 // The screen waits a moment, so a tap does not make it flash.
@@ -717,9 +739,8 @@ void App::SetThrowAmount(float amount) {
     SendToAudio({AudioEvent::Type::ThrowAmount, 0, 0, amount});
 }
 
-void App::StartThrow(int pad) {
+void App::StartThrow(int pad, int id) {
     const auto relaxed = std::memory_order_relaxed;
-    const int id = model_.throwPage.load(relaxed) % kThrowPages * kThrowPads + pad;
     uint8_t tracks = uint8_t(1u << model_.track.load(relaxed));
     if (id == kDrumBreak || id >= kDrumThrows) {
         tracks = uint8_t(id == kDrumBreak ? 1u << PumpSource(model_.fx[kPumpSource].load(relaxed)) : 0u);
@@ -731,7 +752,7 @@ void App::StartThrow(int pad) {
     }
     performUsed_ = true;
     if (throwPads_ >> pad & 1) EndThrow(pad);
-    throwPads_ |= uint16_t(1u << pad);
+    throwPads_ |= 1u << pad;
     throwId_[pad] = uint8_t(id);
     model_.throwHeld.store(model_.throwHeld.load(relaxed) | 1u << id, relaxed);
     SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), float(tracks)});
@@ -755,7 +776,7 @@ void App::ServiceThrowLane() {
         !model_.rec.load(std::memory_order_relaxed))
         return;
     const uint32_t now = core_.SeqPosition();
-    for (int pad = 0; pad < 16; ++pad) {
+    for (int pad = 0; pad <= kStripThrow; ++pad) {
         if (!(throwPads_ >> pad & 1)) continue;
         // REC was switched on, or PLAY pressed again, after the pad.
         if (throwRecorded_[pad] > now / kGateUnits + 2 || throwRecorded_[pad] + kLaneSteps < now / kGateUnits)
@@ -771,8 +792,10 @@ void App::EraseThrow(int pad) {
 }
 
 void App::EndThrow(int pad) {
-    throwPads_ &= uint16_t(~(1u << pad));
+    throwPads_ &= ~(1u << pad);
     const int id = throwId_[pad];
+    for (int other = 0; other <= kStripThrow; ++other)
+        if ((throwPads_ >> other & 1) && throwId_[other] == id) return;  // a pad and the strip can hold the same one
     model_.throwHeld.store(model_.throwHeld.load(std::memory_order_relaxed) & ~(1u << id), std::memory_order_relaxed);
     SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), -1.0f});
 }
@@ -786,6 +809,7 @@ void App::ReleaseStripState() {
         SendToAudio({AudioEvent::Type::NoteOff, stripStrumTrack_, uint8_t(stripStrumNote_), 0.0f});
         stripStrumNote_ = -1;
     }
+    if (throwPads_ >> kStripThrow & 1) EndThrow(kStripThrow);
     model_.stripPos.store(-1.0f, relaxed);
 }
 
@@ -814,6 +838,7 @@ void App::HandleStripTouch(float pos) {
         } else if (mode == StripMode::Mod) {
             SetMod(track, 0.0f, 0.0f);
         } else if (mode == StripMode::Perform) {
+            if (throwPads_ >> kStripThrow & 1) EndThrow(kStripThrow);
             for (int t = 0; t < kNumTracks; ++t) {
                 SendToAudio({AudioEvent::Type::ModOffset, uint8_t(t), 0, 0.0f});
             }
@@ -832,6 +857,10 @@ void App::HandleStripTouch(float pos) {
     } else if (mode == StripMode::Mod) {
         // Many sounds have their filter open already, so the upper half also has to do something else.
         SetMod(track, p * 2.0f - 1.0f, std::max(0.0f, p * 2.0f - 1.0f));
+    } else if (mode == StripMode::Perform && model_.stripEffect.load(relaxed) > 0) {
+        SetThrowAmount(p);
+        if (!(throwPads_ >> kStripThrow & 1))
+            StartThrow(kStripThrow, kStripEffects[model_.stripEffect.load(relaxed) % kNumStripEffects]);
     } else if (mode == StripMode::Perform) {
         const float off = (p - 0.5f) * 0.6f;
         for (int t = 0; t < kNumTracks; ++t) {
@@ -1050,6 +1079,10 @@ bool App::MoveInList(Button direction) {
     if (overlay == Overlay::Automation) {
         if (sideways) return false;  // left and right stay the track
         ChooseAutomationKnob(step);
+        return true;
+    }
+    if (overlay == Overlay::StripEffects) {
+        SelectStripEffect(sideways ? step * strip::kRows : step);
         return true;
     }
     if (overlay == Overlay::Name) {
@@ -2936,6 +2969,7 @@ void App::RunAction(Action action) {
             break;
         case Action::UndoChange: Undo(model_.track.load(std::memory_order_relaxed)); break;
         case Action::CloseAutomation: ToggleAutomationPage(); break;
+        case Action::CloseStrip: model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed); break;
         case Action::TestTone:
         case Action::DefaultSettings:
         case Action::ShutDown:
@@ -3121,6 +3155,10 @@ void App::Handle(const InputEvent& e) {
                     ReleaseStripState();
                     model_.stripMode.store(uint8_t(next), relaxed);
                 }
+                break;
+            }
+            if (overlay == Overlay::StripEffects) {
+                if (slot == 0) SelectStripEffect(TurnInList(slot, e.value));
                 break;
             }
             if (overlay == Overlay::Arpeggio) {
@@ -3366,6 +3404,8 @@ void App::Handle(const InputEvent& e) {
                 ScrollSnapshot(dir);
             } else if (overlay == Overlay::Settings) {
                 TurnSettings(dir);
+            } else if (overlay == Overlay::StripEffects) {
+                SelectStripEffect(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -3521,6 +3561,8 @@ void App::Handle(const InputEvent& e) {
                 const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
                 ReleaseStripState();
                 model_.stripMode.store(next, relaxed);
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::StripEffects)
+                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
             } else if (e.index == uint8_t(Button::FixedVel)) {
                 model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
             } else if (e.index >= uint8_t(Button::PrevTrack) && e.index <= uint8_t(Button::OctaveUp) &&
@@ -3583,6 +3625,8 @@ void App::PushEncoder() {
         NameAction(Action::NameOk);
     } else if (overlay == Overlay::Settings) {
         PushSettings();
+    } else if (overlay == Overlay::StripEffects) {
+        RunAction(Action::CloseStrip);
     } else if (overlay == Overlay::Macro || overlay == Overlay::Automation) {
         // Nothing. What is under this page must not change unseen.
     } else if (overlay == Overlay::Song) {
@@ -3705,6 +3749,7 @@ void App::ReadUi(UiState& s) {
     s.repeatVel = model_.repeatVel.load(relaxed);
     s.arp = model_.arp.load(relaxed);
     s.stripMode = StripMode(model_.stripMode.load(relaxed));
+    s.stripEffect = model_.stripEffect.load(relaxed);
     s.stripPos = model_.stripPos.load(relaxed);
     s.masterVolume = model_.masterVolume.load(relaxed);
     s.transportFocus = model_.transportFocus.load(relaxed);
@@ -3825,6 +3870,10 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = true;  // left and right are the track
         panel.listUp = count > 0 && shown != slots[0];
         panel.listDown = count > 0 && shown != slots[count - 1];
+    } else if (s.overlay == Overlay::StripEffects) {
+        panel.listOpen = panel.listSideways = true;
+        panel.listUp = panel.listLeft = s.stripEffect > 0;
+        panel.listDown = panel.listRight = s.stripEffect + 1 < kNumStripEffects;
     } else if (s.overlay == Overlay::Learn) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = s.learn.lesson > 0;
@@ -3869,6 +3918,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.repeatGate = s.repeatGate;
     panel.repeatVel = s.repeatVel;
     panel.stripMode = s.stripMode;
+    panel.stripFromLeft = s.stripEffect > 0;
     panel.stripPos = s.stripPos;
     panel.perform = s.perform;
     panel.throwHeld = s.throwHeld;

@@ -1191,3 +1191,12 @@ has the marks.
   was heard. When that pad is let go, the note still held comes back, and so does its light.
 - **With `NOTE REPEAT` all held pads stay lit**, because it plays them in turns.
 - **Whether an engine has one voice comes from the engine itself**, through the audio snapshot: `POLY` can be either.
+
+## A tap on `PERFORM` opens the effects of the touch strip (H5 of the feedback plan, 30 December 2026)
+
+- **`PITCH` and `MOD` stay as they are.** The owner wanted to choose an effect for the strip, and `PERFORM` was the free place:
+  a tap only switched the strip to the filters of all tracks, which is the first entry of the list now.
+- **The strip holds an effect like one more pad.** So `REC` records it in the same lane, and a pad and the strip can hold
+  the same effect at once.
+- **What is chosen can be tried at once, with the page open.** The place of the finger is the amount.
+- **Held, `PERFORM` is as before**: the pads are effects, and the strip is their amount.

@@ -2060,6 +2060,10 @@ struct AppProbe {
             app->ServiceMissing();
         }
         if (s.overlay == Overlay::Engines) app->OpenEngines(false);
+        if (s.overlay == Overlay::StripEffects) {  // at both ends of the list, and in the middle
+            m.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+            m.stripEffect.store(uint8_t(std::min(kNumStripEffects - 1, s.variant * 5)), relaxed);
+        }
         if (s.overlay == Overlay::Learn) {
             app->OpenLearn();
             app->SelectLesson(s.variant * 5);  // at the ends of the list, and in the middle
@@ -2148,6 +2152,7 @@ struct AppProbe {
     static void TestSeqEncoder();
     static void TestListKnobs();
     static void TestPadThatSounds();
+    static void TestStripEffects();
     static void TestListening();
     static void TestLessons(int how);
     static void TestAutoLesson();
@@ -2192,7 +2197,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
+            m.noteRepeat, m.stripMode, m.stripEffect, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, int(m.throwHeld), m.throwPage, int(a.pattern_.lane.Any()), m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
@@ -6217,6 +6222,75 @@ void AppProbe::TestPadThatSounds() {
     for (int p : {2, 4, 9}) probe.Release(p);
 }
 
+// A tap on PERFORM opens the effects of the touch strip.
+void AppProbe::TestStripEffects() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_strip_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto page = [&] { return Overlay(m.overlay.load()); };
+    const auto tap = [&] { probe.Press(Button::StripPerform); probe.Press(Button::StripPerform, false); };
+    const auto touch = [&](float at) { probe.Send(InputEvent::Type::StripTouch, 0, at); };
+    tap();
+    CHECK(page() == Overlay::StripEffects && m.stripMode == int(StripMode::Perform) && m.stripEffect == 0);
+    touch(0.9f);
+    CHECK(m.throwHeld == 0, "ALL FILTERS is as it always was");
+    touch(-1.0f);
+
+    probe.Turn(0, 0.02f);
+    CHECK(m.stripEffect == 0);
+    probe.Turn(0, 0.05f);
+    CHECK(m.stripEffect == 1 && kStripEffects[1] == kLowPassThrow);
+    touch(0.25f);
+    CHECK(m.throwHeld == 1u << kLowPassThrow && std::fabs(m.throwAmount - 0.25f) < 0.001f);
+    touch(0.5f);
+    CHECK(m.throwHeld == 1u << kLowPassThrow && std::fabs(m.throwAmount - 0.5f) < 0.001f);
+    const PanelLights lights = LightsFor(probe.Panel());
+    CHECK(lights.strip[0].level == Light::Bright && lights.strip[12].level == Light::Bright &&
+          lights.strip[24].level == Light::Off, "from the left");
+    touch(-1.0f);
+    CHECK(m.throwHeld == 0);
+
+    // Another choice, or PITCH, while the finger is there ends what sounds.
+    touch(0.5f);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.stripEffect == 2 && m.throwHeld == 0);
+    touch(0.6f);
+    CHECK(m.throwHeld == 1u << kHighPassThrow);
+    probe.Press(Button::StripPitch);
+    CHECK(m.throwHeld == 0 && page() == Overlay::None && m.stripMode == int(StripMode::Pitch));
+    touch(-1.0f);
+
+    // The arrows: down the column, and across.
+    tap();
+    probe.Press(Button::NextTrack);
+    CHECK(m.stripEffect == 7 && m.track == 0);
+    probe.Press(Button::OctaveUp);
+    CHECK(m.stripEffect == 6);
+    for (int i = 0; i < 12; ++i) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.stripEffect == kNumStripEffects - 1, "it has an end");
+    tap();
+    CHECK(page() == Overlay::None && m.stripMode == int(StripMode::Perform), "the second tap closes the page only");
+
+    // A pad that holds the same effect keeps it when the finger goes.
+    m.stripEffect.store(3);
+    touch(0.8f);
+    app.StartThrow(5, kBitcrush);
+    touch(-1.0f);
+    CHECK(m.throwHeld == 1u << kBitcrush);
+    app.EndThrow(5);
+    CHECK(m.throwHeld == 0);
+
+    // REC records it like the effects of the pads.
+    app.pattern_.playing = true;
+    m.rec.store(true);
+    touch(0.4f);
+    CHECK(app.pattern_.lane.Any() == 1u << kBitcrush);
+    touch(-1.0f);
+    m.rec.store(false);
+}
+
 // Knobs of lists wait for a real movement, and in MIX / FX the 4D encoder goes along the tracks.
 void AppProbe::TestListKnobs() {
     const std::string folder =
@@ -7902,7 +7976,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
-        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder}, {"list knobs", AppProbe::TestListKnobs}, {"pad that sounds", AppProbe::TestPadThatSounds},
+        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder}, {"list knobs", AppProbe::TestListKnobs}, {"pad that sounds", AppProbe::TestPadThatSounds}, {"strip effects", AppProbe::TestStripEffects},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble},
