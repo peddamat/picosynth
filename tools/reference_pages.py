@@ -199,11 +199,13 @@ PARTS = [
                has, up to four.""",
                open=(tap("StepMode"), pad_hold(1)), close=(pad_let_go(1),), page="step", view="seq", keys=STEP_KEYS,
                knobs=STEP_KNOBS,
-               more=[("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
+               more=[("Knobs of `SOUND`, `MIX / FX`", "To lock one to a step: in that view, hold the pad of the step and turn it. If the "
+                      "pads are not steps, hold **STEP** first"),
+                     ("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
                       "let go, and what was there before comes back")]),
         Screen("Events", "**EVENTS**. Press it again, or `DONE`, to finish.",
-               """The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or
-               `MIX / FX` lock their value to it.""",
+               """The step page that stays open. The pads choose the note of the marked step. It ends when you press the
+               button of a view.""",
                open=(tap("Events"),), close=(tap("Events"),), page="step", keys=STEP_KEYS, knobs=STEP_KNOBS,
                more=[("4D encoder", "Turn: the next step. Push: put a note there or remove it"),
                      ("Pads", "The note of the step")]),

@@ -920,6 +920,7 @@ private:
     StepPad stepPads_[16];
     int stepOwner_ = -1;
     bool stepPageOpened_ = false;  // by the held pad, so it goes back to stepBefore_
+    int stepView_ = -1;  // the view that the held pad brought back while STEP is held
     Overlay stepBefore_ = Overlay::None;
     SeqStep stepClipboard_;
     bool shiftHeld_ = false;

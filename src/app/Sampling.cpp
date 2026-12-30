@@ -47,6 +47,7 @@ void App::CloseSampling() {
     if (track < 0) return;
     takeKept_ = -1;
     SelectTrack(track);
+    SetEventsMode(false);
     model_.view.store(int(View::Sampler), relaxed);
     if (sampling_.slices > 1) {
         model_.padMode.store(uint8_t(PadMode::Pad), relaxed);

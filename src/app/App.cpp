@@ -2208,6 +2208,13 @@ void App::OpenHeldStep() {
     if (model_.stepHeld.load(relaxed)) return;
     model_.stepHeld.store(true, relaxed);
     const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    // STEP is held to reach a step from another view: the knobs of that view are what can be locked.
+    if (PageHeld(Button::StepMode) && pageHold_.view != int(View::Seq) && overlay == Overlay::None &&
+        model_.view.load(relaxed) == int(View::Seq)) {
+        stepView_ = pageHold_.view;
+        model_.view.store(stepView_, relaxed);
+        return;
+    }
     if (overlay == Overlay::Automation) return;
     if (overlay == Overlay::Step || (overlay == Overlay::None && model_.view.load(relaxed) != int(View::Seq))) return;
     stepBefore_ = overlay == Overlay::None && model_.eventsMode.load(relaxed) ? Overlay::Step : overlay;
@@ -2224,6 +2231,9 @@ void App::EndStepHold() {
     if (stepPageOpened_ && Overlay(model_.overlay.load(relaxed)) == Overlay::Step)
         model_.overlay.store(uint8_t(stepBefore_), relaxed);
     stepPageOpened_ = false;
+    if (stepView_ >= 0 && stepView_ == model_.view.load(relaxed) && PageHeld(Button::StepMode))
+        model_.view.store(int(View::Seq), relaxed);  // for the next step
+    stepView_ = -1;
 }
 
 void App::ServiceStepHold() {
@@ -2238,7 +2248,7 @@ void App::ServiceStepHold() {
         OpenHeldStep();
 }
 
-// Knobs lock to the selected step until it is turned off, also on other pages.
+// Knobs lock to the selected step until it is turned off, or the view changes. A held step pad does it in every view.
 void App::SetEventsMode(bool on) {
     const auto relaxed = std::memory_order_relaxed;
     model_.eventsMode.store(on, relaxed);
@@ -2675,7 +2685,10 @@ void App::HandleMacroButton() {
         macros_.note = MacroState::Note::None;
         model_.overlay.store(uint8_t(Overlay::None), relaxed);
         // The knobs of SEQ belong to steps and not to a track.
-        if (model_.view.load(relaxed) == int(View::Seq)) model_.view.store(int(View::Sound), relaxed);
+        if (model_.view.load(relaxed) == int(View::Seq)) {
+            SetEventsMode(false);
+            model_.view.store(int(View::Sound), relaxed);
+        }
         return;
     }
     const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Macro;
@@ -3360,7 +3373,9 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
+                SetEventsMode(false);  // or its locks would go on where its page is not seen
                 model_.view.store(e.index, relaxed);
+                stepView_ = -1;
                 const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);
                 model_.overlay.store(uint8_t(stepPage ? Overlay::Step : Overlay::None), relaxed);
                 if (stepPage) {
