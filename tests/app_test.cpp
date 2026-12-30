@@ -7405,6 +7405,8 @@ void AppProbe::TestLessons(int how) {
                 actions = ticks = holds = 0;
                 trail.clear();
                 if (how == 1 && learn.phase == LearnState::Phase::Do && again < 5) wander();
+                // The song waits while REC is on, so the lesson about songs has to ask for it.
+                if (how == 0 && lesson == 8 && seen == steps - 1 && !m.rec) tap(Button::Rec);
                 if (how == 2) {
                     tap(Button::Select);
                     CHECK(learn.keys);
