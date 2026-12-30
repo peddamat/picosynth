@@ -96,7 +96,7 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
     }
     for (int t = 0; t < kNumTracks; ++t) {
         const int base = kTracks.y + 14 + t * 16;
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         const bool same = v.tracks[t][0] == 0;
         fb.RoundFill({kLeft, base - 12, 14, 14}, 3, same ? kRaised : kTrackColors[t]);
         fb.TextCentered(kFontLabel, kLeft + 7, base, number, same ? kFaint : kBlack);

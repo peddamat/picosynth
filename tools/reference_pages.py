@@ -49,7 +49,7 @@ def encoder_right(player):
 HOME = tap("ViewSound"), expect(page="none", view="sound")
 MIX_KNOBS = [(1, "LEVEL", "Loudness of the chosen track"), (2, "PAN", "Left or right"),
              (3, "SEND A", "How much of the track goes to `CLOUDS`"), (4, "SEND B", "How much goes to the `DELAY`")]
-MIX_4D = [("4D encoder", "Turn: the next or the last effect page. A push does nothing here"),
+MIX_4D = [("4D encoder", "Turn: choose the track. To the left or right: the last or the next effect page. A push does nothing here"),
           ("**A** to **H**", "Choose the track that knobs 1 to 4 are about")]
 MIX_KEYS = [("CLOUDS", "The granular effect. Press again for its other four knobs"), ("DELAY", "The delay"),
             ("MASTER", "Returns and meters"), ("PUMP", "Ducking")]
@@ -69,7 +69,7 @@ PAD_KNOBS = [(1, "ROOT", "The key of the song"), (2, "SCALE", "Its scale"), (3, 
              (8, "ENGINE", "Turn to go to the next engine")]
 PAD_MORE = [("4D encoder", "Turn: `SCALE`. Push: **FIXED VEL** on or off"),
             ("**PAD MODE**, **KEYBOARD**, **CHORDS**", "The one that is bright opens and closes the page; another changes the pads")]
-SEQ_KEYS = [("DOUBLE", "Twice as long, with the notes repeated"), ("CLEAR", "Empty the pattern of this track"),
+SEQ_KEYS = [("DOUBLE", "Twice as long, with the notes repeated"), ("CLEAR", "Empty the pattern of this track. Held: all four patterns, of this track or of all"),
             ("REDO", "Put back what `UNDO` took"), ("UNDO", "Take back the last change of notes")]
 STEP_KEYS = [("COPY", "Copy this step"), ("PASTE", "Put the copied step here"), ("CLEAR", "Empty this step"),
              ("DONE", "Leave the page (dark while a pad holds it open)")]
@@ -120,15 +120,17 @@ PARTS = [
                more=[("Knobs 1 to 8", "As on `SOUND`, for the track that is marked now")]),
         Screen("SEQ", "**ARRANGER**, or the key `SEQ`.",
                """The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle
-               that shows the rhythm.""",
+               that shows the rhythm, with the note that new steps get in the middle. Drums show how many steps play.""",
                open=(tap("ViewSeq"),), view="seq", keys=SEQ_KEYS,
                knobs=[(1, "STEP", "Choose a step"), (2, "VELOCITY", "Of that step"),
                       (3, "CHANCE", "How often it plays. With **SHIFT**: `PLAYS`, a condition"),
                       (4, "LENGTH", "Steps in the pattern, up to 64. With **SHIFT**: `REPEATS`"),
                       (5, "NOTE LENGTH", "Of that step"), (6, "SWING", "Of the whole song"),
                       (7, "EUCLID", "Spread this many notes evenly"), (8, "ROTATE", "Shift that rhythm")],
-               more=[("4D encoder", "Turn: choose a step. Push: put a note there or remove it"),
-                     ("**<** and **>**", "Turn the pages, when the pattern is longer than 16 steps"),
+               more=[("4D encoder", "Turn: choose a step, and hear it while nothing plays. Push: put a note there or remove it. Up and "
+                      "down: choose the track. Held: open the sounds"),
+                     ("**<** and **>**", "The octave, or the pages when the pattern is longer than 16 steps. Then **SHIFT** + **<** and **>** "
+                      "are the octave"),
                      ("**STEP**", "The pads become the steps. On a track with drums the right screen then shows the 16 drums, and "
                       "knob 5 is `DRUM`: the one that new steps get"), ("**SHIFT** + pads", "Edit the pattern, see the Shift page")]),
         Screen("SAMPLER", "The key `SAMPLER`.",
@@ -173,7 +175,8 @@ PARTS = [
                shift_keys=[("FAVOURITE", "Key 1: mark or unmark"), ("DELETE", "Key 2: remove one of your own sounds")],
                knobs=[(1, "KIND", "The tab"), (2, "SOUND", "Go through the list"), (3, "ENGINE", "Show one engine only"),
                       (4, "HEAR IT", "`AUTO` plays what you choose"),
-                      (5, "LOAD KNOBS", "Whether a sound brings its own knob settings. On the files tab: load as mono")],
+                      (5, "KNOBS", "`FROM THE SOUND`, or `KEEP MINE`: the knobs of the track stay as they are. On the files tab: load as "
+                       "mono")],
                more=[("4D encoder", "Turn: go through the list. Push: take the sound, and close"),
                      ("**SHIFT** + **BROWSER**", "Hear the file again"), ("Pads", "Play the sound")]),
         Screen("Pad mode: drums or notes", "Hold **PAD MODE**, or press it when it is bright. Otherwise a press only changes the pads.",
@@ -196,11 +199,13 @@ PARTS = [
                has, up to four.""",
                open=(tap("StepMode"), pad_hold(1)), close=(pad_let_go(1),), page="step", view="seq", keys=STEP_KEYS,
                knobs=STEP_KNOBS,
-               more=[("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
+               more=[("Knobs of `SOUND`, `MIX / FX`", "To lock one to a step: in that view, hold the pad of the step and turn it. If the "
+                      "pads are not steps, hold **STEP** first"),
+                     ("**STEP**", "Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you "
                       "let go, and what was there before comes back")]),
         Screen("Events", "**EVENTS**. Press it again, or `DONE`, to finish.",
-               """The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or
-               `MIX / FX` lock their value to it.""",
+               """The step page that stays open. The pads choose the note of the marked step. It ends when you press the
+               button of a view.""",
                open=(tap("Events"),), close=(tap("Events"),), page="step", keys=STEP_KEYS, knobs=STEP_KNOBS,
                more=[("4D encoder", "Turn: the next step. Push: put a note there or remove it"),
                      ("Pads", "The note of the step")]),
@@ -268,12 +273,21 @@ PARTS = [
                      ("**PERFORM**", "Keep the effects on the pads"), ("**MACRO**", "Assign knobs"),
                      ("**NOTE REPEAT**", "The arpeggio")]),
         Screen("Perform", "Hold **PERFORM**. **SHIFT** + **PERFORM** keeps it until the next tap.",
-               """Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** only chooses what
-               the touch strip does.""",
+               """Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** opens
+               the effects of the touch strip instead.""",
                open=(*HOME, tap("ViewSeq"), hold("StripPerform"), wait(0.6)), close=(let_go("StripPerform"),),
                keys=SEQ_KEYS,
                more=[("Pads", "The effects, as named on the right screen"), ("Touch strip", "How strong, `AMOUNT`"),
                      ("**<** and **>**", "More effects"), ("**ERASE** + pad", "Remove a recorded effect")]),
+        Screen("Touch strip", "Tap **PERFORM**. Another tap closes it.",
+               """What the touch strip does: the filters of all tracks from the middle, or one effect for as long as a finger is
+               there. Further right is more of it. `PITCH`, `MOD` and `NOTES` beside the strip give it back. While **REC** is on
+               and the song plays, the effect is recorded.""",
+               open=(*HOME, tap("StripPerform")), close=(tap("StripPerform"),), page="strip", 
+               keys=[("", ""), ("", ""), ("", ""), ("DONE", "Close. The choice stays")],
+               knobs=[(1, "EFFECT", "Go through the list")],
+               more=[("4D encoder", "Turn: go through the list. Push: close"), ("Touch strip", "Try it out"),
+                     ("Pads", "Play the sound")]),
     ]),
     Part("Speed, repeat and movement", "", [
         Screen("Tempo and level", "**TEMPO**, **SWING** or **VOLUME**. The same button closes it. Held, it is gone when you let go.",
@@ -380,7 +394,7 @@ page stays, and turning plays the next one. **SHIFT** + push: save as new""")]),
                open=(nav(1),), page="settings", keys=SETTINGS_KEYS,
                knobs=[(5, "SENSITIVITY", "How hard one has to hit"), (6, "FIXED VEL", "The velocity with **FIXED VEL** on")]),
         Screen("Settings: MIDI", "Turn the 4D encoder.", "A computer can play the eight tracks on eight channels.",
-               open=(nav(1),), page="settings", keys=SETTINGS_KEYS, knobs=[(5, "CHANNEL", "The channel of track 1")]),
+               open=(nav(1),), page="settings", keys=SETTINGS_KEYS, knobs=[(5, "CHANNEL", "The channel of track A")]),
         Screen("Settings: Card and memory", "Turn the 4D encoder.", "What is free.",
                open=(nav(1),), page="settings", keys=SETTINGS_KEYS),
         Screen("Settings: About", "Turn the 4D encoder.", "The version.",

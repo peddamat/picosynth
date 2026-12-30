@@ -467,7 +467,7 @@ float SeqEncoderValue(int slot, const PatternState& pattern, int track, int sele
 
     switch (slot) {
         case 0:
-            return Clamp01(float(s) / float(SelectableSteps(trk) - 1));
+            return Clamp01(float(s) / float(std::max(1, SelectableSteps(trk) - 1)));
         case 1:
             return Clamp01(float(step.velocity) / 127.0f);
         case 2:

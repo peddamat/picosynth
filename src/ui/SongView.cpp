@@ -28,6 +28,23 @@ void FormatLength(const UiState& s, int bars, char* text, size_t size) {
 }
 }  // namespace
 
+Notice NoticeOf(const UiState& s, uint8_t& scene) {
+    const PatternBankSummary& b = s.bank;
+    if (!b.songChain || !Playing(s) || b.queuedScene >= 0) return Notice::None;
+    const int active = b.activeScene & 7;
+    int next = active;
+    for (int i = 0; i < kNumScenes; ++i) {
+        next = (next + 1) % kNumScenes;
+        if (InSong(b, next)) break;
+    }
+    if (next == active || s.audio->seqStep < b.sceneStartStep) return Notice::None;  // it only goes round
+    // A scene of one bar has no room for both, so there each has half of it.
+    const uint32_t step = s.audio->seqStep - b.sceneStartStep, length = std::max(1u, uint32_t(b.sceneBars[active])) * 16u;
+    if (step < 8) return scene = uint8_t(active), Notice::SongNow;
+    if (step < length && step + 16 >= length) return scene = uint8_t(next), Notice::SongNext;
+    return Notice::None;
+}
+
 Rect CardRect(const PatternBankSummary& bank, int scene) {
     constexpr int kNarrow = 26, kGap = 6, kSpare = kWidth - kNumScenes * kNarrow - (kNumScenes - 1) * kGap;
     const int all = BarsBefore(bank, kNumScenes);
@@ -89,6 +106,7 @@ Knob KnobOf(const UiState& s, int slot) {
         kNumScenes, kMaxSceneBars, 2, int(QuantizeMode::Count), kNumTracks, kPatternSlots, 2, kNumScenes};
     Knob k = MakeKnob(SceneParamName(slot), SceneEncoderValue(slot, s.bank, s.track), kSteps[slot]);
     FormatSceneParam(slot, s.bank, s.track, k.text, sizeof k.text);
+    if (slot == 4) std::snprintf(k.text, sizeof k.text, "%c", TrackLetter(s.track));
     return k;
 }
 
@@ -147,7 +165,7 @@ void DrawTracks(Framebuffer& fb, const UiState& s, int) {
         const int y = kFirst + t * kRowStep;
         const bool muted = (b.sceneMuted[scene] >> t & 1) != 0, selected = t == s.track;
         const Color color = muted ? kFaint : kTrackColors[t];
-        const char number[2] = {char('1' + t), 0};
+        const char number[2] = {TrackLetter(t), 0};
         if (selected) fb.RoundFill({kLeft, y - 1, 16, 14}, 3, color);
         fb.TextCentered(kFontLabel, kLeft + 8, y + 11, number, selected ? kBlack : color);
         fb.Text(kFontLabel, kLeft + 26, y + 11, EngineLabel(s.engines[t]), muted ? kFaint : selected ? kText : kDim);

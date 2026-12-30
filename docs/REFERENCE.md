@@ -12,7 +12,7 @@ there. The four keys above the left screen always choose the view; those above t
 - **The four views:** [SOUND](#sound), [SOUND, more knobs](#sound-more-knobs), [SOUND, all tracks](#sound-all-tracks), [SEQ](#seq), [SAMPLER](#sampler), [MIX / FX: CLOUDS](#mix--fx-clouds), [MIX / FX: CLOUDS, second page](#mix--fx-clouds-second-page), [MIX / FX: DELAY](#mix--fx-delay), [MIX / FX: MASTER](#mix--fx-master), [MIX / FX: PUMP](#mix--fx-pump)
 - **Sounds and pads:** [Sounds](#sounds), [Pad mode: drums or notes](#pad-mode-drums-or-notes), [Pad mode: keyboard](#pad-mode-keyboard), [Pad mode: chords](#pad-mode-chords), [Lead the tracks](#lead-the-tracks)
 - **Steps, patterns and song:** [Step](#step), [Events](#events), [Pattern](#pattern), [Song](#song)
-- **While a button is held:** [Mute](#mute), [Solo](#solo), [Copy](#copy), [Erase](#erase), [Shift](#shift), [Perform](#perform)
+- **While a button is held:** [Mute](#mute), [Solo](#solo), [Copy](#copy), [Erase](#erase), [Shift](#shift), [Perform](#perform), [Touch strip](#touch-strip)
 - **Speed, repeat and movement:** [Tempo and level](#tempo-and-level), [Arpeggio](#arpeggio), [Macros](#macros), [Recorded knobs (automation)](#recorded-knobs-automation), [Snapshot](#snapshot)
 - **Recording audio:** [Sampling](#sampling)
 - **Songs and files:** [Files](#files), [Export](#export), [Name](#name), [Versions](#versions), [Missing files](#missing-files)
@@ -104,7 +104,7 @@ The track before or the next one. So that you see where you are, the right scree
 
 **To get there:** **ARRANGER**, or the key `SEQ`.
 
-The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle that shows the rhythm.
+The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle that shows the rhythm, with the note that new steps get in the middle. Drums show how many steps play.
 
 ![SEQ](reference/04-seq.png)
 
@@ -122,14 +122,14 @@ The steps of the chosen track on the left, one page of 16. On the right all eigh
 | Key above the right screen | What it does |
 |---|---|
 | 1 `DOUBLE` | Twice as long, with the notes repeated |
-| 2 `CLEAR` | Empty the pattern of this track |
+| 2 `CLEAR` | Empty the pattern of this track. Held: all four patterns, of this track or of all |
 | 3 `REDO` | Put back what `UNDO` took |
 | 4 `UNDO` | Take back the last change of notes |
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: choose a step. Push: put a note there or remove it |
-| **<** and **>** | Turn the pages, when the pattern is longer than 16 steps |
+| 4D encoder | Turn: choose a step, and hear it while nothing plays. Push: put a note there or remove it. Up and down: choose the track. Held: open the sounds |
+| **<** and **>** | The octave, or the pages when the pattern is longer than 16 steps. Then **SHIFT** + **<** and **>** are the octave |
 | **STEP** | The pads become the steps. On a track with drums the right screen then shows the 16 drums, and knob 5 is `DRUM`: the one that new steps get |
 | **SHIFT** + pads | Edit the pattern, see the Shift page |
 
@@ -182,7 +182,7 @@ The mixer of all eight tracks on the left, one effect on the right.
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: the next or the last effect page. A push does nothing here |
+| 4D encoder | Turn: choose the track. To the left or right: the last or the next effect page. A push does nothing here |
 | **A** to **H** | Choose the track that knobs 1 to 4 are about |
 
 ### MIX / FX: CLOUDS, second page
@@ -290,7 +290,7 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 | 2 `SOUND` | Go through the list |
 | 3 `ENGINE` | Show one engine only |
 | 4 `HEAR IT` | `AUTO` plays what you choose |
-| 5 `LOAD KNOBS` | Whether a sound brings its own knob settings. On the files tab: load as mono |
+| 5 `KNOBS` | `FROM THE SOUND`, or `KEEP MINE`: the knobs of the track stay as they are. On the files tab: load as mono |
 
 | Key above the right screen | What it does |
 |---|---|
@@ -447,13 +447,14 @@ Everything about one step. The right screen lists what is locked here: knob valu
 
 | Also | What it does |
 |---|---|
+| Knobs of `SOUND`, `MIX / FX` | To lock one to a step: in that view, hold the pad of the step and turn it. If the pads are not steps, hold **STEP** first |
 | **STEP** | Pressed: the pads are steps. Pressed again: they are notes. Held: they are steps until you let go, and what was there before comes back |
 
 ### Events
 
 **To get there:** **EVENTS**. Press it again, or `DONE`, to finish.
 
-The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or `MIX / FX` lock their value to it.
+The step page that stays open. The pads choose the note of the marked step. It ends when you press the button of a view.
 
 ![Events](reference/17-events.png)
 
@@ -626,7 +627,7 @@ A reminder of the second functions. They work at once, without waiting for this 
 | Key above the right screen | What it does |
 |---|---|
 | 1 `DOUBLE` | Twice as long, with the notes repeated |
-| 2 `CLEAR` | Empty the pattern of this track |
+| 2 `CLEAR` | Empty the pattern of this track. Held: all four patterns, of this track or of all |
 | 3 `REDO` | Put back what `UNDO` took |
 | 4 `UNDO` | Take back the last change of notes |
 
@@ -650,14 +651,14 @@ A reminder of the second functions. They work at once, without waiting for this 
 
 **To get there:** Hold **PERFORM**. **SHIFT** + **PERFORM** keeps it until the next tap.
 
-Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** only chooses what the touch strip does.
+Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** opens the effects of the touch strip instead.
 
 ![Perform](reference/25-perform.png)
 
 | Key above the right screen | What it does |
 |---|---|
 | 1 `DOUBLE` | Twice as long, with the notes repeated |
-| 2 `CLEAR` | Empty the pattern of this track |
+| 2 `CLEAR` | Empty the pattern of this track. Held: all four patterns, of this track or of all |
 | 3 `REDO` | Put back what `UNDO` took |
 | 4 `UNDO` | Take back the last change of notes |
 
@@ -668,6 +669,28 @@ Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERF
 | **<** and **>** | More effects |
 | **ERASE** + pad | Remove a recorded effect |
 
+### Touch strip
+
+**To get there:** Tap **PERFORM**. Another tap closes it.
+
+What the touch strip does: the filters of all tracks from the middle, or one effect for as long as a finger is there. Further right is more of it. `PITCH`, `MOD` and `NOTES` beside the strip give it back. While **REC** is on and the song plays, the effect is recorded.
+
+![Touch strip](reference/26-touch-strip.png)
+
+| Knob | What it does |
+|---|---|
+| 1 `EFFECT` | Go through the list |
+
+| Key above the right screen | What it does |
+|---|---|
+| 4 `DONE` | Close. The choice stays |
+
+| Also | What it does |
+|---|---|
+| 4D encoder | Turn: go through the list. Push: close |
+| Touch strip | Try it out |
+| Pads | Play the sound |
+
 ## Speed, repeat and movement
 
 ### Tempo and level
@@ -676,7 +699,7 @@ Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERF
 
 Speed, swing, loudness and note repeat. The button you used decides what the 4D encoder changes.
 
-![Tempo and level](reference/26-tempo-and-level.png)
+![Tempo and level](reference/27-tempo-and-level.png)
 
 | Knob | What it does |
 |---|---|
@@ -707,7 +730,7 @@ Speed, swing, loudness and note repeat. The button you used decides what the 4D 
 
 The notes of the held pads, one after another. Below, how a chord is strummed.
 
-![Arpeggio](reference/27-arpeggio.png)
+![Arpeggio](reference/28-arpeggio.png)
 
 | Knob | What it does |
 |---|---|
@@ -735,7 +758,7 @@ The notes of the held pads, one after another. Below, how a chord is strummed.
 
 Four macros, each a knob that moves up to four others. To give one a knob: **SHIFT** + **MACRO**, then turn the knob. **SHIFT** + **MACRO** again takes the next macro.
 
-![Macros](reference/28-macros.png)
+![Macros](reference/29-macros.png)
 
 | Knob | What it does |
 |---|---|
@@ -759,7 +782,7 @@ Four macros, each a knob that moves up to four others. To give one a knob: **SHI
 
 Every knob that the pattern moves by itself, and its value along the steps.
 
-![Recorded knobs (automation)](reference/29-recorded-knobs-automation.png)
+![Recorded knobs (automation)](reference/30-recorded-knobs-automation.png)
 
 | Knob | What it does |
 |---|---|
@@ -785,7 +808,7 @@ Every knob that the pattern moves by itself, and its value along the steps.
 
 What has moved since, on every track. **SHIFT** + **LOCK** brings everything back at once.
 
-![Snapshot](reference/30-snapshot.png)
+![Snapshot](reference/31-snapshot.png)
 
 | Knob | What it does |
 |---|---|
@@ -807,7 +830,7 @@ What has moved since, on every track. **SHIFT** + **LOCK** brings everything bac
 
 Records the line input or what picosynth plays, onto a track.
 
-![Sampling](reference/31-sampling.png)
+![Sampling](reference/32-sampling.png)
 
 | Knob | What it does |
 |---|---|
@@ -839,7 +862,7 @@ Records the line input or what picosynth plays, onto a track.
 
 Your songs and the demo songs. The right screen shows the tracks of the marked one. The page closes when the song is open.
 
-![Files](reference/32-files.png)
+![Files](reference/33-files.png)
 
 | Knob | What it does |
 |---|---|
@@ -869,7 +892,7 @@ Your songs and the demo songs. The right screen shows the tracks of the marked o
 
 Writes the open song in a form for a computer.
 
-![Export](reference/33-export.png)
+![Export](reference/34-export.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -884,7 +907,7 @@ Writes the open song in a form for a computer.
 
 Type a name on the pads, like on an old telephone: hit a pad again for its next letter.
 
-![Name](reference/34-name.png)
+![Name](reference/35-name.png)
 
 | Knob | What it does |
 |---|---|
@@ -909,7 +932,7 @@ Type a name on the pads, like on an old telephone: hit a pad again for its next 
 
 Every earlier save, and how it differs from the song that is open.
 
-![Versions](reference/35-versions.png)
+![Versions](reference/36-versions.png)
 
 | Knob | What it does |
 |---|---|
@@ -930,7 +953,7 @@ Every earlier save, and how it differs from the song that is open.
 
 Pick another file for each missing one, or go on without.
 
-![Missing files](reference/36-missing-files.png)
+![Missing files](reference/37-missing-files.png)
 
 | Knob | What it does |
 |---|---|
@@ -958,7 +981,7 @@ Pick another file for each missing one, or go on without.
 
 Load of the processor, dropouts, delay and memory.
 
-![Settings: Audio](reference/37-settings-audio.png)
+![Settings: Audio](reference/38-settings-audio.png)
 
 | Knob | What it does |
 |---|---|
@@ -982,7 +1005,7 @@ Load of the processor, dropouts, delay and memory.
 
 Brightness of the screens.
 
-![Settings: Screens and lights](reference/38-settings-screens-and-lights.png)
+![Settings: Screens and lights](reference/39-settings-screens-and-lights.png)
 
 | Knob | What it does |
 |---|---|
@@ -1001,7 +1024,7 @@ Brightness of the screens.
 
 How the pads answer.
 
-![Settings: Pads](reference/39-settings-pads.png)
+![Settings: Pads](reference/40-settings-pads.png)
 
 | Knob | What it does |
 |---|---|
@@ -1021,11 +1044,11 @@ How the pads answer.
 
 A computer can play the eight tracks on eight channels.
 
-![Settings: MIDI](reference/40-settings-midi.png)
+![Settings: MIDI](reference/41-settings-midi.png)
 
 | Knob | What it does |
 |---|---|
-| 5 `CHANNEL` | The channel of track 1 |
+| 5 `CHANNEL` | The channel of track A |
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1040,7 +1063,7 @@ A computer can play the eight tracks on eight channels.
 
 What is free.
 
-![Settings: Card and memory](reference/41-settings-card-and-memory.png)
+![Settings: Card and memory](reference/42-settings-card-and-memory.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1055,7 +1078,7 @@ What is free.
 
 The version.
 
-![Settings: About](reference/42-settings-about.png)
+![Settings: About](reference/43-settings-about.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1070,7 +1093,7 @@ The version.
 
 Nothing does anything any more. Pull the power.
 
-![Safe to unplug](reference/43-safe-to-unplug.png)
+![Safe to unplug](reference/44-safe-to-unplug.png)
 
 ## Engine knobs
 
