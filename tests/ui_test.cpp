@@ -1412,17 +1412,17 @@ int main(int argc, char** argv) {
     TestCost();
     TestMissingTitle();
     TestSongNotice();
-    constexpr unsigned kThreads = 21;
+    constexpr unsigned kThreads = 22;
     std::thread random[kThreads];  // on one core this takes minutes with ThreadSanitizer
     static constexpr Overlay kStay[kThreads] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
                                           Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
-                                          Overlay::None, Overlay::Engines,  Overlay::Learn,      Overlay::None,
-                                          Overlay::Song};
+                                          Overlay::None, Overlay::Engines,  Overlay::Learn,      Overlay::StripEffects,
+                                          Overlay::None, Overlay::Song};
     // One has the Shift page, and the last two the card of a lesson.
     for (unsigned i = 0; i < kThreads; ++i)
-        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 19);
+        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 20);
     for (std::thread& t : random) t.join();
     if (argc > 1) {
         WritePictures(argv[1]);
