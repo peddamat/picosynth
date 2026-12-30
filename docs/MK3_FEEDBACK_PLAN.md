@@ -28,14 +28,13 @@ rule 1 ("tap: go there and stay"): not on a page that is there for one choice.
 | Control | Today | Then |
 |---|---|---|
 | Turn | Knob 1 | Opens the sounds, with the next one marked and heard. Push takes it |
-| Left, right | Track before, next track | The same, but one sees it: a row of the eight tracks, **A** to **H** in the colours of their buttons, each with its engine, takes the place of the row of engines |
+| Left, right | Track before, next track | The same, but one sees it: for 2 seconds the right screen shows the picture of `SEQ`, all eight tracks with the chosen one marked |
 | Short push, held | Sounds, engines | As now |
 
 - What is marked is only tried. Closing the page without a push brings the old sound back, as today. So rule 3 of the
   workflow plan stays: turning moves, pushing takes.
-- The row of engines went because it looked like a list that left and right move in. The engines are on their own page
-  (held 4D encoder, `ENGINE`, **PLUG-IN**), and the title says which one the track has.
-- No colour for each engine, as any engine can be on any track. The colours are those of the tracks everywhere.
+- The filter comes back sooner when knobs 5 to 8 or the keys above that screen are used, as they are still about the sound.
+- The row of engines on the left screen stays.
 - **Risk:** a hand that brushes the encoder while playing changes what is heard until the page is closed. If that happens
   in practice, the first click only opens the page and marks what the track has.
 
@@ -92,7 +91,7 @@ They come last, because F1 to F3 change them.
 | # | Question | Answer |
 |---|---|---|
 | 1 | Turning the 4D encoder on `SOUND` opens the sounds with the next one already heard? | Yes |
-| 2 | Left and right on `SOUND` go through the engines, and no longer through the tracks? | No. They stay on the tracks, and the screen makes it clear: the tracks in the colours of their buttons |
+| 2 | Left and right on `SOUND` go through the engines, and no longer through the tracks? | No. They stay on the tracks, and the right screen shows all tracks as `SEQ` does, so one sees the track change |
 | 3 | The Pattern page closes after a pad? Then changing back and forth while playing needs the page held open, as L5 will do | Yes, but together with L5 and not before |
 | 4 | Opening a project closes `FILE`? To listen to several, one holds the push | Yes |
 | 5 | Both ways of F3, or only one? | Both. `STEP` held is faster, `DRUM` is easier to find |
@@ -102,7 +101,7 @@ They come last, because F1 to F3 change them.
 
 | Task | What | Needs |
 |---|---|---|
-| F1 | 4D encoder on `SOUND`, and the row of tracks | |
+| F1 | 4D encoder on `SOUND`, and all tracks on the right screen | |
 | F2 | Pages close, with L8. The Pattern page only with F3a | |
 | F3a | L5, tap and hold | |
 | F3b | `DRUM` on the right screen | |
