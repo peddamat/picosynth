@@ -22,6 +22,8 @@ struct LearnFacts {
     float bpm = 0.0f;
     uint8_t muted = 0;
     int newNote = -1;  // of the track: what the next step gets
+    int octave = 2;    // of the pads
+    ScaleId scale = ScaleId::Minor;
     bool kit = true;   // A still has drums
     bool oneBar = true;  // the patterns of A and B have 16 steps
     // What gives knobs and pads another meaning: the second page of SOUND, choosing knobs for a macro, and LEAD.
@@ -87,6 +89,7 @@ struct LearnNeed {
 struct LearnStep {
     const char* say;
     const char* why;  // up to two lines
+    const char* (*tells)(const LearnFacts& now) = nullptr;  // instead of `why`, where it changes while one plays
     LearnTarget target;
     LearnWhen done;
     int held = -1;
@@ -99,6 +102,7 @@ struct LearnStep {
         : say(words), why(reason), target(control), done(when) {}
     LearnStep& Holding(Button b) { return held = int(b), *this; }
     LearnStep& Aim(LearnAim a) { return aim = a, *this; }
+    LearnStep& Tells(const char* (*what)(const LearnFacts&)) { return tells = what, *this; }
     LearnStep& Got(const char* text) { return got = text, *this; }
     LearnStep& SkipIf(LearnWhen when) { return skip = when, *this; }
     LearnStep& Needs(std::vector<LearnNeed> list) { return needs = std::move(list), *this; }

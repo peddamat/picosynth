@@ -604,8 +604,12 @@ void App::TurnToSounds(int direction) {
 bool App::HighlightedOnTrack() const {
     Sound sound;
     const int track = model_.track.load(std::memory_order_relaxed);
-    return !SoundAt(sampler_.browser.tab, SelectedEntry(), sound) ||
-           (sound.engine == EngineId(model_.engine[track].load(std::memory_order_relaxed)) && sound.name == soundName_[track]);
+    if (!SoundAt(sampler_.browser.tab, SelectedEntry(), sound)) return true;
+    if (sound.engine != EngineId(model_.engine[track].load(std::memory_order_relaxed)) || sound.name != soundName_[track])
+        return false;
+    // Voices of a bank often share a name.
+    const TrackSource& source = sources_[track];
+    return sound.category != "bank" || (source.hasPatch && !(source.patch != sound.patch));
 }
 
 void App::UseSound() {
