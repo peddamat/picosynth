@@ -9,7 +9,7 @@ Every screen of picosynth and what each control does on it. To learn the instrum
 numbered 1 to 8 from the left, under the two screens. The yellow numbers in a picture show what was pressed to get
 there. The four keys above the left screen always choose the view; those above the right screen belong to the page.
 
-- **The four views:** [SOUND](#sound), [SOUND, more knobs](#sound-more-knobs), [SEQ](#seq), [SAMPLER](#sampler), [MIX / FX: CLOUDS](#mix--fx-clouds), [MIX / FX: CLOUDS, second page](#mix--fx-clouds-second-page), [MIX / FX: DELAY](#mix--fx-delay), [MIX / FX: MASTER](#mix--fx-master), [MIX / FX: PUMP](#mix--fx-pump)
+- **The four views:** [SOUND](#sound), [SOUND, more knobs](#sound-more-knobs), [SOUND, all tracks](#sound-all-tracks), [SEQ](#seq), [SAMPLER](#sampler), [MIX / FX: CLOUDS](#mix--fx-clouds), [MIX / FX: CLOUDS, second page](#mix--fx-clouds-second-page), [MIX / FX: DELAY](#mix--fx-delay), [MIX / FX: MASTER](#mix--fx-master), [MIX / FX: PUMP](#mix--fx-pump)
 - **Sounds and pads:** [Sounds](#sounds), [Pad mode: drums or notes](#pad-mode-drums-or-notes), [Pad mode: keyboard](#pad-mode-keyboard), [Pad mode: chords](#pad-mode-chords), [Lead the tracks](#lead-the-tracks)
 - **Steps, patterns and song:** [Step](#step), [Events](#events), [Pattern](#pattern), [Song](#song)
 - **While a button is held:** [Mute](#mute), [Solo](#solo), [Copy](#copy), [Erase](#erase), [Shift](#shift), [Perform](#perform)
@@ -55,7 +55,8 @@ The sound of the chosen track. The left screen has the engine and its own four k
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: the same as knob 1. Push: the next engine |
+| 4D encoder | Turn: open the sounds, with the next one marked and heard. Push: open the sounds. Hold: the engines.
+                      Left and right: another track. For a moment the right screen shows all of them, as in `SEQ` |
 | **A** to **H** | Choose a track |
 
 ### SOUND, more knobs
@@ -80,13 +81,32 @@ Four more knobs of the sound. The lit key `MORE KNOBS` goes back. On a kit they 
 | 3 `MORE KNOBS` | Back to the first four |
 | 4 `UNDO` | Take back the last change |
 
+### SOUND, all tracks
+
+**To get there:** On `SOUND`, push the 4D encoder to the left or right.
+
+The track before or the next one. So that you see where you are, the right screen shows all eight tracks for 2 seconds, as `SEQ` does. Touch one of knobs 5 to 8 and `FILTER & AMP` is back at once.
+
+![SOUND, all tracks](reference/03-sound-all-tracks.png)
+
+| Key above the right screen | What it does |
+|---|---|
+| 1 `SOUNDS` | The page of sounds |
+| 2 `ENGINE` | The next engine |
+| 3 `MORE KNOBS` | The second page of knobs |
+| 4 `UNDO` | Take back the last change |
+
+| Also | What it does |
+|---|---|
+| Knobs 1 to 8 | As on `SOUND`, for the track that is marked now |
+
 ### SEQ
 
 **To get there:** **ARRANGER**, or the key `SEQ`.
 
 The steps of the chosen track on the left, one page of 16. On the right all eight tracks and a circle that shows the rhythm.
 
-![SEQ](reference/03-seq.png)
+![SEQ](reference/04-seq.png)
 
 | Knob | What it does |
 |---|---|
@@ -119,7 +139,7 @@ The steps of the chosen track on the left, one page of 16. On the right all eigh
 
 The recording of the chosen track on the left, the files that can be loaded on the right. A track with a sample or a SoundFont also has knobs here, as in the picture, see [Engine knobs](#engine-knobs).
 
-![SAMPLER](reference/04-sampler.png)
+![SAMPLER](reference/05-sampler.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -140,7 +160,7 @@ The recording of the chosen track on the left, the files that can be loaded on t
 
 The mixer of all eight tracks on the left, one effect on the right.
 
-![MIX / FX: CLOUDS](reference/05-mix--fx-clouds.png)
+![MIX / FX: CLOUDS](reference/06-mix--fx-clouds.png)
 
 | Knob | What it does |
 |---|---|
@@ -171,7 +191,7 @@ The mixer of all eight tracks on the left, one effect on the right.
 
 The rest of `CLOUDS`.
 
-![MIX / FX: CLOUDS, second page](reference/06-mix--fx-clouds-second-page.png)
+![MIX / FX: CLOUDS, second page](reference/07-mix--fx-clouds-second-page.png)
 
 | Knob | What it does |
 |---|---|
@@ -193,7 +213,7 @@ The rest of `CLOUDS`.
 
 An echo in time with the song.
 
-![MIX / FX: DELAY](reference/07-mix--fx-delay.png)
+![MIX / FX: DELAY](reference/08-mix--fx-delay.png)
 
 | Knob | What it does |
 |---|---|
@@ -215,7 +235,7 @@ An echo in time with the song.
 
 Meters of the output and the limiter, and the effect returns.
 
-![MIX / FX: MASTER](reference/08-mix--fx-master.png)
+![MIX / FX: MASTER](reference/09-mix--fx-master.png)
 
 | Knob | What it does |
 |---|---|
@@ -237,7 +257,7 @@ Meters of the output and the limiter, and the effect returns.
 
 One track, the source, pushes the others down each time it plays. Choose another track than the source to set how far that one ducks.
 
-![MIX / FX: PUMP](reference/09-mix--fx-pump.png)
+![MIX / FX: PUMP](reference/10-mix--fx-pump.png)
 
 | Knob | What it does |
 |---|---|
@@ -262,7 +282,7 @@ Pages that choose what the pads play.
 
 All sounds, in tabs by kind. What is marked is loaded for a try: play the pads before you take it. The last tabs hold your own sounds and files.
 
-![Sounds](reference/10-sounds.png)
+![Sounds](reference/11-sounds.png)
 
 | Knob | What it does |
 |---|---|
@@ -296,7 +316,7 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 
 Every pad is one drum of a kit, or one note of all twelve. The left screen has the key and the velocity, the right one says what is on each pad.
 
-![Pad mode: drums or notes](reference/11-pad-mode-drums-or-notes.png)
+![Pad mode: drums or notes](reference/12-pad-mode-drums-or-notes.png)
 
 | Knob | What it does |
 |---|---|
@@ -327,7 +347,7 @@ Every pad is one drum of a kit, or one note of all twelve. The left screen has t
 
 Only the notes of the key, from low to high. Coloured pads are the root.
 
-![Pad mode: keyboard](reference/12-pad-mode-keyboard.png)
+![Pad mode: keyboard](reference/13-pad-mode-keyboard.png)
 
 | Knob | What it does |
 |---|---|
@@ -358,7 +378,7 @@ Only the notes of the key, from low to high. Coloured pads are the root.
 
 One chord of the key on every pad.
 
-![Pad mode: chords](reference/13-pad-mode-chords.png)
+![Pad mode: chords](reference/14-pad-mode-chords.png)
 
 | Knob | What it does |
 |---|---|
@@ -389,7 +409,7 @@ One chord of the key on every pad.
 
 A pad chooses the chord for every track that follows. It changes at the next bar. `LEAD` again, or **CHORDS**, ends it.
 
-![Lead the tracks](reference/14-lead-the-tracks.png)
+![Lead the tracks](reference/15-lead-the-tracks.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -406,7 +426,7 @@ A pad chooses the chord for every track that follows. It changes at the next bar
 
 Everything about one step. The right screen lists what is locked here: knob values that only this step has, up to four.
 
-![Step](reference/15-step.png)
+![Step](reference/16-step.png)
 
 | Knob | What it does |
 |---|---|
@@ -431,7 +451,7 @@ Everything about one step. The right screen lists what is locked here: knob valu
 
 The step page that stays open. The pads choose the note of the marked step, and knobs in `SOUND` or `MIX / FX` lock their value to it.
 
-![Events](reference/16-events.png)
+![Events](reference/17-events.png)
 
 | Knob | What it does |
 |---|---|
@@ -461,7 +481,7 @@ The step page that stays open. The pads choose the note of the marked step, and 
 
 Every track has four patterns. The left screen shows them all, the right one the scenes and what a change waits for.
 
-![Pattern](reference/17-pattern.png)
+![Pattern](reference/18-pattern.png)
 
 | Knob | What it does |
 |---|---|
@@ -490,7 +510,7 @@ Every track has four patterns. The left screen shows them all, the right one the
 
 Eight scenes. A scene remembers the pattern of every track, and which tracks are muted. With `SONG` on they play one after the other.
 
-![Song](reference/18-song.png)
+![Song](reference/19-song.png)
 
 | Knob | What it does |
 |---|---|
@@ -527,7 +547,7 @@ These pages show for as long as the button is down and go when you let go. **MUT
 
 The pads are the eight tracks.
 
-![Mute](reference/19-mute.png)
+![Mute](reference/20-mute.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -545,7 +565,7 @@ The pads are the eight tracks.
 
 As `MUTE`, but the pads choose what is heard alone.
 
-![Solo](reference/20-solo.png)
+![Solo](reference/21-solo.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -563,7 +583,7 @@ As `MUTE`, but the pads choose what is heard alone.
 
 Shows what is copied and what each target holds.
 
-![Copy](reference/21-copy.png)
+![Copy](reference/22-copy.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -583,7 +603,7 @@ Shows what is copied and what each target holds.
 
 The pads are the steps. A red one holds something.
 
-![Erase](reference/22-erase.png)
+![Erase](reference/23-erase.png)
 
 | Also | What it does |
 |---|---|
@@ -597,7 +617,7 @@ The pads are the steps. A red one holds something.
 
 A reminder of the second functions. They work at once, without waiting for this page. The keys above the right screen show their second functions, where a page has any. Knobs move in fine steps.
 
-![Shift](reference/23-shift.png)
+![Shift](reference/24-shift.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -627,7 +647,7 @@ A reminder of the second functions. They work at once, without waiting for this 
 
 Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERFORM** only chooses what the touch strip does.
 
-![Perform](reference/24-perform.png)
+![Perform](reference/25-perform.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -651,7 +671,7 @@ Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERF
 
 Speed, swing, loudness and note repeat. The button you used decides what the 4D encoder changes.
 
-![Tempo and level](reference/25-tempo-and-level.png)
+![Tempo and level](reference/26-tempo-and-level.png)
 
 | Knob | What it does |
 |---|---|
@@ -682,7 +702,7 @@ Speed, swing, loudness and note repeat. The button you used decides what the 4D 
 
 The notes of the held pads, one after another. Below, how a chord is strummed.
 
-![Arpeggio](reference/26-arpeggio.png)
+![Arpeggio](reference/27-arpeggio.png)
 
 | Knob | What it does |
 |---|---|
@@ -710,7 +730,7 @@ The notes of the held pads, one after another. Below, how a chord is strummed.
 
 Four macros, each a knob that moves up to four others. To give one a knob: **SHIFT** + **MACRO**, then turn the knob. **SHIFT** + **MACRO** again takes the next macro.
 
-![Macros](reference/27-macros.png)
+![Macros](reference/28-macros.png)
 
 | Knob | What it does |
 |---|---|
@@ -734,7 +754,7 @@ Four macros, each a knob that moves up to four others. To give one a knob: **SHI
 
 Every knob that the pattern moves by itself, and its value along the steps.
 
-![Recorded knobs (automation)](reference/28-recorded-knobs-automation.png)
+![Recorded knobs (automation)](reference/29-recorded-knobs-automation.png)
 
 | Knob | What it does |
 |---|---|
@@ -760,7 +780,7 @@ Every knob that the pattern moves by itself, and its value along the steps.
 
 What has moved since, on every track. **SHIFT** + **LOCK** brings everything back at once.
 
-![Snapshot](reference/29-snapshot.png)
+![Snapshot](reference/30-snapshot.png)
 
 | Knob | What it does |
 |---|---|
@@ -782,7 +802,7 @@ What has moved since, on every track. **SHIFT** + **LOCK** brings everything bac
 
 Records the line input or what picosynth plays, onto a track.
 
-![Sampling](reference/30-sampling.png)
+![Sampling](reference/31-sampling.png)
 
 | Knob | What it does |
 |---|---|
@@ -814,7 +834,7 @@ Records the line input or what picosynth plays, onto a track.
 
 Your songs and the demo songs. The right screen shows the tracks of the marked one.
 
-![Files](reference/31-files.png)
+![Files](reference/32-files.png)
 
 | Knob | What it does |
 |---|---|
@@ -844,7 +864,7 @@ Your songs and the demo songs. The right screen shows the tracks of the marked o
 
 Writes the open song in a form for a computer.
 
-![Export](reference/32-export.png)
+![Export](reference/33-export.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -859,7 +879,7 @@ Writes the open song in a form for a computer.
 
 Type a name on the pads, like on an old telephone: hit a pad again for its next letter.
 
-![Name](reference/33-name.png)
+![Name](reference/34-name.png)
 
 | Knob | What it does |
 |---|---|
@@ -884,7 +904,7 @@ Type a name on the pads, like on an old telephone: hit a pad again for its next 
 
 Every earlier save, and how it differs from the song that is open.
 
-![Versions](reference/34-versions.png)
+![Versions](reference/35-versions.png)
 
 | Knob | What it does |
 |---|---|
@@ -905,7 +925,7 @@ Every earlier save, and how it differs from the song that is open.
 
 Pick another file for each missing one, or go on without.
 
-![Missing files](reference/35-missing-files.png)
+![Missing files](reference/36-missing-files.png)
 
 | Knob | What it does |
 |---|---|
@@ -933,7 +953,7 @@ Pick another file for each missing one, or go on without.
 
 Load of the processor, dropouts, delay and memory.
 
-![Settings: Audio](reference/36-settings-audio.png)
+![Settings: Audio](reference/37-settings-audio.png)
 
 | Knob | What it does |
 |---|---|
@@ -957,7 +977,7 @@ Load of the processor, dropouts, delay and memory.
 
 Brightness of the screens.
 
-![Settings: Screens and lights](reference/37-settings-screens-and-lights.png)
+![Settings: Screens and lights](reference/38-settings-screens-and-lights.png)
 
 | Knob | What it does |
 |---|---|
@@ -976,7 +996,7 @@ Brightness of the screens.
 
 How the pads answer.
 
-![Settings: Pads](reference/38-settings-pads.png)
+![Settings: Pads](reference/39-settings-pads.png)
 
 | Knob | What it does |
 |---|---|
@@ -996,7 +1016,7 @@ How the pads answer.
 
 A computer can play the eight tracks on eight channels.
 
-![Settings: MIDI](reference/39-settings-midi.png)
+![Settings: MIDI](reference/40-settings-midi.png)
 
 | Knob | What it does |
 |---|---|
@@ -1015,7 +1035,7 @@ A computer can play the eight tracks on eight channels.
 
 What is free.
 
-![Settings: Card and memory](reference/40-settings-card-and-memory.png)
+![Settings: Card and memory](reference/41-settings-card-and-memory.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1030,7 +1050,7 @@ What is free.
 
 The version.
 
-![Settings: About](reference/41-settings-about.png)
+![Settings: About](reference/42-settings-about.png)
 
 | Key above the right screen | What it does |
 |---|---|
@@ -1045,7 +1065,7 @@ The version.
 
 Nothing does anything any more. Pull the power.
 
-![Safe to unplug](reference/42-safe-to-unplug.png)
+![Safe to unplug](reference/43-safe-to-unplug.png)
 
 ## Engine knobs
 

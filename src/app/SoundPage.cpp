@@ -588,6 +588,17 @@ void App::HearAgain() {
     audition_.hear = true;
 }
 
+// Turning the 4D encoder on the view SOUND: the page, with the next sound marked and heard. A push takes it, and closing the
+// page brings the old one back.
+void App::TurnToSounds(int direction) {
+    ToggleSoundPage();
+    if (sampler_.browser.tab == BrowserState::Files || HighlightedOnTrack())
+        SelectSound(direction);
+    else
+        AuditionSoon(kAuditionDelay);  // the track has no sound with a name, so the marked one is the next
+    PublishSampler();
+}
+
 // Opening the page puts nothing on the track, so what is highlighted may not be there yet. True if there is no sound.
 bool App::HighlightedOnTrack() const {
     Sound sound;
