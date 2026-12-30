@@ -5,6 +5,10 @@
 namespace monad {
 namespace song {
 
+// What the title says about the running song by itself: one bar before the next scene, and when it has come. Otherwise
+// Notice::None. scene: which one, counted from 0.
+Notice NoticeOf(const UiState& s, uint8_t& scene);
+
 constexpr Rect kScenes{0, 54, kScreenW, 134};
 constexpr Rect kTracks{0, 54, kScreenW, 134};
 

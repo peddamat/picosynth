@@ -334,6 +334,7 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    bool AfterEnd(int track, int step);  // then the title says so
     // The note that new steps of a track get: the last one played there. -1: none yet, so steps get what they held.
     static constexpr uint16_t kNoNewNote = 0xFFFF, kOnDrums = 0x80;
     int NewNote(int track) const;
@@ -551,6 +552,12 @@ private:
     bool Confirmed(Action action);
     void ShowNotice(Notice notice, std::chrono::milliseconds time);
     void ServiceNotice();
+    bool HandleClearKey(const InputEvent& event);
+    void ServiceClearKey();
+    void AskClear();
+    void ClearPatterns(uint8_t tracks);
+    bool ClearIsLast(int track, bool redo) const;
+    bool UndoClear(int track, bool redo);
     void StepTrack(int direction);
     void TurnToSounds(int direction);
     void SaveFromAnywhere();
@@ -814,6 +821,17 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
+    // The last CLEAR of all patterns, of one track or of all. One step of UNDO, although a history knows one pattern.
+    struct Cleared {
+        SeqTrackPattern patterns[kNumTracks][kPatternSlots];
+        uint32_t position[kNumTracks] = {};  // of the history of the track after it
+        uint8_t slot[kNumTracks] = {}, tracks = 0;
+        bool added[kNumTracks] = {}, song = false, undone = false;
+        uint32_t revision = 0;  // of the pattern when it was undone: REDO only as long as nothing else has changed
+    };
+    std::unique_ptr<Cleared> cleared_;
+    int clearKey_ = -1;  // CLEAR is down: what it does depends on how long
+    std::chrono::steady_clock::time_point clearSince_{};
     PatternHistory notes_[kNumTracks];  // the notes of the last recording one by one, until anything else changes
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
     History<SoundStep> soundHistory_[kNumTracks];

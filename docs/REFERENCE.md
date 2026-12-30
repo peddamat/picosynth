@@ -122,7 +122,7 @@ The steps of the chosen track on the left, one page of 16. On the right all eigh
 | Key above the right screen | What it does |
 |---|---|
 | 1 `DOUBLE` | Twice as long, with the notes repeated |
-| 2 `CLEAR` | Empty the pattern of this track |
+| 2 `CLEAR` | Empty the pattern of this track. Held: all four patterns, of this track or of all |
 | 3 `REDO` | Put back what `UNDO` took |
 | 4 `UNDO` | Take back the last change of notes |
 
@@ -626,7 +626,7 @@ A reminder of the second functions. They work at once, without waiting for this 
 | Key above the right screen | What it does |
 |---|---|
 | 1 `DOUBLE` | Twice as long, with the notes repeated |
-| 2 `CLEAR` | Empty the pattern of this track |
+| 2 `CLEAR` | Empty the pattern of this track. Held: all four patterns, of this track or of all |
 | 3 `REDO` | Put back what `UNDO` took |
 | 4 `UNDO` | Take back the last change of notes |
 
@@ -656,7 +656,7 @@ Sixteen effects on the pads, for as long as a pad is down. A short tap of **PERF
 | Key above the right screen | What it does |
 |---|---|
 | 1 `DOUBLE` | Twice as long, with the notes repeated |
-| 2 `CLEAR` | Empty the pattern of this track |
+| 2 `CLEAR` | Empty the pattern of this track. Held: all four patterns, of this track or of all |
 | 3 `REDO` | Put back what `UNDO` took |
 | 4 `UNDO` | Take back the last change of notes |
 

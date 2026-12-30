@@ -72,7 +72,18 @@ using KnobFn = theme::Knob (*)(const UiState&, int slot);
 theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
     if (screen != 0 || !theme::ShowsNotice(s)) return t;
     t.color = s.notice == Notice::Saved || s.notice == Notice::Marked ? theme::kPlay : theme::kNotice;
-    if (s.notice == Notice::Saving) {
+    if (s.asked == Action::AskClear) {
+        std::snprintf(t.detail, sizeof t.detail, "Empty all four patterns of?");
+    } else if (s.notice == Notice::AfterEnd) {
+        std::snprintf(t.detail, sizeof t.detail, "after the end, LENGTH is %d", int(theme::PatternOf(s).tracks[s.track].length));
+    } else if (s.notice == Notice::SongOff) {
+        std::snprintf(t.detail, sizeof t.detail, "all is empty, and SONG is off");
+    } else if (s.notice == Notice::SongNext) {
+        std::snprintf(t.detail, sizeof t.detail, "SONG: scene %d next", s.noticeScene + 1);
+    } else if (s.notice == Notice::SongNow) {
+        t.color = theme::kPlay;
+        std::snprintf(t.detail, sizeof t.detail, "SONG: scene %d", s.noticeScene + 1);
+    } else if (s.notice == Notice::Saving) {
         std::snprintf(t.detail, sizeof t.detail, "Saving");
     } else if (s.notice == Notice::Marked) {
         std::snprintf(t.detail, sizeof t.detail, "This is mark %d", s.noticeMark);

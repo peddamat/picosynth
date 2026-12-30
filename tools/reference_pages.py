@@ -69,7 +69,7 @@ PAD_KNOBS = [(1, "ROOT", "The key of the song"), (2, "SCALE", "Its scale"), (3, 
              (8, "ENGINE", "Turn to go to the next engine")]
 PAD_MORE = [("4D encoder", "Turn: `SCALE`. Push: **FIXED VEL** on or off"),
             ("**PAD MODE**, **KEYBOARD**, **CHORDS**", "The one that is bright opens and closes the page; another changes the pads")]
-SEQ_KEYS = [("DOUBLE", "Twice as long, with the notes repeated"), ("CLEAR", "Empty the pattern of this track"),
+SEQ_KEYS = [("DOUBLE", "Twice as long, with the notes repeated"), ("CLEAR", "Empty the pattern of this track. Held: all four patterns, of this track or of all"),
             ("REDO", "Put back what `UNDO` took"), ("UNDO", "Take back the last change of notes")]
 STEP_KEYS = [("COPY", "Copy this step"), ("PASTE", "Put the copied step here"), ("CLEAR", "Empty this step"),
              ("DONE", "Leave the page (dark while a pad holds it open)")]

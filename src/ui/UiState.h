@@ -57,6 +57,8 @@ enum class Action : uint8_t {
     KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
     OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
+    AskClear,  // not a key: CLEAR was held, and the keys ask what to empty
+    ClearTrack, ClearTracks, KeepNotes,
     FxClouds, FxDelay, FxMaster, FxPump, CancelEngine,
     StartLesson, CloseLearn, ShowStep, SkipStep, RestartLesson, EndLesson,  // LEARN
     Count
@@ -101,7 +103,8 @@ constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ?
 
 // Everything the screens depend on. The same state always gives the same pixels.
 // Something that was done and has no page of its own to say so. Stands in the title for a moment.
-enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads };  // Pads: what they are now
+// Pads: what they are now. SongNext and SongNow come from the song itself, see song::NoticeOf.
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked, Pads, AfterEnd, SongOff, SongNext, SongNow };
 
 struct UiState {
     View view = View::Sound;

@@ -7,6 +7,9 @@
 
 namespace monad {
 
+// The keys above the right screen.
+inline bool IsActionKey(Button b) { return b >= Button::Action1 && b <= Button::Action4; }
+
 // A tap opens a page or changes what the pads are, and a hold only borrows it. See PageHold.cpp.
 inline bool HasTapAndHold(Button b) {
     return (b >= Button::PadMode && b <= Button::StepMode) || (b >= Button::Tempo && b <= Button::Volume) ||

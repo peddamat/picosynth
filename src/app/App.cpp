@@ -22,6 +22,7 @@
 #include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
+#include "ui/SongView.h"
 
 namespace monad {
 
@@ -97,8 +98,8 @@ void App::PublishBrain() {
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
     const PatternHistory* const history = HistoryOf(track);
-    bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
-    bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
+    bank_.undoCount = uint8_t(std::max(history ? history->UndoCount() : 0, int(ClearIsLast(track, false))));
+    bank_.redoCount = uint8_t(std::max(history ? history->RedoCount() : 0, int(ClearIsLast(track, true))));
     bank_.noteUndoCount = uint8_t(history ? notes_[track].UndoCount() : 0);
     bank_.noteRedoCount = uint8_t(history ? notes_[track].RedoCount() : 0);
     bank_.soundUndoCount = uint8_t(soundHistory_[track].UndoCount());
@@ -204,6 +205,7 @@ void App::KeepNotes(int track, bool recorded) {
 }
 
 void App::Undo(int track, bool redo) {
+    if (UndoClear(track, redo)) return;
     PatternHistory* const history = HistoryOf(track);
     SeqTrackPattern& pattern = pattern_.tracks[track];
     // More than one, if all notes of a recording were taken back one by one: then it has nothing left to undo.
@@ -1680,6 +1682,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.solo.store(0, relaxed);
     SyncTrackMutes();
 
+    cleared_.reset();
     for (int t = 0; t < kNumTracks; ++t) {
         const ProjectTrack& track = p.tracks[t];
         std::copy(track.patterns, track.patterns + kPatternSlots, patternBank_[t]);
@@ -2080,6 +2083,12 @@ void App::SelectStep(int track, int step) {
     if (pattern_.playing) model_.follow.store(false, relaxed);  // it would turn the page back at once
 }
 
+bool App::AfterEnd(int track, int step) {
+    if (step < SelectableSteps(pattern_.tracks[track])) return false;
+    ShowNotice(Notice::AfterEnd, std::chrono::milliseconds(2500));
+    return true;
+}
+
 void App::ToggleStep(int track, int step) {
     SeqStep& st = pattern_.tracks[track].steps[step];
     if (!st.active) st.note = NoteForNewStep(EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track), st.note);
@@ -2142,6 +2151,7 @@ PadMode App::PadModeNow() const {
 void App::StepPadDown(int pad) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed), step = model_.seqPage.load(relaxed) * kPageSteps + pad;
+    if (AfterEnd(track, step)) return;
     const bool existed = pattern_.tracks[track].steps[step].active;
     stepPads_[pad] = {true, existed, false, uint8_t(track), uint8_t(step), pattern_.source[track], Clock::now()};
     stepOwner_ = pad;
@@ -2252,7 +2262,7 @@ void App::ServicePage() {
     const int selected = model_.selectedStep[track].load(relaxed);
     int step = std::min(selected, SelectableSteps(trk) - 1);
     // Another track shows the same page, and its selected step comes to it.
-    if (track != pageTrack_ && !following) step = page * kPageSteps + step % kPageSteps;
+    if (track != pageTrack_ && !following) step = std::min(page * kPageSteps + step % kPageSteps, SelectableSteps(trk) - 1);
     if (track != pageTrack_) PublishBank();  // UNDO is about this track
     pageTrack_ = track;
     if (step == selected) return;
@@ -2284,6 +2294,7 @@ void App::Service() {
     ServiceStepHold();
     ServiceHold();
     ServicePageHold();
+    ServiceClearKey();
     if (drum_.on && Clock::now() >= drum_.off) EndDrum();
     ServiceEngineSwaps();
     ServiceLoader();
@@ -2749,6 +2760,10 @@ void App::RunAction(Action action) {
             model_.stepFull.store(false, std::memory_order_relaxed);
             PublishPattern();
             break;
+        case Action::AskClear: AskClear(); break;
+        case Action::ClearTrack: ClearPatterns(uint8_t(1u << model_.track.load(std::memory_order_relaxed))); break;
+        case Action::ClearTracks: ClearPatterns(0xFF); break;
+        case Action::KeepNotes: break;
         case Action::RedoChange: Undo(model_.track.load(std::memory_order_relaxed), true); break;
         case Action::RecordSample: ToggleSamplingPage(); break;
         case Action::FxClouds:
@@ -2909,7 +2924,7 @@ void App::Handle(const InputEvent& e) {
     const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
     if (Declines(e) && !AnswersCopy(e) && !clears) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
-    if (HandleEngines(e) || HandleHold(e) || HandlePageHold(e)) return;
+    if (HandleEngines(e) || HandleHold(e) || HandlePageHold(e) || HandleClearKey(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             OpenHeldStep();
@@ -3215,7 +3230,8 @@ void App::Handle(const InputEvent& e) {
             SendToAudio({AudioEvent::Type::NoteOff, noteTrack_[e.index & 127], uint8_t(e.index & 127), 0.0f});
             break;
         case InputEvent::Type::StepToggle:  // a step of the page that is shown
-            ToggleStep(track, model_.seqPage.load(relaxed) * kPageSteps + (e.index & (kPageSteps - 1)));
+            if (const int step = model_.seqPage.load(relaxed) * kPageSteps + (e.index & (kPageSteps - 1)); !AfterEnd(track, step))
+                ToggleStep(track, step);
             break;
         case InputEvent::Type::PadHit:
             HandlePadHit(e.index, e.value);
@@ -3653,6 +3669,11 @@ void App::ReadUi(UiState& s) {
     s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
     s.learn = uiLearn_.Read();
+    if (s.notice == Notice::None && s.overlay != Overlay::Song) {
+        uint8_t scene = 0;
+        s.notice = song::NoticeOf(s, scene);
+        if (s.notice != Notice::None) s.noticeScene = scene;
+    }
     // Faster than anything that blinks with the beat, and lit for longer than it is dark.
     s.learnBlink = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() % 420 < 270;
     if (pat.playing) s.throwHeld |= pat.lane.At(s.audio->seqStep);
