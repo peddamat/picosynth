@@ -429,8 +429,19 @@ void AudioCore::Apply(const AudioEvent& e) {
     const int ti = e.track & 7;
     Track& t = tracks_[ti];
     switch (e.type) {
+        case AudioEvent::Type::HearStep:
+            if (seq_.Playing()) break;
+            RestoreSlots(ti, 0xFFFF);
+            t.hearsStep = true;
+            break;
+        case AudioEvent::Type::HearLock:
+            if (!t.hearsStep || e.index >= kNumLockSlots) break;
+            SetSlot(ti, e.index, e.value);
+            lockMask_[ti] |= uint16_t(1u << e.index);
+            break;
         case AudioEvent::Type::NoteOn:
-            if (!seq_.Playing()) RestoreSlots(ti, 0xFFFF);  // played by hand after the sequencer stopped
+            if (!seq_.Playing() && !t.hearsStep) RestoreSlots(ti, 0xFFFF);  // played by hand after the sequencer stopped
+            t.hearsStep = false;
             if (ti == pumpSource_) pumpPhase_ = 0.0f;  // also when it is muted
             if (t.pendingBank >= 0) {
                 t.hasDeferredNote = true;

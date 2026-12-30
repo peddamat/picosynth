@@ -106,6 +106,7 @@ Knob KnobOf(const UiState& s, int slot) {
         kNumScenes, kMaxSceneBars, 2, int(QuantizeMode::Count), kNumTracks, kPatternSlots, 2, kNumScenes};
     Knob k = MakeKnob(SceneParamName(slot), SceneEncoderValue(slot, s.bank, s.track), kSteps[slot]);
     FormatSceneParam(slot, s.bank, s.track, k.text, sizeof k.text);
+    if (slot == 4) std::snprintf(k.text, sizeof k.text, "%c", TrackLetter(s.track));
     return k;
 }
 

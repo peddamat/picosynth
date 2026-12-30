@@ -375,7 +375,7 @@ AFTER = """
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push. In `SOUND` the 4D encoder opens the page too |
-| change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
+| change the engine | **PLUG-IN**, turn, push. Or hold the 4D encoder, turn, let go (in `SEQ` that opens the sounds) |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS** |
 | choose the key, the scale, the kind of chord | hold **KEYBOARD** or **CHORDS**, or press it when it is bright |
 | write a beat | **STEP**, knob 5 for the drum, then the pads |
