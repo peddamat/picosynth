@@ -56,6 +56,8 @@ constexpr Action kLesson[kActionKeys] = {Action::ShowStep, Action::SkipStep, Act
 constexpr Page kAutomation = {
     {Action::ClearKnob, Action::ClearKnobs, Action::UndoChange, Action::CloseAutomation}, {}};
 
+constexpr Page kStrip = {{Action::None, Action::None, Action::None, Action::CloseStrip}, {}};
+
 const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::None)
         return view == View::Seq ? kSeqKeys : view == View::Sampler ? kSamplerKeys : view == View::Mix ? kMixKeys : kSoundKeys;
@@ -80,6 +82,7 @@ const Page& PageOf(Overlay overlay, View view) {
     if (overlay == Overlay::Sampling) return kSampling;
     if (overlay == Overlay::Recording) return kRecording;
     if (overlay == Overlay::Learn) return kLearn;
+    if (overlay == Overlay::StripEffects) return kStrip;
     return kDefault;
 }
 
@@ -130,7 +133,8 @@ const char* NameOf(Action action) {
         case Action::ClearKnob: return "CLEAR KNOB";
         case Action::ClearKnobs: return "CLEAR ALL";
         case Action::UndoChange: return "UNDO";
-        case Action::CloseAutomation: return "DONE";
+        case Action::CloseAutomation:
+        case Action::CloseStrip: return "DONE";
         case Action::CopyPatternOnly: return "PATTERN";
         case Action::CopySoundOnly: return "SOUND";
         case Action::CopyBoth: return "BOTH";
@@ -159,6 +163,9 @@ const char* NameOf(Action action) {
         case Action::RedoChange: return "REDO";
         case Action::DoubleSteps: return "DOUBLE";
         case Action::ClearNotes: return "CLEAR";
+        case Action::ClearTrack: return "THIS TRACK";
+        case Action::ClearTracks: return "ALL TRACKS";
+        case Action::KeepNotes: return "CANCEL";
         case Action::RecordSample: return "RECORD";
         case Action::FxClouds: return "CLOUDS";
         case Action::FxDelay: return "DELAY";
@@ -192,6 +199,11 @@ Action ActionOf(Overlay overlay, View view, int key, bool shift) {
     return (shift && HasShiftActions(overlay, view) ? page.shifted : page.plain)[key & (kActionKeys - 1)];
 }
 
+Action ClearKey(int key) {
+    static constexpr Action kKeys[kActionKeys] = {Action::ClearTrack, Action::ClearTracks, Action::None, Action::KeepNotes};
+    return kKeys[key & (kActionKeys - 1)];
+}
+
 Action LessonKey(int key) { return kLesson[key & (kActionKeys - 1)]; }
 
 bool AllowedInLesson(Action action, int lesson) {
@@ -206,16 +218,27 @@ bool AllowedInLesson(Action action, int lesson) {
     }
 }
 
+// Notes or automation in any pattern of a track. -1: of any track.
+static bool AnyNotes(const UiState& s, int track) {
+    for (int t = 0; t < kNumTracks; ++t)
+        if ((track < 0 || track == t) && s.bank.filledMask[t] != 0) return true;
+    return false;
+}
+
 ActionKey ActionKeyOf(const UiState& s, int key) {
     ActionKey k;
     const bool lesson = s.learn.On() && s.learn.keys;
-    k.action = lesson ? LessonKey(key) : ActionOf(s.overlay, s.view, key, s.shiftHeld);
+    k.action = lesson                          ? LessonKey(key)
+               : s.asked == Action::AskClear ? ClearKey(key)
+                                             : ActionOf(s.overlay, s.view, key, s.shiftHeld);
     if (k.action == Action::MoreKnobs && !HasSecondPage(s.engine)) k.action = Action::None;
     std::snprintf(k.name, sizeof k.name, "%s", NameOf(k.action));
     bool works = k.action != Action::None, on = false;
     switch (k.action) {
         case Action::None:
         case Action::Count:
+        case Action::AskClear:
+        case Action::KeepNotes:
         case Action::CopySound:
         case Action::BackToFiles:
         case Action::OpenSounds:
@@ -226,6 +249,7 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::CloseSettings:
         case Action::CloseSampling:
         case Action::CloseRecording:
+        case Action::CloseStrip:
         case Action::CloseAutomation:
         case Action::CloseLearn:
         case Action::SkipStep:
@@ -274,9 +298,11 @@ ActionKey ActionKeyOf(const UiState& s, int key) {
         case Action::DoubleSteps: works = theme::PatternOf(s).tracks[s.track].length * 2 <= kSeqSteps; break;
         case Action::ClearNotes: {
             SeqTrackPattern tried = theme::PatternOf(s).tracks[s.track];
-            works = ClearNotes(tried);
+            works = ClearNotes(tried) || AnyNotes(s, -1);  // without notes here it asks about the others
             break;
         }
+        case Action::ClearTrack: works = AnyNotes(s, s.track); break;
+        case Action::ClearTracks: works = AnyNotes(s, -1); break;
         case Action::FxClouds:
             on = s.fxPage < mix::kDelayPage;
             if (on) std::snprintf(k.name, sizeof k.name, "CLOUDS %d", s.fxPage + 1);

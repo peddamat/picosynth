@@ -48,6 +48,7 @@ struct PanelState {
     float repeatGate = 0.65f;
     float repeatVel = 0.88f;
     StripMode stripMode = StripMode::Pitch;
+    bool stripFromLeft = false;  // an effect of StripMode::Perform, which has no middle
     float stripPos = -1.0f;
     bool perform = false;      // the pads play effects, see engine/Throws.h
     bool performHeld = false;  // the button is down, SHIFT + PERFORM works without

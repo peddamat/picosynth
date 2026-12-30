@@ -22,6 +22,11 @@ const char* ThrowName(int id) {
     return names[id >= 0 && id < kNumThrows ? id : 0];
 }
 
+const char* StripEffectName(int choice) {
+    if (choice <= 0 || choice >= kNumStripEffects) return "ALL FILTERS";
+    return ThrowName(kStripEffects[choice]);
+}
+
 float StutterSteps(int id) {
     switch (id) {
         case kStutter4: return 4.0f;

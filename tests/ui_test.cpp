@@ -13,6 +13,7 @@
 #include "hal/Mk3Backend.h"
 #include "ui/MissingView.h"
 #include "ui/SeqView.h"
+#include "ui/SongView.h"
 #include "ui/SoundView.h"
 #include "ui/Ui.h"
 
@@ -437,7 +438,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     s.dupHeld = !s.dupHeld;
                     s.shiftHeld = random(3) == 0;
                     s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
-                    s.notice = Notice(random(int(Notice::RecMode) + 1));
+                    s.notice = Notice(random(int(Notice::SongNow) + 1));
                     s.noticeScene = random(kNumScenes);
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
@@ -652,7 +653,10 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson)
                     }
                     s.throwHeld ^= 1u << random(kNumThrows);
                     break;
-                case 44: s.throwAmount = float(random(101)) * 0.01f; break;
+                case 44:
+                    s.throwAmount = float(random(101)) * 0.01f;
+                    s.stripEffect = random(kNumStripEffects);
+                    break;
                 case 45: s.pump[random(8)] = float(random(101)) * 0.01f; break;
                 case 46: {
                     MacroState& m = s.macros;
@@ -1380,16 +1384,63 @@ static void TestLessonTexts() {
             fits(kFontTitle, step.say, learn::kWordsWidth, i);
             for (const LearnNeed& need : step.needs) fits(kFontTitle, need.say, learn::kWordsWidth, i);
             if (step.got) fits(kFontValue, step.got, learn::kWordsWidth, i);
-            const std::string why = step.why;
-            if (const char* const twin = TwinText(step.target))
-                CHECK(why.find(twin) != std::string::npos, "two buttons blink, and it does not say so: %s", step.say);
-            const size_t cut = why.find('\n');
-            CHECK(cut == why.rfind('\n'), "lesson %d has three lines: %s", i + 1, step.why);
-            fits(kFontBody, why.substr(0, cut).c_str(), learn::kWordsWidth, i);
-            if (cut != std::string::npos) fits(kFontBody, why.substr(cut + 1).c_str(), learn::kWordsWidth, i);
+            std::vector<std::string> reasons{step.why};
+            for (int now = 0; step.tells && now < 4; ++now)
+                for (int next = 0; next < 4; ++next) {
+                    LearnFacts f;
+                    f.pattern[0] = uint8_t(now), f.next[0] = uint8_t(next);
+                    reasons.push_back(step.tells(f));
+                }
+            for (const std::string& why : reasons) {
+                if (const char* const twin = TwinText(step.target))
+                    CHECK(why.find(twin) != std::string::npos, "two buttons blink, and it does not say so: %s", step.say);
+                const size_t cut = why.find('\n');
+                CHECK(cut == why.rfind('\n'), "lesson %d has three lines: %s", i + 1, why.c_str());
+                fits(kFontBody, why.substr(0, cut).c_str(), learn::kWordsWidth, i);
+                if (cut != std::string::npos) fits(kFontBody, why.substr(cut + 1).c_str(), learn::kWordsWidth, i);
+            }
         }
     }
     CHECK(wide == 0, "%d texts of the lessons are too wide", wide);
+    for (const char* text : {"FROM THE SOUND", "KEEP MINE"})
+        CHECK(TextWidth(kFontBodyBold, text) <= theme::kColumnW - theme::kInset, "%s: %d", text, TextWidth(kFontBodyBold, text));
+}
+
+// The title says one bar before that the song goes on, and says it again when it has.
+static void TestSongNotice() {
+    static AudioSnapshot audio;
+    static PatternState pattern;
+    pattern.playing = audio.seqPlaying = true;
+    UiState s;
+    s.audio = &audio;
+    s.pattern = &pattern;
+    PatternBankSummary& b = s.bank;
+    b.songChain = true;
+    b.sceneInSong = 0b0100101;  // 1, 3 and 6
+    b.activeScene = 2;
+    b.sceneBars[2] = 2;
+    b.sceneStartStep = 100;
+    uint8_t scene = 99;
+    const auto at = [&](int step) { return audio.seqStep = 100 + step, song::NoticeOf(s, scene); };
+    CHECK(at(0) == Notice::SongNow && scene == 2);
+    CHECK(at(7) == Notice::SongNow && at(8) == Notice::None && at(15) == Notice::None);
+    CHECK(at(16) == Notice::SongNext && scene == 5);
+    CHECK(at(31) == Notice::SongNext && at(32) == Notice::None, "it is over, and the next one is not known yet");
+    b.activeScene = 5;
+    CHECK(at(20) == Notice::None && at(63) == Notice::SongNext && scene == 0, "four bars, and back to the first");
+    b.sceneBars[5] = 1;
+    CHECK(at(7) == Notice::SongNow && at(8) == Notice::SongNext);
+    b.queuedScene = 3;
+    CHECK(at(8) == Notice::None, "one was chosen, which its page shows");
+    b.queuedScene = -1;
+    b.sceneInSong = 1 << 5;
+    CHECK(at(8) == Notice::None && at(0) == Notice::None, "a song of one scene goes round");
+    b.sceneInSong = 0xFF;
+    b.songChain = false;
+    CHECK(at(8) == Notice::None);
+    b.songChain = true;
+    pattern.playing = audio.seqPlaying = false;
+    CHECK(at(8) == Notice::None);
 }
 
 int main(int argc, char** argv) {
@@ -1400,18 +1451,19 @@ int main(int argc, char** argv) {
     TestDrumsPage();
     TestCost();
     TestMissingTitle();
-    constexpr unsigned kThreads = 22;
+    TestSongNotice();
+    constexpr unsigned kThreads = 23;
     std::thread random[kThreads];  // on one core this takes minutes with ThreadSanitizer
     static constexpr Overlay kStay[kThreads] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
                                           Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
                                           Overlay::None, Overlay::Engines,  Overlay::Learn,      Overlay::Recording,
-                                          Overlay::None,
+                                          Overlay::StripEffects, Overlay::None,
                                           Overlay::Song};
     // One has the Shift page, and the last two the card of a lesson.
     for (unsigned i = 0; i < kThreads; ++i)
-        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 20);
+        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 21);
     for (std::thread& t : random) t.join();
     if (argc > 1) {
         WritePictures(argv[1]);

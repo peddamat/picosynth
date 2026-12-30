@@ -20,7 +20,7 @@ const MissingState::File* Chosen(const MissingState& m) {
     return m.selected >= 0 && m.selected < m.count ? &m.files[m.selected] : nullptr;
 }
 
-// "track 5" or "tracks 5, 6".
+// "track E" or "tracks E, F".
 template <size_t Size>
 void TrackText(char (&to)[Size], uint8_t tracks) {
     int count = 0;
@@ -29,7 +29,7 @@ void TrackText(char (&to)[Size], uint8_t tracks) {
     const char* between = "";
     for (int t = 0; t < kNumTracks && at < int(Size); ++t)
         if (tracks >> t & 1) {
-            at += std::snprintf(to + at, Size - size_t(at), "%s%d", between, t + 1);
+            at += std::snprintf(to + at, Size - size_t(at), "%s%c", between, TrackLetter(t));
             between = ", ";
         }
 }

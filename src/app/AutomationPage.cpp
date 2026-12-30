@@ -64,6 +64,7 @@ void App::TurnAutomationKnob(int knob, float change) {
 void App::AutomationPadDown(int pad) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed), step = model_.seqPage.load(relaxed) * kPageSteps + pad;
+    if (AfterEnd(track, step)) return;
     stepPads_[pad] = {true, false, false, uint8_t(track), uint8_t(step), pattern_.source[track],
                       std::chrono::steady_clock::now()};
     stepOwner_ = pad;

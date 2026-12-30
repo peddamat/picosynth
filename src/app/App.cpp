@@ -22,6 +22,8 @@
 #include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
+#include "ui/StripView.h"
+#include "ui/SongView.h"
 
 namespace monad {
 
@@ -32,7 +34,9 @@ constexpr float kKnobTapTurn = 0.01f;  // a finger that taps a knob moves it a l
 constexpr auto kPerformTap = std::chrono::milliseconds(400);   // longer is not a tap
 constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
+constexpr auto kArrowsNotice = std::chrono::milliseconds(1500);  // what < and > have done, or a knob has not
 constexpr auto kTapShown = std::chrono::milliseconds(100);
+constexpr float kListStep = 0.06f;  // of a knob for a short list. A whole turn on the MK3 is 2.5
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
 constexpr auto kTracksShown = std::chrono::milliseconds(2000);  // all tracks on the right screen of SOUND
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
@@ -97,8 +101,8 @@ void App::PublishBrain() {
 void App::PublishBank() {
     const int track = model_.track.load(std::memory_order_relaxed);
     const PatternHistory* const history = HistoryOf(track);
-    bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
-    bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
+    bank_.undoCount = uint8_t(std::max(history ? history->UndoCount() : 0, int(ClearIsLast(track, false))));
+    bank_.redoCount = uint8_t(std::max(history ? history->RedoCount() : 0, int(ClearIsLast(track, true))));
     bank_.noteUndoCount = uint8_t(history ? notes_[track].UndoCount() : 0);
     bank_.noteRedoCount = uint8_t(history ? notes_[track].RedoCount() : 0);
     bank_.soundUndoCount = uint8_t(soundHistory_[track].UndoCount());
@@ -206,6 +210,7 @@ void App::KeepNotes(int track, bool recorded) {
 }
 
 void App::Undo(int track, bool redo) {
+    if (UndoClear(track, redo)) return;
     PatternHistory* const history = HistoryOf(track);
     SeqTrackPattern& pattern = pattern_.tracks[track];
     // More than one, if all notes of a recording were taken back one by one: then it has nothing left to undo.
@@ -516,6 +521,22 @@ void App::ServicePatternQueue() {
     if (plan.Any() || plan.mutes ? plan != planned_ : planned_.Any() || planned_.mutes) SendSwitch(plan);
 }
 
+void App::FindNewestPad() {
+    int newest = -1;
+    for (int p = 0; p < 16; ++p)
+        if (padHeldCount_[p] > 0 && (newest < 0 || padHeldSince_[p] > padHeldSince_[newest])) newest = p;
+    model_.padNewest.store(int8_t(newest), std::memory_order_relaxed);
+}
+
+// UI thread. An engine with one voice plays the last pad, and goes back to one still held when that is let go. NOTE REPEAT
+// plays all of them in turns, and pads that are steps are not notes.
+uint16_t App::PadThatSounds(uint16_t held) const {
+    const auto relaxed = std::memory_order_relaxed;
+    const int newest = model_.padNewest.load(relaxed);
+    if (newest < 0 || (held >> newest & 1) == 0 || model_.noteRepeat.load(relaxed)) return held;
+    return uint16_t(1u << newest);
+}
+
 void App::HandlePadHit(int pad, float velocity) {
     const auto relaxed = std::memory_order_relaxed;
     pad &= 15;
@@ -527,7 +548,7 @@ void App::HandlePadHit(int pad, float velocity) {
         if (eraseHeld_)
             EraseThrow(pad);
         else
-            StartThrow(pad);
+            StartThrow(pad, model_.throwPage.load(relaxed) % kThrowPages * kThrowPads + pad);
         return;
     }
     const int track = model_.track.load(relaxed);
@@ -538,6 +559,7 @@ void App::HandlePadHit(int pad, float velocity) {
         StepPadUp(pad);
         EventPadUp(pad);
         EndChord(pad);
+        FindNewestPad();
         model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) & ~(1u << pad)), relaxed);
         RepeatPadUp(pad);
         return;
@@ -637,10 +659,12 @@ void App::HandlePadHit(int pad, float velocity) {
 
     padHeldTrack_[pad] = uint8_t(track);
     padHeldCount_[pad] = uint8_t(count);
+    padHeldSince_[pad] = ++padHits_;
     model_.padsHeld.store(uint16_t(model_.padsHeld.load(relaxed) | 1u << pad), relaxed);
     for (int i = 0; i < count; ++i) {
         padHeldNotes_[pad][i] = notes[i];
     }
+    FindNewestPad();
 
     if (pattern_.repeat.enabled)
         RepeatPadDown(pad, vel);
@@ -666,9 +690,30 @@ void App::HandlePerform(bool down) {
         performHeld_ = false;
         model_.stripPos.store(-1.0f, relaxed);
         if (!performUsed_ && Clock::now() - performDown_ < kPerformTap)
-            model_.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+            TapPerform();
     }
     ServicePerform();
+}
+
+// The strip does effects from now on, and the page says which. Another tap closes it.
+void App::TapPerform() {
+    const auto relaxed = std::memory_order_relaxed;
+    const Overlay page = Overlay(model_.overlay.load(relaxed));
+    if (page == Overlay::Goodbye || page == Overlay::NoCard) return;
+    model_.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+    // Not over a name that is being written, nor over what is only there while a button is held.
+    if (page == Overlay::Name || page == Overlay::Mute || page == Overlay::Solo || page == Overlay::Copy ||
+        page == Overlay::Erase || model_.stepHeld.load(relaxed))
+        return;
+    model_.overlay.store(uint8_t(page == Overlay::StripEffects ? Overlay::None : Overlay::StripEffects), relaxed);
+}
+
+void App::SelectStripEffect(int by) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int now = model_.stripEffect.load(relaxed), next = std::min(kNumStripEffects - 1, std::max(0, now + by));
+    if (next == now) return;
+    ReleaseStripState();  // the next touch is the new one
+    model_.stripEffect.store(uint8_t(next), relaxed);
 }
 
 // The screen waits a moment, so a tap does not make it flash.
@@ -683,9 +728,8 @@ void App::SetThrowAmount(float amount) {
     SendToAudio({AudioEvent::Type::ThrowAmount, 0, 0, amount});
 }
 
-void App::StartThrow(int pad) {
+void App::StartThrow(int pad, int id) {
     const auto relaxed = std::memory_order_relaxed;
-    const int id = model_.throwPage.load(relaxed) % kThrowPages * kThrowPads + pad;
     uint8_t tracks = uint8_t(1u << model_.track.load(relaxed));
     if (id == kDrumBreak || id >= kDrumThrows) {
         tracks = uint8_t(id == kDrumBreak ? 1u << PumpSource(model_.fx[kPumpSource].load(relaxed)) : 0u);
@@ -697,7 +741,7 @@ void App::StartThrow(int pad) {
     }
     performUsed_ = true;
     if (throwPads_ >> pad & 1) EndThrow(pad);
-    throwPads_ |= uint16_t(1u << pad);
+    throwPads_ |= 1u << pad;
     throwId_[pad] = uint8_t(id);
     model_.throwHeld.store(model_.throwHeld.load(relaxed) | 1u << id, relaxed);
     SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), float(tracks)});
@@ -721,7 +765,7 @@ void App::ServiceThrowLane() {
         !model_.rec.load(std::memory_order_relaxed))
         return;
     const uint32_t now = core_.SeqPosition();
-    for (int pad = 0; pad < 16; ++pad) {
+    for (int pad = 0; pad <= kStripThrow; ++pad) {
         if (!(throwPads_ >> pad & 1)) continue;
         // REC was switched on, or PLAY pressed again, after the pad.
         if (throwRecorded_[pad] > now / kGateUnits + 2 || throwRecorded_[pad] + kLaneSteps < now / kGateUnits)
@@ -737,8 +781,10 @@ void App::EraseThrow(int pad) {
 }
 
 void App::EndThrow(int pad) {
-    throwPads_ &= uint16_t(~(1u << pad));
+    throwPads_ &= ~(1u << pad);
     const int id = throwId_[pad];
+    for (int other = 0; other <= kStripThrow; ++other)
+        if ((throwPads_ >> other & 1) && throwId_[other] == id) return;  // a pad and the strip can hold the same one
     model_.throwHeld.store(model_.throwHeld.load(std::memory_order_relaxed) & ~(1u << id), std::memory_order_relaxed);
     SendToAudio({AudioEvent::Type::Throw, 0, uint8_t(id), -1.0f});
 }
@@ -752,6 +798,7 @@ void App::ReleaseStripState() {
         SendToAudio({AudioEvent::Type::NoteOff, stripStrumTrack_, uint8_t(stripStrumNote_), 0.0f});
         stripStrumNote_ = -1;
     }
+    if (throwPads_ >> kStripThrow & 1) EndThrow(kStripThrow);
     model_.stripPos.store(-1.0f, relaxed);
 }
 
@@ -780,6 +827,7 @@ void App::HandleStripTouch(float pos) {
         } else if (mode == StripMode::Mod) {
             SetMod(track, 0.0f, 0.0f);
         } else if (mode == StripMode::Perform) {
+            if (throwPads_ >> kStripThrow & 1) EndThrow(kStripThrow);
             for (int t = 0; t < kNumTracks; ++t) {
                 SendToAudio({AudioEvent::Type::ModOffset, uint8_t(t), 0, 0.0f});
             }
@@ -798,6 +846,10 @@ void App::HandleStripTouch(float pos) {
     } else if (mode == StripMode::Mod) {
         // Many sounds have their filter open already, so the upper half also has to do something else.
         SetMod(track, p * 2.0f - 1.0f, std::max(0.0f, p * 2.0f - 1.0f));
+    } else if (mode == StripMode::Perform && model_.stripEffect.load(relaxed) > 0) {
+        SetThrowAmount(p);
+        if (!(throwPads_ >> kStripThrow & 1))
+            StartThrow(kStripThrow, kStripEffects[model_.stripEffect.load(relaxed) % kNumStripEffects]);
     } else if (mode == StripMode::Perform) {
         const float off = (p - 0.5f) * 0.6f;
         for (int t = 0; t < kNumTracks; ++t) {
@@ -1016,6 +1068,10 @@ bool App::MoveInList(Button direction) {
     if (overlay == Overlay::Automation) {
         if (sideways) return false;  // left and right stay the track
         ChooseAutomationKnob(step);
+        return true;
+    }
+    if (overlay == Overlay::StripEffects) {
+        SelectStripEffect(sideways ? step * strip::kRows : step);
         return true;
     }
     if (overlay == Overlay::Name) {
@@ -1669,6 +1725,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.solo.store(0, relaxed);
     SyncTrackMutes();
 
+    cleared_.reset();
     for (int t = 0; t < kNumTracks; ++t) {
         const ProjectTrack& track = p.tracks[t];
         std::copy(track.patterns, track.patterns + kPatternSlots, patternBank_[t]);
@@ -2058,6 +2115,12 @@ void App::SelectStep(int track, int step) {
     if (pattern_.playing) model_.follow.store(false, relaxed);  // it would turn the page back at once
 }
 
+bool App::AfterEnd(int track, int step) {
+    if (step < SelectableSteps(pattern_.tracks[track])) return false;
+    ShowNotice(Notice::AfterEnd, std::chrono::milliseconds(2500));
+    return true;
+}
+
 void App::ToggleStep(int track, int step) {
     SeqStep& st = pattern_.tracks[track].steps[step];
     if (!st.active) GiveNote(st, EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track));
@@ -2086,8 +2149,33 @@ bool App::ChoosesDrum(int track) const {
     return PadMode(model_.padMode.load(relaxed)) == PadMode::Step && IsKit(EngineId(model_.engine[track].load(relaxed)));
 }
 
+// While nothing plays, one hears the step one comes to, as it is in the pattern.
+void App::TurnToStep(int track, int direction) {
+    const int steps = SelectableSteps(pattern_.tracks[track]);
+    SelectStep(track, (model_.selectedStep[track].load(std::memory_order_relaxed) + direction + steps) % steps);
+    EndDrum();
+    const SeqStep& step = SelectedStep(track);
+    if (pattern_.playing || !step.active) return;
+    // The locks go first. They last until the next note that is played by hand.
+    SendToAudio({AudioEvent::Type::HearStep, uint8_t(track), 0, 0.0f});
+    for (const StepLock& lock : step.locks)
+        if (lock.slot >= 0) SendToAudio({AudioEvent::Type::HearLock, uint8_t(track), uint8_t(lock.slot), lock.Value01()});
+    int gate = 0;  // the longest one: they are let go together
+    drum_ = {true, uint8_t(track), uint8_t(NoteCount(step)), {}, {}};
+    // In their order, so an engine with one voice plays the last one, as in the pattern.
+    for (int i = 0; i < drum_.count; ++i) {
+        const StepNote& note = NoteAt(step, i);
+        drum_.notes[i] = note.note;
+        gate = std::max(gate, int(note.gate));
+        SendToAudio({AudioEvent::Type::NoteOn, drum_.track, note.note, float(note.velocity) / 127.0f});
+    }
+    const float ms = float(gate) / float(kGateUnits) * 15000.0f / std::max(kSeqMinBpm, pattern_.bpm);
+    drum_.off = Clock::now() + std::chrono::milliseconds(int(std::min(1000.0f, std::max(60.0f, ms))));
+}
+
 void App::EndDrum() {
-    if (drum_.on) SendToAudio({AudioEvent::Type::NoteOff, drum_.track, drum_.note, 0.0f});
+    for (int i = 0; drum_.on && i < drum_.count; ++i)
+        SendToAudio({AudioEvent::Type::NoteOff, drum_.track, drum_.notes[i], 0.0f});
     drum_.on = false;
 }
 
@@ -2125,6 +2213,7 @@ PadMode App::PadModeNow() const {
 void App::StepPadDown(int pad) {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed), step = model_.seqPage.load(relaxed) * kPageSteps + pad;
+    if (AfterEnd(track, step)) return;
     const bool existed = pattern_.tracks[track].steps[step].active;
     stepPads_[pad] = {true, existed, false, uint8_t(track), uint8_t(step), pattern_.source[track], Clock::now()};
     stepOwner_ = pad;
@@ -2164,6 +2253,13 @@ void App::OpenHeldStep() {
     if (model_.stepHeld.load(relaxed)) return;
     model_.stepHeld.store(true, relaxed);
     const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    // STEP is held to reach a step from another view: the knobs of that view are what can be locked.
+    if (PageHeld(Button::StepMode) && pageHold_.view != int(View::Seq) && overlay == Overlay::None &&
+        model_.view.load(relaxed) == int(View::Seq)) {
+        stepView_ = pageHold_.view;
+        model_.view.store(stepView_, relaxed);
+        return;
+    }
     if (overlay == Overlay::Automation) return;
     if (overlay == Overlay::Step || (overlay == Overlay::None && model_.view.load(relaxed) != int(View::Seq))) return;
     stepBefore_ = overlay == Overlay::None && model_.eventsMode.load(relaxed) ? Overlay::Step : overlay;
@@ -2181,6 +2277,9 @@ void App::EndStepHold() {
     if (stepPageOpened_ && Overlay(model_.overlay.load(relaxed)) == Overlay::Step)
         model_.overlay.store(uint8_t(stepBefore_), relaxed);
     stepPageOpened_ = false;
+    if (stepView_ >= 0 && stepView_ == model_.view.load(relaxed) && PageHeld(Button::StepMode))
+        model_.view.store(int(View::Seq), relaxed);  // for the next step
+    stepView_ = -1;
 }
 
 void App::ServiceStepHold() {
@@ -2195,7 +2294,7 @@ void App::ServiceStepHold() {
         OpenHeldStep();
 }
 
-// Knobs lock to the selected step until it is turned off, also on other pages.
+// Knobs lock to the selected step until it is turned off, or the view changes. A held step pad does it in every view.
 void App::SetEventsMode(bool on) {
     const auto relaxed = std::memory_order_relaxed;
     if (on) SetRec(false);
@@ -2240,7 +2339,7 @@ void App::ServicePage() {
     const int selected = model_.selectedStep[track].load(relaxed);
     int step = std::min(selected, SelectableSteps(trk) - 1);
     // Another track shows the same page, and its selected step comes to it.
-    if (track != pageTrack_ && !following) step = page * kPageSteps + step % kPageSteps;
+    if (track != pageTrack_ && !following) step = std::min(page * kPageSteps + step % kPageSteps, SelectableSteps(trk) - 1);
     if (track != pageTrack_) PublishBank();  // UNDO is about this track
     pageTrack_ = track;
     if (step == selected) return;
@@ -2276,6 +2375,7 @@ void App::Service() {
     ServiceStepHold();
     ServiceHold();
     ServicePageHold();
+    ServiceClearKey();
     if (drum_.on && Clock::now() >= drum_.off) EndDrum();
     ServiceEngineSwaps();
     ServiceLoader();
@@ -2304,6 +2404,18 @@ float TurnStepped(float& knob, float value, int steps, float change) {
     return knob = Clamp01(knob + change);
 }
 
+// A knob that goes through a short list. The MK3 reports even the smallest movement, so they are added up, and what comes
+// back is how many entries to go: one at a time, whatever the speed.
+int App::TurnInList(int slot, float change) {
+    const int knob = int(model_.overlay.load(std::memory_order_relaxed)) * kNumEncoders + slot;
+    if (knob != listKnob_ || (listTurn_ < 0.0f) != (change < 0.0f)) listTurn_ = 0.0f;  // back answers at once
+    listKnob_ = knob;
+    listTurn_ += change;
+    if (std::fabs(listTurn_) < kListStep) return 0;
+    listTurn_ = std::fmod(listTurn_, kListStep);
+    return change > 0.0f ? 1 : -1;
+}
+
 // The next drum for new steps, heard once. The pads stay steps.
 void App::TurnDrum(int track, float turn) {
     const auto relaxed = std::memory_order_relaxed;
@@ -2316,8 +2428,8 @@ void App::TurnDrum(int track, float turn) {
     PadNotes(PadMode::Pad, pad, octave, brain_, notes, engine);
     SetNewNote(track, notes[0]);
     EndDrum();
-    drum_ = {true, uint8_t(track), notes[0], Clock::now() + std::chrono::milliseconds(200)};
-    SendToAudio({AudioEvent::Type::NoteOn, drum_.track, drum_.note, 0.8f});
+    drum_ = {true, uint8_t(track), 1, {notes[0]}, Clock::now() + std::chrono::milliseconds(200)};
+    SendToAudio({AudioEvent::Type::NoteOn, drum_.track, notes[0], 0.8f});
 }
 
 void App::TurnSnapshotKnob(int slot, float change) {
@@ -2533,7 +2645,10 @@ void App::TurnStepKnob(int slot, float change) {
             }
             break;
         case 1: ChangeVelocity(changed, std::max(1, next) - int(shown.velocity)); break;
-        case 2: ChangeGate(changed, next - GatePosition(shown.gate)); break;
+        case 2:
+            ChangeGate(changed, next - GatePosition(shown.gate));
+            if (!st.active) ShowNotice(Notice::NoNote, kArrowsNotice);
+            break;
         case 3: st.prob = uint8_t(next); break;
         case 4: SetCondition(st, next); break;
         case 5: st.ratchet = uint8_t(next + 1); break;
@@ -2738,7 +2853,10 @@ void App::HandleMacroButton() {
         macros_.note = MacroState::Note::None;
         model_.overlay.store(uint8_t(Overlay::None), relaxed);
         // The knobs of SEQ belong to steps and not to a track.
-        if (model_.view.load(relaxed) == int(View::Seq)) model_.view.store(int(View::Sound), relaxed);
+        if (model_.view.load(relaxed) == int(View::Seq)) {
+            SetEventsMode(false);
+            model_.view.store(int(View::Sound), relaxed);
+        }
         return;
     }
     const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Macro;
@@ -2843,6 +2961,10 @@ void App::RunAction(Action action) {
             model_.stepFull.store(false, std::memory_order_relaxed);
             PublishPattern();
             break;
+        case Action::AskClear: AskClear(); break;
+        case Action::ClearTrack: ClearPatterns(uint8_t(1u << model_.track.load(std::memory_order_relaxed))); break;
+        case Action::ClearTracks: ClearPatterns(0xFF); break;
+        case Action::KeepNotes: break;
         case Action::RedoChange: Undo(model_.track.load(std::memory_order_relaxed), true); break;
         case Action::RecordSample: ToggleSamplingPage(); break;
         case Action::FxClouds:
@@ -2953,6 +3075,7 @@ void App::RunAction(Action action) {
             break;
         case Action::UndoChange: Undo(model_.track.load(std::memory_order_relaxed)); break;
         case Action::CloseAutomation: ToggleAutomationPage(); break;
+        case Action::CloseStrip: model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed); break;
         case Action::TestTone:
         case Action::DefaultSettings:
         case Action::ShutDown:
@@ -3008,7 +3131,7 @@ void App::Handle(const InputEvent& e) {
     const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
     if (Declines(e) && !AnswersCopy(e) && !clears) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
-    if (HandleEngines(e) || HandleHold(e) || HandlePageHold(e)) return;
+    if (HandleEngines(e) || HandleHold(e) || HandlePageHold(e) || HandleClearKey(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             OpenHeldStep();
@@ -3068,16 +3191,19 @@ void App::Handle(const InputEvent& e) {
             if (overlay == Overlay::Pad) {
                 const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
                 if (dir == 0) break;
+                const bool list = slot < 3 || slot == 4 || slot == 7;
+                const int by = list ? TurnInList(slot, e.value) : 0;
+                if (list && by == 0) break;
                 if (slot == 0) {
-                    brain_.root = uint8_t((int(brain_.root) + dir + 12) % 12);
+                    brain_.root = uint8_t((int(brain_.root) + by + 12) % 12);
                     PublishBrain();
                 } else if (slot == 1) {
                     const int n = int(ScaleId::Count);
-                    brain_.scale = ScaleId((int(brain_.scale) + dir + n) % n);
+                    brain_.scale = ScaleId((int(brain_.scale) + by + n) % n);
                     PublishBrain();
                 } else if (slot == 2) {
                     const int n = int(ChordType::Count);
-                    brain_.chord = ChordType((int(brain_.chord) + dir + n) % n);
+                    brain_.chord = ChordType((int(brain_.chord) + by + n) % n);
                     PublishBrain();
                 } else if (slot == 3 && !model_.fixedVel.load(relaxed)) {
                     const float sens = model_.padSensitivity.load(relaxed) + e.value;
@@ -3086,7 +3212,7 @@ void App::Handle(const InputEvent& e) {
                     const float fv = std::min(1.0f, std::max(0.1f, model_.fixedVelocity.load(relaxed) + e.value));
                     model_.fixedVelocity.store(fv, relaxed);
                 } else if (slot == 4) {
-                    const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + dir));
+                    const int oct = std::min(7, std::max(0, model_.octave.load(relaxed) + by));
                     model_.octave.store(oct, relaxed);
                 } else if (slot == 5) {
                     brain_.on = dir > 0;
@@ -3097,7 +3223,7 @@ void App::Handle(const InputEvent& e) {
                     brain_.followMask = dir > 0 ? uint8_t(brain_.followMask | bit) : uint8_t(brain_.followMask & ~bit);
                     PublishBrain();
                 } else if (slot == 7) {
-                    CycleEngine();
+                    CycleEngine(by);
                 }
                 break;
             }
@@ -3117,9 +3243,10 @@ void App::Handle(const InputEvent& e) {
                     SendToAudio({AudioEvent::Type::MasterVolume, 0, 0, vol});
                 } else if (slot == 3 && dir != 0) {
                     model_.follow.store(dir > 0, relaxed);
-                } else if (slot == 4 && dir != 0) {
-                    const int n = int(RepeatRate::Count);
-                    const int next = std::min(n - 1, std::max(0, int(pattern_.repeat.rate) + dir));
+                } else if (slot == 4) {
+                    const int n = int(RepeatRate::Count), by = TurnInList(slot, e.value);
+                    if (by == 0) break;
+                    const int next = std::min(n - 1, std::max(0, int(pattern_.repeat.rate) + by));
                     pattern_.repeat.rate = RepeatRate(next);
                     model_.repeatRate.store(uint8_t(next), relaxed);
                     PublishPattern();
@@ -3133,12 +3260,17 @@ void App::Handle(const InputEvent& e) {
                     pattern_.repeat.velocity = vel;
                     model_.repeatVel.store(vel, relaxed);
                     PublishPattern();
-                } else if (slot == 7 && dir != 0) {
-                    const int n = int(StripMode::Count);
-                    const int next = (int(model_.stripMode.load(relaxed)) + dir + n) % n;
+                } else if (slot == 7) {
+                    const int n = int(StripMode::Count), by = TurnInList(slot, e.value);
+                    if (by == 0) break;
+                    const int next = (int(model_.stripMode.load(relaxed)) + by + n) % n;
                     ReleaseStripState();
                     model_.stripMode.store(uint8_t(next), relaxed);
                 }
+                break;
+            }
+            if (overlay == Overlay::StripEffects) {
+                if (slot == 0) SelectStripEffect(TurnInList(slot, e.value));
                 break;
             }
             if (overlay == Overlay::Arpeggio) {
@@ -3230,14 +3362,14 @@ void App::Handle(const InputEvent& e) {
                         ChangeVelocity(trk.steps[sel], std::min(127, std::max(1, int(v * 127.0f + 0.5f))) - int(trk.steps[sel].velocity));
                     } else if (slot == 2) {
                         if (shiftHeld_) {
-                            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                            const int dir = TurnInList(slot, e.value);
                             if (dir != 0) SetCondition(trk.steps[sel], ConditionOf(trk.steps[sel]) + dir);
                         } else {
                             trk.steps[sel].prob = uint8_t(std::min(100, std::max(0, int(v * 100.0f + 0.5f))));
                         }
                     } else {
                         if (shiftHeld_) {
-                            const int dir = e.value > 0.0f ? 1 : (e.value < 0.0f ? -1 : 0);
+                            const int dir = TurnInList(slot, e.value);
                             if (dir != 0) {
                                 const int next = std::min(4, std::max(1, int(trk.steps[sel].ratchet) + dir));
                                 trk.steps[sel].ratchet = uint8_t(next);
@@ -3261,6 +3393,7 @@ void App::Handle(const InputEvent& e) {
                         const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
                                                     kGatePositions - 1, e.value);
                         ChangeGate(trk.steps[sel], int(v * float(kGatePositions - 1) + 0.5f) - GatePosition(trk.steps[sel].gate));
+                        if (!trk.steps[sel].active) ShowNotice(Notice::NoNote, kArrowsNotice);
                     } else if (g == 1) {
                         seqGlobalEnc_[1] = std::min(1.0f, std::max(0.0f, seqGlobalEnc_[1] + e.value));
                         pattern_.swing = seqGlobalEnc_[1] * kSeqMaxSwing;
@@ -3317,7 +3450,8 @@ void App::Handle(const InputEvent& e) {
             SendToAudio({AudioEvent::Type::NoteOff, noteTrack_[e.index & 127], uint8_t(e.index & 127), 0.0f});
             break;
         case InputEvent::Type::StepToggle:  // a step of the page that is shown
-            ToggleStep(track, model_.seqPage.load(relaxed) * kPageSteps + (e.index & (kPageSteps - 1)));
+            if (const int step = model_.seqPage.load(relaxed) * kPageSteps + (e.index & (kPageSteps - 1)); !AfterEnd(track, step))
+                ToggleStep(track, step);
             break;
         case InputEvent::Type::PadHit:
             HandlePadHit(e.index, e.value);
@@ -3334,8 +3468,7 @@ void App::Handle(const InputEvent& e) {
                     PickNote(dir);
                     break;
                 }
-                const int steps = SelectableSteps(pattern_.tracks[track]);
-                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+                TurnToStep(track, dir);
             } else if (overlay == Overlay::Name) {
                 NameKnob(0, float(dir) * kBrowserStep);
             } else if (overlay == Overlay::Automation) {
@@ -3385,6 +3518,8 @@ void App::Handle(const InputEvent& e) {
                 ScrollSnapshot(dir);
             } else if (overlay == Overlay::Settings) {
                 TurnSettings(dir);
+            } else if (overlay == Overlay::StripEffects) {
+                SelectStripEffect(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
@@ -3395,10 +3530,9 @@ void App::Handle(const InputEvent& e) {
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                 SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                const int steps = SelectableSteps(pattern_.tracks[track]);
-                SelectStep(track, (model_.selectedStep[track].load(relaxed) + dir + steps) % steps);
+                TurnToStep(track, dir);
             } else {
-                model_.fxPage.store((model_.fxPage.load(relaxed) + dir + kNumFxPages) % kNumFxPages, relaxed);
+                StepTrack(dir);
             }
             break;
         }
@@ -3437,7 +3571,9 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
+                SetEventsMode(false);  // or its locks would go on where its page is not seen
                 model_.view.store(e.index, relaxed);
+                stepView_ = -1;
                 const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);
                 model_.overlay.store(uint8_t(stepPage ? Overlay::Step : Overlay::None), relaxed);
                 if (stepPage) {
@@ -3468,6 +3604,7 @@ void App::Handle(const InputEvent& e) {
                     strumCount_ = 0;
                     for (int p = 0; p < 16; ++p) padHeldCount_[p] = 0;
                     model_.padsHeld.store(0, relaxed);
+                    FindNewestPad();
                     EndStepHold();
                     throwPads_ = 0;
                     model_.throwHeld.store(0, relaxed);
@@ -3550,11 +3687,17 @@ void App::Handle(const InputEvent& e) {
                 const uint8_t next = uint8_t(e.index - uint8_t(Button::StripPitch));
                 ReleaseStripState();
                 model_.stripMode.store(next, relaxed);
+                if (Overlay(model_.overlay.load(relaxed)) == Overlay::StripEffects)
+                    model_.overlay.store(uint8_t(Overlay::None), relaxed);
             } else if (e.index == uint8_t(Button::FixedVel)) {
                 model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
             } else if (e.index >= uint8_t(Button::PrevTrack) && e.index <= uint8_t(Button::OctaveUp) &&
                        MoveInList(Button(e.index))) {
                 // The 4D encoder pushed to a side, on a page with a list.
+            } else if ((e.index == uint8_t(Button::PrevTrack) || e.index == uint8_t(Button::NextTrack)) &&
+                       SidesAreEffects(View(model_.view.load(relaxed)), Overlay(model_.overlay.load(relaxed)))) {
+                const int by = e.index == uint8_t(Button::NextTrack) ? 1 : -1;
+                model_.fxPage.store((model_.fxPage.load(relaxed) + by + kNumFxPages) % kNumFxPages, relaxed);
             } else if (e.index == uint8_t(Button::PrevTrack)) {
                 StepTrack(-1);
             } else if (e.index == uint8_t(Button::NextTrack)) {
@@ -3567,9 +3710,14 @@ void App::Handle(const InputEvent& e) {
                 } else if (!eraseHeld_ && (!ArrowsTurnPages() || (shiftHeld_ && !dupHeld_))) {
                     const bool up = e.index == uint8_t(Button::PageNext);
                     model_.octave.store(std::min(7, std::max(0, model_.octave.load(relaxed) + (up ? 1 : -1))), relaxed);
+                    ShowNotice(Notice::Octave, kArrowsNotice);
                 } else {
                     TurnPage(e.index == uint8_t(Button::PageNext) ? 1 : -1);
+                    ShowNotice(Notice::Steps, kArrowsNotice);
                 }
+            } else if ((e.index == uint8_t(Button::OctaveDown) || e.index == uint8_t(Button::OctaveUp)) &&
+                       UpAndDownAreTracks(View(model_.view.load(relaxed)), Overlay(model_.overlay.load(relaxed)))) {
+                StepTrack(e.index == uint8_t(Button::OctaveUp) ? -1 : 1);
             } else if (e.index == uint8_t(Button::OctaveDown)) {
                 model_.octave.store(std::max(0, model_.octave.load(relaxed) - 1), relaxed);
             } else if (e.index == uint8_t(Button::OctaveUp)) {
@@ -3603,6 +3751,8 @@ void App::PushEncoder() {
         NameAction(Action::NameOk);
     } else if (overlay == Overlay::Settings) {
         PushSettings();
+    } else if (overlay == Overlay::StripEffects) {
+        RunAction(Action::CloseStrip);
     } else if (overlay == Overlay::Macro || overlay == Overlay::Automation || overlay == Overlay::Recording) {
         // Nothing. What is under this page must not change unseen.
     } else if (overlay == Overlay::Song) {
@@ -3640,9 +3790,13 @@ void App::PushEncoder() {
     SyncSoundPage();
 }
 
-void App::CycleEngine() {
+void App::CycleEngine(int direction) {
     const int track = model_.track.load(std::memory_order_relaxed);
-    SetEngine(track, NextEngine(track, EngineId(model_.engine[track].load(std::memory_order_relaxed))));
+    const EngineId now = EngineId(model_.engine[track].load(std::memory_order_relaxed));
+    EngineId next = NextEngine(track, now);
+    // Back is all the way round, up to the one before.
+    for (int i = 0; direction < 0 && i < kNumEngines && NextEngine(track, next) != now; ++i) next = NextEngine(track, next);
+    SetEngine(track, next);
 }
 
 // Each engine comes with the knobs and the filter it had before, or with its own at the first time.
@@ -3721,6 +3875,7 @@ void App::ReadUi(UiState& s) {
     s.repeatVel = model_.repeatVel.load(relaxed);
     s.arp = model_.arp.load(relaxed);
     s.stripMode = StripMode(model_.stripMode.load(relaxed));
+    s.stripEffect = model_.stripEffect.load(relaxed);
     s.stripPos = model_.stripPos.load(relaxed);
     s.masterVolume = model_.masterVolume.load(relaxed);
     s.transportFocus = model_.transportFocus.load(relaxed);
@@ -3773,7 +3928,14 @@ void App::ReadUi(UiState& s) {
     s.sampler = &uiSampler_.Read();
     s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
+    // Each drum of the old engine has a voice of its own.
+    if ((s.audio->oneVoice >> s.track & 1) != 0 && s.engine != EngineId::DaisyDrum) s.padsHeld = PadThatSounds(s.padsHeld);
     s.learn = uiLearn_.Read();
+    if (s.notice == Notice::None && s.overlay != Overlay::Song) {
+        uint8_t scene = 0;
+        s.notice = song::NoticeOf(s, scene);
+        if (s.notice != Notice::None) s.noticeScene = scene;
+    }
     // Faster than anything that blinks with the beat, and lit for longer than it is dark.
     s.learnBlink = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() % 420 < 270;
     if (pat.playing) s.throwHeld |= pat.lane.At(s.audio->seqStep);
@@ -3838,6 +4000,10 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = true;  // left and right are the track
         panel.listUp = count > 0 && shown != slots[0];
         panel.listDown = count > 0 && shown != slots[count - 1];
+    } else if (s.overlay == Overlay::StripEffects) {
+        panel.listOpen = panel.listSideways = true;
+        panel.listUp = panel.listLeft = s.stripEffect > 0;
+        panel.listDown = panel.listRight = s.stripEffect + 1 < kNumStripEffects;
     } else if (s.overlay == Overlay::Learn) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = s.learn.lesson > 0;
@@ -3882,6 +4048,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.repeatGate = s.repeatGate;
     panel.repeatVel = s.repeatVel;
     panel.stripMode = s.stripMode;
+    panel.stripFromLeft = s.stripEffect > 0;
     panel.stripPos = s.stripPos;
     panel.perform = s.perform;
     panel.throwHeld = s.throwHeld;
@@ -3914,7 +4081,7 @@ PanelState App::PanelFor(const UiState& s) {
         for (int i = 0; i < kActionKeys; ++i) panel.keys[i] = ActionKeyOf(s, i);
     }
     panel.performHeld = model_.performHeld.load(relaxed);
-    panel.padsHeld = model_.padsHeld.load(relaxed);
+    panel.padsHeld = s.padsHeld;
     if (s.overlay == Overlay::Name) panel.namePad = int8_t(NamePadOf(s.sampler->naming));
     if (s.shiftHeld) {
         panel.shiftPads = WorkingShiftPads(s);

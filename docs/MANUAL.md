@@ -240,11 +240,11 @@ bright then do something. Dim pads have nothing to do at the moment.
 
    ![Mix, step 1](manual/08-01.png)
 
-2. `SEND A` is how much of the track goes into `CLOUDS`, a wide space around it. Turn it up for **C**. `SEND B` feeds the `DELAY`, an echo in time with the song. The 4D encoder goes through the effect pages of the right screen: stop at `DELAY`.
+2. `SEND A` is how much of the track goes into `CLOUDS`, a wide space around it. Turn it up for **C**. `SEND B` feeds the `DELAY`, an echo in time with the song. The keys above the right screen choose the effect: press `DELAY`.
 
    ![Mix, step 2](manual/08-02.png)
 
-3. Turn the 4D encoder on to `PUMP` and `PUMP` (knob 5) up to 50 %. The chords now duck whenever track 1 plays. That is the breathing of dance music, and it makes room for the kick.
+3. Press the key `PUMP` and turn `PUMP` (knob 5) up to 50 %. The chords now duck whenever track A plays. That is the breathing of dance music, and it makes room for the kick.
 
    ![Mix, step 3](manual/08-03.png)
 
@@ -304,7 +304,7 @@ And **PERFORM** from lesson 1 works on your own song too. Turn the pages of its 
 
    ![One more: sample yourself, step 3](manual/11-03.png)
 
-4. `DONE` took you to the recording: track 8, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.
+4. `DONE` took you to the recording: track H, in the view `SAMPLER`. Pads 1 to 8 are the eight pieces of the bar. Play them in a new order, record them with **REC**, or write them with **STEP**, like drums.
 
    ![One more: sample yourself, step 4](manual/11-04.png)
 
@@ -317,7 +317,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | You do not know where you are | | **CHANNEL** |
 | The pads make no sound | They are steps, or choose a note | Look which of **PAD MODE**, **KEYBOARD**, **CHORDS**, **STEP** is bright, and whether **EVENTS** is. Press **PAD MODE** |
 | Nothing can be heard at all | A track is muted, another one is on solo, or the volume is down | Hold **MUTE** and press `ALL ON`. Press **VOLUME** and look at `MASTER` |
-| The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on. It stays on when you change the view | Press **EVENTS** until its light is no longer bright |
+| The top of the screen says `LOCK STEP` and knobs act on one note only | **EVENTS** is on, or a step pad is held | Press **EVENTS**, or the button of a view |
 | A knob jumps back by itself | It has a white dot: the pattern moves it | Hold **ERASE** and turn it a little |
 | New steps have the wrong note | They get the last note you played on the track | Press **PAD MODE** or **KEYBOARD**, hit the right pad, and press **STEP** again |
 | Mutes and patterns change by themselves | The song is running. The top of the left screen says `SONG` | **SCENE**, then the key `SONG` |
@@ -332,7 +332,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | start, stop, from the top | **PLAY**, **STOP**, **RESTART** |
 | choose a track | **A** to **H** |
 | choose a sound | **BROWSER**, knob 1 for the kind, 4D encoder, push. In `SOUND` the 4D encoder opens the page too |
-| change the engine | Hold the 4D encoder, turn, let go. Or **PLUG-IN**, turn, push |
+| change the engine | **PLUG-IN**, turn, push. Or hold the 4D encoder, turn, let go (in `SEQ` that opens the sounds) |
 | play drums or all notes, notes of the key, chords | **PAD MODE**, **KEYBOARD**, **CHORDS** |
 | choose the key, the scale, the kind of chord | hold **KEYBOARD** or **CHORDS**, or press it when it is bright |
 | write a beat | **STEP**, knob 5 for the drum, then the pads |
@@ -347,6 +347,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | undo a sound, an engine or a knob, redo | In `SOUND` or `SAMPLER`: the key `UNDO`, **SHIFT** + the same key |
 | remove notes | hold **ERASE** + pads |
 | empty the pattern | In `SEQ`: the key `CLEAR`. Anywhere: **SHIFT** + pad 9 |
+| empty everything, but keep the sounds | In `SEQ`: hold the key `CLEAR`, then `ALL TRACKS` |
 | copy to another pattern, to another track | hold **DUPLICATE** + pad 1 to 4, + group button |
 | make it twice as long | **SHIFT** + **DUPLICATE**. **<** and **>** turn the pages |
 | move notes in time, in pitch | **SHIFT** + pads 7 and 8, **SHIFT** + pads 13 to 16 |
@@ -356,6 +357,7 @@ To sample something else, connect it to the line input and leave `FROM` at `LINE
 | play the whole song | **SCENE**, key `SONG`, **PLAY** |
 | mute, solo | press **MUTE** or **SOLO** for this track, hold it + pads for any |
 | effects on the pads | hold **PERFORM** |
+| what the touch strip does | tap **PERFORM** |
 | rolls, arpeggio | **NOTE REPEAT**, **SHIFT** + **NOTE REPEAT** |
 | speed, groove, loudness | hold **TEMPO**, **SWING** or **VOLUME** + 4D encoder |
 | save | **SHIFT** + **FILE** |

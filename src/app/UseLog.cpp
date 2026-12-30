@@ -38,10 +38,10 @@ std::string PageOf(const UiState& s) {
     std::string page = text;
     if (s.overlay != Overlay::None) page += std::string("/") + NameOf(s.overlay);
     if (s.shiftPage) page += "/shift";
-    std::snprintf(text, sizeof text, ", track %d %s", s.track + 1, EngineName(s.engine));
+    std::snprintf(text, sizeof text, ", track %c %s", TrackLetter(s.track), EngineName(s.engine));
     page += text;
     if (p.soundName[0]) page += std::string(" '") + p.soundName + "'";
-    std::snprintf(text, sizeof text, ", pattern %c, step %d, octave %d", 'A' + (s.bank.activePat[s.track] & 3), s.selectedStep + 1,
+    std::snprintf(text, sizeof text, ", pattern %d, step %d, octave %d", 1 + (s.bank.activePat[s.track] & 3), s.selectedStep + 1,
                   s.octave);
     page += text;
     static constexpr const char* kPads[] = {"pads", "keyboard", "chords", "steps"};
@@ -63,7 +63,10 @@ std::string PageOf(const UiState& s) {
     if (theme::PatternOf(s).playing) page += ", playing";
     if (s.rec) page += ", REC";
     if (s.eventsMode || s.lockActive) page += ", locking";
-    if (s.mutedTracks) page += ", muted " + std::to_string(s.mutedTracks);
+    if (s.bank.songChain) page += ", SONG scene " + std::to_string((s.bank.activeScene & 7) + 1);
+    if (s.mutedTracks) page += ", muted";
+    for (int t = 0; t < kNumTracks; ++t)
+        if (s.mutedTracks >> t & 1) page += std::string(" ") + TrackLetter(t);
     if (s.asked != Action::None) page += ", asks";
     return page;
 }
@@ -128,7 +131,7 @@ const char* NameOf(Overlay page) {
     static constexpr const char* kNames[kNumOverlays] = {
         "",         "pad",    "transport", "pattern", "sounds", "file",  "macro",   "step",     "song",    "versions", "name",     "mute",
         "solo",     "snapshots", "automation", "duplicate", "erase", "missing", "no card", "export", "settings", "goodbye",  "arpeggio", "sampling",
-        "engines",  "learn",    "recording"};
+        "engines",  "learn",    "strip",    "recording"};
     static_assert(sizeof kNames / sizeof kNames[0] == kNumOverlays && int(Overlay::Recording) + 1 == kNumOverlays);
     return kNames[int(page) % kNumOverlays];
 }

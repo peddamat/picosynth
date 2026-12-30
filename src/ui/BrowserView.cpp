@@ -91,7 +91,7 @@ void DrawSound(Framebuffer& fb, const UiState& s) {
     if (b.message[0])
         fb.Text(kFontBody, kDetails.x, kDetails.y + 124, b.message, kNotice);
     else if (b.locksWarn) {
-        std::snprintf(line, sizeof line, "Locks on track %d will now move %s knobs.", s.track + 1,
+        std::snprintf(line, sizeof line, "Locks on track %c will now move %s knobs.", TrackLetter(s.track),
                       EngineTitle(EngineId(b.engine)));
         fb.Text(kFontBody, kDetails.x, kDetails.y + 124, line, kNotice);
     }
@@ -116,7 +116,7 @@ Title TitleOf(const UiState& s, int screen) {
     Title t;
     if (screen == 1) {
         if (b.tab == BrowserState::Files)
-            std::snprintf(t.text, sizeof t.text, "LOAD TO TRACK %d", s.track + 1);
+            std::snprintf(t.text, sizeof t.text, "LOAD TO TRACK %c", TrackLetter(s.track));
         else
             std::snprintf(t.text, sizeof t.text, "%s", b.count > 0 ? b.name : "");
         return t;
@@ -156,8 +156,8 @@ Knob KnobOf(const UiState& s, int slot) {
                 k = MakeKnob("LOAD AS", b.mono ? 1.0f : 0.0f, 2);
                 std::snprintf(k.text, sizeof k.text, "%s", b.mono ? "MONO" : "STEREO");
             } else {
-                k = MakeKnob("LOAD KNOBS", b.loadKnobs ? 1.0f : 0.0f, 2);
-                std::snprintf(k.text, sizeof k.text, "%s", b.loadKnobs ? "YES" : "NO");
+                k = MakeKnob("KNOBS", b.loadKnobs ? 1.0f : 0.0f, 2);
+                std::snprintf(k.text, sizeof k.text, "%s", b.loadKnobs ? "FROM THE SOUND" : "KEEP MINE");
             }
             break;
         case kLevel:
