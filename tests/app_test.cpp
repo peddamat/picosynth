@@ -76,6 +76,16 @@ static bool Exists(const std::filesystem::path& path) {
     return false;
 }
 
+// Looks every 2 ms. What counts is that it was true once: asked again a moment later, it may be over.
+template <typename Done>
+static bool InTime(const Done& done, int tries) {
+    for (int i = 0; i < tries; ++i) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return done();
+}
+
 struct ScriptedMk3 final : Mk3Backend {
     std::atomic<int> step{0}, blits{0}, view{-1}, track{-1}, muted{-1};
     std::atomic<float> detune{-1.0f};
@@ -244,8 +254,7 @@ static void TestSampler() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     // Files load in the background, so a push may come before the list. Keep trying, like a person would.
     const auto playUntil = [&](const char* what, bool load, float sign) {
@@ -309,8 +318,7 @@ static void TestBrowser() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto browserIs = [&](bool open) {
         return [&mk3, open] { return mk3.overlay == int(open ? Overlay::Browser : Overlay::None); };
@@ -403,8 +411,7 @@ static void TestProjects() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "round %d, timed out: %s", round, what);
+            CHECK(InTime(done, 4000), "round %d, timed out: %s", round, what);
         };
         const auto engineIs = [&](EngineId e) { return [&mk3, e] { return mk3.engine == int(e); }; };
         const auto shifted = [&](Button b) {
@@ -542,17 +549,16 @@ static void TestNewerProject() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto save = [&](const char* name) {
         waitFor(name, [&] {
             if (Exists(folder / name)) return true;
-            mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
+            mk3.Press(Button::Shift);
             mk3.Press(Button::File);
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            return false;
+            // Again only if nothing came of it, because the save before was not over. During a save it opens FILE.
+            return InTime([&] { return Exists(folder / name); }, 1000);
         });
     };
     mk3.Press(Button::File);
@@ -604,17 +610,16 @@ static void TestTrim() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto saveUntil = [&](const char* what, auto done) {
         waitFor(what, [&] {
             if (done(text())) return true;
-            mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
+            mk3.Press(Button::Shift);
             mk3.Press(Button::File);
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            return false;
+            // Again only if nothing came of it, because the save before was not over. During a save it opens FILE.
+            return InTime([&] { return done(text()); }, 1000);
         });
     };
     mk3.Press(Button::File);
@@ -661,8 +666,7 @@ static void TestProjectSamples() {
     std::ofstream(folder / "b.monad", std::ios::binary) << "monad-project 2\ntrack 1 engine=plaits\nend\n";
 
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto withProject = [&](auto use) {
         QueueMk3 mk3;
@@ -779,8 +783,7 @@ static void TestMissingFiles() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 5000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s (page %d, missing %d, track %d)", what, mk3.overlay.load(), mk3.missing.load(),
+        CHECK(InTime(done, 5000), "timed out: %s (page %d, missing %d, track %d)", what, mk3.overlay.load(), mk3.missing.load(),
               mk3.track.load());
     };
     const auto pageIs = [&](Overlay o) { return [&mk3, o] { return mk3.overlay == int(o); }; };
@@ -911,8 +914,7 @@ static void TestNoteLength() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto shows = [&](int gate) {
         return [&mk3, gate] { return std::fabs(mk3.knob[4] - float(GatePosition(gate)) / float(kGatePositions - 1)) < 0.001f; };
@@ -975,8 +977,7 @@ static void TestPages() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto step = [&](int column) { mk3.Push(InputEvent::Type::StepToggle, column, 1.0f); };
     mk3.Press(Button::File);
@@ -1080,8 +1081,7 @@ static void TestRecordAndDouble() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto pad = [&](int p, bool down) { mk3.Push(InputEvent::Type::PadHit, p, down ? 0.9f : 0.0f); };
     int files = 0;
@@ -1173,8 +1173,7 @@ static void TestUndo() {
     app->SetProjectFolder(folder.u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto held = [&](Button hold, auto press) {
         mk3.Press(hold);
@@ -1271,8 +1270,7 @@ static void TestSceneChain() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     mk3.Press(Button::File);
     OpenFirstProject(mk3, EngineId::DaisyDrum, waitFor);
@@ -1318,8 +1316,7 @@ static void TestStoreScenes() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 6000), "timed out: %s", what);
         };
         mk3.Press(Button::File);
         OpenFirstProject(mk3, EngineId::DaisyDrum, waitFor);
@@ -1472,8 +1469,7 @@ static void TestBundle() {
 
     for (int round = 0; round < 2; ++round) {
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "round %d, timed out: %s", round, what);
+            CHECK(InTime(done, 4000), "round %d, timed out: %s", round, what);
         };
         QueueMk3 mk3;
         auto app = std::make_unique<App>(mk3);
@@ -1551,8 +1547,7 @@ static void TestAutomation() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto turn = [&](int knob, float change) { mk3.Push(InputEvent::Type::EncoderTurn, knob, change); };
     const auto touch = [&](int knob, bool on) { mk3.Push(InputEvent::Type::EncoderTouch, knob, on ? 1.0f : 0.0f); };
@@ -1697,8 +1692,7 @@ static void TestLockAfterEngine() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     waitFor("sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
     mk3.NextEngine(-4);
@@ -1739,8 +1733,7 @@ static void TestMacros() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto near = [&](int knob, float value) { return std::fabs(mk3.knob[knob] - value) < 0.002f; };
     const auto turn = [&](int knob, float change) { mk3.Push(InputEvent::Type::EncoderTurn, knob, change); };
@@ -1858,8 +1851,7 @@ static void TestPerform() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto button = [&](Button b, bool down) { mk3.Push(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); };
     const auto pad = [&](int p, bool down) { mk3.Push(InputEvent::Type::PadHit, p, down ? 0.9f : 0.0f); };
@@ -4479,8 +4471,7 @@ static void TestActionKeys() {
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
         // The disks of the CI for Windows sometimes take many seconds.
-        for (int i = 0; i < 30000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s. Page %d, keys %d %d %d %d", what, int(mk3.overlay), int(mk3.key[0]), int(mk3.key[1]),
+        CHECK(InTime(done, 30000), "timed out: %s. Page %d, keys %d %d %d %d", what, int(mk3.overlay), int(mk3.key[0]), int(mk3.key[1]),
               int(mk3.key[2]), int(mk3.key[3]));
     };
     const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
@@ -4627,8 +4618,7 @@ static void TestContinue() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "session %d, timed out: %s", number, what);
+            CHECK(InTime(done, 4000), "session %d, timed out: %s", number, what);
         };
         use(mk3, waitFor);
         app->Stop();
@@ -4863,8 +4853,7 @@ static void TestNames() {
     app->SetBundleFolder((folder / "bundles").u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); };
     const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
@@ -4900,17 +4889,9 @@ static void TestNames() {
     mk3.Tap(Button::Mute);
     waitFor("muted", [&] { return mk3.muted == 1; });
     key(1);
-    const auto old = [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; };
-    for (int i = 0; i < 1500 && !old(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    if (!old()) {
-        std::printf("DIAG old save %d, keys %d %d, overlay %d, muted %d, muted in the file %d\n",
-                    int(Exists(folder / ".history" / "PROJECT_001.1.monad")), int(mk3.key[0].load()), int(mk3.key[1].load()),
-                    mk3.overlay.load(), mk3.muted.load(), int(textOf(folder / "PROJECT_001.monad").find("mute") != std::string::npos));
-        for (const auto& f : fs::recursive_directory_iterator(folder)) std::printf("DIAG   %s\n", f.path().filename().u8string().c_str());
-        app->Stop();
-        return;
-    }
-    settle();
+    waitFor("a save before it", [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad"); });
+    settle();  // until then the screen may show SAVE as it was before the key
+    waitFor("the end of the save", [&] { return mk3.key[1] == ActionKey::Ready; });
     const std::string first = textOf(folder / "PROJECT_001.monad");
 
     renameToBd();  // the open one
@@ -5005,8 +4986,7 @@ static void TestRecovery() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "session %d, timed out: %s", number, what);
+            CHECK(InTime(done, 4000), "session %d, timed out: %s", number, what);
         };
         use(mk3, waitFor);
         const fs::path asItWas = folder.u8string() + "_cut";
@@ -5146,8 +5126,7 @@ static void TestNoCard() {
         app->SetCardCheck(card ? +[](const std::string&) { return true; } : +[](const std::string&) { return false; });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         if (!card) {
             waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
@@ -5199,8 +5178,7 @@ static void TestSettings() {
         app->SetCardCheck([](const std::string&) { return false; });  // the settings are not on the card
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
         mk3.Press(Button::Play);
@@ -5242,8 +5220,7 @@ static void TestSettings() {
         app->SetProjectFolder((folder / "projects").u8string());
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         mk3.Press(Button::Settings);
         waitFor("DEFAULTS", [&] { return mk3.overlay == int(Overlay::Settings) && mk3.key[1] == ActionKey::Ready; });
@@ -5281,8 +5258,7 @@ static void TestUseLog() {
         app->SetUseLog((folder / "use.log").u8string(), (folder / "marks").u8string(), "start of the test");
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         if (!card) {
             waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
@@ -5472,8 +5448,7 @@ static void TestShutDown() {
         if (what == NoCard) app->SetCardCheck([](const std::string&) { return false; });
         app->Start();
         const auto waitFor = [&](const char* step, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s, case %d", step, int(what));
+            CHECK(InTime(done, 4000), "timed out: %s, case %d", step, int(what));
         };
         if (what == NoCard) {
             waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
@@ -6439,8 +6414,7 @@ static void TestUndoFiles() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto hear = [&](const char* what, float sign) {
         for (int i = 0; i < 200; ++i) {
@@ -7732,8 +7706,7 @@ static void TestLearnSessions() {
         AppProbe::KeepUnsavedFast(*app);
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "session %d, timed out: %s, page %d, muted %d", number, what, mk3.overlay.load(), mk3.muted.load());
+            CHECK(InTime(done, 4000), "session %d, timed out: %s, page %d, muted %d", number, what, mk3.overlay.load(), mk3.muted.load());
         };
         use(mk3, waitFor);
         const fs::path asItWas = folder.u8string() + "_cut";
@@ -7790,7 +7763,8 @@ static void TestLearnSessions() {
 int main(int argc, char** argv) {
     std::set_terminate(WhatEnded);
 #ifdef _WIN32
-    for (int i = 0; i < 80; ++i) std::printf("DIAG run %d\n", i), std::fflush(stdout), TestNames();
+    for (int i = 0; i < 40; ++i) std::printf("DIAG run %d\n", i), std::fflush(stdout), TestNames(), TestTrim(), TestNewerProject();
+    std::printf("DIAG all good\n");
     return 1;
 #endif
     const std::pair<const char*, void (*)()> tests[] = {

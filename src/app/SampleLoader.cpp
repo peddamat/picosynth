@@ -578,7 +578,6 @@ bool SampleLoader::WriteFile(const std::string& utf8, const std::string& text) {
             if (i > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
             fs::rename(unfinished, path, error);
             if (!error) break;
-            std::printf("DIAG rename %d of %s: %d\n", i, utf8.c_str(), error.value());
         }
         good = !error;
         if (flush_) flush_();
@@ -591,9 +590,7 @@ bool SampleLoader::WriteFile(const std::string& utf8, const std::string& text) {
 // is a project under its own name at any time. A failure here must not stop the save itself.
 void SampleLoader::KeepVersion(const std::string& name, const std::string& next) {
     std::string old;
-    const bool read = ReadText(fs::u8path(projectFolder_) / fs::u8path(name), old);
-    std::printf("DIAG keep %s: read %d, %d bytes, same %d\n", name.c_str(), int(read), int(old.size()), int(old == next));
-    if (!read || old.empty()) return;
+    if (!ReadText(fs::u8path(projectFolder_) / fs::u8path(name), old) || old.empty()) return;
     if (old == next || old.size() > kMaxProjectBytes) return;  // saving twice must not push out an older version
     const std::string history = projectFolder_ + "/.history";
     const auto path = [&](int n) { return VersionPath(projectFolder_, name, n); };
@@ -602,8 +599,7 @@ void SampleLoader::KeepVersion(const std::string& name, const std::string& next)
     int last = 1;
     while (last < kProjectVersions && fs::exists(path(last), error)) ++last;
     for (int n = last; n > 1; --n) fs::rename(path(n - 1), path(n), error);
-    const bool kept = WriteWhole(history, path(1).filename().u8string(), old);
-    std::printf("DIAG kept %d\n", int(kept));
+    WriteWhole(history, path(1).filename().u8string(), old);
 }
 
 namespace {
@@ -656,17 +652,14 @@ void SampleLoader::SaveProject(const Request& request) {
     if (good && !aside_.load(std::memory_order_relaxed)) {
         RememberProject(name);
         projectKept_ = CheckOf(*text);
-        std::printf("DIAG L1 written\n");
         RemoveRecovery();  // after the save, so that one of the two is always there
     }
-    std::printf("DIAG L2 good %d\n", int(good)), std::fflush(stdout);
 
     ListProjects();
     const LoadError failed = noCard_ ? LoadError::NoCard : LoadError::WriteFailed;
     ProjectResult result{true, good ? LoadError::None : failed, {}, nullptr, false};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
-    std::printf("DIAG L3 listed, revision %u\n", projectRevision_), std::fflush(stdout);
-    std::printf("DIAG L4 delivered %d\n", int(Deliver(projectsDone_, result))), std::fflush(stdout);
+    Deliver(projectsDone_, result);
 }
 
 void SampleLoader::SaveTake(const Request& request) {
