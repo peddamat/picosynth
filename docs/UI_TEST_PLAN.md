@@ -52,7 +52,7 @@ That shows the path exists, not that anyone can find it. No blind tester has run
 | W10 | Drop track 2 out, then bring it back | Group B, `MUTE`, `MUTE` | 3 | Track 2 audible again, others never changed | Mute only |
 | W11 | Go to the next section, in time | `SCENE`, pad 2 | 2 | Scene 2 starts on the bar | Stopped only |
 | W12 | Load a sample on track 3 and play it (one WAV in the folder) | Group C, `BROWSER`, 4D push, `BROWSER`, pad | 5 | Track 3 plays the file | Yes, without the pad |
-| W13 | Save, change something, get the saved version back | `SHIFT` + `FILE`, `CHANNEL`, change, `FILE`, 4D push twice | 7 | State equals the saved file | Warning only |
+| W13 | Save, change something, get the saved version back | `SHIFT` + `FILE`, change, `FILE`, 4D push twice | 6 | State equals the saved file | Warning only |
 | W14 | Set 100 BPM and add some swing | `TEMPO`, 4D, `SWING`, 4D | 4 | 100.0 BPM, swing above 0 | Yes |
 | W15 | Make a breakdown with the pad effects | Hold `PERFORM`, pad, let go | 2 | Effect stops on release | No |
 | W16 | Put reverb-like space on track 1 | Knob 8 (`FX SEND`) | 1 | Send above 0 | No |
@@ -102,12 +102,11 @@ state visible, and what does a wrong press cost?
 | `PLUG-IN` changes engine | The MK3 decoder maps it to `ENGINE`, the web page to `SOUND` | Fix the mismatch before testing W2 |
 | `ENGINE` cycles one way only | Passing an engine resets its knobs | W2, then "go back to what you had" |
 | `SCENE` and `PATTERN` share one screen | Nothing shows which of the two the pads pick | W9, W11; prediction on pads 1-8 |
-| `SELECT` toggles the song chain inside that screen | Name does not say so | "Make the scenes play in order" |
 | `PAD MODE`, `KEYBOARD`, `CHORDS` | Second press toggles the settings screen; easy to miss | "Change the key" |
 | `STEP` stays on in every view | Pads edit the pattern while another screen shows | After W3, "play track 5 by hand" |
 | `MUTE`, `SOLO` act on the selected track | Two actions for any other track | Session 2; try hold `MUTE` + group |
 | `SHIFT` + `ERASE` clears the pattern | No undo, one mistake from plain `ERASE` | Count accidental clears |
-| `SHIFT` + `FILE` saves over the project | No confirmation | "Look at the project list" |
+| `SHIFT` + `FILE` saves over the project | Only a short line in the title says so. `VERSIONS` has the earlier one | "Look at the project list" |
 | `VARIATION` undo is `SHIFT` + `VARIATION` | Covers mutation only, so testers may expect more | After a clear, "undo that" |
 | `LOCK` | Second press restores the knobs of all 8 tracks | "Hold this sound, try something, go back" |
 | `STOP` twice is panic | Hidden | "A note is stuck" |

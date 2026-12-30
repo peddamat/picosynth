@@ -121,6 +121,7 @@ void App::PlanMutes(PlannedSwitch& plan) const {
 }
 
 void App::ServiceHold() {
+    ServiceEngines();
     const auto relaxed = std::memory_order_relaxed;
     model_.holding.store(uint8_t(HeldPage()), relaxed);
     model_.holdShown.store(hold_.Shown(ButtonHold::Clock::now(), kButtonHold), relaxed);
@@ -161,7 +162,7 @@ bool App::HandleHold(const InputEvent& e) {
             if (!down || e.index == uint8_t(Button::Shift)) return false;
             hold_.Use();
             if (e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)) {
-                RunAction(ActionOf(solo ? Overlay::Solo : Overlay::Mute, e.index - int(Button::Action1), false));
+                RunAction(ActionOf(solo ? Overlay::Solo : Overlay::Mute, View::Sound, e.index - int(Button::Action1), false));
                 done = true;
             } else {
                 done = e.index == uint8_t(Button::NavPush);

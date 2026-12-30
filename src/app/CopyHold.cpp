@@ -38,7 +38,7 @@ bool App::HandleCopyErase(const InputEvent& e) {
             hold_.Use();
             const int key = e.index - int(Button::Action1), group = e.index - int(Button::Track1);
             if (key >= 0 && key < kActionKeys) {
-                RunAction(ActionOf(page, key, false));
+                RunAction(ActionOf(page, View::Sound, key, false));
                 done = true;
             } else if (copy && group >= 0 && group < kNumTracks) {
                 CopyToTrack(group);
@@ -85,6 +85,7 @@ const SeqTrackPattern& App::PatternIn(int track, int slot) const {
 void App::KeepOverwritten(int track, int slot, const SeqTrackPattern& old) {
     if (!TrackPatternHasSteps(old) || SamePattern(old, PatternIn(track, slot))) return;
     history_[track].Clear();
+    notes_[track].Clear();
     history_[track].slot = uint8_t(slot);
     history_[track].Add(old, PatternHistory::kNoGesture, PatternHistory::Time::clock::now());
     PublishBank();
@@ -100,7 +101,7 @@ bool App::SameSound(int a, int b) const {
     for (int p = 0; p < kNumParams; ++p)
         if (p != kFxSend && model_.params[a][p].load(relaxed) != model_.params[b][p].load(relaxed)) return false;
     return std::strcmp(x.file, y.file) == 0 && x.downmix == y.downmix && x.hasPatch == y.hasPatch &&
-           (!x.hasPatch || std::memcmp(x.patch.bytes, y.patch.bytes, sizeof x.patch.bytes) == 0) &&
+           (!x.hasPatch || x.patch == y.patch) &&
            trackFile_[a] == trackFile_[b] && !loads_[b].wanted && loadingTrack_ != b;
 }
 
@@ -126,7 +127,8 @@ void App::CopyToTrack(int to) {
     const bool sound = what != CopyWhat::Pattern && !SameSound(from, to);
     const bool pattern = what != CopyWhat::Sound && !SamePattern(PatternIn(from, slot), PatternIn(to, slot));
     if (!sound && !pattern) return;
-    // A sound has no UNDO, so one that somebody has worked on wants a second press.
+    // Its UNDO is on that other track, where nobody may look for it. So one that somebody has worked on wants a
+    // second press.
     const bool again = Action(model_.asked.load(relaxed)) == Action::CopySound && model_.copyAsks.load(relaxed) == to;
     if (sound && !PlainSound(to) && !again) {
         model_.copyAsks.store(int8_t(to), relaxed);
@@ -163,7 +165,7 @@ void App::CopySoundTo(int from, int to) {
     const EngineId engine = EngineId(model_.engine[from].load(relaxed));
     const TrackSource &a = sources_[from], &b = sources_[to];
     const bool swap = engine != before || !(trackFile_[from] == trackFile_[to]) || a.hasPatch != b.hasPatch ||
-                      std::memcmp(a.patch.bytes, b.patch.bytes, sizeof a.patch.bytes) != 0;
+                      a.patch != b.patch;
     if (recordingTrack_ == to) StopAutomation();
     if (engine != before) {  // ENGINE brings the old one back, as it was
         for (int i = 0; i < kNumEngineKnobs; ++i)

@@ -83,11 +83,18 @@ void PlaitsVoice::Init(float) {
     triggerPulse_ = 0;
     minActiveBlocks_ = 0;
     silentBlocks_ = 0;
+    glide_ = 0.0f;
+    gliding_ = 45.0f;
+    played_ = false;
+    if (patched_) tone_.Init(tonePatch_);
 }
 
 void PlaitsVoice::NoteOn(uint8_t note, float velocity) {
     lastNote_ = note;
-    patch_.note = float(note) + pitchBend_;
+    if (!played_ || GlideSeconds(glide_) <= 0.0f) gliding_ = float(note);
+    played_ = true;
+    if (patched_) tone_.NoteOn(velocity);
+    patch_.note = gliding_ + pitchBend_;
     velocity_ = 0.15f + 0.85f * std::fmin(1.0f, std::fmax(0.0f, velocity));
     if (lastTriggerHigh_) retriggerDip_ = true;
     triggerPulse_ = 2;
@@ -102,22 +109,37 @@ void PlaitsVoice::NoteOff(uint8_t note) {
     if (note != lastNote_) return;
     held_ = false;
     released_ = true;
+    tone_.NoteOff();
 }
 
 void PlaitsVoice::SetParam(int slot, float v) {
+    if (patched_) tone_.SetParam(slot, v);
+    if (slot >= 1 && slot <= 3) knobs_[slot - 1] = v;
     switch (slot) {
         case 0: patch_.engine = PlaitsModelIndex(v); break;
         case 1: patch_.harmonics = v; break;
         case 2: patch_.timbre = v; break;
         case 3: patch_.morph = v; break;
         case kDecay: decay_ = v; break;
+        case kGlide: glide_ = v; break;
         default: break;
     }
 }
 
 void PlaitsVoice::SetPitchBend(float semitones) {
     pitchBend_ = semitones;
-    patch_.note = float(lastNote_) + pitchBend_;
+    patch_.note = gliding_ + pitchBend_;
+}
+
+float PlaitsVoice::Glided() {
+    const float target = float(lastNote_);
+    if (gliding_ != target) {
+        const float seconds = GlideSeconds(glide_);
+        gliding_ += (target - gliding_) *
+                    (seconds > 0.0f ? 1.0f - std::exp(-3.0f * float(kControlFrames) / (seconds * float(kSampleRate))) : 1.0f);
+        if (std::fabs(target - gliding_) < 0.01f) gliding_ = target;
+    }
+    return gliding_ + pitchBend_;
 }
 
 void PlaitsVoice::Process(float* out, size_t frames) {
@@ -125,8 +147,29 @@ void PlaitsVoice::Process(float* out, size_t frames) {
         std::memset(out, 0, frames * sizeof(float));
         return;
     }
-    patch_.note = float(lastNote_) + pitchBend_;
+    patch_.note = Glided();
+    const bool hold = DecayHolds(decay_);
+    Render(frames, hold);
 
+    const float scale = ModelGain(patch_.engine) * (hold ? 1.0f : velocity_) / 32768.0f;
+    float peak = 0.0f;
+    for (size_t i = 0; i < frames; ++i) {
+        const float s = float(frames_[i].out) * scale;
+        out[i] = s;
+        peak = std::fmax(peak, std::fabs(s));
+    }
+
+    if (minActiveBlocks_ > 0) {
+        --minActiveBlocks_;
+        silentBlocks_ = 0;
+    } else if (!held_ && !retriggerDip_ && triggerPulse_ == 0 && peak < kSilence) {
+        if (++silentBlocks_ >= kSilentHoldBlocks) active_ = false;
+    } else {
+        silentBlocks_ = 0;
+    }
+}
+
+void PlaitsVoice::Render(size_t frames, bool hold) {
     // Hold trigger high while the key is held (needed by 6-OP FM gate), dipping low for one block
     // on retrigger so Plaits always sees a clean rising edge.
     if (retriggerDip_) {
@@ -140,7 +183,6 @@ void PlaitsVoice::Process(float* out, size_t frames) {
     }
     lastTriggerHigh_ = mod_.trigger > 0.5f;
 
-    const bool hold = DecayHolds(decay_);
     mod_.trigger_patched = true;
     if (hold) {
         // HOLD: sustain via Plaits' LPG level input while held, then release cleanly on NoteOff.
@@ -164,23 +206,44 @@ void PlaitsVoice::Process(float* out, size_t frames) {
     }
 
     voice_.Render(patch_, mod_, frames_, frames);
+}
 
-    const float scale = ModelGain(patch_.engine) * (hold ? 1.0f : velocity_) / 32768.0f;
-    float peak = 0.0f;
+// With a patch. The gate of Plaits stays open until the envelope of ToneStage has closed, but for plucks: there its own
+// envelope runs as well.
+void PlaitsVoice::ProcessStereo(float* left, float* right, size_t frames) {
+    if (!patched_) {
+        VoiceEngine::ProcessStereo(left, right, frames);
+        return;
+    }
+    active_ = tone_.Active();
+    if (!active_) {
+        std::memset(left, 0, frames * sizeof(float));
+        std::memset(right, 0, frames * sizeof(float));
+        return;
+    }
+    tone_.Step();
+    patch_.note = Glided() + tone_.Pitch();
+    float* const knob[3] = {&patch_.harmonics, &patch_.timbre, &patch_.morph};
+    for (int n = 0; n < 3; ++n) *knob[n] = shapes::Clamp01(knobs_[n] + tone_.Knob(n));
+    // ToneStage ends the note, so Plaits is told that the key is still down.
+    const bool struck = tone_.Unit(kToneStruck) > 0.0f, held = held_, released = released_;
+    const float velocity = velocity_;
+    held_ = !struck || held;
+    released_ = false;
+    velocity_ = 1.0f;
+    Render(frames, !struck);
+    velocity_ = velocity;
+    held_ = held;
+    released_ = released;
+
+    const float scale = ModelGain(patch_.engine) / 32768.0f, aux = tone_.Unit(kToneAux), wide = tone_.Unit(kToneWide);
     for (size_t i = 0; i < frames; ++i) {
-        const float s = float(frames_[i].out) * scale;
-        out[i] = s;
-        peak = std::fmax(peak, std::fabs(s));
+        const float a = float(frames_[i].out) * scale, b = float(frames_[i].aux) * scale;
+        const float middle = a + (b - a) * aux;
+        left[i] = middle + (a - middle) * wide;
+        right[i] = middle + (b - middle) * wide;
     }
-
-    if (minActiveBlocks_ > 0) {
-        --minActiveBlocks_;
-        silentBlocks_ = 0;
-    } else if (!held_ && !retriggerDip_ && triggerPulse_ == 0 && peak < kSilence) {
-        if (++silentBlocks_ >= kSilentHoldBlocks) active_ = false;
-    } else {
-        silentBlocks_ = 0;
-    }
+    tone_.Process(left, right, wide > 0.0f, gliding_, frames);
 }
 
 }  // namespace monad

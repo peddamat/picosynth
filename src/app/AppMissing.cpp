@@ -68,8 +68,10 @@ bool App::ServiceMissing() {
     if (missingState_ == MissingCheck::Reading) {
         for (int t = 0; t < kNumTracks; ++t)
             if (loads_[t].wanted || loadingTrack_ == t) return false;
+        if (listen_.down) return false;  // it may become listening
         missingState_ = MissingCheck::Known;
-        open = BrokenTracks() != 0 && view == missingView_ && overlay == missingOver_ && !hold_.Any();
+        open = BrokenTracks() != 0 && view == missingView_ && overlay == missingOver_ && !hold_.Any() &&
+               !listen_.plays;  // it would be in the way of the next project. Knob 2 of FILE opens it
     }
     if (missingState_ != MissingCheck::Known) return false;
 
@@ -259,8 +261,8 @@ void App::MissingAction(Action action) {
         skipped_ |= tracks;
     } else if (missingChoice_ >= missingCount_) {
         // Through all files. What is loaded there on this track settles it.
-        SetSoundTab(BrowserState::Files);
         model_.overlay.store(uint8_t(Overlay::Browser), std::memory_order_relaxed);
+        SetSoundTab(BrowserState::Files);
         bankName_[0] = 0;
         PublishSampler();
         return;

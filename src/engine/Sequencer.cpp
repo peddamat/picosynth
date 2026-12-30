@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+#include "engine/Kit.h"
+
 namespace monad {
 
 namespace {
@@ -222,6 +224,12 @@ bool DoublePattern(SeqTrackPattern& track) {
     return true;
 }
 
+bool SameLocks(const SeqStep& a, const SeqStep& b) {
+    for (int l = 0; l < kStepLocks; ++l)
+        if (a.locks[l].slot != b.locks[l].slot || a.locks[l].value != b.locks[l].value) return false;
+    return true;
+}
+
 bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
     if (a.length != b.length || a.euclidK != b.euclidK || a.euclidRotate != b.euclidRotate) return false;
     for (int i = 0; i < kSeqSteps; ++i) {
@@ -229,8 +237,7 @@ bool SamePattern(const SeqTrackPattern& a, const SeqTrackPattern& b) {
         if (x.note != y.note || x.velocity != y.velocity || x.prob != y.prob || x.gate != y.gate || x.condA != y.condA ||
             x.condB != y.condB || x.ratchet != y.ratchet || x.active != y.active || x.trick != y.trick)
             return false;
-        for (int l = 0; l < kStepLocks; ++l)
-            if (x.locks[l].slot != y.locks[l].slot || x.locks[l].value != y.locks[l].value) return false;
+        if (!SameLocks(x, y)) return false;
     }
     return true;
 }
@@ -355,6 +362,10 @@ void FormatNoteName(uint8_t note, EngineId engine, char* text, size_t size) {
 
     const int n = int(note & 127);
     const int pc = n % 12;
+    if (engine == EngineId::Kit) {
+        std::snprintf(text, size, "%s", KitPadName(KitPadOf(n)));
+        return;
+    }
     if (engine == EngineId::DaisyDrum) {
         const char* label = "OH HAT";
         switch (pc) {

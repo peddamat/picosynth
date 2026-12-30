@@ -7,7 +7,9 @@
 #include <string>
 #include <thread>
 
+#include "app/Lessons.h"
 #include "check.h"
+#include "ui/LearnView.h"
 #include "hal/Mk3Backend.h"
 #include "ui/MissingView.h"
 #include "ui/SeqView.h"
@@ -189,7 +191,36 @@ static void ChangeSampling(Random& random) {
     }
 }
 
-static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
+// Any lesson at any step, with any control blinking.
+template <typename Random>
+static void ChangeLearn(UiState& s, const Random& random, bool lesson) {
+    LearnState& l = s.learn;
+    l.lessons = kLessonInfo;
+    const auto button = [&] { return Button(random(int(Button::Last) + 1)); };
+    switch (random(9)) {
+        case 0: l.phase = !lesson ? LearnState::Phase::Choose : random(4) ? LearnState::Phase::Do : LearnState::Phase(random(4)); break;
+        case 1: l.lesson = uint8_t(random(kNumLessons)); break;
+        case 2: l.finished = uint16_t(random(1 << kNumLessons)), l.after = random(2) == 1, l.songKept = random(2) == 1; break;
+        case 3: l.steps = uint8_t(5 + random(9)), l.step = uint8_t(random(l.steps)); break;
+        case 4:
+        case 5:
+            l.target = {LearnTarget::Kind(random(10)), button(), uint16_t(1 << random(16)), uint8_t(random(8)), int8_t(random(3) - 1)};
+            // The keys of the screens blink there too.
+            if (random(2) == 0) l.target.button = Button(int(Button::Action1) + random(4));
+            if (random(4) == 0) l.target.button = Button(random(4));
+            break;
+        case 6: {
+            const std::vector<LearnStep>& steps = LessonAt(l.lesson).steps;
+            const LearnStep& step = steps[size_t(random(int(steps.size())))];
+            l.say = step.say, l.why = step.why;
+            break;
+        }
+        case 7: l.held = int8_t(random(2) ? int(button()) : -1), l.keys = random(2) == 1, l.showing = random(3) == 0, l.left = random(3) == 0; break;
+        case 8: s.learnBlink = !s.learnBlink; break;
+    }
+}
+
+static void TestRandom(unsigned seed, Overlay stay, bool shiftPage, bool lesson) {
     const unsigned first = seed;
     const auto random = [&](int n) { return int((seed = seed * 1103515245u + 12345u) >> 16 & 0x7FFF) % n; };
     auto ui = std::make_unique<Ui>();
@@ -212,6 +243,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
             if (stay == Overlay::Snapshot && random(2) == 0) ChangeSnapshot(s, random);
             if (stay == Overlay::Name && random(3) == 0) ChangeName(random);
             if (stay == Overlay::Missing && random(3) == 0) ChangeMissing(random);
+            if ((stay == Overlay::Learn || lesson) && random(2) == 0) ChangeLearn(s, random, lesson);
             if (stay == Overlay::Sampling && random(2) == 0) ChangeSampling(random);
             if (stay == Overlay::None && random(20) == 0) ChangeMissing(random);
             if (stay == Overlay::Automation && random(3) == 0) {  // one lock, on a page that may be shown
@@ -225,8 +257,16 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
             switch (change = random(64)) {
                 case 0: s.track = random(8); g_audio.scopeTrack = uint8_t(s.track); ++g_audio.sequence; break;
                 case 1: s.muted = !s.muted; break;
-                case 2: if (random(4) == 0) s.view = View(random(4)); break;
-                case 3: s.touchedEncoder = random(9) - 1; break;
+                case 2:
+                    if (random(4) == 0) s.view = View(random(4));
+                    s.tracksShown = random(3) == 0;
+                    break;
+                case 3:
+                    s.touchedEncoder = random(9) - 1;
+                    s.padsHeld = uint16_t(random(3) == 0 ? 1 << random(16) : 0);
+                    s.bank.noteUndoCount = uint8_t(random(2)), s.bank.noteRedoCount = uint8_t(random(2));
+                    s.device.turning = random(3) == 0 ? 4 + random(2) : -1;
+                    break;
                 case 4: g_audio.activeVoices = uint8_t(random(256)); ++g_audio.sequence; break;
                 case 5: s.engine = EngineId(random(kNumEngines)); break;
                 case 6:
@@ -243,6 +283,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     break;
                 case 9:
                     s.selectedStep = random(kSeqSteps);
+                    s.newNote = random(4) - 1 + random(2) * 36;
                     s.seqPage = random(kSeqSteps / kPageSteps);
                     break;
                 case 10: {
@@ -357,11 +398,15 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     s.dupHeld = !s.dupHeld;
                     s.shiftHeld = random(3) == 0;
                     s.asked = random(2) ? Action::None : Action(random(int(Action::Count)));
+                    s.notice = Notice(random(4));
+                    s.noticeScene = random(kNumScenes);
                     s.automation = random(2) == 1;
                     s.stepFull = random(4) == 0;
                     break;
                 case 22: {
                     const int t = random(kNumTracks);
+                    s.bank.undoCount = uint8_t(random(2)), s.bank.redoCount = uint8_t(random(2));
+                    s.bank.soundUndoCount = uint8_t(random(2)), s.bank.soundRedoCount = uint8_t(random(2));
                     s.bank.activePat[t] = uint8_t(random(kPatternSlots));
                     s.bank.queuedPat[t] = random(3) == 0 ? int8_t(-1) : int8_t(random(kPatternSlots));
                     s.bank.filledMask[t] = uint8_t(random(16));
@@ -430,6 +475,8 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                 case 28: {
                     BrowserState& b = g_sampler.browser;
                     b.tab = uint8_t(random(BrowserState::kTabs));
+                    b.filter = uint8_t(random(BrowserState::kFilters));
+                    b.filled = uint32_t(random(1 << 16));
                     b.count = random(3) * random(100);
                     std::snprintf(b.bank, sizeof b.bank, "BANK_%d.syx", random(100));
                     std::snprintf(g_sampler.patch, sizeof g_sampler.patch, "PATCH %d", random(100));
@@ -449,7 +496,7 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     b.loadKnobs = random(2) == 1;
                     std::snprintf(b.name, sizeof b.name, random(5) ? "SOUND %d" : "", random(100));
                     std::snprintf(b.about, sizeof b.about, "About sound %d.", random(100));
-                    b.engine = uint8_t(random(4));
+                    b.engine = uint8_t(random(kNumEngines));
                     for (auto& knob : b.knobs) std::snprintf(knob, sizeof knob, random(3) ? "K%d" : "", random(10));
                     for (auto& value : b.values) std::snprintf(value, sizeof value, "%d%%", random(100));
                     b.pending = random(2) == 1;
@@ -579,7 +626,11 @@ static void TestRandom(unsigned seed, Overlay stay, bool shiftPage) {
                     AddTarget(macro, {uint8_t(random(8)), uint8_t(random(kNumLockSlots)), depth, rest});
                     break;
                 }
-                case 49: s.autoSlot = random(kNumLockSlots); break;
+                case 49:
+                    s.autoSlot = random(kNumLockSlots);
+                    s.pickHeld = random(2) != 0;
+                    s.pickChoice = EngineId(random(kNumEngines)), s.pickBefore = EngineId(random(kNumEngines));
+                    break;
                 case 47:
                     s.engines[random(8)] = EngineId(random(kNumEngines));
                     s.macroKnobs[random(kMacroTargets)] = float(random(101)) * 0.01f;
@@ -767,6 +818,31 @@ static void WritePictures(const std::string& folder) {
 
     s.overlay = Overlay::Browser;
     BrowserState& b = g_sampler.browser;
+    b = {};
+    b.tab = BrowserState::Bass, b.filled &= ~(1u << BrowserState::Organ);
+    b.count = 28, b.selected = 4, b.rowCount = kSoundRows, b.selectedRow = 3;
+    constexpr const char* kNames[] = {"Rubber Line", "Tape Bass", "Tar Fifth", "Night Drive", "Phase Bass", "Slap Chrome"};
+    constexpr EngineId kEngines[] = {EngineId::DaisyVa, EngineId::DaisyVa, EngineId::DaisyVa,
+                                     EngineId::Poly,    EngineId::Plaits,  EngineId::MsfaDx7};
+    static_assert(sizeof kNames / sizeof kNames[0] == kSoundRows && sizeof kEngines / sizeof kEngines[0] == kSoundRows, "");
+    for (int i = 0; i < kSoundRows; ++i) {
+        std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "%s", kNames[i]);
+        std::snprintf(b.rows[i].note, sizeof b.rows[i].note, "%s", theme::EngineTitle(kEngines[i]));
+    }
+    b.rows[1].mark = true;
+    std::snprintf(b.name, sizeof b.name, "%s", kNames[3]);
+    std::snprintf(b.about, sizeof b.about, "Two saws an octave apart, filtered dark, for long roads.");
+    b.engine = uint8_t(EngineId::Poly);
+    for (int i = 0; i < 4; ++i) {
+        std::snprintf(b.knobs[i], sizeof b.knobs[i], "%s", ParamName(EngineId::Poly, i));
+        FormatParam(EngineId::Poly, i, 0.4f, b.values[i], sizeof b.values[i]);
+    }
+    b.pending = b.canUndo = b.canSave = b.canFavourite = true;
+    CHECK(ui.Render(s, panel));
+    WritePpm(folder + "/ssounds_left.ppm", panel.screens[0]);
+    WritePpm(folder + "/ssounds_right.ppm", panel.screens[1]);
+    b = {};
+    b.tab = BrowserState::Files;
     b.count = 14, b.selected = 5, b.rowCount = kSoundRows, b.selectedRow = 3;
     for (int i = 0; i < kSoundRows; ++i) {
         std::snprintf(b.rows[i].name, sizeof b.rows[i].name, "Kick_Long_%d.wav", i + 3);
@@ -1177,21 +1253,102 @@ static void TestMissingTitle() {
     m = {};
 }
 
+// LEARN: the page of every lesson, and the card with every step.
+static void WriteLessons(const std::string& folder) {
+    Ui ui;
+    FakePanel panel;
+    UiState s = Default(1);
+    g_audio = AudioSnapshot();
+    LearnState& l = s.learn;
+    l.lessons = kLessonInfo;
+    l.finished = 3;
+    s.learnBlink = true;
+    for (int i = 0; i < kNumLessons; ++i) {
+        const std::string name = folder + "/learn" + std::to_string(i + 1);
+        const std::vector<LearnStep>& steps = LessonAt(i).steps;
+        s.overlay = Overlay::Learn;
+        l.phase = LearnState::Phase::Choose;
+        l.lesson = uint8_t(i);
+        CHECK(ui.Render(s, panel));
+        if (i == 2) WritePpm(folder + "/learn_list.ppm", panel.screens[0]);
+        WritePpm(name + "_page.ppm", panel.screens[1]);
+        s.overlay = Overlay::None;
+        s.view = LessonAt(i).view;
+        l.steps = uint8_t(steps.size());
+        for (int n = 0; n < int(steps.size()); ++n) {
+            l.phase = LearnState::Phase::Do;
+            l.step = uint8_t(n);
+            l.say = steps[size_t(n)].say, l.why = steps[size_t(n)].why;
+            l.target = steps[size_t(n)].target;
+            l.held = int8_t(steps[size_t(n)].held);
+            l.left = l.target.kind == LearnTarget::Kind::Turn && l.target.knob >= kNumEncoders / 2;
+            CHECK(ui.Render(s, panel));
+            if (l.left) WritePpm(name + "_left" + (n < 9 ? "0" : "") + std::to_string(n + 1) + ".ppm", panel.screens[0]);
+            WritePpm(name + "_step" + (n < 9 ? "0" : "") + std::to_string(n + 1) + ".ppm", panel.screens[1]);
+        }
+        if (i != 0) continue;
+        l.keys = true;
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/learn_keys.ppm", panel.screens[1]);
+        l.keys = false;
+        l.phase = LearnState::Phase::Done;
+        l.say = "The drums are out";
+        CHECK(ui.Render(s, panel));
+        WritePpm(folder + "/learn_done.ppm", panel.screens[1]);
+    }
+}
+
+// Every word of the lessons fits where it is drawn.
+static void TestLessonTexts() {
+    int wide = 0;
+    const auto fits = [&wide](const Font& font, const char* text, int width, int lesson) {
+        const int w = TextWidth(font, text);
+        if (w <= width) return;
+        std::printf("lesson %d: \"%s\" is %d px wide, there are %d\n", lesson + 1, text, w, width);
+        ++wide;
+    };
+    for (int i = 0; i < kNumLessons; ++i) {
+        const LessonInfo& info = kLessonInfo[i];
+        for (const char* line : info.goal) fits(kFontBody, line, theme::kWidth, i);
+        for (const LessonInfo::Key& k : info.remember) fits(kFontBody, k.does, learn::kRememberWidth - TextWidth(kFontLabel, k.key) - 20, i);
+        for (const LearnStep& step : LessonAt(i).steps) {
+            fits(kFontTitle, step.say, learn::kWordsWidth, i);
+            for (const LearnNeed& need : step.needs) fits(kFontTitle, need.say, learn::kWordsWidth, i);
+            if (step.got) fits(kFontValue, step.got, learn::kWordsWidth, i);
+            const std::string why = step.why;
+            if (const char* const twin = TwinText(step.target))
+                CHECK(why.find(twin) != std::string::npos, "two buttons blink, and it does not say so: %s", step.say);
+            const size_t cut = why.find('\n');
+            CHECK(cut == why.rfind('\n'), "lesson %d has three lines: %s", i + 1, step.why);
+            fits(kFontBody, why.substr(0, cut).c_str(), learn::kWordsWidth, i);
+            if (cut != std::string::npos) fits(kFontBody, why.substr(cut + 1).c_str(), learn::kWordsWidth, i);
+        }
+    }
+    CHECK(wide == 0, "%d texts of the lessons are too wide", wide);
+}
+
 int main(int argc, char** argv) {
+    TestLessonTexts();
     TestAlignment();
     TestStepAt();
     TestTouchedTitle();
     TestCost();
     TestMissingTitle();
-    std::thread random[17];  // on one core this takes minutes with ThreadSanitizer
-    static constexpr Overlay kStay[17] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
+    constexpr unsigned kThreads = 21;
+    std::thread random[kThreads];  // on one core this takes minutes with ThreadSanitizer
+    static constexpr Overlay kStay[kThreads] = {Overlay::None, Overlay::None,     Overlay::None,       Overlay::None,
                                           Overlay::Step, Overlay::Song,     Overlay::Versions,   Overlay::Name,
                                           Overlay::Mute, Overlay::Snapshot, Overlay::Automation, Overlay::Copy,
                                           Overlay::Erase, Overlay::Missing, Overlay::Arpeggio,   Overlay::Sampling,
-                                          Overlay::None};
-    // The last one has the Shift page.
-    for (unsigned i = 0; i < 17; ++i) random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16);
+                                          Overlay::None, Overlay::Engines,  Overlay::Learn,      Overlay::None,
+                                          Overlay::Song};
+    // One has the Shift page, and the last two the card of a lesson.
+    for (unsigned i = 0; i < kThreads; ++i)
+        random[i] = std::thread(TestRandom, 7u + 1000u * i, kStay[i], i == 16, i >= 19);
     for (std::thread& t : random) t.join();
-    if (argc > 1) WritePictures(argv[1]);
+    if (argc > 1) {
+        WritePictures(argv[1]);
+        WriteLessons(argv[1]);
+    }
     std::puts("ui_test ok");
 }

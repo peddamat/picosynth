@@ -81,22 +81,36 @@ Title TitleOf(const UiState& s, int screen) {
     return t;
 }
 
-void DrawWave(Framebuffer& fb, const UiState& s, int) {
+uint16_t HeldSlices(const UiState& s) {
+    const int slices = SampleSlices(s.params[2]);
+    uint16_t held = 0;
+    for (int pad = 0; slices > 1 && s.padsHeld >> pad; ++pad) {
+        if (!(s.padsHeld >> pad & 1)) continue;
+        uint8_t notes[4] = {};
+        const int count = PadNotes(s.padMode, pad, s.octave, s.brain, notes, s.engine);
+        for (int i = 0; i < count; ++i) held |= uint16_t(1u << SliceOfNote(notes[i], slices));
+    }
+    return held;
+}
+
+void DrawWave(Framebuffer& fb, const UiState& s, int place) {
+    const Rect area = place == kInSound ? kWaveInSound : kWave;
     const SamplerState& state = StateOf(s);
-    fb.Fill(kWave, kBlack);
+    fb.Fill(area, kBlack);
     if (state.font.count > 0) {
         DrawPresets(fb, s);
         return;
     }
-    fb.RoundFill(kWave, 4, kPanel);
+    fb.RoundFill(area, 4, kPanel);
     if (state.frames == 0) {
-        Empty(fb, kWave, "THIS TRACK HAS NO SAMPLE", "Turn the 4D encoder to pick a file, and push it to load.");
+        Empty(fb, area, "THIS TRACK HAS NO SAMPLE", place == kInSound ? "Press BROWSER to pick one."
+                                 : "Turn the 4D encoder to pick a file, and push it to load.");
         return;
     }
     // Another engine plays this track, so its knobs say nothing about the sample.
     const bool playing = s.engine == EngineId::Sampler;
-    constexpr int kFirst = kWave.x + (kWave.w - kOverviewColumns) / 2, kFlagH = 14;
-    constexpr int kMiddle = kWave.y + kFlagH + (kWave.h - kFlagH) / 2, kHalf = (kWave.h - kFlagH) / 2 - 3;
+    const int kFirst = area.x + (area.w - kOverviewColumns) / 2, kFlagH = 14;
+    const int kMiddle = area.y + kFlagH + (area.h - kFlagH) / 2, kHalf = (area.h - kFlagH) / 2 - 3;
     const auto column = [&](uint32_t frame) {
         return kFirst + int(uint64_t(frame) * uint64_t(kOverviewColumns - 1) / uint64_t(state.frames));
     };
@@ -106,7 +120,7 @@ void DrawWave(Framebuffer& fb, const UiState& s, int) {
     const int end = playing ? column(slice(slices - 1).end) : kFirst + kOverviewColumns - 1;
     const Color accent = playing && !s.muted ? Accent(s) : kFaint;
 
-    if (playing) fb.Fill({start, kWave.y, end - start, kWave.h}, Shade(accent, 22));
+    if (playing) fb.Fill({start, area.y, end - start, area.h}, Shade(accent, 22));
     for (int i = 0; i < kOverviewColumns; ++i) {
         const int x = kFirst + i;
         const int top = kMiddle - int(state.overview.high[i]) * kHalf / 127;
@@ -114,16 +128,18 @@ void DrawWave(Framebuffer& fb, const UiState& s, int) {
         fb.Fill({x, top, 1, std::max(1, bottom - top + 1)}, x >= start && x <= end ? accent : kLine);
     }
     if (!playing) return;
+    const uint16_t held = HeldSlices(s);
     for (int i = 0; slices > 1 && i < slices; ++i) {
         const int x = column(slice(i).start), width = column(slice(i).end) - x;
-        if (i > 0) fb.Fill({x, kWave.y, 1, kWave.h}, kText, 170);
+        if (held >> i & 1) fb.Fill({x, area.y, width, area.h}, kText, 70);  // the pad for this one is down
+        if (i > 0) fb.Fill({x, area.y, 1, area.h}, kText, 170);
         char number[12];
         std::snprintf(number, sizeof number, "%d", i + 1);
-        if (width >= 16) fb.Text(kFontSmall, x + (i ? 4 : 5), kWave.y + 14, number, kText);
+        if (width >= 16) fb.Text(kFontSmall, x + (i ? 4 : 5), area.y + 14, number, kText);
     }
-    fb.Fill({start, kWave.y, 2, kWave.h}, kText);
-    fb.Fill({end - 1, kWave.y, 2, kWave.h}, kText);
-    fb.RoundCorners(kWave, kRadius, kBlack);
+    fb.Fill({start, area.y, 2, area.h}, kText);
+    fb.Fill({end - 1, area.y, 2, area.h}, kText);
+    fb.RoundCorners(area, kRadius, kBlack);
 }
 
 void DrawFiles(Framebuffer& fb, const UiState& s, int) {

@@ -20,7 +20,11 @@ void Empty(Framebuffer&, const Rect& area, const char* text, const char* help = 
 void FileRow(Framebuffer&, int row, bool selected, const SamplerState::Row& file, Color accent);
 
 theme::Title TitleOf(const UiState&, int screen);
-void DrawWave(Framebuffer&, const UiState&, int);
+// The sample with its slices, on the SAMPLER view or on the left screen of SOUND.
+constexpr int kInSound = 1;
+constexpr Rect kWaveInSound{theme::kLeft, 84, theme::kWidth, 102};
+void DrawWave(Framebuffer&, const UiState&, int place);
+uint16_t HeldSlices(const UiState&);  // bit per slice whose pad is down
 void DrawFiles(Framebuffer&, const UiState&, int);
 void DrawPool(Framebuffer&, const UiState&, int browser);  // browser = 1: with the numbers of the browser's list
 

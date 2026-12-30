@@ -10,6 +10,8 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 
 | File | Contents |
 |---|---|
+| [`docs/MANUAL.md`](docs/MANUAL.md) | **New here? Your first hour**, step by step with pictures, from the first beat to a finished song |
+| [`docs/REFERENCE.md`](docs/REFERENCE.md) | Every screen, with its picture and what each knob, key and pad does there |
 | `docs/ROADMAP.md` | Status, next tasks, open questions |
 | `docs/ARCHITECTURE.md` | How the program works: layers, threads, data flows, memory. Start here to work on the code |
 | `docs/AUDIO_ENGINE.md` | Sequencer, engines, mixer and effects |
@@ -18,6 +20,8 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 | `docs/BUILD_AND_TEST.md` | Targets, dependencies, tests and CI |
 | `docs/DECISIONS.md` | Why things are the way they are |
 | `docs/HARDWARE.md` | Maschine MK3 protocol and Luckfox facts |
+| `docs/WORKFLOWS.md` | The 20 things people do with it, how, and where they get stuck |
+| `docs/WORKFLOW_PLAN.md` | Plan to make these shorter, tasks L1 to L10 |
 | `docs/IMAGE_PLAN.md` | Plan for the auto-boot image (Milestone 6b) |
 | `docs/design/mk3_pico_groovebox.html` | UI mockup of all four views |
 | `AGENTS.md` | Instructions for coding agents |
@@ -38,14 +42,14 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 
 | Control | What it does |
 |---|---|
-| `A W S E D F T G Y H U J K` | Play notes, like a piano |
+| `A W S E D F T G Y H U J K` | Play notes, like a piano. With `EVENTS`, a held step, or `REC` while stopped, they set the note of the chosen step |
 | `Z` / `X` | Octave down / up. On the controller and the web page: `<` and `>`, with `SHIFT` where they turn pages. The screen shows it as `OCT` |
 | Drag or scroll a knob | Turn it. Hold `Shift` for fine steps |
 | `1`-`8`, `F1`-`F4`, `M` | Track, view (`SOUND`, `SEQ`, `SAMPLER`, `MIX / FX`), mute |
 | `M` (hold) | The page of all eight tracks. In the simulator, `1`-`8` are then pads 1 to 8 |
 | `Space` | Start or stop the sequencer |
-| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages |
-| `N` | Next engine on the track |
+| `F5`-`F8` | The keys above the right screen. Their names are on the screen, with `Shift` other ones on some pages. `F8` is `UNDO` in `SOUND` and `SAMPLER` (the sound, with `Shift` `REDO`) and in `SEQ` (the pattern) |
+| `N` | Choose the engine of the track: Up / Down to hear one, `Enter` to take it, `N` again to leave it as it was. Holding `Enter` in a view does the same until you let go |
 | `L` | Solo, held as `M` (web page only) |
 | Up / Down, `Enter` | 4D encoder: turn and push. In `SAMPLER`, pick a file and load it (`Shift`+`Enter`: as mono) |
 | Left / Right | Octave down / up. In `SEQ`, or with step pads: the 16 steps before or after, in longer patterns |
@@ -54,21 +58,30 @@ On Linux, first install `libasound2-dev libx11-dev libxext-dev libxcursor-dev li
 | `Ctrl`+`C`, `Ctrl`+`V` | Copy the pattern, and paste it into any track. On the step page: the step |
 | `Ctrl`+arrow keys | Left / Right: move the pattern by a step. Up / Down: move its notes by a semitone, with `Shift` by an octave |
 | `Ctrl`+`Delete` | Clear the notes of the pattern, with `Shift` the knobs locked to its steps |
-| Click a step in `SEQ` | Switch it on or off (left screen) |
+| Click a step in `SEQ` | Switch it on or off (left screen). A new one gets the note that was played last on the track |
 | `I` | Open the page of the selected step, on the controller `EVENTS` |
 | `O` | Open or close the Song page, on the controller `SCENE`. `Shift`+`O`: the patterns, `PATTERN` |
 | `F12` | `SAMPLING`: record a sample. `F11`, on the controller `REC`, starts and ends the take |
 | `F10` | `NOTE REPEAT`. `Shift`+`F10`: as an arpeggio |
 | `B` | Open or close the sound page. `Shift`+`B` in it: play the preview again |
-| `P` | Open or close the project list. Knob 1 chooses a project, and a short tap on it (a click) opens it. `Shift`+`P` at any time: save the project |
+| `P` | Open or close the project list. Knob 1 or the 4D encoder chooses a project, and a push opens it. Holding the push plays it too, and while something plays, turning opens and plays the next one. `Shift`+`P` at any time: save the project, without leaving the page |
 | `V` | Open or close the four macros. `Shift`+`V`, then turning knobs: assign them |
 | `R` | `AUTO`: record knobs into the steps while the sequencer plays |
 | `C` (hold) | `ERASE`: with a knob, removes what was recorded for it |
 | `Q` (hold) | `PERFORM`: click the effects and the amount on the right screen. `Shift`+`Q`: keep them there |
-| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS` |
+| `F9` | The settings of the device: sound card and buffer, backlight, pads, memory, version. On the controller `SETTINGS`, where a push of the 4D encoder takes a setting and turning changes it |
+| `SHIFT` + `SELECT` (controller and web page) | `LEARN`: ten lessons on the instrument itself, see below |
 | `Tab` | Show the areas sent to the screens |
 
-DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs.
+**`LEARN`** teaches the instrument in ten lessons of two to five minutes, on the controller or the web page. `SHIFT` + `SELECT` opens
+the list, and it opens by itself at the very first start. The 4D encoder chooses a lesson, and a push starts it. A card on the screen says
+what to do and why, and the button, pad or knob that comes next blinks. Everything keeps working as always, so take your time and try
+things: the lesson notices when the step is done, and leads back if something is in the way. `SELECT` shows the keys `SHOW ME`,
+`SKIP`, `START OVER` and `END LESSON`. Your own song waits meanwhile and comes back when you leave the page. Only its undo list is
+empty then.
+
+DECAY fully up is `HOLD`: the note sustains while the key is down, which is handy for trying knobs. It says `FULL` for
+engines whose sounds end by themselves, such as samples and drums.
 The step page (`I`, on the controller `EVENTS`) has everything about one step: its note, velocity, length and chance, in
 which passes of the pattern it plays, its repeats, a trick, and the knobs that are different on it. A trick changes the note
 every time (`OCTAVE`, `ANY NOTE` of the scale, `LOUDNESS`) or moves on differently after it (`SKIP NEXT`, `TO START`,
@@ -77,9 +90,13 @@ Down goes to another step. While it is on, knobs of `SOUND`, `SAMPLER` and `MIX 
 again or `DONE` ends that. On the controller and the web page, you can also hold a step pad (after `STEP`) and turn
 knobs with the other hand. A short hit adds or removes the step.
 On the controller and the web page, `SHIFT` + a pad does what is printed on the pad. The `Ctrl` keys above are the same
-functions. Lit pads do something now. Hold `SHIFT` for half a second on the controller or the web page, and the screens
+functions. They are about what the screens show: the pattern, or the step or scene on its page. Bright pads do something
+now, dim ones have nothing to do at the moment. Hold `SHIFT` for half a second on the controller or the web page, and the screens
 list what it does with the buttons and pads. What does nothing now is dim. The page goes when `SHIFT` is let go, or as
 soon as you use one of the functions.
+The factory sounds of `SAMPLER` and `SF2` have files, which are in `presets/samples`. Start the simulator from the main folder of
+the source, or say where they are with `--factory FOLDER`.
+
 The `SAMPLER` view (`F3`) lists the WAV and SoundFont (`.sf2`) files in `--samples FOLDER` and its subfolders
 (default: `samples`, on the Luckfox `/mnt/sd/SAMPLES`; up to 512 files) and loads them while everything keeps
 playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRESET` pick the sound.
@@ -87,14 +104,14 @@ playing. `SLICES` cuts a sample up for the pads. In a SoundFont, `BANK` and `PRE
 the mixer. `REC` starts at once, with the next sound, or at the next bar, and ends by itself after a number of bars if one
 is set. `KEEP` writes the take to `TAKES` in the sample folder and loads it on the chosen track, cut into slices if you
 like. `DISCARD` drops it. The simulator uses the default input of the computer.
-The sound page (`B`, on the controller `BROWSER` or `PLUG-IN`) works in every view. It has a tab for each of the
-four synth engines, with factory sounds, and a `SAMPLER` tab with WAV files and SoundFonts. DX7 voices from 32-voice
-`.syx` banks in the sample folder are on the `DX7` tab, below the factory voices. Turning to a sound puts it on the
-track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
+The sound page (`B`, on the controller `BROWSER`, or a short push of the 4D encoder in `SOUND`) works in every view.
+It has a tab for each kind of sound,
+such as `KITS`, `BASS`, `STRINGS` or `BELLS`, and `ENGINE` narrows them to one engine. `BANKS` has the voices of 32-voice DX7
+`.syx` banks in the sample folder, `FILES` the WAV files and SoundFonts. Turning to a sound puts it on the track, so it is heard through the pattern and the effects. `USE IT` or `Enter` keeps it, `UNDO` brings the old one back,
 and so does leaving the page without keeping it. Files are played as a preview and loaded by `USE IT`. Left / Right
 changes the tab. `docs/PRESETS.md` has the rest.
-The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` mutes the
-selected track and `Shift`+`Enter` solos it. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
+The `MIX / FX` view (`F4`) has a level, a pan and a meter for every track. `Enter` does
+nothing there, `M` mutes the selected track. `SEND A` goes to Clouds and is the same knob as `FX SEND` in the
 `SOUND` view, `SEND B` goes to a delay in time with the tempo. Up / Down changes the page of the right screen: two
 for Clouds, one for the delay, one with the return levels, the output and the limiter, and one for the pump. There,
 `PUMP` is how far the selected track goes down at every note of the `SOURCE` track.
@@ -152,9 +169,9 @@ A scene is a pattern for each track, the muted tracks and a length in bars. `SCE
 order they play, and pads 1-8 play them. The page is about the scene with the white frame. Up / Down or the `SCENE` knob
 picks another one without playing it, and `Enter` plays it. The other knobs change its bars, whether it is in the song,
 the pattern and mute of each track, and with `MOVE TO` its place in the song. `STORE NOW` puts what plays now into the
-scene, `COPY` adds a copy after it and `CLEAR` empties it. If something would be lost, the key wants a second press.
-`DUPLICATE` + a pad stores in any scene at once, and `ERASE` + a pad empties one. `SONG`, or the button `SELECT`, plays all
-scenes that are in the song, one after another.
+scene, `COPY` adds a copy after it, with the same patterns, and `CLEAR` empties it. If something would be lost, the key wants a second press.
+`DUPLICATE` + a pad stores in any scene at once, and `ERASE` + a pad empties one. `SONG` plays all scenes
+that are in the song, one after another. The button `SELECT` opens and closes the page, like `SCENE`.
 Projects (`P`, on the controller `FILE`) hold everything about the 8 tracks: engines, knobs, macros, patterns, scenes,
 tempo, key and DX7 voices. Samples and SoundFonts are loaded again from the sample folder. One that was moved to
 another subfolder is found by its name and checksum, and `NOT THE SAME FILE` marks one that was replaced. If a file is
@@ -254,7 +271,14 @@ and the Cortex-A7 does not have them. `docs/BUILD_AND_TEST.md` lists the patches
 
 ## Licences
 
-This project is MIT. DaisySP, Mutable Instruments' Plaits, Clouds and stmlib, TinySoundFont and PortAudio are MIT,
+The program as a whole is under the GNU General Public License, version 3 only (`LICENSE`), because the drums in
+`src/engine/gpl` are derived from Melodee by Ellic Studio and from 9W9 by athousanddetails, which are. The header of
+`src/engine/gpl/KitCircuits.h` says what comes from where. Every other file of this project is also available under the MIT
+licence (`LICENSE-MIT`): without that folder and the `KIT` engine, the program could be MIT again.
+
+The files in `presets/samples` are made from VSCO 2 Community Edition (CC0) and FluidR3 (MIT), as its `README.md` says.
+
+DaisySP, Mutable Instruments' Plaits, Clouds and stmlib, TinySoundFont and PortAudio are MIT,
 MSFA is Apache 2.0, TinyALSA is BSD and SDL2 is zlib. Barlow Semi Condensed (baked in as bitmaps) is under the SIL Open
 Font License in `third_party/`. DaisySP's separate LGPL part is not
 used. Encdr and maschine-fl, which document the MK3's USB protocol, are GPL-3: use them as

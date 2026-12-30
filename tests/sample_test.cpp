@@ -715,7 +715,9 @@ static void TestDx7Banks() {
     Dx7Bank bank;
     const std::string file = MakeBank(random, true);
     CHECK(file.size() == 4104 && ReadBankText(file, bank));
-    CHECK(std::memcmp(bank.voices, file.data() + 6, 4096) == 0, "a valid voice must stay as it is");
+    for (int v = 0; v < kDx7BankVoices; ++v)
+        CHECK(std::memcmp(bank.voices[v].bytes, file.data() + 6 + v * kDx7PatchBytes, kDx7PatchBytes) == 0,
+              "a valid voice must stay as it is");
     char name[11];
     Dx7PatchName(bank.voices[31], name);
     CHECK(std::string(name) == "VOICE 32");
@@ -788,9 +790,11 @@ static ProjectData RandomProject(std::minstd_rand& random) {
         if (t.file[0]) t.downmix = pick(2) != 0;
         if (t.file[0] && pick(2)) t.check = {uint64_t(random()) * 3u, uint32_t(random()) << pick(9), true};
         t.hasPatch = pick(2) != 0;
-        if (t.hasPatch)
+        if (t.hasPatch) {
             for (uint8_t& b : t.patch.bytes) b = uint8_t(pick(256));
-        LimitDx7Patch(t.patch);
+            if (const int other = pick(3)) t.patch.engine = other == 1 ? EngineId::Kit : EngineId::Poly;
+        }
+        LimitPatch(t.patch);
         t.activePattern = uint8_t(pick(kPatternSlots));
         for (SeqTrackPattern& pattern : t.patterns) {
             pattern.length = uint8_t(1 + pick(kSeqSteps)), pattern.euclidK = uint8_t(pick(kSeqSteps + 1));
@@ -923,7 +927,7 @@ static void TestProjectFormat() {
         CHECK(back->tracks[6].pump == p->tracks[6].pump && back->fx[kPumpRelease] == p->fx[kPumpRelease]);
         CHECK(std::strcmp(back->tracks[5].file, p->tracks[5].file) == 0);
         CHECK(back->tracks[2].hasPatch == p->tracks[2].hasPatch &&
-              std::memcmp(back->tracks[2].patch.bytes, p->tracks[2].patch.bytes, kDx7PatchBytes) == 0);
+              back->tracks[2].patch == p->tracks[2].patch);
         CHECK(std::memcmp(back->scenes, p->scenes, sizeof p->scenes) == 0);
     }
 

@@ -19,6 +19,7 @@
 #include "hal/linux/Card.h"
 #include "hal/linux/DeviceInfo.h"
 #include "hal/linux/MidiPort.h"
+#include "hal/linux/PipeAudio.h"
 #include "hal/linux/Mk3Usb.h"
 #include "hal/linux/WebMk3.h"
 
@@ -94,12 +95,18 @@ int Usage(FILE* out) {
                  "  --bundles DIR where bundles are made: a project with its samples (default /mnt/sd/BUNDLES)\n"
                  "  --demos DIR   demo songs that are copied into the folder of the bundles once\n"
                  "                (default /usr/share/picosynth/demos, which only the image has)\n"
+                 "  --factory DIR files of the factory sounds, for those that SAMPLES/FACTORY does not have\n"
+                 "                (default /usr/share/picosynth/samples. The source code has them in presets/samples)\n"
                  "  --settings FILE  the settings of the SETTINGS page (default /userdata/picosynth.conf)\n"
+                 "  --log FILE    what is done on the controller and shown, as text (default /tmp/picosynth-use.log)\n"
+                 "  --marks DIR   where SHIFT + SETTINGS keeps a picture of the screens (default /mnt/sd/MARKS)\n"
+                 "  --no-log      neither of these\n"
                  "  --new         start with a new project, not with the last one, and keep no copy of unsaved work\n"
                  "  --require-mount  save nothing unless the folder for projects is on a mounted card\n"
                  "  --wav FILE    play a WAV or SF2 file on the next track, up to 8 times\n"
                  "  --downmix     turn stereo WAV files into mono, for half the RAM\n"
                  "  --no-audio    run without an ALSA device\n"
+                 "  --pipe-audio COMMAND  no ALSA device: raw S16 stereo at 48 kHz goes into this command\n"
                  "  --help        show this help\n");
     return out == stdout ? 0 : 1;
 }
@@ -114,6 +121,7 @@ int main(int argc, char** argv) {
     int periods = 0;
     bool noAudio = false, downmix = false, requireMount = false;
     std::vector<std::string> wavs;
+    std::string pipeCommand;
     std::string samples = "/mnt/sd/SAMPLES";
     std::string projects = "/mnt/sd/PROJECTS";
     std::string sounds = "/mnt/sd/SOUNDS";
@@ -121,7 +129,8 @@ int main(int argc, char** argv) {
     std::string patterns = "/mnt/sd/PATTERNS";
     bool continueLast = true;
     std::string bundles = "/mnt/sd/BUNDLES", settings = "/userdata/picosynth.conf";
-    std::string demos = "/usr/share/picosynth/demos";
+    std::string log = "/tmp/picosynth-use.log", marks = "/mnt/sd/MARKS";
+    std::string demos = "/usr/share/picosynth/demos", factory = "/usr/share/picosynth/samples";
     Mode mode = Mode::Auto;
     Mk3Usb::Options mk3Options;
 
@@ -166,8 +175,16 @@ int main(int argc, char** argv) {
             bundles = argv[++i];
         } else if (is("--demos") && i + 1 < argc) {
             demos = argv[++i];
+        } else if (is("--factory") && i + 1 < argc) {
+            factory = argv[++i];
         } else if (is("--settings") && i + 1 < argc) {
             settings = argv[++i];
+        } else if (is("--log") && i + 1 < argc) {
+            log = argv[++i];
+        } else if (is("--marks") && i + 1 < argc) {
+            marks = argv[++i];
+        } else if (is("--no-log")) {
+            log.clear();
         } else if (is("--wav") && i + 1 < argc && wavs.size() < size_t(kNumTracks)) {
             wavs.push_back(argv[++i]);
         } else if (is("--new")) {
@@ -176,6 +193,8 @@ int main(int argc, char** argv) {
             requireMount = true;
         } else if (is("--downmix")) {
             downmix = true;
+        } else if (is("--pipe-audio") && i + 1 < argc) {
+            pipeCommand = argv[++i];
         } else if (is("--no-audio")) {
             noAudio = true;
         } else {
@@ -233,9 +252,12 @@ int main(int argc, char** argv) {
     app->SetPatternFolder(patterns);
     app->SetBundleFolder(bundles);
     app->SetDemoFolder(demos);
+    app->SetFactoryFolder(factory);
     app->SetContinueLast(continueLast);
     app->SetKeepUnsaved(continueLast);
     app->SetSettingsFile(settings);
+    app->SetWelcome(true);
+    if (!log.empty()) app->SetUseLog(log, marks, "start of version " MONAD_VERSION ", commit " MONAD_COMMIT);
     if (requireMount) app->SetCardCheck(OnMountedCard);
     // On Linux this changes the calling thread only, not the whole process.
     app->SetLoaderThreadSetup([] { setpriority(PRIO_PROCESS, 0, 10); });
@@ -249,7 +271,11 @@ int main(int argc, char** argv) {
     AlsaBackend alsa(card, unsigned(periods ? periods : wantedPeriods));
     LinuxNullAudioBackend silent;
     AudioFallback withCard(alsa, silent);
-    AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : withCard;
+    PipeAudioBackend pipe(pipeCommand);
+    AudioFallback withPipe(pipe, silent);
+    const bool useCard = !noAudio && pipeCommand.empty();
+    AudioFallback& output = pipeCommand.empty() ? withCard : withPipe;
+    AudioBackend& audio = noAudio ? static_cast<AudioBackend&>(silent) : output;
     if (!audio.Start(App::AudioCallback, app.get())) {
         std::fprintf(stderr, "Null audio failed: %s\n", silent.Error());
         std::fflush(stderr);
@@ -257,13 +283,14 @@ int main(int argc, char** argv) {
         if (mk3Usb) mk3Usb->Close();
         return 1;
     }
-    if (!noAudio && !withCard.OnCard()) {
-        std::fprintf(stderr, "ALSA open failed: %s (falling back to null audio)\n", alsa.Error());
+    if (!noAudio && !output.OnCard()) {
+        std::fprintf(stderr, "Audio output failed: %s (falling back to null audio)\n",
+                     useCard ? alsa.Error() : pipe.Error());
         std::fflush(stderr);
     }
 
     AlsaInput lineIn(card);
-    if (!noAudio) app->SetAudioInput(&lineIn);
+    if (useCard) app->SetAudioInput(&lineIn);
     app->Start();
 
     // Only there while a computer is on the USB port, and only on the board.
@@ -288,11 +315,11 @@ int main(int argc, char** argv) {
 
     int reported = 0;
     for (int round = 1; !g_stop && !app->ShutDownAsked(); ++round) {
-        if (!noAudio && withCard.Service()) {
-            std::printf("Audio: %s\n", withCard.OnCard() ? alsa.Description() : "sound card lost, the song goes on silently");
+        if (!noAudio && output.Service()) {
+            std::printf("Audio: %s\n", output.OnCard() ? audio.Description() : "output lost, the song goes on silently");
             std::fflush(stdout);
         }
-        if (!noAudio && app->WantedPeriods() != wantedPeriods) {
+        if (useCard && app->WantedPeriods() != wantedPeriods) {
             wantedPeriods = app->WantedPeriods();
             alsa.SetPeriods(unsigned(wantedPeriods));
             withCard.Reopen();
@@ -304,11 +331,11 @@ int main(int argc, char** argv) {
         const bool showNow = app->DeviceShown();
         if (mk3Usb && (showNow || backlight >= 0 || mk3Usb->Backlight() >= 0)) mk3Usb->SetBacklight(backlight);
         if (showNow && (!shown || round % 4 == 0)) {
-            const bool onCard = !noAudio && withCard.OnCard();
+            const bool onCard = useCard && withCard.OnCard();
             std::snprintf(device.sound, sizeof device.sound, "%s", onCard ? alsa.CardId().c_str() : "");
             device.periods = onCard ? int(alsa.Periods()) : -1;
             device.setsBuffer = onCard;
-            device.dropouts = noAudio ? -1 : alsa.Xruns();
+            device.dropouts = useCard ? alsa.Xruns() : -1;
             device.backlight = mk3Usb ? mk3Usb->Backlight() : -1;
             device.freeMb = FreeMemoryMb();
             device.midi = midi.Open() ? 1 : 0;

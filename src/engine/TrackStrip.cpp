@@ -45,14 +45,16 @@ void TrackStrip::Reset() {
 }
 
 void TrackStrip::NoteOn(float velocity) {
+    if (filterEnvelope_) {
+        velocity_ = velocity;
+        filterEnv_ = 1.0f;
+    }
     if (bypassEnvelope_) return;
     // Rises from the current level, so a retrigger does not click.
     peak_ = 0.15f + 0.85f * velocity;
     attackStep_ = std::fabs(peak_ - envelope_) / (kAttackSeconds * sampleRate_) + 1e-6f;
     released_ = false;
     stage_ = Stage::Attack;
-    velocity_ = velocity;
-    filterEnv_ = 1.0f;
 }
 
 void TrackStrip::NoteOff() {
@@ -93,6 +95,17 @@ void TrackStrip::JumpToTargets() {
 }
 
 void TrackStrip::Process(float* left, float* right, size_t frames) {
+    if (bypassFilter_) {  // such engines have their own envelope as well
+        const float to = muteGain_.Step(), step = (to - gain_) / float(frames);
+        cutoff_.Snap();
+        reso_.Snap();
+        for (size_t i = 0; i < frames; ++i) {
+            gain_ += step;
+            left[i] *= gain_;
+            if (right) right[i] *= gain_;
+        }
+        return;
+    }
     // The order matters: the SVF derives its damping limit from both values.
     const float reso = reso_.Step();
     filter_.SetRes(Resonance(reso));

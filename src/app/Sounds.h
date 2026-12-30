@@ -15,6 +15,8 @@ struct Sound {
     EngineId engine = EngineId::DaisyVa;
     std::string category, name;
     std::string about;               // a line that says what it is
+    std::string file;                // of SAMPLER and SF2, a name as in a project. The others have none
+    bool mono = false;               // the file is mixed down
     float params[kNumParams] = {};   // FX SEND belongs to the mix: it stays 0 and loading must not use it
     float trim = 0.0f;               // dB, see TrimGain
     bool hasPatch = false;           // a DX7 voice of its own, otherwise the built-in one

@@ -6,18 +6,27 @@
 
 namespace monad {
 
-enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Count };
+enum class EngineId : uint8_t { DaisyVa = 0, Plaits, DaisyDrum, MsfaDx7, Sampler, SoundFont, Kit, Poly, Count };
 constexpr int kNumEngines = int(EngineId::Count);
+// As the pages show them. The last one is only for old songs.
+constexpr EngineId kEngineOrder[kNumEngines] = {EngineId::Kit,     EngineId::Poly,      EngineId::DaisyVa, EngineId::Plaits,
+                                                EngineId::MsfaDx7, EngineId::SoundFont, EngineId::Sampler, EngineId::DaisyDrum};
 
-// The last four are on the second knob page of DAISY VA. They are zero or without effect on the other engines.
+// The last four are on the second knob page, of the engines that have one. They have no effect on the others.
 enum ParamSlot { kShape, kDetune, kFold, kSub, kCutoff, kReso, kDecay, kFxSend, kEnvAmt, kEnvDecay, kGlide, kVel,
                  kNumParams };
 
 // Knobs that mean something else on another engine.
 constexpr bool IsEngineKnob(int slot) { return slot < 4 || (slot >= kEnvAmt && slot < kNumParams); }
+// Knobs that are part of a sound, and so are kept for each engine. A hi-hat needs another filter than a bass.
+constexpr bool GoesWithEngine(int slot) { return IsEngineKnob(slot) || (slot >= kCutoff && slot <= kDecay); }
 
 const char* EngineName(EngineId engine);
+constexpr bool NeedsFile(EngineId engine) { return engine == EngineId::Sampler || engine == EngineId::SoundFont; }
 bool EngineAvailable(EngineId engine);
+constexpr bool HasSecondPage(EngineId engine) {
+    return engine == EngineId::DaisyVa || engine == EngineId::Plaits || engine == EngineId::Kit || engine == EngineId::Poly;
+}
 
 const char* ParamName(EngineId engine, int slot);
 void FormatParam(EngineId engine, int slot, float value01, char* text, size_t size);
@@ -48,6 +57,7 @@ float CutoffHz(float value01);      // 60 Hz .. 16 kHz
 float Resonance(float value01);     // 0 .. 0.93
 float DecaySeconds(float value01);  // 20 ms .. 1.82 s, time to fall by 60 dB
 bool DecayHolds(float value01);     // fully up: the note sustains while the key is held
+bool EndsByItself(EngineId engine);  // even then, because it plays a recording, a drum or an envelope of its own
 float DetuneCents(float value01);   // 0 .. 50
 
 constexpr int kNumPlaitsModels = 24;
@@ -59,6 +69,7 @@ constexpr int kSixOpPatches = 32;
 bool SixOpPatchName(int model, float harmonics01, char name[11]);
 
 float DrumTuneSemitones(float value01);  // -12 .. +12 st
+float KitGroupGain(float value01);       // the second page of a kit: silent .. 0 dB in the middle .. +6 dB
 
 int Dx7AlgoIndex(float value01);      // 0 .. 31
 int Dx7FeedbackIndex(float value01);  // 0 .. 7
@@ -110,6 +121,8 @@ int PumpSource(float value01);  // a track, 0..7
 float PumpReleaseSeconds(float value01);  // 50 ms .. 1 s
 float PumpCurve(float phase01);  // 1 right after the note, 0 when the release is over
 bool IsDrumSound(EngineId engine, const float params[kNumParams]);
+// Every note is a drum of its own.
+constexpr bool IsKit(EngineId engine) { return engine == EngineId::DaisyDrum || engine == EngineId::Kit; }
 // Its notes are pitches. Those of drums and of a sliced sample choose a sound, so they must stay as they are.
 bool FollowsKey(EngineId engine, const float params[kNumParams]);
 

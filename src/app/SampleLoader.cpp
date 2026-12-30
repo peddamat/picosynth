@@ -104,6 +104,8 @@ void SampleLoader::Stop() {
         if (request.kind == Kind::SaveProject) SaveProject(request);  // the user wants this one in any case
         if (request.kind == Kind::StoreRecovery) delete request.recovery;  // App makes a newer one
         if (request.kind == Kind::SaveSettings) SaveSettings(*std::unique_ptr<std::string>(request.text));
+        if (request.kind == Kind::Log) WriteLog(*std::unique_ptr<std::string>(request.text));
+        if (request.kind == Kind::Mark) WriteMark(std::atoi(request.name), *std::unique_ptr<std::string>(request.text));
         if (request.kind == Kind::SaveTake) SaveTake(request);  // and this one
         if (request.kind == Kind::Bundle || request.kind == Kind::Rename) delete request.text;
     }
@@ -174,6 +176,7 @@ bool SampleLoader::RequestPreview(const char* name, bool downmix) {
 void SampleLoader::Loop() {
     if (setup_) setup_();
     if (!demoFolder_.empty() && !noCard_) demos_ = std::make_unique<DemoCopy>(demoFolder_, bundleFolder_, flush_);
+    FindMarks();
     Request request{};
     while (running_) {
         if (!requests_.Pop(request)) {
@@ -215,6 +218,8 @@ void SampleLoader::Loop() {
             }
             case Kind::SaveSettings: SaveSettings(*std::unique_ptr<std::string>(request.text)); break;
             case Kind::SaveTake: SaveTake(request); break;
+            case Kind::Log: WriteLog(*std::unique_ptr<std::string>(request.text)); break;
+            case Kind::Mark: WriteMark(std::atoi(request.name), *std::unique_ptr<std::string>(request.text)); break;
         }
     }
 }
@@ -301,7 +306,8 @@ fs::path VersionPath(const std::string& projects, const std::string& name, int n
 void SampleLoader::ListFolder() {
     std::vector<SampleFile> samples, banks;
     const bool found = ForEachFile(folder_, true, &running_, [&](const std::string& name, const SampleFile& file) {
-        if (IsSampleFile(name)) samples.push_back(file);
+        // Those of the factory sounds are found by their kind.
+        if (IsSampleFile(name) && name.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) != 0) samples.push_back(file);
         if (IsBankFile(name)) banks.push_back(file);
     });
     ++revision_;
@@ -357,8 +363,11 @@ void SampleLoader::LoadProject(const Request& request, bool atStart) {
     else
         result.error = ReadProject(text, *project);
     if (result.error == LoadError::None) result.project = project.get();
+    // Before it is delivered, because from then on a lesson can begin or end.
+    const bool aside = aside_.load(std::memory_order_relaxed);
     if (Deliver(projectsDone_, result) && result.project) project.release();
     if (result.error != LoadError::None) return;
+    if (aside) return;
     if (!atStart) RemoveRecovery();  // the user gave those changes up
     RememberProject(result.name);  // last, because the card may be slow
 }
@@ -495,6 +504,60 @@ bool SampleLoader::WriteWhole(const std::string& folder, const std::string& name
 
 bool SampleLoader::SaveSettings(const std::string& text) { return !settingsFile_.empty() && WriteFile(settingsFile_, text); }
 
+namespace {
+constexpr std::uintmax_t kLogSize = 256 * 1024;  // then it starts again, and the one before is kept as .old
+constexpr int kMarksKept = 50;
+}  // namespace
+
+bool SampleLoader::RequestLog(std::string lines) {
+    logBusy_ = true;
+    if (RequestText(Kind::Log, "", std::move(lines))) return true;
+    logBusy_ = false;
+    return false;
+}
+
+void SampleLoader::WriteLog(const std::string& lines) {
+    if (!logFile_.empty()) {
+        const fs::path path = fs::u8path(logFile_);
+        std::error_code error;
+        if (fs::file_size(path, error) > kLogSize && !error) fs::rename(path, fs::u8path(logFile_ + ".old"), error);
+        std::ofstream(path, std::ios::binary | std::ios::app).write(lines.data(), std::streamsize(lines.size()));
+    }
+    logBusy_ = false;
+}
+
+std::string SampleLoader::MarkPath(const std::string& folder, int number) const {
+    char name[32];
+    std::snprintf(name, sizeof name, "mark_%03d.mark", number);
+    return (fs::u8path(folder) / name).u8string();
+}
+
+void SampleLoader::FindMarks() {
+    int last = 0;
+    const std::string beside = fs::u8path(logFile_).parent_path().u8string();
+    for (const std::string& folder : {noCard_ ? std::string() : markFolder_, beside}) {
+        std::error_code error;
+        if (folder.empty()) continue;
+        for (fs::directory_iterator it(fs::u8path(folder), error), end; !error && it != end; it.increment(error)) {
+            int number = 0;
+            if (std::sscanf(it->path().filename().u8string().c_str(), "mark_%d.mark", &number) == 1) last = std::max(last, number);
+        }
+    }
+    lastMark_ = last;
+}
+
+void SampleLoader::WriteMark(int number, const std::string& text) {
+    std::error_code error;
+    if (!noCard_ && !markFolder_.empty()) {
+        fs::create_directories(fs::u8path(markFolder_), error);
+        if (WriteFile(MarkPath(markFolder_, number), text)) {
+            fs::remove(fs::u8path(MarkPath(markFolder_, number - kMarksKept)), error);
+            return;
+        }
+    }
+    WriteFile(MarkPath(fs::u8path(logFile_).parent_path().u8string(), number), text);
+}
+
 bool SampleLoader::WriteFile(const std::string& utf8, const std::string& text) {
     const fs::path path = fs::u8path(utf8), unfinished = fs::u8path(utf8 + ".tmp");
     std::error_code error;
@@ -586,7 +649,7 @@ void SampleLoader::SaveProject(const Request& request) {
     const std::string name = request.name[0] ? std::string(request.name) : NextProjectName();
     if (request.name[0]) KeepVersion(name, *text);
     const bool good = WriteWhole(projectFolder_, name, *text);
-    if (good) {
+    if (good && !aside_.load(std::memory_order_relaxed)) {
         RememberProject(name);
         projectKept_ = CheckOf(*text);
         RemoveRecovery();  // after the save, so that one of the two is always there
@@ -649,6 +712,11 @@ bool SampleLoader::FindMoved(const std::string& name, const FileCheck& check, Pl
         while (*a && Lower(*a) == Lower(*b)) ++a, ++b;
         return *a == *b;
     };
+    if (!factoryFolder_.empty() && name.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) == 0) {
+        // The card has got another version since then.
+        found = {name, factoryFolder_ + "/" + name.substr(std::strlen(kFactoryPrefix))};
+        if (Matches(fs::u8path(found.path), check, running_)) return true;
+    }
     ForEachFile(folder_, true, &running_, [&](const std::string& other, const SampleFile& file) {
         if (done || file.bytes != check.bytes || other == name || !same(FileNameOf(other.c_str()), FileNameOf(name.c_str())))
             return;
@@ -784,6 +852,14 @@ LoadedFile SampleLoader::Read(const Place& place, const Request& request, LoadRe
     LoadedFile file = ReadSampleFile(in, pool_, options, result.error, result.check);
     if (file && !error) known_.push_back({file.sample, file.font, place.path, downmix, size, modified, result.check});
     return file;
+}
+
+SampleLoader::Place SampleLoader::PlaceOf(const std::string& name) const {
+    const std::string own = folder_ + "/" + name;
+    std::error_code error;
+    if (factoryFolder_.empty() || name.compare(0, std::strlen(kFactoryPrefix), kFactoryPrefix) != 0 || fs::exists(fs::u8path(own), error))
+        return {name, own};
+    return {name, factoryFolder_ + "/" + name.substr(std::strlen(kFactoryPrefix))};
 }
 
 void SampleLoader::Load(const Request& request) {

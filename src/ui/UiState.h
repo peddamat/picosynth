@@ -9,6 +9,7 @@
 #include "engine/Sequencer.h"
 #include "engine/Throws.h"
 #include "ui/DeviceState.h"
+#include "ui/LearnState.h"
 #include "ui/SamplerState.h"
 #include "ui/SamplingState.h"
 #include "ui/SnapshotState.h"
@@ -26,8 +27,8 @@ enum class Overlay : uint8_t { None = 0, Pad = 1, Transport = 2, Pattern = 3, Br
                                Export = 19,    // a part of FILE
                                Settings = 20,
                                Goodbye = 21,  // a message too
-                               Arpeggio, Sampling };
-constexpr int kNumOverlays = int(Overlay::Sampling) + 1;
+                               Arpeggio, Sampling, Engines, Learn };
+constexpr int kNumOverlays = int(Overlay::Learn) + 1;
 // What the last message says: still at it, all work is in its project, it is kept beside it, or it is lost.
 enum class Goodbye : uint8_t { Wait, Saved, Kept, Lost };
 // < and > turn the pages where the steps of a longer pattern can be seen, on the pads or on the screen. Everywhere
@@ -55,6 +56,9 @@ enum class Action : uint8_t {
     TestTone, DefaultSettings, ShutDown, CloseSettings,
     KeepTake, DiscardTake, CloseSampling,
     Lead,  // the pads choose the chord that the tracks follow
+    OpenSounds, MoreKnobs, UndoTrackSound, RedoTrackSound, DoubleSteps, ClearNotes, RedoChange, RecordSample,
+    FxClouds, FxDelay, FxMaster, FxPump, CancelEngine,
+    StartLesson, CloseLearn, ShowStep, SkipStep, RestartLesson, EndLesson,  // LEARN
     Count
 };
 
@@ -76,9 +80,9 @@ struct CopyState {
     int8_t asks = -1;     // the track whose sound is only replaced after a second press
 };
 
-// Which knob of the track an encoder turns. DAISY VA has a second page of them on the left of the SOUND view.
+// Which knob of the track an encoder turns. Some engines have a second page of them on the left of the SOUND view.
 inline int SoundSlot(View view, EngineId engine, int soundPage, int encoder) {
-    const bool second = view == View::Sound && engine == EngineId::DaisyVa && soundPage == 1 && encoder < 4;
+    const bool second = view == View::Sound && HasSecondPage(engine) && soundPage == 1 && encoder < 4;
     return second ? kEnvAmt + encoder : encoder;
 }
 
@@ -96,12 +100,19 @@ inline int EraseSlotOf(View view, Overlay under, EngineId engine, int soundPage,
 constexpr uint8_t SilentTracks(uint8_t muted, uint8_t solo) { return solo != 0 ? uint8_t(~solo) : muted; }
 
 // Everything the screens depend on. The same state always gives the same pixels.
+// Something that was done and has no page of its own to say so. Stands in the title for a moment.
+enum class Notice : uint8_t { None, Saving, Saved, SamePatterns, Marked };
+
 struct UiState {
     View view = View::Sound;
     int track = 0;
     EngineId engine = EngineId::DaisyVa;
     EngineId engines[kNumTracks] = {};
+    // The page of the engines: opened by holding the 4D encoder, what is marked, and what the track had.
+    bool pickHeld = false;
+    EngineId pickChoice = EngineId::DaisyVa, pickBefore = EngineId::DaisyVa;
     int touchedEncoder = -1;
+    uint16_t padsHeld = 0;  // bit per pad that plays a note
     float params[kNumParams] = {};  // of the selected track
     bool muted = false;
     uint8_t mutedTracks = 0;
@@ -112,7 +123,8 @@ struct UiState {
     bool mixAtBar = false;  // a change from that page waits for the next bar
     float level[kNumTracks] = {}, pan[kNumTracks] = {}, sendB[kNumTracks] = {}, pump[kNumTracks] = {};
     float fx[kNumFxParams] = {};
-    int soundPage = 0;  // of the knobs of DAISY VA, 0 or 1
+    bool tracksShown = false;  // SOUND: left or right has just changed the track, so the right screen shows all of them
+    int soundPage = 0;  // of the knobs of an engine that has two, 0 or 1
     int fxPage = 0;  // of the MIX / FX view, 0 to kNumFxPages - 1
     PadMode padMode = PadMode::Pad;  // on the Step page that stays open: the one before STEP
     Overlay overlay = Overlay::None;
@@ -122,6 +134,7 @@ struct UiState {
     int octave = 2;
     BrainState brain{};
     int selectedStep = 0;
+    int newNote = -1;  // that a new step of the track gets. -1: the one it holds
     int seqPage = 0;  // the 16 steps that the step grid, the matrix and the pads show
     bool rec = false;
     bool follow = true;
@@ -156,6 +169,10 @@ struct UiState {
     MacroState macros{};
     float macroKnobs[kMacroTargets] = {};  // positions of the knobs the selected macro moves
     Action asked = Action::None;  // destroys something, and waits for a second press
+    Notice notice = Notice::None;
+    int noticeScene = 0;  // of SamePatterns: the scene that was copied
+    int noticeMark = 0;   // of Marked: its number
+    bool canMark = false;  // SHIFT + SETTINGS keeps a picture of the screens
     DeviceState device{};
     Goodbye goodbye = Goodbye::Wait;
     PatternBankSummary bank{};
@@ -163,7 +180,12 @@ struct UiState {
     const SamplerState* sampler = nullptr;
     const SamplingState* sampling = nullptr;
     const AudioSnapshot* audio = nullptr;
+    LearnState learn;
+    bool learnBlink = false;  // the lit half of the blinking that says what comes next
 };
+
+// A lesson waits for this, and it is lit right now. The screens and the lights of the controller blink together.
+inline bool LearnLit(const UiState& s) { return s.learnBlink && s.learn.phase == LearnState::Phase::Do; }
 
 inline bool LocksKnobs(const UiState& s) { return s.eventsMode || s.stepHeld; }
 // The Step page that stays open: a pad gives the step its note.

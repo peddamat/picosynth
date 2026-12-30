@@ -20,6 +20,9 @@ Reproducible Buildroot + Linux 5.10 image for the **Luckfox Pico Mini B** (RV110
   5 s, then for a computer for 10 s, and so on. A computer gets a network device, a 48 kHz stereo sound card, MIDI and ADB,
   all named `picosynth`, and finds the groovebox at `http://picosynth.local` or `http://172.32.0.93`. On 25 December 2026
   Windows showed all four and the page answered at the address. The name did not resolve, the MK3 side is not yet tried. `--usb-mode host` and `--usb-mode peripheral` build an image for one side only.
+- Until 27 December 2026 the search left one `udhcpd` behind every 17 s. After 86 minutes without an MK3 or a computer
+  there were 303, and later the kernel ended the groovebox for lack of memory. `pidof udhcpd | wc -w` must say 0 or 1. On a
+  board with an older image, restart it, or replace `/etc/init.d/S50usbdevice` with the one in `image/overlay`.
 - To hear the sound card on Windows, open `mmsys.cpl` → **Recording** → **picosynth** → **Properties** → **Listen** → check
   **Listen to this device**. (`S98hosttest` supports unattended Part 2 host-mode logging to `/userdata/host_test.txt` when
   armed with `/userdata/run_host_test`.)
@@ -88,7 +91,7 @@ to the PC. First done on 25 December 2026, from an image of 21 December.
    python3 tools/serial_send.py reboot-loader /tmp/reboot-loader
    ```
 
-3. On the console (`nc 192.168.1.112 6638`), save what flashing erases, stop the groovebox, let go of the card and restart
+3. On the console (`nc 192.168.1.77 6638`), save what flashing erases, stop the groovebox, let go of the card and restart
    into the download mode. `/tmp` must still hold the helper, so do not power-cycle in between.
 
    ```sh
@@ -147,7 +150,14 @@ scp -O monad-pico root@172.32.0.93:/root/
 ssh root@172.32.0.93 "chmod +x /root/monad-pico && /etc/init.d/S99picosynth start"
 ```
 
-With no computer on the port, only over the serial console (about 3 minutes):
+The factory sounds of `SAMPLER` and `SF2` have files (24 MB). An image from before they existed does not have them, so copy them
+once. Or put the content of `presets/samples` into `SAMPLES/FACTORY` on the card:
+
+```sh
+scp -O -r presets/samples root@172.32.0.93:/usr/share/picosynth/
+```
+
+With no computer on the port, only over the serial console (about 3 minutes, and it goes on by itself if the link stalls):
 
 ```sh
 python3 tools/serial_send.py monad-pico /root/monad-pico.new    # strip it first: arm-linux-gnueabihf-strip

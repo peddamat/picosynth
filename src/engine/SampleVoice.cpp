@@ -73,7 +73,7 @@ void SampleVoice::NoteOn(uint8_t note, float velocity) {
 
     Voice& v = FreeVoice();
     const bool sliced = slices_ > 1;
-    const int slice = ((int(note) - kFirstSliceNote) % slices_ + slices_) % slices_;
+    const int slice = SliceOfNote(note, slices_);
     const SampleRegion region = SliceRegion(sample_->frames, start_, end_, slices_, slice);
     v = {};
     v.active = true;

@@ -158,6 +158,10 @@ Title TitleOf(const UiState& s, int screen) {
     std::snprintf(t.text, sizeof t.text, "%s", screen == 0 ? "SETTINGS" : kTitles[int(s.device.page) % kPages]);
     if (screen == 1 && s.asked == Action::ShutDown)
         std::snprintf(t.detail, sizeof t.detail, "Press again to shut down."), t.color = kNotice;
+    else if (screen == 1 && s.device.turning >= 0)
+        std::snprintf(t.detail, sizeof t.detail, "turn the 4D encoder, push it when done");
+    else if (screen == 0 && s.device.turning < 0 && KnobOf(s, 4).name[0])
+        std::snprintf(t.detail, sizeof t.detail, "push the 4D encoder to change it");
     return t;
 }
 

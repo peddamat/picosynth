@@ -116,13 +116,20 @@ struct PatternResult {
 // A bundle is a folder with a project and all of its files. In the list of projects its name ends with "/".
 bool IsBundleName(const std::string& name);
 
+constexpr const char* kFactoryPrefix = "FACTORY/";
+
 class SampleLoader {
+    friend struct AppProbe;  // tests/app_test.cpp
+
 public:
     explicit SampleLoader(SamplePool& pool) : pool_(pool) {}
     ~SampleLoader() { Stop(); }
 
     void SetFolder(const std::string& utf8) { folder_ = utf8; }  // before Start
     const std::string& Folder() const { return folder_; }
+    // The files of the factory sounds, for names that start with kFactoryPrefix. A file of that name in the sample folder,
+    // so on the card, comes first. Before Start.
+    void SetFactoryFolder(const std::string& utf8) { factoryFolder_ = utf8; }
     void SetProjectFolder(const std::string& utf8) { projectFolder_ = utf8; }  // before Start
     const std::string& ProjectFolder() const { return projectFolder_; }
     void SetBundleFolder(const std::string& utf8) { bundleFolder_ = utf8; }  // before Start
@@ -185,8 +192,19 @@ public:
     // The settings of the device. They are not on the card, so they are kept without one too.
     bool RequestSaveSettings(std::string text) { return RequestText(Kind::SaveSettings, "", std::move(text)); }
     bool SaveSettings(const std::string& text);  // at once, only after Stop
+    // The log of what is done, see UseLog.h: its file, and the folder for marks. Without a card they go beside the log.
+    void SetLog(const std::string& file, const std::string& marks) { logFile_ = file, markFolder_ = marks; }  // before Start
+    bool LogBusy() const { return logBusy_; }
+    bool RequestLog(std::string lines);
+    bool RequestMark(int number, std::string text) { return RequestText(Kind::Mark, std::to_string(number).c_str(), std::move(text)); }
+    void WriteLog(const std::string& lines);  // these two at once, only after Stop
+    void WriteMark(int number, const std::string& text);
+    int LastMark() const { return lastMark_; }  // the highest number that is there, -1 while nobody has looked
     // Without a name the project gets the next free number.
     bool RequestSaveProject(const char* name, std::string text);
+    // Projects are opened and saved beside the one that the user works on: the next start still opens that one, and the
+    // copy of its unsaved work stays. Only while no project is being read or written.
+    void SetAside(bool on) { aside_.store(on, std::memory_order_relaxed); }
     // Puts a project and its files into a bundle called like the project file, in place of an older one.
     bool RequestBundle(const char* name, std::string text);
     // name is that in the list: a project file, or a bundle with "/". to is the new name without either.
@@ -205,7 +223,7 @@ public:
 private:
     enum class Kind : uint8_t { List, Load, Bank, ListProjects, LoadProject, SaveProject, Bundle, LastProject, Versions,
                                Rename, Delete, Recovered, StoreRecovery, SaveSettings, SaveTake, SoundFile,
-                               Export, SavePattern, LoadPattern };
+                               Export, SavePattern, LoadPattern, Log, Mark };
     struct Take {
         std::shared_ptr<const Sample> sample;
         uint32_t frames;
@@ -269,14 +287,14 @@ private:
     struct Place {
         std::string name, path;
     };
-    Place PlaceOf(const std::string& name) const { return {name, folder_ + "/" + name}; }
+    Place PlaceOf(const std::string& name) const;
     LoadedFile Read(const Place& place, const Request& request, LoadResult& result);
     bool FindMoved(const std::string& name, const FileCheck& check, Place& found);
 
     SamplePool& pool_;
-    std::string folder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
+    std::string folder_, factoryFolder_, projectFolder_ = "projects", bundleFolder_ = "bundles";
     std::string soundFolder_;
-    std::atomic<bool> writeFailed_{false};
+    std::atomic<bool> writeFailed_{false}, aside_{false};
     std::string exportFolder_ = "exports", patternFolder_ = "patterns";
     std::atomic<int> exportDone_{0};
     SpscRing<PatternResult, 4> patternsDone_;
@@ -294,6 +312,11 @@ private:
     uint32_t revision_ = 0, projectRevision_ = 0;
     std::vector<Known> known_;  // loader thread
     std::string settingsFile_, demoFolder_;
+    std::string logFile_, markFolder_;
+    std::atomic<bool> logBusy_{false};
+    std::atomic<int> lastMark_{-1};
+    std::string MarkPath(const std::string& folder, int number) const;
+    void FindMarks();
     std::unique_ptr<DemoCopy> demos_;  // loader thread, while it is not done
     bool noCard_ = false;
     FileCheck recoveryKept_;  // of the copy on the card, not known if there is none or it is an old one

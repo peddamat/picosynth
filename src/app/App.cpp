@@ -16,7 +16,10 @@
 #include "ui/AutomationView.h"
 #include "ui/ShiftButtons.h"
 #include "ui/BrowserView.h"
+#include "ui/EngineView.h"
+#include "ui/MixView.h"
 #include "ui/SamplingView.h"
+#include "ui/SeqView.h"
 #include "ui/ShiftPads.h"
 #include "ui/SnapshotView.h"
 
@@ -31,6 +34,7 @@ constexpr auto kPerformShow = std::chrono::milliseconds(200);
 constexpr auto kStepHold = std::chrono::milliseconds(250);  // a shorter hit only adds or removes the step
 constexpr auto kTapShown = std::chrono::milliseconds(100);
 constexpr float kBrowserStep = 0.025f;                      // knob movement per file or option
+constexpr auto kTracksShown = std::chrono::milliseconds(2000);  // all tracks on the right screen of SOUND
 constexpr auto kKnobReleased = std::chrono::milliseconds(300);  // for a knob that does not report touch
 constexpr auto kCompareAgain = std::chrono::milliseconds(500);  // the VERSIONS page, while one goes on playing
 constexpr auto kPreviewDelay = std::chrono::milliseconds(100);  // so that fast scrolling reads no files
@@ -45,6 +49,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
     for (int t = 0; t < kNumTracks; ++t) {
         model_.engine[t] = uint8_t(EngineId::DaisyVa);
         model_.selectedStep[t] = 0;
+        model_.newNote[t] = kNoNewNote;
         model_.level[t] = kDefaultLevel;
         model_.pan[t] = kDefaultPan;
         model_.sendB[t] = 0.0f;
@@ -64,6 +69,7 @@ App::App(Mk3Backend& mk3, size_t samplePoolBytes) : mk3_(mk3), samplePool_(sampl
             model_.params[t][p] = def;
         }
         for (int i = 0; i < 4; ++i) seqEnc_[t][i] = SeqEncoderValue(i, pattern_, t, 0);
+        ForgetSounds(t);
     }
     for (int sc = 0; sc < kNumScenes; ++sc) {
         scenes_[sc] = SceneSlot{};
@@ -93,6 +99,10 @@ void App::PublishBank() {
     const PatternHistory* const history = HistoryOf(track);
     bank_.undoCount = uint8_t(history ? history->UndoCount() : 0);
     bank_.redoCount = uint8_t(history ? history->RedoCount() : 0);
+    bank_.noteUndoCount = uint8_t(history ? notes_[track].UndoCount() : 0);
+    bank_.noteRedoCount = uint8_t(history ? notes_[track].RedoCount() : 0);
+    bank_.soundUndoCount = uint8_t(soundHistory_[track].UndoCount());
+    bank_.soundRedoCount = uint8_t(soundHistory_[track].RedoCount());
     bank_.canPaste = patternCopied_ && !SamePattern(patternClipboard_, pattern_.tracks[track]);
     bank_.sceneStartStep = sceneStartStep_;
     bank_.sceneFilledMask = bank_.sceneInSong = 0;
@@ -167,9 +177,10 @@ void App::KeepHistory(const InputEvent* event) {
         seenSource_[t] = pattern_.source[t];
         if (!other) {
             const uint8_t slot = bank_.activePat[t] & 3u;
-            if (history_[t].slot != slot) history_[t].Clear();
+            if (history_[t].slot != slot) history_[t].Clear(), notes_[t].Clear();
             history_[t].slot = slot;
             history_[t].Add(seen_[t], gesture, Clock::now());
+            KeepNotes(t, recording && gesture == PatternHistory::kRecording);
             added = true;
         }
         seen_[t] = pattern_.tracks[t];
@@ -177,9 +188,37 @@ void App::KeepHistory(const InputEvent* event) {
     if (added) PublishBank();
 }
 
+// Every note of a recording can be taken back on its own, as long as the pattern is what the recording has made of it.
+void App::KeepNotes(int track, bool recorded) {
+    const SeqTrackPattern &before = seen_[track], &now = pattern_.tracks[track];
+    bool notes = false, locks = false;
+    for (int i = 0; i < kSeqSteps; ++i) {
+        const SeqStep &a = before.steps[i], &b = now.steps[i];
+        notes |= a.active != b.active || a.note != b.note || a.velocity != b.velocity;
+        locks |= !SameLocks(a, b);
+    }
+    if (!recorded || locks)
+        notes_[track].Clear();
+    else if (notes)  // otherwise a pad was let go, which only gives the note its length
+        notes_[track].Add(before, PatternHistory::kNoGesture, Clock::now());
+}
+
 void App::Undo(int track, bool redo) {
     PatternHistory* const history = HistoryOf(track);
-    if (!history || !(redo ? history->Redo(pattern_.tracks[track]) : history->Undo(pattern_.tracks[track]))) return;
+    SeqTrackPattern& pattern = pattern_.tracks[track];
+    // More than one, if all notes of a recording were taken back one by one: then it has nothing left to undo.
+    do {
+        if (!history || !(redo ? history->Redo(pattern) : history->Undo(pattern))) return;
+    } while (SamePattern(pattern, seen_[track]) && (redo ? history->RedoCount() : history->UndoCount()) > 0);
+    notes_[track].Clear();
+    seen_[track] = pattern;
+    PublishPattern();
+}
+
+void App::UndoNote(int track, bool redo) {
+    if (!HistoryOf(track)) return;
+    PatternHistory& notes = notes_[track];
+    if (!(redo ? notes.Redo(pattern_.tracks[track]) : notes.Undo(pattern_.tracks[track]))) return;
     seen_[track] = pattern_.tracks[track];
     PublishPattern();
 }
@@ -187,10 +226,20 @@ void App::Undo(int track, bool redo) {
 // The words printed on the pads. The lights of the pads come from WorkingShiftPads.
 void App::ShiftPadHit(int pad) {
     const int track = model_.track.load(std::memory_order_relaxed);
-    const bool step = Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Step;
+    const PadEdits about = PadEditsOn(Overlay(model_.overlay.load(std::memory_order_relaxed)));
+    const bool step = about == PadEdits::Step;
+    const PadEdit edit = ShiftPadOf(pad).edit;
     SeqTrackPattern& pattern = pattern_.tracks[track];
-    switch (const PadEdit edit = ShiftPadOf(pad).edit) {
+    if (about == PadEdits::Nothing) return;
+    if (about == PadEdits::Scene) {
+        if (edit == PadEdit::Copy) RunAction(Action::CopyScene);
+        if (edit == PadEdit::Clear) RunAction(Action::ClearScene);
+        return;
+    }
+    switch (edit) {
         case PadEdit::None: break;
+        case PadEdit::NoteUndo: UndoNote(track); break;
+        case PadEdit::NoteRedo: UndoNote(track, true); break;
         case PadEdit::Undo: Undo(track); break;
         case PadEdit::Redo: Undo(track, true); break;
         case PadEdit::Copy:
@@ -211,17 +260,23 @@ void App::ShiftPadHit(int pad) {
             }
             break;
         case PadEdit::ClearAuto: StopAutomation(); [[fallthrough]];
-        default:
-            if (!EditPattern(edit, pattern)) break;
+        default: {
+            const int selected = model_.selectedStep[track].load(std::memory_order_relaxed);
+            const int by = edit == PadEdit::Earlier ? -1 : edit == PadEdit::Later ? 1 : 0;
+            if (step && by != 0 && model_.stepHeld.load(std::memory_order_relaxed)) break;  // its pad is its place
+            if (!(step ? EditStep(edit, pattern, selected) : EditPattern(edit, pattern))) break;
             model_.stepFull.store(false, std::memory_order_relaxed);
+            const int length = std::max(1, int(pattern.length));
+            if (step && by != 0) SelectStep(track, (selected + by + length) % length);
             PublishPattern();
             break;
+        }
     }
 }
 
 // Another pattern was put into a slot. What was undoable there is gone. The active slot keeps its pattern.
 void App::SlotOverwritten(int track, int slot) {
-    if (slot == history_[track].slot && slot != (bank_.activePat[track] & 3)) history_[track].Clear();
+    if (slot == history_[track].slot && slot != (bank_.activePat[track] & 3)) history_[track].Clear(), notes_[track].Clear();
 }
 
 // Without PublishPattern, so that several tracks can change together.
@@ -344,6 +399,8 @@ void App::CopyScene() {
     scenes_[to] = scenes_[to - 1];
     bank_.editScene = uint8_t(to);
     ScenesChanged();
+    model_.noticeScene.store(uint8_t(to - 1), std::memory_order_relaxed);
+    ShowNotice(Notice::SamePatterns, std::chrono::seconds(6));
 }
 
 void App::ToggleSong() {
@@ -564,7 +621,8 @@ void App::HandlePadHit(int pad, float velocity) {
     const float vel = model_.fixedVel.load(relaxed) ? model_.fixedVelocity.load(relaxed)
                                                      : PadVelocity(velocity, model_.padSensitivity.load(relaxed));
     uint8_t notes[4] = {};
-    int count = PadNotes(mode, pad, octave, brain_, notes);
+    int count = PadNotes(mode, pad, octave, brain_, notes, EngineId(model_.engine[track].load(relaxed)));
+    SetNewNote(track, notes[0]);
 
     if (model_.rec.load(relaxed)) {
         SeqTrackPattern& trk = pattern_.tracks[track];
@@ -904,8 +962,8 @@ void App::RestoreKnobs(int only) {
         if (only >= 0 && t != only) continue;
         const bool sameEngine = lock_.engine[t] == EngineId(model_.engine[t].load(relaxed));
         for (int slot = 0; slot < kNumLockSlots; ++slot) {
-            if (IsEngineKnob(slot) && !sameEngine) {  // means something else to this engine. ENGINE brings it back
-                engineKnobs_[t][int(lock_.engine[t])][slot < 4 ? slot : 4 + slot - kEnvAmt] = lock_.knobs[t][slot];
+            if (GoesWithEngine(slot) && !sameEngine) {  // belongs to the other engine. ENGINE brings it back
+                engineKnobs_[t][int(lock_.engine[t])][EngineKnobIndex(slot)] = lock_.knobs[t][slot];
                 engineKept_[t][int(lock_.engine[t])] = true;
                 continue;
             }
@@ -941,7 +999,7 @@ bool App::MoveInList(Button direction) {
     }
     if (overlay == Overlay::Browser) {
         if (sideways)
-            SetSoundTab(sampler_.browser.tab + step);
+            StepSoundTab(step);
         else
             SelectSound(step);
         return true;
@@ -1020,6 +1078,7 @@ void App::Start() {
         continueLast_ = keepUnsaved_ = false;
         model_.overlay.store(uint8_t(Overlay::NoCard), std::memory_order_relaxed);
     }
+    for (int t = 0; t < kNumTracks; ++t) ForgetSounds(t);
     loader_.Start();
     bool filesGiven = false;
     for (const LoadedFile& file : trackFile_) filesGiven = filesGiven || bool(file);
@@ -1027,6 +1086,7 @@ void App::Start() {
     if (continueLast_ && !filesGiven) {  // before the lists, which can take long
         projectBusy_ = opening_ = keepUnsaved_ ? loader_.RequestRecovered() : loader_.RequestLastProject();
         if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
+        PublishSampler();  // before the threads start, or SAVE looks ready for a moment
     }
     loader_.RequestList();
     loader_.RequestProjectList();
@@ -1043,12 +1103,17 @@ void App::Stop() {
     if (inputOpen_) audioInput_->Stop();
     inputOpen_ = false;
     loader_.Stop();
+    if (const auto lines = useLog_.TakeLines()) loader_.WriteLog(*lines);
+    if (!mark_) mark_ = useLog_.TakeMark();
+    if (mark_) loader_.WriteMark(UseLog::NumberOf(*mark_), *mark_);
+    mark_.reset();
     // Not while the last project was still being read: what is here then is only the greeting.
     if (ran && !opening_) {
         // Without a card, or with a project that is not to be continued, unsaved work has nowhere to go.
         const SampleLoader::Kept kept = keepUnsaved_ ? loader_.StoreRecovery(*MakeRecovery())
-                                        : Unsaved()  ? SampleLoader::Kept::Failed
-                                                     : SampleLoader::Kept::NotNeeded;
+                                        : SongUnsaved()
+                                            ? SampleLoader::Kept::Failed
+                                            : SampleLoader::Kept::NotNeeded;
         goodbye_ = kept == SampleLoader::Kept::NotNeeded ? Goodbye::Saved
                    : kept == SampleLoader::Kept::Yes     ? Goodbye::Kept
                                                          : Goodbye::Lost;
@@ -1089,19 +1154,15 @@ bool App::StartEngineSwap(int track, EngineId engine) {
     if (engine == EngineId::Sampler) return core_.BeginSwap<SampleVoice>(track, params, trackFile_[track].sample);
     if (engine == EngineId::SoundFont)
         return core_.BeginSwap<SoundFontVoice>(track, params, trackFile_[track].font);
-    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch)
-        return core_.BeginSwap<Dx7Voice>(track, params, sources_[track].patch);
-    return core_.SwapEngine(track, engine, params);
+    return core_.SwapEngine(track, engine, params, sources_[track].hasPatch ? &sources_[track].patch : nullptr);
 }
 
 EngineId App::NextEngine(int track, EngineId current) const {
+    int place = 0;
+    while (place + 1 < kNumEngines && kEngineOrder[place] != current) ++place;
     for (int step = 1; step <= kNumEngines; ++step) {
-        const EngineId candidate = EngineId((int(current) + step) % kNumEngines);
-        const LoadedFile& file = trackFile_[track];
-        if (candidate == EngineId::Sampler     ? file.sample != nullptr
-            : candidate == EngineId::SoundFont ? file.font != nullptr
-                                               : EngineAvailable(candidate))
-            return candidate;
+        const EngineId candidate = kEngineOrder[(engines::PlaceOf(current) + step) % kNumEngines];
+        if (HasEngine(track, candidate)) return candidate;
     }
     return current;
 }
@@ -1127,13 +1188,14 @@ bool App::LoadFile(int track, const std::string& path, bool downmix, std::string
         return false;
     }
     AssignFile(track, std::move(file), options.name.c_str(), downmix, check);
+    ForgetSounds(track);  // it was there from the start
     return true;
 }
 
 // Loading a DX7 voice puts ALGO and FEEDBACK where the voice has them.
 float App::EngineDefault(int track, EngineId engine, int slot) const {
-    if (engine == EngineId::MsfaDx7 && sources_[track].hasPatch && slot < 4)
-        return Dx7PatchParam(sources_[track].patch, slot);
+    if (sources_[track].hasPatch && sources_[track].patch.engine == engine && slot < 4)
+        return PatchParam(sources_[track].patch, slot);
     return DefaultParam(engine, track, slot);
 }
 
@@ -1144,6 +1206,7 @@ void App::SetTrim(int track, float db) {
 
 void App::SetTrackEngine(int track, EngineId engine) {
     if (audition_.open && audition_.track == track) audition_.haveBase = audition_.pending = false;
+    if (pick_.open && pick_.track == track) CloseEngines();
     model_.engine[track] = uint8_t(engine);
     soundName_[track][0] = 0;
     SetTrim(track, 0.0f);  // it belongs to the sound that goes
@@ -1164,6 +1227,7 @@ void App::AssignFile(int track, LoadedFile file, const char* name, bool downmix,
     trackFile_[track] = std::move(file);
     // A track that already plays this kind of file keeps its knobs, so files can be tried in the same slices.
     if (model_.engine[track] == uint8_t(engine)) {
+        if (!loads_[track].keepEngine) soundName_[track][0] = 0;  // it is no longer that sound
         RequestEngineSwap(track, engine);
         return;
     }
@@ -1242,7 +1306,7 @@ bool App::BankReady() const {
 
 void App::ServiceBank() {
     BankResult result{};
-    const bool onBanks = sampler_.browser.tab == BrowserState::Dx7;
+    const bool onBanks = sampler_.browser.tab == BrowserState::Banks;
     while (loader_.PopBank(result)) {
         bankPending_ = false;
         dx7Bank_.reset(result.bank);
@@ -1348,7 +1412,11 @@ void App::HandleLoadResult(const LoadResult& result) {
         AssignFile(track, std::move(file), result.name, load.downmix, result.changed ? load.check : result.check);
         sources_[track].changed = result.changed;
         SliceTake(track, result.serial);
+        if (audition_.haveBase && !audition_.pending && audition_.track == track) audition_.kept = CaptureSound(track);
         if (unchanged) savedProject_ = WriteProject(CollectProject());
+        // It belongs to the project, or to what UNDO did. What is only tried is not there to stay.
+        const bool tried = (audition_.open && audition_.pending && audition_.track == track) || (pick_.open && pick_.track == track);
+        if (load.keepEngine && !tried) seenSound_[track] = SoundStepOf(track);
         loadFailed_ &= uint8_t(~(1u << track));
         sampler_.status = SamplerState::Status::Idle;
         return;
@@ -1368,6 +1436,8 @@ void App::HandleLoadResult(const LoadResult& result) {
         }
     }
     if (result.error != LoadError::CannotOpen) loadFailed_ |= uint8_t(1u << track);
+    if (audition_.open && audition_.track == track)
+        std::snprintf(sampler_.browser.message, sizeof sampler_.browser.message, "%s", LoadErrorText(result.error));
     if (load.chosen) std::snprintf(missingError_, sizeof missingError_, "%s", LoadErrorText(result.error));
     sampler_.status = SamplerState::Status::Error;
     std::snprintf(sampler_.message, sizeof sampler_.message, "%s", LoadErrorText(result.error));
@@ -1462,7 +1532,7 @@ void App::PublishSampler() {
         s.overview = {};
     }
 
-    if (sources_[track].hasPatch)
+    if (sources_[track].hasPatch && sources_[track].patch.engine == EngineId::MsfaDx7)
         Dx7PatchName(sources_[track].patch, s.patch);
     else
         s.patch[0] = 0;
@@ -1531,10 +1601,11 @@ ProjectData App::CollectProject() const {
         std::copy(patternBank_[t], patternBank_[t] + kPatternSlots, track.patterns);
         track.patterns[track.activePattern] = pattern_.tracks[t];
     }
-    // A sound that is only tried out is not part of the project.
-    if (audition_.open && audition_.haveBase && audition_.pending) {
-        ProjectTrack& track = p.tracks[audition_.track];
-        const TrackSound& kept = audition_.kept;
+    // A sound or an engine that is only tried out is not part of the project.
+    const bool sound = audition_.open && audition_.haveBase && audition_.pending, engine = pick_.open && pick_.changed;
+    if (sound || engine) {
+        ProjectTrack& track = p.tracks[sound ? audition_.track : pick_.track];
+        const TrackSound& kept = sound ? audition_.kept : pick_.before;
         track.engine = kept.engine;
         for (int i = 0; i < kNumParams; ++i)
             if (i != kFxSend) track.params[i] = kept.params[i];
@@ -1542,6 +1613,9 @@ ProjectData App::CollectProject() const {
         track.hasPatch = kept.hasPatch;
         track.patch = kept.patch;
         std::snprintf(track.sound, sizeof track.sound, "%s", kept.name);
+        std::memcpy(track.file, kept.file, sizeof track.file);
+        track.check = kept.check;
+        track.downmix = kept.downmix;
     }
     return p;
 }
@@ -1549,6 +1623,8 @@ ProjectData App::CollectProject() const {
 // Stops the music, replaces everything a project holds, and leaves the files to the loader.
 void App::ApplyProject(const ProjectData& p) {
     audition_.haveBase = audition_.pending = audition_.wanted = false;  // nothing to go back to
+    if (pick_.open) CloseEngines();
+    encoderDown_ = false;
     const auto relaxed = std::memory_order_relaxed;
     DropPreview();
     preview_.wanted = false;
@@ -1558,7 +1634,7 @@ void App::ApplyProject(const ProjectData& p) {
     model_.throwHeld.store(0, relaxed);
     SendToAudio({AudioEvent::Type::Panic, 0, 0, 0.0f});
 
-    pattern_.playing = false;
+    pattern_.playing = listen_.plays = false;
     pattern_.bpm = p.bpm;
     pattern_.swing = p.swing;
     pattern_.repeat = {};
@@ -1612,7 +1688,9 @@ void App::ApplyProject(const ProjectData& p) {
         pattern_.tracks[t] = patternBank_[t][track.activePattern];
         ++pattern_.source[t];
         history_[t].Clear();
+        notes_[t].Clear();
         model_.selectedStep[t].store(0, relaxed);
+        model_.newNote[t].store(kNoNewNote, relaxed);
 
         TrackSource& source = sources_[t];
         std::memcpy(source.file, track.file, sizeof source.file);
@@ -1646,6 +1724,7 @@ void App::ApplyProject(const ProjectData& p) {
         SendToAudio({AudioEvent::Type::TrackPump, uint8_t(t), 0, track.pump});
         SetTrim(t, track.trim);
         std::snprintf(soundName_[t], sizeof soundName_[t], "%s", track.sound);
+        ForgetSounds(t);
     }
     loadFailed_ = 0;
     ForgetMissing();
@@ -1669,14 +1748,16 @@ void App::SelectProject(int direction) {
     selectedProject_ = std::min(list.count - 1, std::max(0, selectedProject_ + direction));
     std::memcpy(selectedProjectName_, list.files[selectedProject_].name, sizeof selectedProjectName_);
     if (!projectBusy_) sampler_.project.status = ProjectState::Status::Idle;
+    ListenSoon();
     PublishSampler();
 }
 
 void App::SaveProject(bool asNew) {
     if (projectBusy_) return;
     savingProject_ = WriteProject(CollectProject());
-    // A bundle stays as it was made. Changes to it go into a project of their own.
-    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_);
+    // A bundle stays as it was made. Changes to it go into a project of their own. So does what a lesson leaves, also while
+    // the list of lessons shows, because lesson 1 can have opened a song of the user.
+    const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_) || (learn_.kept && !learn_.ownFile);
     projectBusy_ = loader_.RequestSaveProject(newFile ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
     PublishSampler();
@@ -1698,15 +1779,26 @@ void App::MakeBundle() {
 }
 
 void App::LoadSelectedProject() {
-    if (projectBusy_ || selectedProjectName_[0] == 0) return;
-    if (Unsaved() && !Confirmed(Action::OpenProject)) return;
+    if (projectBusy_ || selectedProjectName_[0] == 0 || !LessonAllows(Action::OpenProject)) return;
+    listen_.wanted = false;
+    const bool unsaved = MayLose();
+    if (!unsaved && MusicOn() && HighlightedIsOpen()) {  // turning has opened it already, and it must not start again
+        sampler_.project.status = projectFromNewer_ ? ProjectState::Status::LoadedPart : ProjectState::Status::Loaded;
+        PublishSampler();
+        return;
+    }
+    if (unsaved && !Confirmed(Action::OpenProject)) return;
     projectBusy_ = loader_.RequestLoadProject(selectedProjectName_);
-    if (projectBusy_) sampler_.project.status = ProjectState::Status::Loading;
+    if (projectBusy_) {
+        listen_.next = MusicOn();
+        sampler_.project.status = ProjectState::Status::Loading;
+    }
     PublishSampler();
 }
 
 // Opens something that has no file of its own yet, so that SAVE makes one.
 void App::StartUnnamed(const ProjectData& project, ProjectState::Status status) {
+    StopListening();
     ApplyProject(project);
     projectName_[0] = 0;
     savedProject_ = WriteProject(CollectProject());
@@ -1722,6 +1814,12 @@ void App::NewProject() {
         for (int i = 0; i < kNumParams; ++i) project->tracks[t].params[i] = DefaultParam(project->tracks[t].engine, t, i);
     std::fill(project->scenes, project->scenes + kNumScenes, EmptyScene());
     StartUnnamed(*project, ProjectState::Status::New);
+    SelectTrack(0);
+}
+
+void App::SelectTrack(int track) {
+    model_.track.store(track, std::memory_order_relaxed);
+    SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(track), 0, 0.0f});
 }
 
 // The open project, or the chosen one of the list if the open one has no file. That also helps with a project whose
@@ -1799,8 +1897,13 @@ void App::ServiceProjects() {
     ProjectResult result{};
     while (loader_.PopProject(result)) {
         const std::unique_ptr<ProjectData> project(result.project);
-        projectBusy_ = false;
+        const bool plays = listen_.next;
+        projectBusy_ = listen_.next = false;
+        state.stays = false;
         changed = true;
+        const bool quiet = quietSave_;
+        quietSave_ = false;
+        if (quiet) ShowNotice(Notice::None, {});
         if (result.change != ProjectResult::Change::None) {
             HandleNameResult(result);
             continue;
@@ -1817,6 +1920,10 @@ void App::ServiceProjects() {
         }
         if (result.atStart && result.name[0] == 0) {
             state.status = ProjectState::Status::Idle;
+            // Nothing was ever saved here, so somebody may be holding this for the first time.
+            if (welcome_ && keepSettings_ && !model_.learnShown.load(std::memory_order_relaxed) && !pattern_.playing &&
+                Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::None)
+                OpenLearn();
             continue;
         }
         if (result.atStart && result.error != LoadError::None) {
@@ -1830,8 +1937,10 @@ void App::ServiceProjects() {
             continue;
         }
         if (result.error != LoadError::None) {
+            listen_.down = false;
             state.status = ProjectState::Status::Error;
             std::snprintf(state.message, sizeof state.message, "%s", LoadErrorText(result.error));
+            if (quiet) model_.overlay.store(uint8_t(Overlay::File), std::memory_order_relaxed);  // says why
             continue;
         }
         if (result.bundled) {
@@ -1841,15 +1950,21 @@ void App::ServiceProjects() {
         if (result.saved) {
             savedProject_ = savingProject_;
             projectFromNewer_ = false;  // that went into a file of its own
+            learn_.ownFile = learn_.kept != nullptr;
+            if (quiet) ShowNotice(Notice::Saved, std::chrono::milliseconds(2500));
         } else {
             ApplyProject(*project);
             savedProject_ = WriteProject(CollectProject());
+            listen_.plays = plays;
+            learn_.ownFile = false;
         }
         state.status = result.saved        ? ProjectState::Status::Saved
                        : projectFromNewer_ ? ProjectState::Status::LoadedPart
                                            : ProjectState::Status::Loaded;
         std::memcpy(projectName_, result.name, sizeof projectName_);
-        std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+        // Who has turned on while it was read stays there.
+        if (result.saved || result.atStart) std::memcpy(selectedProjectName_, result.name, sizeof selectedProjectName_);
+        else if (!HighlightedIsOpen()) ListenSoon();
         seenProjects_ = 0;  // find the new selection in the list
     }
     const FileList& list = loader_.Projects();
@@ -1898,7 +2013,7 @@ void App::PublishProject() {
         ProjectState::Track& track = p.tracks[t];
         track = {};
         track.engine = EngineId(model_.engine[t].load(std::memory_order_relaxed));
-        if (track.engine == EngineId::MsfaDx7 && sources_[t].hasPatch) {
+        if (track.engine == EngineId::MsfaDx7 && sources_[t].hasPatch && sources_[t].patch.engine == track.engine) {
             char voice[11];
             Dx7PatchName(sources_[t].patch, voice);
             std::snprintf(track.file, sizeof track.file, "%s", voice);
@@ -1951,9 +2066,35 @@ void App::SelectStep(int track, int step) {
 
 void App::ToggleStep(int track, int step) {
     SeqStep& st = pattern_.tracks[track].steps[step];
+    if (!st.active) st.note = NoteForNewStep(EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track), st.note);
     st.active = !st.active;
     SelectStep(track, step);
     PublishPattern();
+}
+
+// A note says nothing about drums, and a drum nothing about notes. So one from before the engine changed may not count.
+int App::NewNote(int track) const {
+    const uint16_t note = model_.newNote[track].load(std::memory_order_relaxed);
+    if (note == kNoNewNote) return -1;
+    const bool drums = IsKit(EngineId(model_.engine[track].load(std::memory_order_relaxed)));
+    return ((note & kOnDrums) != 0) == drums ? note & 127 : -1;
+}
+
+void App::SetNewNote(int track, int note) {
+    const bool drums = IsKit(EngineId(model_.engine[track].load(std::memory_order_relaxed)));
+    model_.newNote[track].store(uint16_t((note & 127) | (drums ? kOnDrums : 0)), std::memory_order_relaxed);
+    euclidTrack_ = -1;  // the steps that EUCLID has made keep the note from before
+}
+
+// After EUCLID or VARIATION. Steps that were there keep their notes.
+void App::NewStepsTakeNote(int track, const SeqTrackPattern& before) {
+    const EngineId engine = EngineId(model_.engine[track].load(std::memory_order_relaxed));
+    const int note = NewNote(track);
+    for (int i = 0; i < kSeqSteps; ++i) {
+        SeqStep& st = pattern_.tracks[track].steps[i];
+        const SeqStep& old = before.steps[i];
+        st.note = st.active && !old.active ? NoteForNewStep(engine, note, old.note) : old.note;
+    }
 }
 
 SeqStep& App::SelectedStep(int track) {
@@ -1964,7 +2105,9 @@ PadMode App::PadModeNow() const {
     // The pads of the Automation page are steps, whatever they were before.
     if (Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Automation) return PadMode::Step;
     const PadMode mode = PadMode(model_.padMode.load(std::memory_order_relaxed));
-    return mode == PadMode::Step && PadsChoose() ? PadMode(model_.noteMode.load(std::memory_order_relaxed)) : mode;
+    // An engine is heard on the pads, also while they are steps.
+    const bool notes = PadsChoose() || Overlay(model_.overlay.load(std::memory_order_relaxed)) == Overlay::Engines;
+    return mode == PadMode::Step && notes ? PadMode(model_.noteMode.load(std::memory_order_relaxed)) : mode;
 }
 
 // An empty step is added at once, so that it is heard in time. Whether an existing one is removed is only known when
@@ -2093,30 +2236,40 @@ void App::ServicePage() {
 void App::InputLoop() {
     InputEvent event;
     while (running_) {
-        if (mk3_.ReadInput(event, strumCount_ > 0 ? 1 : 20)) {
-            Handle(event);
-            KeepHistory(&event);
+        if (mk3_.ReadInput(event, strumCount_ > 0 || audition_.slices > 0 ? 1 : 20)) {
+            useLog_.Input(event);
+            if (!HandleLearn(event)) Pretend(event);
         }
-        ServiceStrum();
-        ServicePerform();
-        ServiceThrowLane();
-        ServicePatternQueue();
-        ServiceBrain();
-        ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
-        KeepHistory(nullptr);
-        ServicePage();
-        ServiceStepHold();
-        ServiceHold();
-        ServiceEngineSwaps();
-        ServiceLoader();
-        ServiceSampling();
-        ServiceProjects();
-        ServiceVersions();
-        ServiceSounds();
-        ServiceFiles();
-        ServiceRecovery();
-        ServiceSettings();
+        Service();
     }
+}
+
+// Everything that waits for something else than the controller.
+void App::Service() {
+    ServiceStrum();
+    ServicePerform();
+    ServiceThrowLane();
+    ServicePatternQueue();
+    ServiceBrain();
+    ServiceAutomation();  // after the queue, because the step belongs to the pattern that starts with it
+    KeepHistory(nullptr);
+    ServicePage();
+    ServiceStepHold();
+    ServiceHold();
+    ServiceEngineSwaps();
+    ServiceLoader();
+    ServiceSampling();
+    ServiceProjects();
+    ServiceListening();
+    ServiceVersions();
+    ServiceSounds();
+    KeepSounds(nullptr);  // a file that has arrived
+    ServiceFiles();
+    ServiceRecovery();
+    ServiceSettings();
+    ServiceNotice();
+    ServiceLearn();
+    ServiceUseLog();
 }
 
 // Not std::min and std::max: MSVC 14.52 compiled them here into a read from address 1.0f.
@@ -2288,16 +2441,22 @@ void App::TurnStepKnob(int slot, float change) {
     if (eraseHeld_ || slot >= 7) return;
     const int track = model_.track.load(std::memory_order_relaxed);
     SeqStep& st = SelectedStep(track);
+    // As the page shows it
+    const int note = st.active ? st.note
+                               : NoteForNewStep(EngineId(model_.engine[track].load(std::memory_order_relaxed)), NewNote(track), st.note);
     static constexpr int kPositions[7] = {127, 127, kGatePositions - 1, 100, kNumConditions - 1, kMaxRatchet - 1,
                                          int(StepTrick::Count) - 1};
-    const int now[7] = {st.note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1,
+    const int now[7] = {note & 127, st.velocity, GatePosition(st.gate), st.prob, ConditionOf(st), st.ratchet - 1,
                         int(st.trick)};
     const float steps = float(kPositions[slot]);
     const float knob = TurnStepped(stepKnobs_[slot], float(now[slot]) / steps, kPositions[slot], change);
     const int next = int(knob * steps + 0.5f);
     if (next == now[slot]) return;
     switch (slot) {
-        case 0: st.note = uint8_t(next); break;
+        case 0:
+            st.note = uint8_t(next);
+            if (!st.active) SetNewNote(track, next);  // chosen for the step that a push now adds
+            break;
         case 1: st.velocity = uint8_t(std::max(1, next)); break;
         case 2: st.gate = uint16_t(GateAt(next)); break;
         case 3: st.prob = uint8_t(next); break;
@@ -2454,6 +2613,63 @@ void App::PublishMacros() {
 }
 
 // For what cannot be undone: false the first time, and then the screen and the key ask for a second press.
+void App::ShowNotice(Notice notice, std::chrono::milliseconds time) {
+    model_.notice.store(uint8_t(notice), std::memory_order_relaxed);
+    noticeEnds_ = Clock::now() + time;
+}
+
+void App::SetUseLog(const std::string& file, const std::string& marks, const std::string& version) {
+    loader_.SetLog(file, marks);
+    useLog_.Enable(version);
+}
+
+void App::MarkMoment() {
+    marks_ = std::max(marks_, loader_.LastMark()) + 1;
+    useLog_.WantMark(marks_);
+    model_.noticeMark.store(marks_, std::memory_order_relaxed);
+    ShowNotice(Notice::Marked, std::chrono::seconds(3));
+}
+
+void App::ServiceUseLog() {
+    if (!useLog_.On()) return;
+    if (!loader_.LogBusy())
+        if (auto lines = useLog_.TakeLines()) loader_.RequestLog(std::move(*lines));
+    if (!mark_) mark_ = useLog_.TakeMark();
+    if (mark_ && loader_.RequestMark(UseLog::NumberOf(*mark_), *mark_)) mark_.reset();
+}
+
+void App::ServiceNotice() {
+    if (Notice(model_.notice.load(std::memory_order_relaxed)) != Notice::None && Clock::now() >= noticeEnds_)
+        model_.notice.store(uint8_t(Notice::None), std::memory_order_relaxed);
+    if (model_.tracksShown.load(std::memory_order_relaxed) && Clock::now() >= tracksEnd_)
+        model_.tracksShown.store(false, std::memory_order_relaxed);
+}
+
+// The 4D encoder pushed to a side. SOUND looks much the same for every track, so there the right screen shows for a moment
+// where one has come to.
+void App::StepTrack(int direction) {
+    const auto relaxed = std::memory_order_relaxed;
+    const int next = (model_.track.load(relaxed) + direction + kNumTracks) % kNumTracks;
+    model_.track.store(next, relaxed);
+    SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+    const bool shows = View(model_.view.load(relaxed)) == View::Sound && Overlay(model_.overlay.load(relaxed)) == Overlay::None;
+    tracksEnd_ = Clock::now() + kTracksShown;
+    model_.tracksShown.store(shows, relaxed);
+}
+
+// SHIFT + FILE. The page only opens if something is wrong, or if one is among the projects anyway.
+void App::SaveFromAnywhere() {
+    const auto relaxed = std::memory_order_relaxed;
+    const bool busy = projectBusy_;
+    SaveProject(false);
+    if (busy || !projectBusy_ || theme::AboutProjects(Overlay(model_.overlay.load(relaxed)))) {
+        model_.overlay.store(uint8_t(Overlay::File), relaxed);
+        return;
+    }
+    quietSave_ = true;
+    ShowNotice(Notice::Saving, std::chrono::seconds(60));  // until it is done
+}
+
 bool App::Confirmed(Action action) {
     const bool again = Action(model_.asked.load(std::memory_order_relaxed)) == action;
     model_.asked.store(uint8_t(again ? Action::None : action), std::memory_order_relaxed);
@@ -2461,14 +2677,41 @@ bool App::Confirmed(Action action) {
 }
 
 void App::RunAction(Action action) {
+    if (!LessonAllows(action)) return;
     if (Action(model_.asked.load(std::memory_order_relaxed)) != action)
         model_.asked.store(uint8_t(Action::None), std::memory_order_relaxed);
     const auto press = [this](Button b) { Handle({InputEvent::Type::Button, uint8_t(b), 1.0f}); };
     switch (action) {
         case Action::None: break;
         case Action::Play: press(Button::Play); break;
-        case Action::Engine: CycleEngine(); break;
+        case Action::Engine: ToggleEngines(); break;
+        case Action::CancelEngine: CancelEngines(); break;
         case Action::Mute: ToggleNow(model_.track.load(std::memory_order_relaxed), false); break;
+        case Action::OpenSounds: ToggleSoundPage(); break;
+        case Action::MoreKnobs: {
+            const int track = model_.track.load(std::memory_order_relaxed);
+            if (HasSecondPage(EngineId(model_.engine[track].load(std::memory_order_relaxed))))
+                model_.soundPage.store(model_.soundPage.load(std::memory_order_relaxed) ^ 1, std::memory_order_relaxed);
+            break;
+        }
+        case Action::UndoTrackSound: UndoTrackSound(false); break;
+        case Action::RedoTrackSound: UndoTrackSound(true); break;
+        case Action::DoubleSteps:
+            if (DoublePattern(pattern_.tracks[model_.track.load(std::memory_order_relaxed)])) PublishPattern();
+            break;
+        case Action::ClearNotes:
+            if (!EditPattern(PadEdit::Clear, pattern_.tracks[model_.track.load(std::memory_order_relaxed)])) break;
+            model_.stepFull.store(false, std::memory_order_relaxed);
+            PublishPattern();
+            break;
+        case Action::RedoChange: Undo(model_.track.load(std::memory_order_relaxed), true); break;
+        case Action::RecordSample: ToggleSamplingPage(); break;
+        case Action::FxClouds:
+            model_.fxPage.store(model_.fxPage.load(std::memory_order_relaxed) == 0 ? 1 : 0, std::memory_order_relaxed);
+            break;
+        case Action::FxDelay: model_.fxPage.store(mix::kDelayPage, std::memory_order_relaxed); break;
+        case Action::FxMaster: model_.fxPage.store(mix::kReturnsPage, std::memory_order_relaxed); break;
+        case Action::FxPump: model_.fxPage.store(mix::kPumpPage, std::memory_order_relaxed); break;
         case Action::AllOn: AllOn(); break;
         case Action::ChangeNow: model_.mixAtBar.store(false, std::memory_order_relaxed); break;
         case Action::ChangeNextBar: model_.mixAtBar.store(true, std::memory_order_relaxed); break;
@@ -2492,7 +2735,7 @@ void App::RunAction(Action action) {
         case Action::MixPatterns: MixPatterns(); break;
         case Action::KeepTake: KeepTake(); break;
         case Action::DiscardTake: DiscardTake(); break;
-        case Action::CloseSampling: model_.overlay.store(uint8_t(Overlay::None), std::memory_order_relaxed); break;
+        case Action::CloseSampling: CloseSampling(); break;
         case Action::UseFile:
         case Action::SkipFile:
         case Action::SkipAllFiles: MissingAction(action); break;
@@ -2572,6 +2815,12 @@ void App::RunAction(Action action) {
         case Action::DefaultSettings:
         case Action::ShutDown:
         case Action::CloseSettings: SettingsAction(action); break;
+        case Action::StartLesson:
+        case Action::CloseLearn:
+        case Action::ShowStep:
+        case Action::SkipStep:
+        case Action::RestartLesson:
+        case Action::EndLesson: LearnAction(action); break;
         case Action::Lead: SetLeading(!brain_.leading); break;
         case Action::Count: break;
     }
@@ -2600,10 +2849,22 @@ void App::Handle(const InputEvent& e) {
     }
     if (Overlay(model_.overlay.load(relaxed)) == Overlay::Goodbye) return;
     const int track = model_.track.load(relaxed);
+    if (e.type == InputEvent::Type::Button && e.index == uint8_t(Button::Settings) && shiftHeld_ && useLog_.On()) {
+        WatchShift(e);  // which only puts its page away. Nothing else changes, not even what was asked
+        if (e.value >= 0.5f) MarkMoment();
+        return;
+    }
+    // Knobs 5 to 8 and the keys above them belong to the picture of the sound, so it comes back for them.
+    if ((e.type == InputEvent::Type::EncoderTurn && e.index >= 4) ||
+        (e.type == InputEvent::Type::EncoderTouch && e.index >= 4 && e.value > kHoverTouch) ||
+        (e.type == InputEvent::Type::Button && e.value >= 0.5f && e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)))
+        model_.tracksShown.store(false, relaxed);
     WatchKnobTap(e);  // first, it looks at what was asked
-    if (Declines(e) && !AnswersCopy(e)) model_.asked.store(uint8_t(Action::None), relaxed);
+    // SHIFT + the pad for clearing asks about a scene, so it is also the answer.
+    const bool clears = e.type == InputEvent::Type::PadHit && shiftHeld_ && ShiftPadOf(e.index).edit == PadEdit::Clear;
+    if (Declines(e) && !AnswersCopy(e) && !clears) model_.asked.store(uint8_t(Action::None), relaxed);
     WatchShift(e);  // only looks, SHIFT combines with everything
-    if (HandleHold(e)) return;
+    if (HandleEngines(e) || HandleHold(e)) return;
     switch (e.type) {
         case InputEvent::Type::EncoderTurn: {
             OpenHeldStep();
@@ -2840,6 +3101,10 @@ void App::Handle(const InputEvent& e) {
                     }
                 } else {
                     const int g = slot - 4;
+                    if (g >= 2 && (euclidTrack_ != track || euclidRevision_ != pattern_.revision)) {
+                        beforeEuclid_ = trk;
+                        euclidTrack_ = track;
+                    }
                     if (g == 0) {
                         const float v = TurnStepped(noteKnobs_[0], SeqEncoderValue(4, pattern_, track, sel),
                                                     kGatePositions - 1, e.value);
@@ -2856,15 +3121,20 @@ void App::Handle(const InputEvent& e) {
                         const float v = TurnStepped(noteKnobs_[1], now, trk.length, e.value * 1.5f);
                         trk.euclidK = uint8_t(v * float(trk.length) + 0.5f);
                         ApplyEuclidean(trk);
+                        NewStepsTakeNote(track, beforeEuclid_);
                     } else {
                         const int most = std::max(1, int(trk.length) - 1);
                         const float v = TurnStepped(noteKnobs_[2], SeqEncoderValue(7, pattern_, track, sel), most,
                                                     e.value * 1.5f);
                         trk.euclidRotate = uint8_t(v * float(most) + 0.5f);
-                        if (trk.euclidK > 0) ApplyEuclidean(trk);
+                        if (trk.euclidK > 0) {
+                            ApplyEuclidean(trk);
+                            NewStepsTakeNote(track, beforeEuclid_);
+                        }
                     }
                 }
                 PublishPattern();
+                if (slot >= 6) euclidRevision_ = pattern_.revision;
             }
             break;
         }
@@ -2879,12 +3149,16 @@ void App::Handle(const InputEvent& e) {
             }
             break;
         case InputEvent::Type::NoteOn:
-            if (PadsChoose() || model_.view.load(relaxed) == int(View::Seq)) {
+            // From the keys of the simulator or the web page. Playing along must not change the pattern, and they are not
+            // recorded while it plays.
+            if (const bool records = model_.rec.load(relaxed) && !pattern_.playing;
+                PadsChoose() || model_.stepHeld.load(relaxed) || records) {
                 SeqStep& st = SelectedStep(track);
                 st.note = uint8_t(e.index & 127);
-                if (PadsChoose()) st.active = true;
+                st.active = true;
                 PublishPattern();
             }
+            SetNewNote(track, e.index);
             noteTrack_[e.index & 127] = uint8_t(track);
             SendToAudio({AudioEvent::Type::NoteOn, uint8_t(track), uint8_t(e.index & 127), e.value});
             break;
@@ -2956,12 +3230,14 @@ void App::Handle(const InputEvent& e) {
             } else if (overlay == Overlay::Snapshot) {
                 ScrollSnapshot(dir);
             } else if (overlay == Overlay::Settings) {
-                SelectSettingsPage(dir);
+                TurnSettings(dir);
             } else if (overlay == Overlay::Macro) {
                 macros_.selected = uint8_t(std::min(kNumMacros - 1, std::max(0, int(macros_.selected) + dir)));
                 PublishMacros();
+            } else if (overlay != Overlay::None) {
+                // This page has nothing to turn, and what is under it must not change unseen.
             } else if (model_.view.load(relaxed) == int(View::Sound)) {
-                Handle({InputEvent::Type::EncoderTurn, 0, float(dir) * 0.045f});
+                TurnToSounds(dir);
             } else if (model_.view.load(relaxed) == int(View::Sampler)) {
                 SelectFile(dir);
             } else if (model_.view.load(relaxed) == int(View::Seq)) {
@@ -3000,11 +3276,6 @@ void App::Handle(const InputEvent& e) {
             }
             if (e.value < 0.5f) break;
             if (e.index <= uint8_t(Button::ViewMix)) {
-                // SOUND once more turns to the other knobs of DAISY VA.
-                if (e.index == uint8_t(Button::ViewSound) && model_.view.load(relaxed) == int(View::Sound) &&
-                    Overlay(model_.overlay.load(relaxed)) == Overlay::None &&
-                    EngineId(model_.engine[track].load(relaxed)) == EngineId::DaisyVa)
-                    model_.soundPage.store(model_.soundPage.load(relaxed) ^ 1, relaxed);
                 model_.view.store(e.index, relaxed);
                 const bool stepPage = e.index == uint8_t(Button::ViewSeq) && model_.stepHeld.load(relaxed);
                 model_.overlay.store(uint8_t(stepPage ? Overlay::Step : Overlay::None), relaxed);
@@ -3014,14 +3285,14 @@ void App::Handle(const InputEvent& e) {
                 }
                 if (e.index == uint8_t(Button::ViewSampler)) loader_.RequestList();  // files may have changed
             } else if (e.index == uint8_t(Button::Play)) {
+                StopListening();
                 pattern_.playing = !pattern_.playing;
                 PublishPattern();
             } else if (e.index == uint8_t(Button::Restart)) {
-                ++pattern_.restartCounter;
-                sceneStartStep_ = 0;
-                pattern_.playing = true;
-                PublishPattern();
+                StopListening();
+                PlayFromTop();
             } else if (e.index == uint8_t(Button::Stop)) {
+                StopListening();
                 const auto now = Clock::now();
                 const bool doubleTap =
                     hasLastStop_ &&
@@ -3064,8 +3335,7 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::File)) {
                 const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::File;
                 if (shiftHeld_) {
-                    SaveProject(false);
-                    model_.overlay.store(uint8_t(Overlay::File), relaxed);  // shows how it went
+                    SaveFromAnywhere();
                 } else {
                     model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::File), relaxed);
                     if (!open) {
@@ -3077,6 +3347,7 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::Settings)) {
                 const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Settings;
                 model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Settings), relaxed);
+                model_.settingsTurning.store(-1, relaxed);
             } else if (e.index == uint8_t(Button::Events)) {
                 OpenHeldStep();
                 SetEventsMode(!PadsChoose());  // from another page it comes back first
@@ -3100,15 +3371,14 @@ void App::Handle(const InputEvent& e) {
                         bank_.filledMask[track] |= uint8_t(1u << dst);
                     ApplyPatternSlot(track, dst);
                 } else if (!shiftHeld_) {  // with SHIFT it is Navigate, which does not exist yet
+                    const SeqTrackPattern before = pattern_.tracks[track];
                     MutatePattern(pattern_.tracks[track], bank_.mutateAmount, rngState_);
+                    NewStepsTakeNote(track, before);
                     PublishPattern();
                 }
             } else if (e.index == uint8_t(Button::Select)) {
-                const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-                if (overlay == Overlay::Song || overlay == Overlay::Pattern)
-                    ToggleSong();
-                else
-                    model_.overlay.store(uint8_t(Overlay::Song), relaxed);
+                const bool open = Overlay(model_.overlay.load(relaxed)) == Overlay::Song;
+                model_.overlay.store(uint8_t(open ? Overlay::None : Overlay::Song), relaxed);
             } else if (e.index == uint8_t(Button::Tap)) {
                 HandleTapTempo();
             } else if (e.index == uint8_t(Button::Tempo) || e.index == uint8_t(Button::Swing) ||
@@ -3155,13 +3425,9 @@ void App::Handle(const InputEvent& e) {
                        MoveInList(Button(e.index))) {
                 // The 4D encoder pushed to a side, on a page with a list.
             } else if (e.index == uint8_t(Button::PrevTrack)) {
-                const int next = (track + kNumTracks - 1) % kNumTracks;
-                model_.track.store(next, relaxed);
-                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+                StepTrack(-1);
             } else if (e.index == uint8_t(Button::NextTrack)) {
-                const int next = (track + 1) % kNumTracks;
-                model_.track.store(next, relaxed);
-                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(next), 0, 0.0f});
+                StepTrack(1);
             } else if (e.index == uint8_t(Button::PagePrev) || e.index == uint8_t(Button::PageNext)) {
                 // ERASE + pad empties steps whatever the pads play, so there the arrows choose which.
                 if (PerformActive() && !eraseHeld_ && !dupHeld_ && (performHeld_ || !shiftHeld_)) {
@@ -3178,50 +3444,14 @@ void App::Handle(const InputEvent& e) {
             } else if (e.index == uint8_t(Button::OctaveUp)) {
                 model_.octave.store(std::min(7, model_.octave.load(relaxed) + 1), relaxed);
             } else if (e.index >= uint8_t(Button::Action1) && e.index <= uint8_t(Button::Action4)) {
-                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), e.index - int(Button::Action1), shiftHeld_));
+                RunAction(ActionOf(Overlay(model_.overlay.load(relaxed)), View(model_.view.load(relaxed)),
+                                   e.index - int(Button::Action1), shiftHeld_));
             } else if (e.index == uint8_t(Button::NavPush)) {
-                const Overlay overlay = Overlay(model_.overlay.load(relaxed));
-                if (overlay == Overlay::Name) {
-                    NameAction(Action::NameOk);
-                } else if (overlay == Overlay::Macro || overlay == Overlay::Automation ||
-                           overlay == Overlay::Settings) {
-                    // Nothing. What is under this page must not change unseen.
-                } else if (overlay == Overlay::Song) {
-                    model_.asked.store(uint8_t(Action::None), relaxed);
-                    RequestScene(bank_.editScene & 7);
-                } else if (overlay == Overlay::Step) {
-                    if (!model_.stepHeld.load(relaxed)) ToggleStep(track, model_.selectedStep[track].load(relaxed));
-                } else if (overlay == Overlay::Pad) {
-                    model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
-                } else if (overlay == Overlay::Transport) {
-                    Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
-                } else if (overlay == Overlay::Sampling) {
-                    RunAction(Action::KeepTake);
-                } else if (overlay == Overlay::Arpeggio) {
-                    TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
-                } else if (overlay == Overlay::File) {
-                    RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
-                } else if (overlay == Overlay::Versions) {
-                    RunAction(Action::OpenVersion);
-                } else if (overlay == Overlay::Missing) {
-                    RunAction(Action::UseFile);
-                } else if (overlay == Overlay::Browser) {
-                    UseSound();
-                } else if (model_.view.load(relaxed) == int(View::Seq)) {
-                    ToggleStep(track, model_.selectedStep[track].load(relaxed));
-                } else if (model_.view.load(relaxed) == int(View::Sampler)) {
-                    if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
-                } else if (model_.view.load(relaxed) == int(View::Mix)) {
-                    ToggleNow(track, shiftHeld_);
-                } else {
-                    CycleEngine();
-                }
+                PushEncoder();
             } else if (e.index == uint8_t(Button::Engine)) {
-                ToggleSoundPage();
+                ToggleEngines();
             } else if (e.index >= uint8_t(Button::Track1) && e.index < uint8_t(Button::Track1) + kNumTracks) {
-                const int selected = e.index - int(Button::Track1);
-                model_.track.store(selected, relaxed);
-                SendToAudio({AudioEvent::Type::ScopeTrack, uint8_t(selected), 0, 0.0f});
+                SelectTrack(e.index - int(Button::Track1));
             }
             // Anything else on the screens ends the assigning, and buttons such as ENGINE move knobs.
             if (Overlay(model_.overlay.load(relaxed)) != Overlay::None || model_.view.load(relaxed) == int(View::Seq))
@@ -3230,14 +3460,64 @@ void App::Handle(const InputEvent& e) {
             break;
     }
     SyncSoundPage();  // that may have left the page
+    SyncEngines();
 }
 
-// ENGINE: the next engine, each with the knobs it had before.
-void App::CycleEngine() {
+// A push of the 4D encoder. Over a view it comes when the encoder is let go, see HandleEngines.
+void App::PushEncoder() {
     const auto relaxed = std::memory_order_relaxed;
     const int track = model_.track.load(relaxed);
+    const Overlay overlay = Overlay(model_.overlay.load(relaxed));
+    if (overlay == Overlay::Name) {
+        NameAction(Action::NameOk);
+    } else if (overlay == Overlay::Settings) {
+        PushSettings();
+    } else if (overlay == Overlay::Macro || overlay == Overlay::Automation) {
+        // Nothing. What is under this page must not change unseen.
+    } else if (overlay == Overlay::Song) {
+        model_.asked.store(uint8_t(Action::None), relaxed);
+        RequestScene(bank_.editScene & 7);
+    } else if (overlay == Overlay::Step) {
+        if (!model_.stepHeld.load(relaxed)) ToggleStep(track, model_.selectedStep[track].load(relaxed));
+    } else if (overlay == Overlay::Pad) {
+        model_.fixedVel.store(!model_.fixedVel.load(relaxed), relaxed);
+    } else if (overlay == Overlay::Transport) {
+        Handle({InputEvent::Type::Button, uint8_t(Button::Tap), 1.0f});
+    } else if (overlay == Overlay::Sampling) {
+        RunAction(Action::KeepTake);
+    } else if (overlay == Overlay::Arpeggio) {
+        TurnArpKnob(arp::kHold, pattern_.repeat.arp.hold ? -1.0f : 1.0f);
+    } else if (overlay == Overlay::File) {
+        RunAction(shiftHeld_ ? Action::SaveAsNew : Action::OpenProject);
+        listen_.down = ReadingProject();
+        listen_.since = Clock::now();
+    } else if (overlay == Overlay::Versions) {
+        RunAction(Action::OpenVersion);
+    } else if (overlay == Overlay::Missing) {
+        RunAction(Action::UseFile);
+    } else if (overlay == Overlay::Browser) {
+        UseSound();
+    } else if (model_.view.load(relaxed) == int(View::Seq)) {
+        ToggleStep(track, model_.selectedStep[track].load(relaxed));
+    } else if (model_.view.load(relaxed) == int(View::Sampler)) {
+        if (loader_.Files().count > 0) LoadSelectedFile(selectedName_, shiftHeld_);
+    } else if (model_.view.load(relaxed) == int(View::Mix)) {
+        // Nothing. Turning it only looks through the effects, so a push must not mute.
+    } else {
+        ToggleSoundPage();
+    }
+    SyncSoundPage();
+}
+
+void App::CycleEngine() {
+    const int track = model_.track.load(std::memory_order_relaxed);
+    SetEngine(track, NextEngine(track, EngineId(model_.engine[track].load(std::memory_order_relaxed))));
+}
+
+// Each engine comes with the knobs and the filter it had before, or with its own at the first time.
+void App::SetEngine(int track, EngineId next) {
+    const auto relaxed = std::memory_order_relaxed;
     const EngineId current = EngineId(model_.engine[track].load(relaxed));
-    const EngineId next = NextEngine(track, current);
     if (next != current) {
         model_.engine[track].store(uint8_t(next), relaxed);
         soundName_[track][0] = 0;
@@ -3266,6 +3546,7 @@ void App::ReadUi(UiState& s) {
     s.track = model_.track.load(relaxed);
     s.engine = EngineId(model_.engine[s.track].load(relaxed));
     s.touchedEncoder = model_.touched.load(relaxed);
+    s.padsHeld = model_.padsHeld.load(relaxed);
     const uint8_t muted = model_.muted.load(relaxed);
     const uint8_t solo = model_.solo.load(relaxed);
     s.muted = muted >> s.track & 1;
@@ -3317,12 +3598,21 @@ void App::ReadUi(UiState& s) {
     s.eventsMode = model_.eventsMode.load(relaxed);
     s.stepHeld = model_.stepHeld.load(relaxed);
     s.stepCopied = model_.stepCopied.load(relaxed);
-    if (monad::PadsChoose(s) && s.padMode == PadMode::Step) s.padMode = PadMode(model_.noteMode.load(relaxed));
+    s.pickHeld = model_.pickHeld.load(relaxed);
+    s.pickChoice = EngineId(model_.pickChoice.load(relaxed));
+    s.pickBefore = EngineId(model_.pickBefore.load(relaxed));
+    if ((monad::PadsChoose(s) || s.overlay == Overlay::Engines) && s.padMode == PadMode::Step)
+        s.padMode = PadMode(model_.noteMode.load(relaxed));
     s.automation = model_.automation.load(relaxed);
     s.autoSlot = model_.autoSlot.load(relaxed);
     s.stepFull = model_.stepFull.load(relaxed);
     s.dupHeld = model_.dupHeld.load(relaxed);
     s.asked = Action(model_.asked.load(relaxed));
+    s.notice = Notice(model_.notice.load(relaxed));
+    s.tracksShown = model_.tracksShown.load(relaxed);
+    s.noticeScene = model_.noticeScene.load(relaxed);
+    s.noticeMark = model_.noticeMark.load(relaxed);
+    s.canMark = useLog_.On();
     s.macros = uiMacros_.Read();
     if (s.lockActive) FillSnapshot(s);
     for (int t = 0; t < kNumTracks; ++t) s.engines[t] = EngineId(model_.engine[t].load(relaxed));
@@ -3331,6 +3621,8 @@ void App::ReadUi(UiState& s) {
         s.macroKnobs[i] = Knob(macro.targets[i].track, macro.targets[i].slot);
     if (s.overlay == Overlay::Settings) {
         s.device.page = DevicePage(model_.settingsPage.load(relaxed));
+        s.device.turning = model_.settingsTurning.load(relaxed);
+        if (s.device.turning >= 0 && s.touchedEncoder < 0) s.touchedEncoder = s.device.turning;  // looks as if touched
         s.device.settings = SettingsNow();
         s.device.status = uiDevice_.Read();
         s.device.load = int(AudioLoad() * 100.0f + 0.5f);
@@ -3341,10 +3633,14 @@ void App::ReadUi(UiState& s) {
     const PatternState& pat = uiPattern_.Read();
     s.pattern = &pat;
     s.selectedStep = model_.selectedStep[s.track].load(relaxed);
+    s.newNote = NewNote(s.track);
     s.seqPage = model_.seqPage.load(relaxed);
     s.sampler = &uiSampler_.Read();
     s.sampling = &uiSampling_.Read();
     s.audio = &core_.ReadSnapshot();
+    s.learn = uiLearn_.Read();
+    // Faster than anything that blinks with the beat, and lit for longer than it is dark.
+    s.learnBlink = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() % 420 < 270;
     if (pat.playing) s.throwHeld |= pat.lane.At(s.audio->seqStep);
     // The knobs of the page show what they change. The Step page shows both values.
     if (monad::LocksKnobs(s) && s.view != View::Seq && s.overlay == Overlay::None)
@@ -3366,8 +3662,15 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = panel.listSideways = true;
         panel.listUp = b.selected > 0;
         panel.listDown = b.selected + 1 < b.count;
-        panel.listLeft = b.tab > 0;
-        panel.listRight = b.tab + 1 < BrowserState::kTabs;
+        panel.listLeft = (b.filled & ((1u << b.tab) - 1)) != 0;
+        panel.listRight = b.filled >> b.tab >> 1 != 0;
+    } else if (s.overlay == Overlay::Engines) {
+        const int place = engines::PlaceOf(s.pickChoice), count = engines::Offered(s.pickBefore);
+        panel.listOpen = panel.listSideways = true;
+        panel.listLeft = place > 0;
+        panel.listRight = place + 1 < count;
+        panel.listUp = place >= engines::kColumns;
+        panel.listDown = place + engines::kColumns < count;
     } else if (s.overlay == Overlay::Snapshot) {
         const int first = snapshot::FirstRow(s);
         panel.listOpen = true;
@@ -3400,6 +3703,10 @@ static void ListLights(const UiState& s, PanelState& panel) {
         panel.listOpen = true;  // left and right are the track
         panel.listUp = count > 0 && shown != slots[0];
         panel.listDown = count > 0 && shown != slots[count - 1];
+    } else if (s.overlay == Overlay::Learn) {
+        panel.listOpen = panel.listSideways = true;
+        panel.listUp = s.learn.lesson > 0;
+        panel.listDown = s.learn.lesson + 1 < kNumLessons;
     } else if (s.overlay == Overlay::Name) {  // the cursor
         panel.listOpen = panel.listSideways = true;
         panel.listLeft = !files.naming.busy && files.naming.place > 0;
@@ -3456,7 +3763,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.macroAssign = s.macros.assigning;
     panel.dupHeld = s.dupHeld;
     panel.shiftHeld = s.shiftHeld;
-    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay);
+    panel.shiftKeys = s.shiftHeld && HasShiftActions(s.overlay, s.view);
     panel.holding = s.holding;
     panel.missingTracks = s.missingTracks;
     panel.copyTargets = s.copy.changes;
@@ -3476,9 +3783,14 @@ PanelState App::PanelFor(const UiState& s) {
     if (s.overlay == Overlay::Name) panel.namePad = int8_t(NamePadOf(s.sampler->naming));
     if (s.shiftHeld) {
         panel.shiftPads = WorkingShiftPads(s);
+        panel.shiftOffered = OfferedShiftPads(s);
         panel.shiftButtons = WorkingShiftButtons(s);
     }
     ListLights(s, panel);
+    panel.learning = s.learn.On();
+    panel.learnKeys = panel.learning && s.learn.keys;
+    if (s.learn.phase == LearnState::Phase::Do) panel.learnTarget = s.learn.target;
+    panel.learnBlink = s.learnBlink;
     panel.canPreview = s.overlay == Overlay::Browser && s.sampler->browser.count > 0;
     panel.activePat = s.bank.activePat[s.track];
     panel.queuedPat = s.bank.queuedPat[s.track];
@@ -3493,7 +3805,7 @@ PanelState App::PanelFor(const UiState& s) {
     panel.seqShift = s.audio->trackShift[s.track];
     panel.seqLength = pat.tracks[s.track].length;
     panel.seqSelectedStep = uint8_t(s.selectedStep);
-    panel.seqStepNote = pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)].note;
+    panel.seqStepNote = uint8_t(seq::NoteOf(s, pat.tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)]));
     panel.seqPage = uint8_t(s.seqPage);
     panel.seqPages = uint8_t(PageCount(pat.tracks[s.track]));
     for (int i = 0; i < kPageSteps; ++i) {
@@ -3536,6 +3848,7 @@ void App::UiLoop() {
 
         UiState s;
         ReadUi(s);
+        useLog_.Frame(s);
         // Without a controller every transfer would fail, and every frame would be drawn in full.
         if (connection != 0) ui_.Render(s, mk3_);
         mk3_.ShowPanel(PanelFor(s));

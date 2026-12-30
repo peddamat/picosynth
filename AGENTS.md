@@ -5,7 +5,7 @@ Cortex-A7 at 1.2 GHz, 64 MB RAM), with a **Native Instruments Maschine MK3** ove
 two screens and sound card. Eight tracks, any engine on any track, views `SOUND`, `SEQ`, `SAMPLER`
 and `MIX / FX`. There is also a desktop simulator (SDL2 + PortAudio) for Windows and Linux.
 
-Owner: Sam (`@peddamat`). Licence: MIT.
+Owner: Sam (`@peddamat`). Licence: GPL-3.0-only as a whole, MIT for every file outside `src/engine/gpl` (rule 6).
 
 ## Read first
 
@@ -18,8 +18,10 @@ Owner: Sam (`@peddamat`). Licence: MIT.
 | `docs/HARDWARE.md` | Before any USB, ALSA, kernel or board work. MK3 protocol and Luckfox facts |
 | `docs/design/mk3_pico_groovebox.html` | Before any UI work. The owner's mockup of all four views (open it in a browser). For what a view contains; the look is in `src/ui/Theme.h` and "Visual design" in `docs/DECISIONS.md` |
 | `docs/UI_PLAN.md` | Before any UI work. Rules for pages, buttons and lights, and the tasks of Milestone 11 |
+| `docs/WORKFLOWS.md` | Before changing what a button or page does. The 20 things users do, step by step, and what is in their way. The plan for it, `docs/WORKFLOW_PLAN.md`, is approved |
 | `boardtest/README.md` | Before changing the board test. The owner runs it himself |
 | `docs/UI_TESTING.md` | Before reviewing or testing the UI. How to see and drive it on the board |
+| `docs/USE_LOG.md` | When the owner says something about a page, or made a mark. What was on the screens at that moment |
 | `docs/PARALLEL_AGENTS.md` | Before starting agents, or when you are one of several |
 
 ## Save tokens
@@ -83,18 +85,25 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | Path | Contents |
 |---|---|
 | `src/core` | `SpscRing` (lock-free queue), `Snapshot` (triple buffer), `Config.h` constants, event types |
-| `src/engine` | `VoiceEngine` interface and the engines: `DaisyVoice`, `PlaitsVoice`, `DaisyDrumVoice`, `Dx7Voice`, `SampleVoice`, `SoundFont`. `Sample`, `WavReader` and `Dx7Bank` (files in RAM, never allocated on the audio thread), `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope, meters), `Sequencer` (patterns, step locks, clock), `Harmony` (scales and chords), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
-| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `Actions` (what the keys above the right screen do on each page), `ShiftPads` (what `SHIFT` + pad does), `ShiftButtons` (what `SHIFT` + button does), `ShiftView`, `SoundView`, `SeqView`, `StepView`, `SamplerView`, `MixView`, `PadView`, `TransportView`, `PatternView`, `SongView`, `BrowserView`, `FileView`, `VersionsView`, `SnapshotView`, `MacroView`, `PerformView`, `MuteView`, `MissingView`, `CopyView`, `EraseView`, `NameView` and the editor `NameEdit`, `AutomationView`, baked font |
+| `src/engine` | `VoiceEngine` interface and the engines: `DaisyVoice`, `PlaitsVoice`, `PolyVoice`, `KitVoice` (its drums are in `gpl/KitCircuits`), `Dx7Voice`, `SampleVoice`, `SoundFont`, and `DaisyDrumVoice` for old songs. `EnginePatch` (128 bytes of a sound that no knob shows), `Tone` (the patch of `DAISY VA` and `PLAITS`), `Colour` (body, drive and effect of a patched sound). `Sample`, `WavReader` and `Dx7Bank` (files in RAM, never allocated on the audio thread), `TrackStrip` (filter, envelope, mute), `AudioCore` (8 tracks, mix, scope, meters), `Sequencer` (patterns, step locks, clock), `Harmony` (scales and chords), `Limiter`, `CloudsFx` and `StereoDelay` (the two send effects), `Throws` (the pad effects while `PERFORM` is held), `Params` (names, ranges, display text), `Macros` (what the `MACRO` knobs move) |
+| `src/ui` | RGB565 `Framebuffer`, `DirtyRects`, `Theme` (colours, grid, title bar, knobs, lists: use these for every page), `Ui` (widget pages), `Actions` (what the keys above the right screen do on each page), `ShiftPads` (what `SHIFT` + pad does), `ShiftButtons` (what `SHIFT` + button does), `ShiftView`, `SoundView`, `SeqView`, `StepView`, `SamplerView`, `MixView`, `PadView`, `TransportView`, `PatternView`, `SongView`, `BrowserView`, `FileView`, `VersionsView`, `SnapshotView`, `MacroView`, `PerformView`, `MuteView`, `MissingView`, `CopyView`, `EraseView`, `EngineView`, `NameView` and the editor `NameEdit`, `AutomationView`, `LearnView` (the lessons and the card over other pages), `PanelMap` (a small picture of the controller), baked font |
 | `src/hal` | `AudioBackend` and `Mk3Backend` interfaces, `AudioFallback` (silence while the sound card is unplugged), `Lights` (what every light on the controller shows). `desktop/` has the SDL2 and PortAudio versions, `linux/` has ALSA, the MK3 over USB (`Mk3Usb`, `Mk3Protocol`) and the web controller (`WebMk3`) |
-| `src/app` | `App`: starts the input and UI threads and connects everything. `PatternHistory`: undo and redo. `AutomationPage`: what the controls do on that page. `ButtonHold` and `MixHold.cpp`: `MUTE` and `SOLO` while held. `ShiftPage.cpp`: when the Shift page shows. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one. `AppMissing.cpp` and `SimilarNames`: the page for missing files and what it offers. `Versions`: compares older saves. `Sounds`: the factory sounds, text in `presets/factory.sounds` |
+| `src/app` | `App`: starts the input and UI threads and connects everything. `PatternHistory`: undo and redo. `AutomationPage`: what the controls do on that page. `ButtonHold` and `MixHold.cpp`: `MUTE` and `SOLO` while held. `EnginePopup.cpp`: the page of the engines and the push of the 4D encoder. `ProjectAudition.cpp`: listening to projects on `FILE`. `UseLog`: the log of what is done, and the marks. `Lessons`: what the lessons of `LEARN` say and wait for, and `Learn.cpp`, which plays them. `ShiftPage.cpp`: when the Shift page shows. `SampleLoader`: the thread that does all file access. `Project`: the project file format (`docs/PROJECT_FORMAT.md`), `ProjectV1`: reads the older one. `AppMissing.cpp` and `SimilarNames`: the page for missing files and what it offers. `Versions`: compares older saves. `Sounds`: the factory sounds, text in `presets/factory.sounds` |
 | `boardtest` | Linux-only program that measures the Luckfox (Milestone 2a) |
 | `tests` | `ring_test`, `audio_test`, `sample_test`, `ui_test`, `app_test`, `demo_test`, and on Linux `mk3_test` and `web_test` (no framework, see `tests/check.h`) |
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
+| `tools/make_manual.py` | Writes `docs/MANUAL.md` and its pictures from `tools/manual_lessons.py`, by playing every step on the real program (`tools/panel.py` drives it and draws the controller). Do not edit the manual by hand. After a change to a button or page, run it with `--check`: it names the step that no longer works |
+| `tools/make_reference.py` | Writes `docs/REFERENCE.md` and its pictures from `tools/reference_pages.py`, by opening every screen. Do not edit the reference by hand. After a change to a page, run it with `--check` |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
+| `tools/use_log.py` | Reads the log and the marks from the board, as text and PNG |
+| `tools/mk3_on_pc.sh` | On the owner's PC, in WSL: runs the groovebox on the real MK3, with the sound coming out of the PC (`docs/BUILD_AND_TEST.md`). `play_on_windows.py` and `windows_player.cs` play the sound |
 | `tools/worktree.sh` | Makes and removes the worktree of a task |
 | `tools/agent_hook.py` | The hook of `.claude/settings.json`. `--test` checks its rules |
+| `tools/make_sounds.py` | Writes `presets/factory.sounds` from the sounds in `tools/factory_sounds`, a module per engine (`docs/PRESETS.md`) |
+| `tools/make_samples.py`, `make_loops.py` | Write `presets/samples`: the instruments of `SF2` from free recordings, and the loops of `SAMPLER` (`presets/samples/README.md`) |
+| `tools/make_listening_page.py` | One HTML file with every factory sound in a phrase, to listen and to mark what to keep |
 | `tools/make_demos.py` | Writes the demo songs and computes their samples, with one module per song in `tools/demo_songs`. `demo_test FOLDER` renders them all as WAV files |
 | `tools/bake_font.py` | Regenerates `src/ui/FontData.cpp` from Barlow Semi Condensed |
 
@@ -118,9 +127,10 @@ These are not style preferences. Each one prevents a failure that is hard to fin
    `ui_test`'s random test, which compares partial updates with full redraws pixel for pixel.
 5. **An MK3 screen transfer must never be cut short.** A half-sent transfer locks both screens
    until a power cycle. `Mk3Backend::Blit` returns only after the transfer finished or failed.
-6. **No GPL code.** Encdr and maschine-fl, which document the MK3 protocol, are GPL-3. Use the
-   facts in `docs/HARDWARE.md`, and never copy their code. Dependencies must be MIT, BSD, zlib or
-   Apache 2.0. Never use DaisySP's `DaisySP-LGPL` folder (submodules are turned off for that reason).
+6. **GPL code only in `src/engine/gpl`.** The owner allowed GPL-3 code on 25 December 2026. It stays in that folder, each
+   file with an SPDX line and what it is derived from, so that it can be taken out again. Everything else stays MIT. Encdr
+   and maschine-fl, which document the MK3 protocol, are GPL-3 too: use the facts in `docs/HARDWARE.md`, not their code.
+   Dependencies must be MIT, BSD, zlib or Apache 2.0. No sounds or samples without a licence, such as factory banks. Never use DaisySP's `DaisySP-LGPL` folder (submodules are turned off for that reason).
 7. **ARMv7 only.** The Cortex-A7 has no ARMv8 instructions. `cmake/deps.cmake` patches DaisySP for
    this. After adding DSP code, check
    `arm-linux-gnueabihf-objdump -d build-arm/boardtest/boardtest | grep -cE "vmaxnm|vminnm|vrint|vsel"` prints 0.
@@ -140,6 +150,11 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Sam is an experienced electronics and embedded engineer. Be precise and skip basics.
 - He approves plans before big work. For anything larger than one roadmap task, open a draft PR
   with the plan in its description and wait for his answer before writing the code.
+- The reference guide is updated in the same PR as the change it describes. After any change to a screen, button, knob,
+  pad or light: edit `tools/reference_pages.py` (a new page gets a new `Screen`), run `tools/make_reference.py` after
+  `tools/check.sh quick`, look at the changed pictures, and commit `docs/REFERENCE.md` with `docs/reference`. The script
+  checks only the page shown and the names of the four keys, so read the descriptions of knobs and pads yourself. Run
+  `tools/make_manual.py --check` too.
 - Every task that changes files: its own worktree, a PR, then remove the worktree. Never push to `main`.
   1. `tools/worktree.sh new BRANCH` prints the folder. Work there, not in the main checkout.
   2. Test, commit, push, `gh pr create`.
@@ -154,6 +169,6 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Hardware on hand: Luckfox Pico Mini B, a 3.3 V USB-to-UART adapter, a powered USB hub and, since 24 December
   2026, the Maschine MK3. The MK3 test (part 3 of `boardtest/README.md`) passed that day. Short USB drops when the MK3 is
   moved are unexplained.
-- The board's serial console is on his LAN at `nc 192.168.1.112 6638` (see "Serial console over the network" in
+- The board's serial console is on his LAN at `nc 192.168.1.77 6638` (see "Serial console over the network" in
   `docs/HARDWARE.md`). Change nothing on the board unless he asks, and log out when done.
 - He uses the simulator on Windows and Linux.

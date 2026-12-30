@@ -177,6 +177,8 @@ int TestCpu(bool quick) {
     SayCost("SOUNDFONT, 1 NOTE", Measure(*MakeSoundFont(1)));
     SayCost("SOUNDFONT, 4 NOTES", Measure(*MakeSoundFont(4)));
     SayCost("SAMPLER, 4 STEREO VOICES", Measure(*MakeSampler()));
+    for (int i = 0; i < kNumSoundLoads; ++i) SayCost(SoundLoadName(i), Measure(*MakeSoundLoad(i)));
+    SayCost("FULL SONG, 8 TRACKS", Measure(*MakeSong()));
 
     int heaviest = 0;
     double most = 0, sum = 0;
@@ -214,6 +216,9 @@ void TestRealTime(int heaviest, int seconds) {
         if (clouds) loads.push_back(MakeClouds(0));
         return loads;
     };
+    std::vector<LoadPtr> full;
+    full.push_back(MakeSong());
+    SayTiming("full song: 2 KIT and 6 POLY tracks, both effects + screens", full, seconds, true);
     auto four = song({21, 22, 8, 13}, true);
     SayTiming("4 Plaits tracks + Clouds + screens", four, seconds, true);
     auto eight = song({21, 22, 23, 8, 13, 10, 14, 19}, true);

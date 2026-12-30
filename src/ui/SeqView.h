@@ -17,6 +17,7 @@ int StepAt(int x, int y);
 // Of the page that is shown. A track with fewer pages than the selected one shows its last.
 int FirstStep(const UiState& s, const SeqTrackPattern& track);
 int Hits(const SeqTrackPattern& track);  // active steps within its length
+int NoteOf(const UiState& s, const SeqStep& step);  // of an empty step: what it gets when it is added
 
 theme::Title TitleOf(const UiState&, int screen);
 theme::Knob KnobOf(const UiState&, int slot);

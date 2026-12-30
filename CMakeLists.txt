@@ -41,27 +41,30 @@ set(FACTORY_SOUNDS_CPP ${CMAKE_CURRENT_BINARY_DIR}/FactorySounds.cpp)
 monad_embed_sounds(${CMAKE_CURRENT_SOURCE_DIR}/presets/factory.sounds ${FACTORY_SOUNDS_CPP})
 
 # Everything that also runs on the Luckfox.
-set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/DaisyDrumVoice.cpp
+set(DSP_SOURCES src/engine/AudioCore.cpp src/engine/CloudsFx.cpp src/engine/Colour.cpp src/engine/DaisyDrumVoice.cpp
                 src/engine/DaisyVoice.cpp
-                src/engine/Dx7Voice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
-                src/engine/PlaitsVoice.cpp
+                src/engine/Dx7Voice.cpp src/engine/KitVoice.cpp src/engine/Limiter.cpp src/engine/Params.cpp
+                src/engine/gpl/KitCircuits.cpp
+                src/engine/PlaitsVoice.cpp src/engine/PolyVoice.cpp
                 src/engine/Recorder.cpp src/engine/SampleVoice.cpp src/engine/Sequencer.cpp src/engine/SoundFont.cpp
-                src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/TrackStrip.cpp)
+                src/engine/StereoDelay.cpp src/engine/Throws.cpp src/engine/Tone.cpp src/engine/TrackStrip.cpp)
 add_library(monad_core STATIC
     ${DSP_SOURCES}
     src/app/App.cpp src/app/AppNames.cpp src/app/AutomationPage.cpp src/app/Checksum.cpp src/app/CopyHold.cpp
     src/app/MixHold.cpp src/app/Project.cpp src/app/ProjectV1.cpp src/app/AppFiles.cpp src/app/Export.cpp
     src/app/StemRender.cpp src/app/Recovery.cpp src/app/SampleLoader.cpp src/app/SettingsPage.cpp src/app/ShiftPage.cpp
-    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp src/app/SoundPage.cpp
+    src/app/DemoCopy.cpp src/app/DeviceSettings.cpp src/app/MidiInput.cpp src/app/SoundPage.cpp src/app/EnginePopup.cpp
+    src/app/ProjectAudition.cpp src/app/UseLog.cpp
+    src/app/Learn.cpp src/app/Lessons.cpp src/ui/LearnView.cpp src/ui/PanelMap.cpp
     src/app/Versions.cpp src/app/AppMissing.cpp src/app/SimilarNames.cpp
     src/app/Brain.cpp
     src/app/Arpeggio.cpp src/ui/ArpView.cpp
     src/app/Sampling.cpp src/ui/SamplingView.cpp
     ${FACTORY_SOUNDS_CPP}
-    src/engine/Dx7Bank.cpp src/engine/Harmony.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
+    src/engine/Dx7Bank.cpp src/engine/EnginePatch.cpp src/engine/Harmony.cpp src/engine/Kit.cpp src/engine/Macros.cpp src/engine/Sample.cpp src/engine/WavReader.cpp
     src/hal/AudioFallback.cpp src/hal/Lights.cpp
     src/ui/BrowserView.cpp src/ui/DirtyRects.cpp src/ui/FileView.cpp src/ui/FontData.cpp src/ui/Framebuffer.cpp
-    src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/CopyView.cpp src/ui/EraseView.cpp src/ui/MuteView.cpp src/ui/PadView.cpp
+    src/ui/MacroView.cpp src/ui/MixView.cpp src/ui/CopyView.cpp src/ui/EngineView.cpp src/ui/EraseView.cpp src/ui/MuteView.cpp src/ui/PadView.cpp
     src/ui/PatternView.cpp src/ui/PerformView.cpp src/ui/SamplerView.cpp src/ui/SeqView.cpp src/ui/SoundView.cpp
     src/ui/AutomationView.cpp src/ui/ShiftButtons.cpp src/ui/ShiftPads.cpp src/ui/ShiftView.cpp src/ui/SongView.cpp
     src/ui/StepView.cpp
@@ -114,7 +117,7 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Shared by the program and the tests, so each file compiles once.
     add_library(monad_linux_io OBJECT src/hal/linux/Mk3Protocol.cpp src/hal/linux/WebMk3.cpp src/hal/linux/WebFiles.cpp
-                src/hal/linux/MidiPort.cpp)
+                src/hal/linux/MidiPort.cpp src/hal/linux/PipeAudio.cpp)
     target_link_libraries(monad_linux_io PUBLIC monad_core)
     target_compile_options(monad_linux_io PRIVATE -Wall -Wextra)
 
@@ -141,7 +144,12 @@ if(MONAD_TESTS)
         set_tests_properties(${name} PROPERTIES TIMEOUT 300)
     endforeach()
     target_compile_definitions(sample_test PRIVATE MONAD_TEST_PROJECTS="${CMAKE_CURRENT_SOURCE_DIR}/tests/projects")
-    target_compile_definitions(demo_test PRIVATE MONAD_DEMOS="${CMAKE_CURRENT_SOURCE_DIR}/demos")
+    foreach(name audio_test app_test demo_test)
+        target_compile_definitions(${name} PRIVATE MONAD_FACTORY_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/presets/samples")
+    endforeach()
+    foreach(name app_test demo_test)
+        target_compile_definitions(${name} PRIVATE MONAD_DEMOS="${CMAKE_CURRENT_SOURCE_DIR}/demos")
+    endforeach()
     # Replacing malloc works with a shared glibc only.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND NOT MONAD_TSAN)
         include(CheckSymbolExists)

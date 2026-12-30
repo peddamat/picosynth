@@ -12,6 +12,12 @@ namespace monad {
 
 std::unique_ptr<Recovery> App::MakeRecovery() const {
     auto recovery = std::make_unique<Recovery>();
+    if (learn_.kept) {  // a lesson is only borrowed. This is the song that waits
+        recovery->project = learn_.kept->project;
+        recovery->saved = learn_.kept->saved;
+        std::memcpy(recovery->name, learn_.kept->name, sizeof recovery->name);
+        return recovery;
+    }
     recovery->project = CollectProject();
     recovery->project.fromNewer = projectFromNewer_;  // so that SAVE still does not go over its file
     recovery->saved = savedProject_;
@@ -26,6 +32,10 @@ void App::ServiceRecovery() {
     const auto now = Clock::now();
     if (!keepUnsaved_ || opening_ || now < r.next) return;
     r.next = now + r.look;
+    if (learn_.kept) {  // nothing changes in the song that waits
+        if (r.pending && !projectBusy_ && loader_.RequestStoreRecovery(MakeRecovery())) r.pending = false;
+        return;
+    }
 
     // Made in zeroed memory, so that the gaps between the members compare equal too. If a compiler copies something
     // into them after all, unchanged work is looked at every `most`, and the loader sees that it is the same.

@@ -69,8 +69,8 @@ Knob KnobOf(const UiState& s, int slot) {
     Knob k;
     switch (slot) {
         case 0:
-            k = MakeKnob("NOTE", float(step.note & 127) / 127.0f);
-            FormatNoteName(step.note, s.engine, k.text, sizeof k.text);
+            k = MakeKnob("NOTE", float(seq::NoteOf(s, step) & 127) / 127.0f);
+            FormatNoteName(uint8_t(seq::NoteOf(s, step)), s.engine, k.text, sizeof k.text);
             break;
         case 1:
             k = MakeKnob("VELOCITY", float(step.velocity) / 127.0f);
@@ -128,7 +128,7 @@ void DrawNote(Framebuffer& fb, const UiState& s, int) {
     const SeqStep& step = StepOf(s);
     const int middle = kNote.x + kNote.w / 2;
     char text[16];
-    FormatNoteName(step.note, s.engine, text, sizeof text);
+    FormatNoteName(uint8_t(seq::NoteOf(s, step)), s.engine, text, sizeof text);
     const Font& font = TextWidth(kFontDisplay, text) <= kNote.w - 12 ? kFontDisplay : kFontValue;
     fb.TextCentered(font, middle, kNote.y + 55, text, step.active ? kText : kFaint);
     if (PadsChoose(s)) {

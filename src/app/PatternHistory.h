@@ -1,4 +1,4 @@
-// The last changes to the pattern of one track, for UNDO and REDO. Input thread only.
+// The last changes to the pattern or the sound of one track, for UNDO and REDO. Input thread only.
 #pragma once
 #include <chrono>
 #include <cstdint>
@@ -8,7 +8,8 @@
 
 namespace monad {
 
-class PatternHistory {
+template <typename State>
+class History {
 public:
     using Time = std::chrono::steady_clock::time_point;
     static constexpr size_t kDepth = 16;
@@ -27,7 +28,7 @@ public:
         if (gesture_ == kRecording) gesture_ = kNoGesture;
     }
 
-    void Add(const SeqTrackPattern& before, uint32_t gesture, Time now) {
+    void Add(const State& before, uint32_t gesture, Time now) {
         // A knob that rests for a while starts something new.
         const bool same = gesture != kNoGesture && gesture == gesture_ &&
                           (gesture == kRecording || (gesture & kTouch) != 0 || now - last_ < std::chrono::seconds(1));
@@ -39,24 +40,26 @@ public:
         undo_.push_back(before);
     }
 
-    bool Undo(SeqTrackPattern& pattern) { return Move(undo_, redo_, pattern); }
-    bool Redo(SeqTrackPattern& pattern) { return Move(redo_, undo_, pattern); }
+    bool Undo(State& now) { return Move(undo_, redo_, now); }
+    bool Redo(State& now) { return Move(redo_, undo_, now); }
     int UndoCount() const { return int(undo_.size()); }
     int RedoCount() const { return int(redo_.size()); }
 
 private:
-    bool Move(std::vector<SeqTrackPattern>& from, std::vector<SeqTrackPattern>& to, SeqTrackPattern& pattern) {
+    bool Move(std::vector<State>& from, std::vector<State>& to, State& now) {
         if (from.empty()) return false;
-        to.push_back(pattern);
-        pattern = from.back();
+        to.push_back(now);
+        now = from.back();
         from.pop_back();
         gesture_ = kNoGesture;
         return true;
     }
 
-    std::vector<SeqTrackPattern> undo_, redo_;
+    std::vector<State> undo_, redo_;
     uint32_t gesture_ = kNoGesture;
     Time last_{};
 };
+
+using PatternHistory = History<SeqTrackPattern>;
 
 }  // namespace monad

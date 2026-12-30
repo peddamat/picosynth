@@ -31,6 +31,9 @@ tools/ui.py close
 The board keeps its state between runs. Restart `monad-pico` with `--new` for a known starting point, and do not
 save over projects (`shift` + `file`) unless the task is about saving.
 
+To play a sequence of presses and check the result, use `tools/panel.py` from Python: it needs no browser, starts a
+program of its own with empty folders, and draws the whole controller with its lights. `tools/manual_lessons.py` shows how.
+
 Without a board, run the Linux build and `open http://localhost:8931/`. It needs no sound card, and
 empty folders keep the owner's files out of it:
 

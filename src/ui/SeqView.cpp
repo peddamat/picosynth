@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+
+#include "engine/Kit.h"
 
 namespace monad {
 namespace seq {
@@ -21,6 +24,8 @@ void FormatShortNote(uint8_t note, EngineId engine, char* text, size_t size) {
     static const char* const drums[12] = {"BD", "BD+", "SD", "SD+", "SD+", "CH", "CH", "CH", "CH", "OH", "OH", "OH"};
     if (engine == EngineId::DaisyDrum)
         std::snprintf(text, size, "%s", drums[(note & 127) % 12]);
+    else if (engine == EngineId::Kit)
+        std::snprintf(text, size, "%s", KitPadShortName(KitPadOf(note)));
     else
         FormatNoteName(note, engine, text, size);
 }
@@ -28,6 +33,10 @@ void FormatShortNote(uint8_t note, EngineId engine, char* text, size_t size) {
 
 int FirstStep(const UiState& s, const SeqTrackPattern& track) {
     return std::max(0, std::min(PageCount(track) - 1, s.seqPage)) * kPageSteps;
+}
+
+int NoteOf(const UiState& s, const SeqStep& step) {
+    return step.active ? step.note : NoteForNewStep(s.engine, s.newNote, step.note);
 }
 
 int Hits(const SeqTrackPattern& track) {
@@ -47,14 +56,21 @@ Title TitleOf(const UiState& s, int screen) {
     }
     const SeqStep& step = PatternOf(s).tracks[s.track].steps[Selected(s)];
     std::snprintf(t.text, sizeof t.text, "STEP %d", Selected(s) + 1);
-    char note[16], condition[12] = "", repeats[12] = "";
+    char note[16], added[16], condition[12] = "", repeats[12] = "";
     FormatNoteName(step.note, s.engine, note, sizeof note);
+    FormatNoteName(NoteForNewStep(s.engine, s.newNote, step.note), s.engine, added, sizeof added);
+    if (!step.active) {
+        std::snprintf(t.detail, sizeof t.detail, "new steps: %s", added);
+        return t;
+    }
     if (step.condB > 1) std::snprintf(condition, sizeof condition, "   %d:%d", int(step.condA), int(step.condB));
     if (step.ratchet > 1) std::snprintf(repeats, sizeof repeats, "   x%d", int(step.ratchet));
-    std::snprintf(t.detail, sizeof t.detail, "%s%s%s%s%s", step.active ? note : "OFF", condition, repeats,
-                  step.trick != StepTrick::None ? "   " : "",
-                  step.trick != StepTrick::None ? StepTrickName(step.trick) : "");
-    if (step.active) t.color = kText;
+    const int n = std::snprintf(t.detail, sizeof t.detail, "%s%s%s%s%s", note, condition, repeats,
+                                step.trick != StepTrick::None ? "   " : "",
+                                step.trick != StepTrick::None ? StepTrickName(step.trick) : "");
+    // By name: the same drum is there in every octave.
+    if (std::strcmp(added, note)) std::snprintf(t.detail + n, sizeof t.detail - size_t(n), "   new steps: %s", added);
+    t.color = kText;
     return t;
 }
 

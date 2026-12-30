@@ -3,16 +3,15 @@
 #include <cstdint>
 #include <istream>
 
+#include "engine/EnginePatch.h"
 #include "engine/Sample.h"
 
 namespace monad {
 
-constexpr int kDx7PatchBytes = 128;
+constexpr int kDx7PatchBytes = kPatchBytes;
 constexpr int kDx7BankVoices = 32;
 
-struct Dx7Patch {  // in the packed layout of the bulk dump
-    uint8_t bytes[kDx7PatchBytes] = {};
-};
+using Dx7Patch = EnginePatch;  // in the packed layout of the bulk dump
 struct Dx7Bank {
     Dx7Patch voices[kDx7BankVoices];
 };

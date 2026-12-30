@@ -1,5 +1,6 @@
 #include "ui/Ui.h"
 
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 
@@ -8,8 +9,10 @@
 #include "ui/AutomationView.h"
 #include "ui/BrowserView.h"
 #include "ui/CopyView.h"
+#include "ui/EngineView.h"
 #include "ui/EraseView.h"
 #include "ui/FileView.h"
+#include "ui/LearnView.h"
 #include "ui/MacroView.h"
 #include "ui/MessageView.h"
 #include "ui/MissingView.h"
@@ -66,13 +69,30 @@ struct Widget {
 using TitleFn = theme::Title (*)(const UiState&, int screen);
 using KnobFn = theme::Knob (*)(const UiState&, int slot);
 
+theme::Title WithNotice(const UiState& s, int screen, theme::Title t) {
+    if (screen != 0 || !theme::ShowsNotice(s)) return t;
+    t.color = s.notice == Notice::Saved || s.notice == Notice::Marked ? theme::kPlay : theme::kNotice;
+    if (s.notice == Notice::Saving) {
+        std::snprintf(t.detail, sizeof t.detail, "Saving");
+    } else if (s.notice == Notice::Marked) {
+        std::snprintf(t.detail, sizeof t.detail, "This is mark %d", s.noticeMark);
+    } else if (s.notice == Notice::Saved) {
+        const char* const name = sampler::StateOf(s).project.name;
+        const char* const end = std::strrchr(name, '.');
+        std::snprintf(t.detail, sizeof t.detail, "Saved: %.*s", end ? int(end - name) : int(std::strlen(name)), name);
+    } else {
+        std::snprintf(t.detail, sizeof t.detail, "shares its patterns with scene %d", s.noticeScene + 1);
+    }
+    return t;
+}
+
 template <TitleFn Of>
 void DrawTitle(Framebuffer& fb, const UiState& s, int screen) {
-    theme::DrawTitle(fb, s, screen, Of(s, screen));
+    theme::DrawTitle(fb, s, screen, WithNotice(s, screen, Of(s, screen)));
 }
 template <TitleFn Of>
 uint64_t TitleKey(const UiState& s, int screen) {
-    const theme::Title t = Of(s, screen);
+    const theme::Title t = WithNotice(s, screen, Of(s, screen));
     return Key().Add(t.text).Add(t.detail).Add(t.color).Add(theme::TitleState(s, screen));
 }
 template <KnobFn Of>
@@ -83,7 +103,7 @@ template <KnobFn Of>
 uint64_t KnobKey(const UiState& s, int slot) {
     const theme::Knob k = Of(s, slot);
     return Key().Add(k.name).Add(k.text).Add(k.value).Add(k.steps).Add(k.bipolar).Add(k.locked)
-        .Add(s.track).Add(s.touchedEncoder == slot);
+        .Add(s.track).Add(s.touchedEncoder == slot).Add(theme::Wanted(s, slot));
 }
 uint64_t KeysKey(const UiState& s, int screen) { return theme::KeysState(s, screen); }
 uint64_t FixedKey(const UiState&, int) { return Key(); }
@@ -108,11 +128,16 @@ Page MakePage(int screen, std::initializer_list<Widget> picture) {
     return page;
 }
 
+uint64_t LearnListKey(const UiState& s, int) {
+    return Key().Add(s.learn.lessons != nullptr).Add(s.learn.lesson).Add(s.learn.finished).Add(s.learn.songKept);
+}
 uint64_t EnginesKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.engine).Add(sound::AvailableEngines(s));
 }
+uint64_t WaveKey(const UiState& s, int);
 uint64_t ScopeKey(const UiState& s, int) {
-    return Key().Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
+    if (s.engine == EngineId::Sampler) return WaveKey(s, sampler::kInSound);
+    return Key().Add(s.engine).Add(s.track).Add(s.muted).Add(s.audio ? s.audio->sequence : 0u);
 }
 uint64_t FilterKey(const UiState& s, int) {
     return Key().Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[kCutoff]).Add(s.params[kReso])
@@ -162,7 +187,7 @@ uint64_t StepStripKey(const UiState& s, int) {
 }
 uint64_t StepNoteKey(const UiState& s, int) {
     const SeqStep& step = theme::PatternOf(s).tracks[s.track].steps[s.selectedStep & (kSeqSteps - 1)];
-    return Key().Add(s.engine).Add(step.note).Add(step.active).Add(PadsChoose(s));
+    return Key().Add(s.engine).Add(seq::NoteOf(s, step)).Add(step.active).Add(PadsChoose(s));
 }
 uint64_t StepLengthKey(const UiState& s, int) {
     Key k;
@@ -266,7 +291,7 @@ uint64_t WaveKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     Key k;
     k.Add(s.track).Add(s.muted).Add(s.engine).Add(s.params[0]).Add(s.params[1]).Add(s.params[2])
-        .Add(p.frames).Add(p.overview).Add(p.font.count);
+        .Add(s.engine == EngineId::Sampler ? sampler::HeldSlices(s) : uint16_t(0)).Add(p.frames).Add(p.overview).Add(p.font.count);
     if (p.font.count > 0) {
         const sampler::PresetRows rows = sampler::VisiblePresets(s);
         for (int i = rows.first; i < rows.end; ++i)
@@ -292,8 +317,9 @@ uint64_t BrowserListKey(const UiState& s, int) {
     const SamplerState& p = sampler::StateOf(s);
     const BrowserState& b = p.browser;
     Key k;
-    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow);
-    if (b.rowCount == 0) k.Add(b.preview).Add(b.message);
+    k.Add(s.track).Add(p.listRead).Add(p.folderFound).Add(p.folder).Add(b.tab).Add(b.rowCount).Add(b.selectedRow)
+        .Add(b.filled);
+    if (b.rowCount == 0) k.Add(b.preview).Add(b.message).Add(b.filter).Add(b.count == 0);
     for (int i = 0; i < b.rowCount; ++i)
         k.Add(b.rows[i].name).Add(b.rows[i].bytes).Add(b.rows[i].note).Add(b.rows[i].mark);
     return k;
@@ -446,6 +472,13 @@ uint64_t MuteWaitingKey(const UiState& s, int) {
 }
 uint64_t MuteHintsKey(const UiState& s, int) { return Key().Add(s.overlay); }
 
+uint64_t EngineTileKey(const UiState& s, int place) {
+    const EngineId engine = kEngineOrder[place];
+    return Key().Add(s.track).Add(place < engines::Offered(s.pickBefore)).Add(s.pickChoice == engine).Add(s.pickBefore == engine)
+        .Add(engines::MissesFile(s, engine));
+}
+uint64_t EngineHintsKey(const UiState& s, int) { return Key().Add(s.pickHeld); }
+
 uint64_t CopyKey(const UiState& s, int) {
     Key k;
     k.Add(s.track).Add(s.engine).Add(s.copy.what).Add(s.copy.changes).Add(s.copy.asks).Add(s.asked == Action::CopySound);
@@ -496,7 +529,7 @@ uint64_t PerformPadKey(const UiState& s, int pad) {
 uint64_t PerformAmountKey(const UiState& s, int) { return Key().Add(s.track).Add(s.throwAmount); }
 
 uint64_t ShiftButtonsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftButtons(s)); }
-uint64_t ShiftPadsKey(const UiState& s, int) { return Key().Add(s.track).Add(WorkingShiftPads(s)); }
+uint64_t ShiftPadsKey(const UiState& s, int) { return Key().Add(s.track).Add(OfferedShiftPads(s)).Add(WorkingShiftPads(s)); }
 
 KnobFn KnobsOf(const UiState& state);
 // The Shift page covers the pictures only. The knobs stay those of the page below.
@@ -510,6 +543,9 @@ const Page& PageFor(const UiState& state, int screen) {
                                                     {sound::kEnvelope, sound::DrawEnvelope, EnvelopeKey, 0},
                                                     {sound::kSend, sound::DrawSend, SendKey, 0}}),
     };
+    // The picture of SEQ. The knobs below it are still those of the sound.
+    static const Page tracksPage = MakePage<seq::TitleOf, sound::KnobOf>(1, {{seq::kMatrix, seq::DrawMatrix, MatrixKey, 0},
+                                                                             {seq::kRing, seq::DrawRing, RingKey, 0}});
     static const Page seqPages[2] = {
         MakePage<seq::TitleOf, seq::KnobOf>(0, {{seq::kStepGrid, seq::DrawStepGrid, StepGridKey, 0}}),
         MakePage<seq::TitleOf, seq::KnobOf>(1, {{seq::kMatrix, seq::DrawMatrix, MatrixKey, 0},
@@ -645,6 +681,19 @@ const Page& PageFor(const UiState& state, int screen) {
                                             {copy::kGroups, copy::DrawGroups, CopyKey, 0},
                                             {copy::kHints, copy::DrawHints, CopyKey, 0}}),
     };
+    static const Page enginePages[2] = {
+        [] {
+            Page page = MakePage<engines::TitleOf, NoKnob>(0, {{engines::kHints, engines::DrawHints, EngineHintsKey, 0}});
+            for (int i = 0; i < kNumEngines; ++i)
+                page.widgets[page.count++] = {engines::TileRect(i), engines::DrawTile, EngineTileKey, i};
+            return page;
+        }(),
+        MakePage<engines::TitleOf, engines::KnobOf>(1, {{pad::kPads, pad::DrawPads, PadsKey, 0}}),
+    };
+    static const Page learnPages[2] = {
+        MakePage<learn::TitleOf, NoKnob>(0, {{learn::kList, learn::DrawList, LearnListKey, 0}}),
+        MakePage<learn::TitleOf, NoKnob>(1, {{learn::kAbout, learn::DrawAbout, LearnListKey, 0}}),
+    };
     static const Page erasePages[2] = {
         MakePage<erase::TitleOf, erase::KnobOf>(0, {{erase::kPicture, erase::DrawSteps, EraseKey, 0}}),
         MakePage<erase::TitleOf, erase::KnobOf>(1, {{erase::kPicture, erase::DrawPads, EraseKey, 0}}),
@@ -712,8 +761,10 @@ const Page& PageFor(const UiState& state, int screen) {
         case Overlay::Goodbye: break;  // above
         case Overlay::Arpeggio: return arpPages[screen];
         case Overlay::Sampling: return samplingPages[screen];
+        case Overlay::Engines: return enginePages[screen];
+        case Overlay::Learn: return learnPages[screen];
     }
-    if (state.view == View::Sound) return soundPages[screen];
+    if (state.view == View::Sound) return state.tracksShown && screen == 1 ? tracksPage : soundPages[screen];
     if (state.view == View::Seq) return seqPages[screen];
     if (state.view == View::Sampler) return samplerPages[screen];
     return mixPages[screen == 1 && state.fxPage == mix::kReturnsPage ? 2 : screen];
@@ -745,6 +796,8 @@ KnobFn KnobsOf(const UiState& state) {
         case Overlay::Goodbye: return NoKnob;
         case Overlay::Arpeggio: return arp::KnobOf;
         case Overlay::Sampling: return sampling::KnobOf;
+        case Overlay::Engines: return engines::KnobOf;
+        case Overlay::Learn: return NoKnob;
     }
     return state.view == View::Seq ? seq::KnobOf : state.view == View::Mix ? mix::KnobOf : sound::KnobOf;
 }
@@ -763,19 +816,25 @@ void Ui::Invalidate() {
 }
 
 bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
+    const int card = learn::CardScreen(state);
     const bool newView = int(state.view) != shownView_ || state.overlay != shownOverlay_ ||
                          state.fxPage != shownFxPage_ || state.perform != shownPerform_ ||
-                         state.shiftPage != shownShift_;
+                         state.shiftPage != shownShift_ || state.tracksShown != shownTracks_ || card != shownCard_;  // what was under it comes back
     shownView_ = int(state.view);
     shownOverlay_ = state.overlay;
     shownFxPage_ = state.fxPage;
     shownPerform_ = state.perform;
     shownShift_ = state.shiftPage;
+    shownTracks_ = state.tracksShown;
+    shownCard_ = card;
 
     for (int screen = 0; screen < 2; ++screen) {
         Framebuffer &now = now_[screen], &sent = sent_[screen];
         const Page& page = PageFor(state, screen);
         DirtyRects dirty;
+        Rect drawn[kMaxWidgets + 1];
+        int drawnCount = 0;
+        bool covered = newView;  // something under the card was drawn
 
         if (newView) {
             now.ResetClip();
@@ -788,8 +847,21 @@ bool Ui::Render(const UiState& state, Mk3Backend& panel, FrameStats* stats) {
             keys_[screen][i] = key;
             now.SetClip(w.area);
             w.draw(now, state, w.index);
-            if (!newView && sentValid_) dirty.Add(ChangedArea(now, sent, w.area));
+            drawn[drawnCount++] = w.area;
+            covered = covered || !Intersect(w.area, learn::kCard).Empty();
         }
+        // The card of a lesson lies on top. What it covers is only compared after it is there again.
+        if (screen == card) {
+            const uint64_t key = learn::CardKey(state);
+            if (covered || key != cardKey_) {
+                cardKey_ = key;
+                now.SetClip(learn::kCard);
+                learn::DrawCard(now, state);
+                drawn[drawnCount++] = learn::kCard;
+            }
+        }
+        if (!newView && sentValid_)
+            for (int i = 0; i < drawnCount; ++i) dirty.Add(ChangedArea(now, sent, drawn[i]));
         if (!sentValid_)
             dirty.Add(kFullScreen);
         else if (newView)

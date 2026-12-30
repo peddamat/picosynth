@@ -27,7 +27,7 @@ is printed on it, or its light stays off.
 |---|---|
 | Off | Does nothing here. Two exceptions: an empty step, and the group of a track that cannot be heard |
 | Dim | Can be pressed here |
-| Bright | On, chosen, or holds something |
+| Bright | On, chosen, or holds something. While `SHIFT` is held: does something now |
 | Blinking on the beat | Waits: for the next bar, for sound, for a knob, or for a second press |
 | Colour | A track. White is what plays now (step, pattern, scene), or what is held. Red is recording or erasing |
 | While a button is held | Only what works together with it stays lit, and bright |
@@ -50,7 +50,7 @@ All made by the owner on 24 December 2026.
 | 5 | `LOCK` no longer restores by itself. `SHIFT` + `LOCK` restores at once | 11l |
 | 6 | `SAMPLING` records. The `SAMPLER` view keeps its own key | Milestone 4, **done** |
 | 7 | `SCENE` and `PATTERN` get separate pages | 11e |
-| 8 | One page for sounds, opened by `BROWSER` and by `PLUG-IN` | Milestone 10 |
+| 8 | One page for sounds, opened by `BROWSER` and by `PLUG-IN`. Since L4 of `WORKFLOW_PLAN.md`, `PLUG-IN` chooses the engine | Milestone 10 |
 
 ## 3. Tasks
 
@@ -86,8 +86,8 @@ page or function has to be added to its setups and to `LightsFor`, or the test f
 
 ### 11b. Action keys (done)
 
-A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Pages without any keep `PLAY`,
-`ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
+A page names up to four actions in `src/ui/Actions.cpp`, and four more for `SHIFT`. Since L3 of
+`WORKFLOW_PLAN.md` the four views have their own too, and only pages without any keep `PLAY`, `ENGINE` and `MUTE`. `FILE` (`file.png`) has `OPEN`, `SAVE`, and with `SHIFT` `BUNDLE` and `SAVE AS NEW`. `NEW` and
 `VERSIONS` came with 11f, `RENAME` and `DELETE` in 11g. `PATTERN` has a key for mixing two patterns, so that `DUPLICATE`
 is free for 11d. The reasons are under "Action keys" in `docs/DECISIONS.md`.
 
@@ -111,13 +111,17 @@ holding it while turning a knob keeps it.
 | Pads 1, 2: Undo, Redo | The last 16 changes to the pattern |
 | Pads 7, 8: Nudge | Move the pattern by one step |
 | Pads 9, 10: Clear, Clear Auto | The notes. The recorded knobs |
-| Pads 11, 12: Copy, Paste | The pattern, or the step on the Step page |
+| Pads 11, 12: Copy, Paste | The pattern |
 | Pads 13 to 16: Semitone, Octave | Move all notes of the pattern |
-| Pads 3 to 6: Step Undo, Step Redo, Quantize | Stay dark |
+| Pads 3, 4: Step Undo, Step Redo | One recorded note at a time |
+| Pads 5, 6: Quantize | Stay dark |
 | `DUPLICATE`: Double | Doubles the pattern |
 
+On the Step page they are about the step, on the Song page about the scene (copy and clear), and on pages without music they
+are off.
+
 `src/ui/ShiftPads.cpp` has the words and functions of the pads. The web page prints the words of the MK3. The reasons
-are under "Printed words" in `docs/DECISIONS.md`.
+are under "Printed words" and "`SHIFT` + pad on every page" in `docs/DECISIONS.md`.
 
 **Done when:** `app_test` covers every row, and undo followed by redo gives the same pattern for each of them.
 

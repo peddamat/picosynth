@@ -1,5 +1,7 @@
 #include "ui/SoundView.h"
 
+#include "ui/SamplerView.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -19,11 +21,21 @@ int Steps(EngineId engine, int slot) {
 }
 
 bool Bipolar(EngineId engine, int slot) {
-    return (engine == EngineId::DaisyDrum && slot == 0) || (engine == EngineId::MsfaDx7 && slot == 1) ||
+    return (engine == EngineId::DaisyDrum && slot == 0) || (engine == EngineId::Kit && slot < 4) || (engine == EngineId::MsfaDx7 && slot == 1) ||
            (engine == EngineId::Sampler && slot == 3) || (engine == EngineId::SoundFont && slot == 2);
 }
 
 Color Ink(const UiState& s) { return s.muted ? kFaint : Accent(s); }
+
+// What is often taken for something else. The slices have no ends of their own.
+const char* About(const UiState& s, int slot) {
+    const bool sliced = s.engine == EngineId::Sampler && SampleSlices(s.params[2]) > 1;
+    if (sliced && slot == 0) return ", where the first slice starts";
+    if (sliced && slot == 1) return ", where the last slice ends";
+    if (sliced && slot == 2) return " equal slices, from START to END";
+    if (slot == kDecay && DecayHolds(s.params[kDecay])) return EndsByItself(s.engine) ? ", until it ends by itself" : ", as long as the pad is held";
+    return "";
+}
 
 // A finger on a knob names it and says what else moves it.
 Title TouchedTitle(const UiState& s) {
@@ -44,7 +56,8 @@ Title TouchedTitle(const UiState& s) {
         std::snprintf(t.detail, sizeof t.detail, "%s, moved by %d step%s%s%s", knob.text, steps, steps == 1 ? "" : "s",
                       macros > 0 ? " and " : "", byMacro);
     else
-        std::snprintf(t.detail, sizeof t.detail, "%s%s%s", knob.text, macros > 0 ? ", moved by " : "", byMacro);
+        std::snprintf(t.detail, sizeof t.detail, "%s%s%s", knob.text,
+                      macros > 0 ? ", moved by " : About(s, slot), byMacro);
     return t;
 }
 
@@ -78,7 +91,7 @@ Title TitleOf(const UiState& s, int screen) {
     for (int p = 0; named && files->soundKnown && p < kNumParams; ++p)
         edited |= p != kFxSend && std::fabs(files->soundParams[p] - s.params[p]) > 0.002f;
     const char* const star = edited ? " *" : "";
-    if (s.engine == EngineId::DaisyVa && s.view == View::Sound)
+    if (HasSecondPage(s.engine) && s.view == View::Sound)
         std::snprintf(t.detail, sizeof t.detail, "%s%s%s%d of 2", named ? files->soundName : "knobs ", star,
                       named ? "  " : "", s.soundPage + 1);
     else if (named)
@@ -99,7 +112,10 @@ Title TitleOf(const UiState& s, int screen) {
 Knob KnobOf(const UiState& s, int encoder) {
     // On the SAMPLER view the knobs only work on an engine that plays files.
     if (s.view == View::Sampler && s.engine != EngineId::Sampler && s.engine != EngineId::SoundFont) return {};
-    const int slot = SoundSlot(s.view, s.engine, s.soundPage, encoder);
+    return KnobOfSlot(s, SoundSlot(s.view, s.engine, s.soundPage, encoder));
+}
+
+Knob KnobOfSlot(const UiState& s, int slot) {
     Knob k = slot < 4 ? MakeKnob(ParamName(s.engine, slot), s.params[slot], Steps(s.engine, slot), Bipolar(s.engine, slot))
                       : MakeKnob(ParamName(s.engine, slot), s.params[slot]);
     if (s.engine == EngineId::SoundFont && s.sampler)
@@ -124,12 +140,24 @@ Knob KnobOf(const UiState& s, int encoder) {
 
 void DrawEngines(Framebuffer& fb, const UiState& s, int) {
     const char* names[kNumEngines];
-    for (int i = 0; i < kNumEngines; ++i) names[i] = EngineLabel(EngineId(i));
+    const unsigned available = AvailableEngines(s);
+    unsigned places = 0;
+    int now = 0;
+    for (int i = 0; i < kNumEngines; ++i) {
+        names[i] = EngineLabel(kEngineOrder[i]);
+        places |= (available >> int(kEngineOrder[i]) & 1u) << i;
+        if (kEngineOrder[i] == s.engine) now = i;
+    }
+    const int count = s.engine == EngineId::DaisyDrum ? kNumEngines : kNumEngines - 1;  // that one is for old songs
     fb.Fill(kEngines, kBlack);
-    Segments(fb, kEngines, names, kNumEngines, int(s.engine), Accent(s), AvailableEngines(s));
+    Segments(fb, kEngines, names, count, now, Accent(s), places);
 }
 
 void DrawScope(Framebuffer& fb, const UiState& s, int) {
+    if (s.engine == EngineId::Sampler) {  // where START, END and SLICES are says more than what sounds
+        sampler::DrawWave(fb, s, sampler::kInSound);
+        return;
+    }
     constexpr float kMiddle = float(kScope.y) + float(kScope.h) * 0.5f, kHalf = float(kScope.h) * 0.5f - 2.0f;
     fb.Fill(kScope, kBlack);
     const float* wave = s.audio && s.audio->scopeTrack == s.track ? s.audio->scope : nullptr;

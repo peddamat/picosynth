@@ -217,7 +217,7 @@ Seen once, on 25 December 2026, after a power-up with the MK3 attached. The MK3 
 On the owner's bench an ESP-01 is wired to `UART2` and serves the console as raw TCP:
 
 ```
-nc 192.168.1.112 6638
+nc 192.168.1.77 6638
 ```
 
 Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-stream-server`). Signals: Luckfox pin 4
@@ -231,8 +231,12 @@ Its firmware is `tools/esp01-serial-bridge.yaml` (ESPHome with `oxan/esphome-str
   Type `console` to leave it. A large base64 text can hold them: break its lines so that they never appear, and send it
   in parts of about 32 KB, each with a checksum.
 - It is a console only. No `scp`, ADB or web controller goes through it, and `RKDevTool` still needs the USB cable.
-- Small files can go through it, such as a new `monad-pico`. A 200 KB test file arrived intact (SHA-256) at about
-  11 KB/s (25 December 2026), sent as gzip and base64:
+- `tools/serial_send.py` sends a file, such as a new `monad-pico`, in about 4 minutes. After a stall it goes on where it
+  was. If the board has less than 8 MB of memory available it sends nothing: look at `free` and `pidof udhcpd | wc -w`. On
+  27 December 2026 there were 303 of `udhcpd`, one for each time that `usb-port` had looked for a computer in vain, and the
+  kernel ended the groovebox. A restart clears that.
+- What it does by hand: a 200 KB test file arrived intact (SHA-256) at about 11 KB/s (25 December 2026), sent as gzip and
+  base64:
   `stty -echo; head -n LINES | base64 -d | gzip -d > FILE; stty echo; sha256sum FILE`, then the base64 text, where
   `LINES` is its number of lines. A 2.9 MB `monad-pico` would take about 3 minutes. Break the base64 lines so that
   `fiq` never appears (`base64 -d` ignores the extra breaks), or a large file will stop in the FIQ debugger. Send large

@@ -14,26 +14,34 @@
 #include <vector>
 
 #include "app/ButtonHold.h"
+#include "app/Lessons.h"
 #include "app/MidiInput.h"
 #include "app/PatternHistory.h"
 #include "app/Project.h"
 #include "app/SampleLoader.h"
 #include "app/StemRender.h"
 #include "app/Sounds.h"
+#include "app/UseLog.h"
 #include "engine/AudioCore.h"
 #include "engine/Sample.h"
 #include "hal/AudioBackend.h"
 #include "hal/AudioInput.h"
 #include "hal/Mk3Backend.h"
+#include "ui/Actions.h"
 #include "ui/Ui.h"
 
 namespace monad {
 
 class App {
     friend struct AppProbe;  // tests/app_test.cpp
-    // The knobs that belong to an engine and not to the track: 0-3, and the second page of DAISY VA.
-    static constexpr int kNumEngineKnobs = 8;
-    static constexpr int EngineKnob(int i) { return i < 4 ? i : kEnvAmt + i - 4; }
+    // The knobs that each engine keeps while another one is on the track, see GoesWithEngine: 0-3, those of the
+    // second page, and the filter with its decay.
+    static constexpr int kNumEngineKnobs = 11;
+    static constexpr int EngineKnob(int i) { return i < 4 ? i : i < 8 ? kEnvAmt + i - 4 : kCutoff + i - 8; }
+    static constexpr int EngineKnobIndex(int slot) {
+        return slot < 4 ? slot : slot >= kEnvAmt ? 4 + slot - kEnvAmt : 8 + slot - kCutoff;
+    }
+    static constexpr uint8_t kRepeatFocus = 3;  // of transportFocus: NOTE REPEAT opened the page
 
 public:
     explicit App(Mk3Backend& mk3, size_t samplePoolBytes = SamplePool::kDefaultLimit);
@@ -44,6 +52,7 @@ public:
 
     // Before Start only. The loader's setup function runs on its own thread.
     void SetSampleFolder(const std::string& utf8) { loader_.SetFolder(utf8); }
+    void SetFactoryFolder(const std::string& utf8) { loader_.SetFactoryFolder(utf8); }  // files of the factory sounds
     void SetProjectFolder(const std::string& utf8) { loader_.SetProjectFolder(utf8); }
     // Saved sounds and favourites, read now. Before Start. Without it they last until the program ends.
     void SetSoundFolder(const std::string& utf8);
@@ -66,6 +75,11 @@ public:
     // Before Start only: reads the settings of the device from a file, and keeps them there. False if there is none that
     // can be read, and then they are the defaults.
     bool SetSettingsFile(const std::string& utf8);
+    // LEARN opens by itself at the first start without a project, once. Only for a controller with pads, which the lessons
+    // need, and only with a settings file, or it would open every time.
+    void SetWelcome(bool on) { welcome_ = on; }
+    // Writes down what is done and shown, and lets SHIFT + SETTINGS mark a moment. See UseLog.h. version: its first line.
+    void SetUseLog(const std::string& file, const std::string& marks, const std::string& version);
 
     // Main thread: what the settings ask of the sound card and the controller, and how these are.
     int WantedPeriods() const { return model_.periods.load(std::memory_order_relaxed); }
@@ -100,6 +114,8 @@ private:
         std::atomic<uint8_t> holding{0};  // the page of the held button: Mute, Solo, Copy or Erase
         std::atomic<uint8_t> copyWhat{0};  // CopyWhat, which stays
         std::atomic<uint8_t> copyTargets{0};
+        std::atomic<bool> pickHeld{false};  // the page of the engines
+        std::atomic<uint8_t> pickChoice{0}, pickBefore{0};
         std::atomic<int8_t> copyAsks{-1};
         std::atomic<bool> holdShown{false}, mixAtBar{false};
         std::atomic<uint8_t> missing{0};  // tracks whose file waits to be chosen or skipped
@@ -107,6 +123,7 @@ private:
         std::atomic<MixWait> waiting{MixWait{}};
         std::atomic<uint8_t> engine[kNumTracks];
         std::atomic<int> selectedStep[kNumTracks];
+        std::atomic<uint16_t> newNote[kNumTracks];  // see SetNewNote
         std::atomic<int> seqPage{0};
         std::atomic<uint8_t> padMode{0};
         std::atomic<uint8_t> overlay{0};
@@ -126,7 +143,7 @@ private:
         std::atomic<uint8_t> stripMode{uint8_t(StripMode::Pitch)};
         std::atomic<float> stripPos{-1.0f};
         std::atomic<float> masterVolume{1.0f};
-        std::atomic<uint8_t> transportFocus{0};
+        std::atomic<uint8_t> transportFocus{0};  // TEMPO, SWING, VOLUME or kRepeatFocus: who opened the page
         std::atomic<bool> lockActive{false};
         std::atomic<int> snapshotRow{0}, snapshotRowTrack{0};  // the list of another track starts at its top
         std::atomic<bool> eventsMode{false};
@@ -137,6 +154,10 @@ private:
         std::atomic<bool> stepFull{false};
         std::atomic<bool> dupHeld{false};
         std::atomic<uint8_t> asked{0};  // Action
+        std::atomic<uint8_t> notice{0};  // Notice
+        std::atomic<bool> tracksShown{false};  // UiState::tracksShown
+        std::atomic<uint8_t> noticeScene{0};
+        std::atomic<int> noticeMark{0};
         std::atomic<uint8_t> activePat{0};
         std::atomic<uint8_t> activeScene{0};
         std::atomic<bool> songChain{false};
@@ -146,8 +167,11 @@ private:
         std::atomic<float> fx[kNumFxParams];
         std::atomic<int> fxPage{0};
         std::atomic<int> settingsPage{0};
+        std::atomic<int> settingsTurning{-1};  // the knob that the 4D encoder turns
         std::atomic<bool> shutDown{false};
         std::atomic<int> periods{0}, backlight{-1}, midiChannel{1};  // DeviceSettings
+        std::atomic<int> lessonsDone{0};       // a bit per lesson
+        std::atomic<bool> learnShown{false};  // LEARN has been open once
         // From the main thread.
         std::atomic<int> deviceBacklight{-1};
         std::atomic<bool> setsBuffer{false};
@@ -160,6 +184,7 @@ private:
     };
 
     void InputLoop();
+    void Service();
     void UiLoop();
     void ReadUi(UiState& s);
     PanelState PanelFor(const UiState& s);
@@ -170,6 +195,37 @@ private:
     // The Shift page, see ShiftPage.cpp.
     void WatchShift(const InputEvent& e);
     void ServiceShift();
+
+    // LEARN: Learn.cpp. What the user is asked to do now:
+    struct LearnHint {
+        LearnTarget target;
+        const char* say;
+        const char* why;
+        int held;  // the Button that has to be held with it, or -1
+    };
+    bool InLesson() const { return learn_.phase == LearnState::Phase::Do || learn_.phase == LearnState::Phase::Done; }
+    bool LessonAllows(Action action) const { return !InLesson() || AllowedInLesson(action, learn_.lesson); }
+    LearnFacts LearnNow();
+    LearnHint HintNow(const LearnFacts& now) const;
+    void PublishLearn(const LearnFacts* now);
+    std::unique_ptr<ProjectData> LessonSong(int lesson) const;
+    void KeepSong();
+    void RestoreSong();
+    void QuietModes();
+    void StartLesson(int lesson);
+    void EnterStep(int step);
+    void FinishLesson(bool finished);
+    void OpenLearn();
+    void SelectLesson(int direction);
+    void LearnAction(Action action);
+    bool HandleLearn(const InputEvent& event);
+    void WatchLearn(const InputEvent& event);
+    void ServiceLearn();
+    void Pretend(const InputEvent& event);
+    void StopShow();
+    void ShowStep(const LearnHint& hint);
+    // Of the song that is the user's own, which waits during a lesson.
+    bool SongUnsaved() const;
 
     // DUPLICATE and ERASE, held: CopyHold.cpp.
     Overlay HeldPage() const;
@@ -221,6 +277,8 @@ private:
     void KeepHistory(const InputEvent* event);
     PatternHistory* HistoryOf(int track);  // null if it belongs to another pattern slot
     void Undo(int track, bool redo = false);
+    void UndoNote(int track, bool redo = false);
+    void KeepNotes(int track, bool recorded);
     void ShiftPadHit(int pad);
     void SlotOverwritten(int track, int slot);
     void TakePatternSlot(int track, int slot);
@@ -269,6 +327,11 @@ private:
     void ReadStepKnobs(int track, int step);
     void SelectStep(int track, int step);
     void ToggleStep(int track, int step);
+    // The note that new steps of a track get: the last one played there. -1: none yet, so steps get what they held.
+    static constexpr uint16_t kNoNewNote = 0xFFFF, kOnDrums = 0x80;
+    int NewNote(int track) const;
+    void SetNewNote(int track, int note);
+    void NewStepsTakeNote(int track, const SeqTrackPattern& before);
     SeqStep& SelectedStep(int track);
     void StepPadDown(int pad);
     void StepPadUp(int pad);
@@ -300,7 +363,44 @@ private:
         bool hasPatch = false;
         Dx7Patch patch;
         char name[kMaxSoundName] = {};
+        LoadedFile loaded;  // empty while the file is on its way, or if it is missing
+        char file[kMaxFileName] = {};
+        FileCheck check;
+        bool changed = false, downmix = false;  // as in TrackSource
     };
+    // For UNDO. The file only by its name, because the sample RAM is small: going back loads it again.
+    using SoundStep = TrackSound;  // with `loaded` empty
+    SoundStep SoundStepOf(int track) const;
+    static bool SameStep(const SoundStep& a, const SoundStep& b);
+    void KeepSounds(const InputEvent* event);
+    void ForgetSounds(int track);
+    void UndoTrackSound(bool redo);
+    void RestoreSound(int track, const SoundStep& step);
+    // The page of the engines, see EnginePopup.cpp.
+    struct EnginePick {
+        bool open = false, held = false;
+        bool changed = false;  // the track is not as it was
+        int track = 0;
+        Overlay back = Overlay::None;
+        EngineId choice = EngineId::DaisyVa, now = EngineId::DaisyVa;  // now: on the track. Not the same without a file
+        SoundStep before;
+        float knobs[kNumEngines][kNumEngineKnobs] = {};
+        bool kept[kNumEngines] = {};
+    };
+    bool CanHoldEncoder() const;
+    bool HasEngine(int track, EngineId engine) const;
+    void OpenEngines(bool held);
+    void PublishPick();
+    void TryEngine(EngineId engine);
+    void PutBackEngine();
+    void CloseEngines();
+    void CancelEngines();
+    void TakeEngine();
+    void ToggleEngines();
+    void SyncEngines();
+    void ServiceEngines();
+    bool HandleEngines(const InputEvent& e);
+    void PushEncoder();
     struct Audition {
         bool open = false;
         int track = 0;
@@ -308,6 +408,8 @@ private:
         bool pending = false;   // the track has a sound that is not kept
         bool wanted = false;    // the highlighted one is not on the track yet
         bool hear = false, noteOn = false;
+        uint8_t slices = 0;                     // still to be heard
+        std::chrono::milliseconds length{};     // of a note
         uint8_t note = 60;
         std::chrono::steady_clock::time_point due{}, noteOff{};
         TrackSound opened, kept;  // when the page opened, and after the last USE IT
@@ -319,25 +421,34 @@ private:
     static bool SameSounds(const TrackSound& a, const TrackSound& b);
     std::vector<const Sound*> SoundsOfTab(int tab) const;
     int SoundCount(int tab) const;
+    uint32_t FilledTabs() const;
+    bool IsMine(const Sound* sound) const;
+    bool HighlightSound(EngineId engine, const char* name);
     int SelectedEntry() const;
     bool SoundAt(int tab, int index, Sound& out) const;
     const Sound* FindSound(EngineId engine, const char* name) const;
     bool IsFavourite(const Sound& sound) const;
     void ChooseBank();
+    void AuditionSoon(std::chrono::milliseconds rest);
     void ToggleSoundPage();
     void SyncSoundPage();
     void EndAudition();
     void AuditionNow();
     void StopHearing();
     void HearAgain();
+    bool HighlightedOnTrack() const;
+    void KeepSound();
     void ServiceSounds();
     void SetSoundTab(int tab);
+    void StepSoundTab(int direction);
+    void SetSoundFilter(int filter);
     void SelectSound(int direction);
     void UseSound();
     void UndoSound();
     void SoundPageKnob(int slot, float change);
     void FillSoundState(SamplerState& s);
     void CycleEngine();
+    void SetEngine(int track, EngineId engine);
     std::string ExportName() const;
     void ExportMidi();
     void ExportStems();
@@ -345,6 +456,7 @@ private:
     void SavePatternFile();
     void LoadPatternFile();
     void ServiceFiles();
+    bool CanSaveSound(int track) const;
     void SaveSound();
     void SaveNamed(Action action);
     void DeleteSound();
@@ -367,7 +479,16 @@ private:
     void SaveProject(bool asNew);
     void MakeBundle();
     void LoadSelectedProject();
+    // ProjectAudition.cpp
+    bool MusicOn() const;
+    bool HighlightedIsOpen() const;
+    bool ReadingProject() const;
+    void ListenSoon();
+    void StopListening();
+    void ServiceListening();
+    void PlayFromTop();
     bool Unsaved() const { return WriteProject(CollectProject()) != savedProject_; }
+    bool MayLose() const { return !InLesson() && Unsaved(); }  // the song of a lesson is no loss
     void NewProject();
     void ServiceRecovery();
     // SETTINGS, see SettingsPage.cpp.
@@ -376,6 +497,10 @@ private:
     void ServiceSettings();
     void SelectSettingsPage(int direction);
     void TurnSettingsKnob(int slot, float change);
+    void ChangeSetting(int slot, int steps);
+    bool HasSetting(int slot) const;
+    void PushSettings();
+    void TurnSettings(int direction);
     void SettingsAction(Action action);
     static void SendMidi(void* app, const AudioEvent& event);
     std::unique_ptr<Recovery> MakeRecovery() const;
@@ -408,6 +533,13 @@ private:
     void MissingAction(Action action);
     const char* PreviewFile() const;
     bool Confirmed(Action action);
+    void ShowNotice(Notice notice, std::chrono::milliseconds time);
+    void ServiceNotice();
+    void StepTrack(int direction);
+    void TurnToSounds(int direction);
+    void SaveFromAnywhere();
+    void SelectTrack(int track);
+    void CloseSampling();
     void MixPatterns();
     void ServiceProjects();
     void PublishProject();
@@ -499,6 +631,14 @@ private:
     int selectedFile_ = 0;
     char selectedName_[kMaxFileName] = {};
     uint32_t seenList_ = 0;
+    // Listening to projects on the FILE page.
+    struct Listening {
+        bool wanted = false;  // the highlighted project is opened once it has rested
+        bool next = false;    // the project that is being read will play
+        bool plays = false;   // the open project starts when its files are there
+        bool down = false;    // the 4D encoder was pushed to open one, and nobody knows yet for how long
+        std::chrono::steady_clock::time_point due{}, since{};
+    } listen_;
     enum class MissingCheck : uint8_t { None, Applied, Reading, Known };  // of the files of the last project
     MissingCheck missingState_ = MissingCheck::None;
     int missingView_ = 0;  // what was shown when it arrived
@@ -560,7 +700,12 @@ private:
     };
     RecoveryState recovery_;
     Goodbye goodbye_ = Goodbye::Saved;  // since Stop
-    bool keepSettings_ = false;
+    bool keepSettings_ = false, welcome_ = false;
+    UseLog useLog_;
+    int marks_ = 0;  // the number of the last one
+    std::unique_ptr<std::string> mark_;  // waits for the loader
+    void MarkMoment();
+    void ServiceUseLog();
     DeviceSettings settingsKept_, settingsSeen_;  // in the file, and at the last look
     std::chrono::steady_clock::time_point settingsChanged_{};
     float settingsTurn_ = 0.0f;  // movement of a knob that has not made a full step yet
@@ -586,12 +731,54 @@ private:
     PreviewRequest preview_;
     SamplerState sampler_;
     Snapshot<SamplerState> uiSampler_;
+    struct Learning {
+        using Time = std::chrono::steady_clock::time_point;
+        LearnState::Phase phase = LearnState::Phase::Off;
+        int lesson = 0, step = 0;
+        bool keys = false, after = false;
+        LearnFacts start;  // when the step began
+        Time doneAt{}, turnedAt{};
+        uint32_t lastPosition = 0;
+        // Since the step began, see LearnFacts.
+        uint16_t hits = 0;
+        int moves = 0, throwsDone = 0, heard = 0;
+        int wrote = -1;  // see LearnFacts
+        bool ownFile = false;  // the open file is one that this lesson has made, so SAVE goes there again
+
+        // SHOW ME. What it holds down is let go when it ends, or when the user does something.
+        struct Show {
+            bool on = false;
+            int button = -1, pad = -1;            // held for the step
+            int tapButton = -1, tapPad = -1;      // down for a moment
+            Time next{}, up{};
+            int turns = 0;
+        } show;
+
+        // The song of the user, as it was before the first lesson.
+        struct Kept {
+            ProjectData project;
+            char name[kMaxFileName] = {};
+            std::string saved;
+            bool fromNewer = false;
+            uint8_t skipped = 0;
+            int view = 0, track = 0, fxPage = 0, soundPage = 0, octave = 2;
+            uint8_t padMode = 0, noteMode = 0, stripMode = 0, solo = 0, copyWhat = 0;
+            bool follow = true, mixAtBar = false, lockActive = false;
+            KnobState lock;
+        };
+        std::unique_ptr<Kept> kept;
+    };
+    Learning learn_;
+    Snapshot<LearnState> uiLearn_;
     AudioInput* audioInput_ = nullptr;
     bool inputOpen_ = false;
     SamplingState sampling_;
     Snapshot<SamplingState> uiSampling_;
     std::shared_ptr<Sample> takeRam_;  // while the page is open or there is a take
     bool takeSaving_ = false, takeDropped_ = false;
+    int takeKept_ = -1;  // the track of the last one since the page was opened
+    bool quietSave_ = false;  // SHIFT + FILE: the title says how it went
+    std::chrono::steady_clock::time_point noticeEnds_{}, tracksEnd_{};
     int takeTrack_ = -1;  // whose file is on its way, with its load's serial and the slices it gets
     uint32_t takeSerial_ = 0;
     uint8_t takeSlices_ = 1;
@@ -609,7 +796,13 @@ private:
     Snapshot<BrainState> uiBrain_;
     SeqTrackPattern patternBank_[kNumTracks][kPatternSlots];
     PatternHistory history_[kNumTracks];
+    PatternHistory notes_[kNumTracks];  // the notes of the last recording one by one, until anything else changes
     SeqTrackPattern seen_[kNumTracks];  // as they were at the last KeepHistory
+    History<SoundStep> soundHistory_[kNumTracks];
+    SoundStep seenSound_[kNumTracks];
+    EnginePick pick_;
+    bool encoderDown_ = false;  // pushed, and nobody knows yet for how long
+    std::chrono::steady_clock::time_point encoderSince_{};
     uint8_t seenSource_[kNumTracks] = {};
     uint32_t seenRevision_ = 0;
     SeqTrackPattern patternClipboard_;
@@ -654,6 +847,10 @@ private:
     int pageTrack_ = 0;  // the track that seqPage was last shown for
     float stepKnobs_[7] = {};     // of the Step page, for whatever step they were turned
     float historyKnob_ = 0.0f;
+    // What the track had when EUCLID or ROTATE began to turn, so that turning back brings all of its notes back.
+    SeqTrackPattern beforeEuclid_;
+    int euclidTrack_ = -1;
+    uint32_t euclidRevision_ = 0;
     float noteKnobs_[3] = {};     // NOTE, EUCLID K and ROTATE, of whatever step and track they were turned for
     uint8_t noteTrack_[128] = {};       // input thread: the track each held note was started on
     uint8_t padHeldNotes_[16][4] = {};  // input thread: MIDI notes started by each held pad

@@ -49,7 +49,7 @@ All are declared in `cmake/deps.cmake`, pinned, and downloaded on the first conf
 
 A patch replaces text and then checks that the result is there. If not, configuring stops with `FATAL_ERROR`. Keep it
 that way for new patches, because one that silently does nothing is hard to find. Only MIT, BSD, zlib and
-Apache 2.0 code may be added.
+Apache 2.0 dependencies may be added. GPL code has a place of its own, see rule 6 in `AGENTS.md`.
 
 ## Tests
 
@@ -114,6 +114,36 @@ Replace `picosynth` with the name of your checkout folder.
 | Dependency or patch | All three builds, and Windows in CI |
 
 All three builds have to pass before a pull request is ready.
+
+## The real MK3 on a Windows PC
+
+The simulator (`monad-pico`) has no driver for the MK3. The Linux program does, and runs in WSL with the MK3 passed
+through by [usbipd-win](https://github.com/dorssel/usbipd-win). The sound comes out of the PC, not out of the MK3.
+
+**Once**, in an administrator PowerShell, then unplug the MK3 and plug it in again:
+
+```powershell
+usbipd bind --force --hardware-id 17cc:1600
+```
+
+`--force` is needed because the driver of Native Instruments holds the MK3 ("Device busy"). Their programs cannot use it
+until `usbipd unbind --hardware-id 17cc:1600` and another replug.
+
+**Each time**, after `tools/check.sh quick` has built the program:
+
+```powershell
+wsl -u root -e /home/USER/source/picosynth/tools/mk3_on_pc.sh
+```
+
+End it with Ctrl+C before the MK3 is detached or unplugged: a screen transfer that is cut short locks both screens
+until a power cycle.
+
+- `--pipe-audio COMMAND` of `monad-pico-web` writes raw sound into a command. Here that is `tools/play_on_windows.py`,
+  which has 60 ms on their way to the sound card. Judge timing on the board.
+- It follows the default output of Windows, and starts its player again if that one ends.
+- `pacat`, over the sound server of WSL, crackled on the owner's PC, also with 150 ms.
+- The player asks Windows for a stream without sound effects, so it is quieter than other programs where Dolby is on.
+- `SAMPLING` has no input this way.
 
 ## CI
 
