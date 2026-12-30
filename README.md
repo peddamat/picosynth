@@ -11,6 +11,7 @@ code for the real MK3 is written but not yet tested on one. `docs/ROADMAP.md` ha
 | File | Contents |
 |---|---|
 | [`docs/MANUAL.md`](docs/MANUAL.md) | **New here? Your first hour**, step by step with pictures, from the first beat to a finished song |
+| [`docs/REFERENCE.md`](docs/REFERENCE.md) | Every screen, with its picture and what each knob, key and pad does there |
 | `docs/ROADMAP.md` | Status, next tasks, open questions |
 | `docs/ARCHITECTURE.md` | How the program works: layers, threads, data flows, memory. Start here to work on the code |
 | `docs/AUDIO_ENGINE.md` | Sequencer, engines, mixer and effects |

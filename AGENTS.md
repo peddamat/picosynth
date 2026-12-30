@@ -94,6 +94,7 @@ Timing under `qemu-arm` means nothing. Only the owner's board runs give real CPU
 | `cmake` | Pinned dependencies (`deps.cmake`) and the Cortex-A7 toolchain file |
 | `tools/ui.py` | Drives the web controller in a headless browser: screenshots and input, for UI testing |
 | `tools/make_manual.py` | Writes `docs/MANUAL.md` and its pictures from `tools/manual_lessons.py`, by playing every step on the real program (`tools/panel.py` drives it and draws the controller). Do not edit the manual by hand. After a change to a button or page, run it with `--check`: it names the step that no longer works |
+| `tools/make_reference.py` | Writes `docs/REFERENCE.md` and its pictures from `tools/reference_pages.py`, by opening every screen. Do not edit the reference by hand. After a change to a page, run it with `--check` |
 | `demos` | Demo songs, each a bundle (`docs/DEMOS.md`). Made by `tools/make_demos.py`, do not edit them by hand |
 | `tools/check.sh`, `tools/code.py` | Build and test with short output, and print one function or the outline of a file |
 | `tools/use_log.py` | Reads the log and the marks from the board, as text and PNG |
@@ -149,6 +150,11 @@ These are not style preferences. Each one prevents a failure that is hard to fin
 - Sam is an experienced electronics and embedded engineer. Be precise and skip basics.
 - He approves plans before big work. For anything larger than one roadmap task, open a draft PR
   with the plan in its description and wait for his answer before writing the code.
+- The reference guide is updated in the same PR as the change it describes. After any change to a screen, button, knob,
+  pad or light: edit `tools/reference_pages.py` (a new page gets a new `Screen`), run `tools/make_reference.py` after
+  `tools/check.sh quick`, look at the changed pictures, and commit `docs/REFERENCE.md` with `docs/reference`. The script
+  checks only the page shown and the names of the four keys, so read the descriptions of knobs and pads yourself. Run
+  `tools/make_manual.py --check` too.
 - Every task that changes files: its own worktree, a PR, then remove the worktree. Never push to `main`.
   1. `tools/worktree.sh new BRANCH` prints the folder. Work there, not in the main checkout.
   2. Test, commit, push, `gh pr create`.
