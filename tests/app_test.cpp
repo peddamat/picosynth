@@ -76,6 +76,16 @@ static bool Exists(const std::filesystem::path& path) {
     return false;
 }
 
+// Looks every 2 ms. What counts is that it was true once: asked again a moment later, it may be over.
+template <typename Done>
+static bool InTime(const Done& done, int tries) {
+    for (int i = 0; i < tries; ++i) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return done();
+}
+
 struct ScriptedMk3 final : Mk3Backend {
     std::atomic<int> step{0}, blits{0}, view{-1}, track{-1}, muted{-1};
     std::atomic<float> detune{-1.0f};
@@ -129,7 +139,7 @@ struct QueueMk3 final : Mk3Backend {
     // A push of the 4D encoder may work only when it is let go.
     void Press(Button b) {
         Push(InputEvent::Type::Button, int(b), 1.0f);
-        if (b == Button::NavPush || HasTapAndHold(b)) Push(InputEvent::Type::Button, int(b), 0.0f);
+        if (b == Button::NavPush || HasTapAndHold(b) || IsActionKey(b)) Push(InputEvent::Type::Button, int(b), 0.0f);
     }
     // ENGINE, so many further, and take it.
     void NextEngine(int clicks = 1) {
@@ -244,8 +254,7 @@ static void TestSampler() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     // Files load in the background, so a push may come before the list. Keep trying, like a person would.
     const auto playUntil = [&](const char* what, bool load, float sign) {
@@ -309,8 +318,7 @@ static void TestBrowser() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto browserIs = [&](bool open) {
         return [&mk3, open] { return mk3.overlay == int(open ? Overlay::Browser : Overlay::None); };
@@ -403,8 +411,7 @@ static void TestProjects() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "round %d, timed out: %s", round, what);
+            CHECK(InTime(done, 4000), "round %d, timed out: %s", round, what);
         };
         const auto engineIs = [&](EngineId e) { return [&mk3, e] { return mk3.engine == int(e); }; };
         const auto shifted = [&](Button b) {
@@ -428,6 +435,11 @@ static void TestProjects() {
             const float banks = float(BrowserState::Banks) / float(BrowserState::kTabs - 1);
             waitFor("DX7 list", [&] { return std::fabs(mk3.knob[0] - banks) < 0.01f; });
             const float voice8 = 7.0f / float(kDx7BankVoices - 1);
+            // All voices of this bank have one name. The first that is heard must not pass for the others.
+            waitFor("the first voice", [&] { return mk3.knob[1] == 0.0f; });
+            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            waitFor("the second voice", [&] { return mk3.knob[1] > 0.0f; });
+            waitFor("it is on the track", engineIs(EngineId::MsfaDx7));
             // One step, then wait until the screen shows it. A second turn sent before that is still on its way
             // when the knob reads voice 8, and goes on to voice 9. ThreadSanitizer on a busy computer once took 2 s.
             waitFor("voice 8", [&] {
@@ -457,12 +469,12 @@ static void TestProjects() {
             mk3.Push(InputEvent::Type::EncoderTurn, 1, 0.05f);
             waitFor("level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
             mk3.Push(InputEvent::Type::EncoderTurn, 3, 0.3f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+            mk3.Press(Button::NextTrack);
+            mk3.Press(Button::NextTrack);
             waitFor("DELAY page", [&] { return mk3.knob[4] == DefaultFxParam(kDelayTime) && mk3.knob[3] > 0.29f; });
             mk3.Push(InputEvent::Type::EncoderTurn, 5, 0.5f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
-            mk3.Push(InputEvent::Type::NavTurn, 0, -1.0f);
+            mk3.Press(Button::PrevTrack);
+            mk3.Press(Button::PrevTrack);
             mk3.Press(Button::ViewSound);
             shifted(Button::File);
             saved("PROJECT_001.monad");
@@ -492,11 +504,11 @@ static void TestProjects() {
         waitFor("voice 8 has algorithm 8", [&] { return std::fabs(mk3.knob[0] - 7.0f / 31.0f) < 0.001f; });
         mk3.Press(Button::ViewMix);
         waitFor("track 1 at 0 dB", [&] { return mk3.view == int(View::Mix) && mk3.knob[0] == kDefaultLevel; });
-        mk3.Press(Button::NextTrack);
+        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
         waitFor("its level and pan", [&] { return std::fabs(mk3.knob[0] - 0.65f) + std::fabs(mk3.knob[1] - 0.55f) < 0.001f; });
         waitFor("its SEND B", [&] { return std::fabs(mk3.knob[3] - 0.3f) < 0.001f; });
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
-        mk3.Push(InputEvent::Type::NavTurn, 0, 1.0f);
+        mk3.Press(Button::NextTrack);
+        mk3.Press(Button::NextTrack);
         waitFor("the delay", [&] { return std::fabs(mk3.knob[5] - DefaultFxParam(kDelayFeedback) - 0.5f) < 0.001f; });
 
         if (round == 0) {
@@ -537,17 +549,16 @@ static void TestNewerProject() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto save = [&](const char* name) {
         waitFor(name, [&] {
             if (Exists(folder / name)) return true;
-            mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
+            mk3.Press(Button::Shift);
             mk3.Press(Button::File);
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            return false;
+            // Again only if nothing came of it, because the save before was not over. During a save it opens FILE.
+            return InTime([&] { return Exists(folder / name); }, 1000);
         });
     };
     mk3.Press(Button::File);
@@ -599,17 +610,16 @@ static void TestTrim() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto saveUntil = [&](const char* what, auto done) {
         waitFor(what, [&] {
             if (done(text())) return true;
-            mk3.Press(Button::Shift);  // again and again, because it does nothing while the last save is finishing
+            mk3.Press(Button::Shift);
             mk3.Press(Button::File);
             mk3.Push(InputEvent::Type::Button, int(Button::Shift), 0.0f);
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            return false;
+            // Again only if nothing came of it, because the save before was not over. During a save it opens FILE.
+            return InTime([&] { return done(text()); }, 1000);
         });
     };
     mk3.Press(Button::File);
@@ -656,8 +666,7 @@ static void TestProjectSamples() {
     std::ofstream(folder / "b.monad", std::ios::binary) << "monad-project 2\ntrack 1 engine=plaits\nend\n";
 
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto withProject = [&](auto use) {
         QueueMk3 mk3;
@@ -774,8 +783,7 @@ static void TestMissingFiles() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 5000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s (page %d, missing %d, track %d)", what, mk3.overlay.load(), mk3.missing.load(),
+        CHECK(InTime(done, 5000), "timed out: %s (page %d, missing %d, track %d)", what, mk3.overlay.load(), mk3.missing.load(),
               mk3.track.load());
     };
     const auto pageIs = [&](Overlay o) { return [&mk3, o] { return mk3.overlay == int(o); }; };
@@ -906,8 +914,7 @@ static void TestNoteLength() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto shows = [&](int gate) {
         return [&mk3, gate] { return std::fabs(mk3.knob[4] - float(GatePosition(gate)) / float(kGatePositions - 1)) < 0.001f; };
@@ -970,8 +977,7 @@ static void TestPages() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto step = [&](int column) { mk3.Push(InputEvent::Type::StepToggle, column, 1.0f); };
     mk3.Press(Button::File);
@@ -1075,8 +1081,7 @@ static void TestRecordAndDouble() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto pad = [&](int p, bool down) { mk3.Push(InputEvent::Type::PadHit, p, down ? 0.9f : 0.0f); };
     int files = 0;
@@ -1168,8 +1173,7 @@ static void TestUndo() {
     app->SetProjectFolder(folder.u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto held = [&](Button hold, auto press) {
         mk3.Press(hold);
@@ -1266,8 +1270,7 @@ static void TestSceneChain() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     mk3.Press(Button::File);
     OpenFirstProject(mk3, EngineId::DaisyDrum, waitFor);
@@ -1313,8 +1316,7 @@ static void TestStoreScenes() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 6000), "timed out: %s", what);
         };
         mk3.Press(Button::File);
         OpenFirstProject(mk3, EngineId::DaisyDrum, waitFor);
@@ -1467,8 +1469,7 @@ static void TestBundle() {
 
     for (int round = 0; round < 2; ++round) {
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "round %d, timed out: %s", round, what);
+            CHECK(InTime(done, 4000), "round %d, timed out: %s", round, what);
         };
         QueueMk3 mk3;
         auto app = std::make_unique<App>(mk3);
@@ -1546,8 +1547,7 @@ static void TestAutomation() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto turn = [&](int knob, float change) { mk3.Push(InputEvent::Type::EncoderTurn, knob, change); };
     const auto touch = [&](int knob, bool on) { mk3.Push(InputEvent::Type::EncoderTouch, knob, on ? 1.0f : 0.0f); };
@@ -1651,10 +1651,13 @@ static void TestAutomation() {
     p = save();
     CHECK(locked(*p, kLockLevel) == 0 && locked(*p, kLockPan) == 16 && p->tracks[0].level == level);
 
-    // EVENTS adds to the selected step instead of replacing its lock.
-    mk3.Press(Button::Events);
-    mk3.Press(Button::ViewMix);  // from its page, whose knobs are others
+    // A held step gets the lock too, instead of the knob being moved.
+    mk3.Press(Button::ViewMix);
+    mk3.Press(Button::StepMode);
+    mk3.Press(Button::ViewMix);
+    mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);
     turn(0, 0.1f);
+    mk3.Push(InputEvent::Type::PadHit, 0, 0.0f);
     p = save();
     CHECK(locked(*p, kLockLevel) == 1 && LockCount(p->tracks[0].patterns[0].steps[0]) == 4);
 
@@ -1692,8 +1695,7 @@ static void TestLockAfterEngine() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     waitFor("sampler", [&] { return mk3.engine == int(EngineId::Sampler); });
     mk3.NextEngine(-4);
@@ -1702,9 +1704,11 @@ static void TestLockAfterEngine() {
     mk3.NextEngine(4);
     waitFor("sampler again", [&] { return mk3.engine == int(EngineId::Sampler) && mk3.knob[0] == 0.0f; });
     mk3.Tap(Button::Solo);    // the other tracks would hide it
-    mk3.Press(Button::Events);  // START of the first step
+    mk3.Press(Button::StepMode);
     mk3.Press(Button::ViewSound);
+    mk3.Push(InputEvent::Type::PadHit, 0, 1.0f);  // START of the first step
     mk3.Push(InputEvent::Type::EncoderTurn, 0, 0.6f);
+    mk3.Push(InputEvent::Type::PadHit, 0, 0.0f);
     mk3.Press(Button::Play);
     waitFor("the locked step", [&] { return last < -0.05f; });
     waitFor("a step without a lock", [&] { return last > 0.05f; });
@@ -1734,8 +1738,7 @@ static void TestMacros() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto near = [&](int knob, float value) { return std::fabs(mk3.knob[knob] - value) < 0.002f; };
     const auto turn = [&](int knob, float change) { mk3.Push(InputEvent::Type::EncoderTurn, knob, change); };
@@ -1853,8 +1856,7 @@ static void TestPerform() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto button = [&](Button b, bool down) { mk3.Push(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f); };
     const auto pad = [&](int p, bool down) { mk3.Push(InputEvent::Type::PadHit, p, down ? 0.9f : 0.0f); };
@@ -1941,7 +1943,7 @@ struct AppProbe {
     }
     void Press(Button b, bool down = true) {
         Send(InputEvent::Type::Button, int(b), down ? 1.0f : 0.0f);
-        if ((b == Button::NavPush || HasTapAndHold(b)) && down) Send(InputEvent::Type::Button, int(b), 0.0f);
+        if ((b == Button::NavPush || HasTapAndHold(b) || IsActionKey(b)) && down) Send(InputEvent::Type::Button, int(b), 0.0f);
     }
     // As if the 4D encoder had been down for so long.
     void HoldEncoder(int ms) {
@@ -2063,6 +2065,10 @@ struct AppProbe {
             app->ServiceMissing();
         }
         if (s.overlay == Overlay::Engines) app->OpenEngines(false);
+        if (s.overlay == Overlay::StripEffects) {  // at both ends of the list, and in the middle
+            m.stripMode.store(uint8_t(StripMode::Perform), relaxed);
+            m.stripEffect.store(uint8_t(std::min(kNumStripEffects - 1, s.variant * 5)), relaxed);
+        }
         if (s.overlay == Overlay::Learn) {
             app->OpenLearn();
             app->SelectLesson(s.variant * 5);  // at the ends of the list, and in the middle
@@ -2146,6 +2152,12 @@ struct AppProbe {
     static void TestTapAndHold();
     static void TestDrumKnob();
     static void TestEnginePopup();
+    static void TestClearAll();
+    static void TestAfterEnd();
+    static void TestSeqEncoder();
+    static void TestListKnobs();
+    static void TestPadThatSounds();
+    static void TestStripEffects();
     static void TestListening();
     static void TestLessons(int how);
     static void TestAutoLesson();
@@ -2191,7 +2203,7 @@ struct AppProbe {
         const App::Model& m = a.model_;
         std::vector<int> s = {
             m.dupHeld, m.holding, m.asked, m.view, m.track, m.muted, m.solo, m.seqPage, m.padMode, m.overlay, m.fixedVel, m.octave, m.rec, m.follow,
-            m.noteRepeat, m.stripMode, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
+            m.noteRepeat, m.stripMode, m.stripEffect, m.autoSlot, m.transportFocus, m.lockActive, m.eventsMode, m.stepHeld, m.stepCopied, a.stepClipboard_.note, a.patternCopied_, SamePattern(a.patternClipboard_, a.pattern_.tracks[m.track]), m.automation,
             m.perform, int(m.throwHeld), m.throwPage, int(a.pattern_.lane.Any()), m.padsHeld, int(m.taps), m.eraseHeld, a.performHeld_, a.performLatched_,
             a.pattern_.playing, int(a.pattern_.restartCounter), int(a.pattern_.revision), a.bank_.songChain,
             m.mixAtBar, m.waiting.load().muteMask, m.waiting.load().soloMask, m.copyWhat,
@@ -2819,7 +2831,7 @@ void monad::AppProbe::TestShiftPage(const std::string& folder) {
               std::strcmp(Ui::KnobOf(state(probe), 3).name, "REPEATS") == 0);
         const SeqStep& step = probe.app->pattern_.tracks[0].steps[probe.app->model_.selectedStep[0].load()];
         const int ratchet = step.ratchet;
-        probe.Turn(3, 0.01f);
+        probe.Turn(3, 0.07f);
         CHECK(step.ratchet == ratchet + 1);
         shift(false);
     }
@@ -3710,15 +3722,38 @@ void monad::AppProbe::TestStepPage(const std::string& folder) {
     app.Undo(0);
     CHECK(StepUsed(track.steps[4]));
 
-    // The knobs of the other pages go into the step until DONE.
-    probe.Press(Button::ViewSound);
-    probe.Turn(kCutoff, -0.1f);
-    CHECK(FindLock(track.steps[4], kCutoff));
-    probe.Press(Button::Events);
-    CHECK(overlay() == Overlay::Step && m.eventsMode, "it comes back first");
     press(3);
     CHECK(overlay() == Overlay::None && !m.eventsMode);
-    const float cutoff = m.params[0][kCutoff];
+    // It ends with the view, so no knob is locked by surprise.
+    for (Button b : {Button::ViewSound, Button::ViewMix, Button::ViewSampler, Button::ViewSeq}) {
+        m.view.store(int(View::Seq));
+        probe.Press(Button::Events);
+        CHECK(m.eventsMode && overlay() == Overlay::Step);
+        probe.Press(b);
+        CHECK(!m.eventsMode && overlay() == Overlay::None && m.view == int(b));
+    }
+    probe.Press(Button::ViewSound);
+    float cutoff = m.params[0][kCutoff];
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(m.params[0][kCutoff] < cutoff && !FindLock(track.steps[4], kCutoff));
+    // Another view: hold STEP, then the pad of the step, and turn. All of it is as before afterwards.
+    cutoff = m.params[0][kCutoff];
+    const int padMode = m.padMode;
+    CHECK(PadMode(padMode) != PadMode::Step);
+    probe.Send(InputEvent::Type::Button, int(Button::StepMode), 1.0f);
+    CHECK(m.view == int(View::Seq));
+    probe.Hit(4);
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(m.view == int(View::Sound) && FindLock(track.steps[4], kCutoff) && m.params[0][kCutoff] == cutoff);
+    probe.Release(4);
+    CHECK(m.view == int(View::Seq) && track.steps[4].active, "for the next step");
+    probe.Hit(6);
+    probe.Turn(kCutoff, -0.1f);
+    CHECK(FindLock(track.steps[6], kCutoff));
+    probe.Send(InputEvent::Type::Button, int(Button::StepMode), 0.0f);  // first
+    probe.Release(6);
+    CHECK(m.view == int(View::Sound) && overlay() == Overlay::None && !m.stepHeld && m.padMode == padMode);
+    cutoff = m.params[0][kCutoff];
     probe.Turn(kCutoff, -0.1f);
     CHECK(m.params[0][kCutoff] < cutoff);
     probe.Press(Button::Events);
@@ -4344,7 +4379,7 @@ void monad::AppProbe::TestLock(const std::string& folder) {
                 probe.Press(view);
                 for (int page = 0; page < (view == Button::ViewMix ? kNumFxPages : 1); ++page) {
                     for (int knob = 0; knob < kNumEncoders; ++knob) turn(knob);
-                    if (view == Button::ViewMix) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+                    if (view == Button::ViewMix) probe.Press(Button::NextTrack);
                 }
             }
         }
@@ -4517,9 +4552,14 @@ void monad::AppProbe::TestArrows(const std::string& folder) {
     probe.Press(Button::Shift, false);
     CHECK(m.octave == octave && m.seqPage == 1);
 
+    probe.Press(Button::OctaveDown);
+    CHECK(m.octave == octave && m.track == 1, "the rows of SEQ");
+    probe.Press(Button::OctaveUp);
+    probe.Press(Button::ViewSound);
     probe.Press(Button::OctaveUp);
     probe.Press(Button::NextTrack);
     CHECK(m.octave == octave + 1 && m.track == 1, "without a list");
+    probe.Press(Button::ViewSeq);
     m.overlay.store(uint8_t(Overlay::Browser));
     BrowserState& browser = app.sampler_.browser;
     app.SetSoundTab(BrowserState::Keys);
@@ -4587,8 +4627,9 @@ static void TestActionKeys() {
     app->SetBundleFolder((folder / "bundles").u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        // The disks of the CI for Windows sometimes take many seconds.
+        CHECK(InTime(done, 30000), "timed out: %s. Page %d, keys %d %d %d %d", what, int(mk3.overlay), int(mk3.key[0]), int(mk3.key[1]),
+              int(mk3.key[2]), int(mk3.key[3]));
     };
     const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
     const auto shifted = [&](int i) {
@@ -4734,8 +4775,7 @@ static void TestContinue() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "session %d, timed out: %s", number, what);
+            CHECK(InTime(done, 4000), "session %d, timed out: %s", number, what);
         };
         use(mk3, waitFor);
         app->Stop();
@@ -4970,8 +5010,7 @@ static void TestNames() {
     app->SetBundleFolder((folder / "bundles").u8string());
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 4000), "timed out: %s", what);
     };
     const auto settle = [] { std::this_thread::sleep_for(std::chrono::milliseconds(200)); };
     const auto key = [&](int i) { mk3.Press(Button(int(Button::Action1) + i)); };
@@ -5007,9 +5046,9 @@ static void TestNames() {
     mk3.Tap(Button::Mute);
     waitFor("muted", [&] { return mk3.muted == 1; });
     key(1);
-    waitFor("a save before it",
-            [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad") && mk3.key[1] == ActionKey::Ready; });
-    settle();
+    waitFor("a save before it", [&] { return Exists(folder / ".history" / "PROJECT_001.1.monad"); });
+    settle();  // until then the screen may show SAVE as it was before the key
+    waitFor("the end of the save", [&] { return mk3.key[1] == ActionKey::Ready; });
     const std::string first = textOf(folder / "PROJECT_001.monad");
 
     renameToBd();  // the open one
@@ -5104,8 +5143,7 @@ static void TestRecovery() {
         });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "session %d, timed out: %s", number, what);
+            CHECK(InTime(done, 4000), "session %d, timed out: %s", number, what);
         };
         use(mk3, waitFor);
         const fs::path asItWas = folder.u8string() + "_cut";
@@ -5245,8 +5283,7 @@ static void TestNoCard() {
         app->SetCardCheck(card ? +[](const std::string&) { return true; } : +[](const std::string&) { return false; });
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         if (!card) {
             waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
@@ -5298,8 +5335,7 @@ static void TestSettings() {
         app->SetCardCheck([](const std::string&) { return false; });  // the settings are not on the card
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
         mk3.Press(Button::Play);
@@ -5341,8 +5377,7 @@ static void TestSettings() {
         app->SetProjectFolder((folder / "projects").u8string());
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         mk3.Press(Button::Settings);
         waitFor("DEFAULTS", [&] { return mk3.overlay == int(Overlay::Settings) && mk3.key[1] == ActionKey::Ready; });
@@ -5380,8 +5415,7 @@ static void TestUseLog() {
         app->SetUseLog((folder / "use.log").u8string(), (folder / "marks").u8string(), "start of the test");
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s", what);
+            CHECK(InTime(done, 4000), "timed out: %s", what);
         };
         if (!card) {
             waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
@@ -5405,7 +5439,7 @@ static void TestUseLog() {
         CHECK(text.rfind(card ? "picosynth mark 8\n" : "picosynth mark 1\n", 0) == 0);
         const size_t picture = text.find("picture 480 272\n");
         CHECK(picture != std::string::npos);
-        for (const char* line : {" group C\n", " knob 2 VELOCITY ", " = SEQ/file, track 3 ", " MARK "})
+        for (const char* line : {" group C\n", " knob 2 VELOCITY ", " = SEQ/file, track C ", " MARK "})
             CHECK(text.substr(0, picture).find(line) != std::string::npos, "%s is not in\n%s", line, text.substr(0, picture).c_str());
         size_t pixels = 0;
         for (size_t i = picture + 16; i + 2 < text.size(); i += 3) pixels += size_t(uint8_t(text[i])) + 1;
@@ -5571,8 +5605,7 @@ static void TestShutDown() {
         if (what == NoCard) app->SetCardCheck([](const std::string&) { return false; });
         app->Start();
         const auto waitFor = [&](const char* step, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "timed out: %s, case %d", step, int(what));
+            CHECK(InTime(done, 4000), "timed out: %s, case %d", step, int(what));
         };
         if (what == NoCard) {
             waitFor("the message", [&] { return mk3.overlay == int(Overlay::NoCard); });
@@ -5883,7 +5916,7 @@ void AppProbe::TestDrumKnob() {
             const int pad = seq::NewDrumPad(s);
             if (pads.empty() ? pad != 0 : pad != pads.back()) {
                 CHECK(pad == (pads.empty() ? 1 : pads.back() + 1), "pad %d", pad + 1);
-                CHECK(app.drum_.on && app.drum_.note == app.NewNote(0), "it is heard");
+                CHECK(app.drum_.on && app.drum_.notes[0] == app.NewNote(0), "it is heard");
                 pads.push_back(pad);
             }
         }
@@ -6190,6 +6223,369 @@ void AppProbe::TestViewKeys() {
     }
 }
 
+// CLEAR held on SEQ asks what to empty, and UNDO brings all of it back in one step.
+void AppProbe::TestClearAll() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_clear_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const auto send = [&](int i, bool down) {
+        probe.Send(InputEvent::Type::Button, int(Button::Action1) + i, down ? 1.0f : 0.0f);
+    };
+    const auto key = [&](int i) { send(i, true), send(i, false); };
+    const auto hold = [&] {
+        send(1, true);
+        app.clearSince_ -= std::chrono::milliseconds(600);
+        app.ServiceClearKey();
+        send(1, false);
+    };
+    const auto asks = [&] { return Action(int(app.model_.asked)) == Action::AskClear; };
+    const auto filled = [&](int track) { return int(app.bank_.filledMask[track]); };
+    const auto ready = [&](int i) { return probe.Panel().keys[i].state == ActionKey::Ready; };
+    // Patterns 1 and 3 of track A and 2 of track C have notes, and a knob of track D has moved.
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int slot = 0; slot < kPatternSlots; ++slot) app.patternBank_[t][slot] = SeqTrackPattern{};
+    for (int t = 0; t < kNumTracks; ++t) app.pattern_.tracks[t] = app.patternBank_[t][0], app.bank_.filledMask[t] = 0;
+    app.PublishPattern();
+    app.ToggleStep(0, 4);
+    app.patternBank_[0][2].steps[7].active = true, app.bank_.filledMask[0] |= 4;
+    app.patternBank_[2][1].steps[1].active = true, app.bank_.filledMask[2] |= 2;
+    SetLock(app.pattern_.tracks[3].steps[0], kCutoff, 0.5f);
+    app.PublishPattern();
+    app.KeepHistory(nullptr);
+    const auto before = [&] { return filled(0) == 5 && filled(2) == 2 && filled(3) == 1; };
+    CHECK(before() && !asks());
+
+    hold();
+    CHECK(asks() && before(), "it only asks");
+    CHECK(ready(0) && ready(1) && ready(3), "THIS TRACK, ALL TRACKS, CANCEL");
+    key(3);
+    CHECK(!asks() && before(), "CANCEL");
+    hold();
+    probe.Turn(1, 0.01f);
+    CHECK(!asks(), "anything else is a no as well");
+
+    hold();
+    key(0);
+    CHECK(!asks() && filled(0) == 0 && filled(2) == 2 && filled(3) == 1, "THIS TRACK");
+    key(3);
+    CHECK(before() && app.pattern_.tracks[0].steps[4].active, "UNDO");
+    key(2);
+    CHECK(filled(0) == 0 && filled(2) == 2, "REDO");
+    key(3);
+    CHECK(before());
+
+    // All of them. The song would only go round through empty patterns.
+    app.bank_.songChain = true;
+    hold();
+    key(1);
+    for (int t = 0; t < kNumTracks; ++t) CHECK(filled(t) == 0, "track %d", t);
+    CHECK(!app.bank_.songChain && Notice(int(app.model_.notice)) == Notice::SongOff);
+    CHECK(!ready(1), "there is nothing left to clear");
+    probe.Press(Button(int(Button::Track1) + 2));
+    CHECK(app.bank_.undoCount == 1, "from any track");
+    key(3);
+    CHECK(before() && app.bank_.songChain, "one step for all of it");
+
+    // What is new since then comes first, and stays when the rest comes back.
+    app.bank_.songChain = false;
+    probe.Press(Button::Track1);
+    hold();
+    key(1);
+    app.ToggleStep(0, 9);
+    app.KeepHistory(nullptr);
+    CHECK(filled(0) == 1);
+    probe.Press(Button(int(Button::Track1) + 2));
+    key(3);
+    CHECK(filled(2) == 2 && filled(3) == 1 && filled(0) == 5, "the third pattern of track A too");
+    CHECK(app.pattern_.tracks[0].steps[9].active && !app.pattern_.tracks[0].steps[4].active, "but not over the new notes");
+
+    // A tap is about the pattern of the track. Without notes there, it asks about the others.
+    probe.Press(Button::Track1);
+    key(1);
+    CHECK(!asks() && filled(0) == 4);
+    key(1);
+    CHECK(asks() && filled(0) == 4);
+}
+
+// An engine with one voice lights the pad whose note sounds, and not all that are held.
+void AppProbe::TestPadThatSounds() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_voice_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Sound, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    const auto lit = [&] {
+        float out[kAudioFrames * 2];
+        for (int i = 0; i < 40; ++i) App::AudioCallback(&app, out, kAudioFrames);
+        const PanelLights lights = LightsFor(probe.Panel());
+        int pads = 0;
+        for (int p = 0; p < 16; ++p) pads |= (lights.pads[p].level == Light::Bright) << p;
+        return pads;
+    };
+    app.SetEngine(0, EngineId::DaisyVa);
+    CHECK(lit() == 0);
+    probe.Hit(3);
+    CHECK(lit() == 1 << 3);
+    probe.Hit(5);
+    probe.Hit(1);
+    CHECK(lit() == 1 << 1, "%x", lit());
+    probe.Release(5);
+    CHECK(lit() == 1 << 1);
+    probe.Release(1);
+    CHECK(lit() == 1 << 3, "back to the one that is still held");
+    app.model_.noteRepeat.store(true);
+    probe.Hit(1);
+    CHECK(lit() == (1 << 1 | 1 << 3), "NOTE REPEAT plays them in turns");
+    app.model_.noteRepeat.store(false);
+    probe.Release(1);
+    probe.Release(3);
+    CHECK(lit() == 0);
+    app.SetEngine(0, EngineId::MsfaDx7);
+    for (int p : {2, 4, 9}) probe.Hit(p);
+    CHECK(lit() == (1 << 2 | 1 << 4 | 1 << 9), "one with more voices lights them all: %x", lit());
+    for (int p : {2, 4, 9}) probe.Release(p);
+}
+
+// A tap on PERFORM opens the effects of the touch strip.
+void AppProbe::TestStripEffects() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_strip_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const auto page = [&] { return Overlay(m.overlay.load()); };
+    const auto tap = [&] { probe.Press(Button::StripPerform); probe.Press(Button::StripPerform, false); };
+    const auto touch = [&](float at) { probe.Send(InputEvent::Type::StripTouch, 0, at); };
+    tap();
+    CHECK(page() == Overlay::StripEffects && m.stripMode == int(StripMode::Perform) && m.stripEffect == 0);
+    touch(0.9f);
+    CHECK(m.throwHeld == 0, "ALL FILTERS is as it always was");
+    touch(-1.0f);
+
+    probe.Turn(0, 0.02f);
+    CHECK(m.stripEffect == 0);
+    probe.Turn(0, 0.05f);
+    CHECK(m.stripEffect == 1 && kStripEffects[1] == kLowPassThrow);
+    touch(0.25f);
+    CHECK(m.throwHeld == 1u << kLowPassThrow && std::fabs(m.throwAmount - 0.25f) < 0.001f);
+    touch(0.5f);
+    CHECK(m.throwHeld == 1u << kLowPassThrow && std::fabs(m.throwAmount - 0.5f) < 0.001f);
+    const PanelLights lights = LightsFor(probe.Panel());
+    CHECK(lights.strip[0].level == Light::Bright && lights.strip[12].level == Light::Bright &&
+          lights.strip[24].level == Light::Off, "from the left");
+    touch(-1.0f);
+    CHECK(m.throwHeld == 0);
+
+    // Another choice, or PITCH, while the finger is there ends what sounds.
+    touch(0.5f);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.stripEffect == 2 && m.throwHeld == 0);
+    touch(0.6f);
+    CHECK(m.throwHeld == 1u << kHighPassThrow);
+    probe.Press(Button::StripPitch);
+    CHECK(m.throwHeld == 0 && page() == Overlay::None && m.stripMode == int(StripMode::Pitch));
+    touch(-1.0f);
+
+    // The arrows: down the column, and across.
+    tap();
+    probe.Press(Button::NextTrack);
+    CHECK(m.stripEffect == 7 && m.track == 0);
+    probe.Press(Button::OctaveUp);
+    CHECK(m.stripEffect == 6);
+    for (int i = 0; i < 12; ++i) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.stripEffect == kNumStripEffects - 1, "it has an end");
+    tap();
+    CHECK(page() == Overlay::None && m.stripMode == int(StripMode::Perform), "the second tap closes the page only");
+
+    // A pad that holds the same effect keeps it when the finger goes.
+    m.stripEffect.store(3);
+    touch(0.8f);
+    app.StartThrow(5, kBitcrush);
+    touch(-1.0f);
+    CHECK(m.throwHeld == 1u << kBitcrush);
+    app.EndThrow(5);
+    CHECK(m.throwHeld == 0);
+
+    // REC records it like the effects of the pads.
+    app.pattern_.playing = true;
+    m.rec.store(true);
+    touch(0.4f);
+    CHECK(app.pattern_.lane.Any() == 1u << kBitcrush);
+    touch(-1.0f);
+    m.rec.store(false);
+}
+
+// Knobs of lists wait for a real movement, and in MIX / FX the 4D encoder goes along the tracks.
+void AppProbe::TestListKnobs() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_lists_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Mix, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.track == 1 && m.fxPage == 0);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.track == kNumTracks - 1);
+    probe.Press(Button::NextTrack);
+    CHECK(m.track == kNumTracks - 1 && m.fxPage == 1);
+    probe.Press(Button::PrevTrack);
+    probe.Press(Button::PrevTrack);
+    CHECK(m.fxPage == kNumFxPages - 1);
+    probe.Press(Button::ViewSound);
+    probe.Press(Button::NextTrack);
+    CHECK(m.track == 0, "elsewhere the sides are the tracks");
+
+    // The smallest report of the MK3 is 0.0025. RATE used to move with each one.
+    const auto reports = [&](int knob, int count, float way) {
+        for (int i = 0; i < count; ++i) probe.Turn(knob, 0.0025f * way);
+    };
+    m.overlay.store(uint8_t(Overlay::Transport));
+    app.pattern_.repeat.rate = RepeatRate(2);
+    reports(4, 20, 1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 2);
+    reports(4, 8, 1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 3);
+    reports(4, 10, -1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 3, "back begins anew");
+    reports(4, 18, -1.0f);
+    CHECK(int(app.pattern_.repeat.rate) == 2);
+    probe.Turn(4, 0.05f);
+    probe.Turn(7, 0.02f);
+    CHECK(int(app.pattern_.repeat.rate) == 2 && m.stripMode == int(StripMode::Pitch), "each knob has its own way to go");
+    m.overlay.store(uint8_t(Overlay::Pad));
+    for (int knob : {0, 1, 2, 4}) {
+        const auto value = [&] {
+            return knob == 0 ? int(app.brain_.root) : knob == 1 ? int(app.brain_.scale) : knob == 2 ? int(app.brain_.chord) : int(m.octave);
+        };
+        const int before = value();
+        reports(knob, 10, 1.0f);
+        CHECK(value() == before, "knob %d", knob);
+        reports(knob, 18, 1.0f);
+        CHECK(value() == before + 1, "knob %d: %d", knob, value());
+    }
+    const auto engine = [&] { return int(m.engine[0]); };
+    const int first = engine();
+    probe.Turn(7, 0.07f);
+    CHECK(engine() != first);
+    probe.Turn(7, -0.07f);
+    CHECK(engine() == first, "and back");
+}
+
+// The 4D encoder on SEQ: up and down are the rows, held it opens the sounds, and one hears the step one comes to.
+void AppProbe::TestSeqEncoder() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_rows_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Pad, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    const int octave = m.octave;
+    probe.Press(Button::OctaveDown);
+    CHECK(m.track == 1 && m.octave == octave);
+    probe.Press(Button::OctaveUp);
+    probe.Press(Button::OctaveUp);
+    CHECK(m.track == kNumTracks - 1 && m.octave == octave, "round");
+    probe.Press(Button::OctaveDown);
+    CHECK(m.track == 0);
+    probe.Press(Button::PageNext);
+    CHECK(m.octave == octave + 1 && Notice(int(m.notice)) == Notice::Octave);
+    probe.Press(Button::PagePrev);
+    probe.Press(Button::ViewSound);
+    probe.Press(Button::OctaveUp);
+    CHECK(m.track == 0 && m.octave == octave + 1, "elsewhere they are the octave");
+    probe.Press(Button::OctaveDown);
+    probe.Press(Button::ViewSeq);
+
+    probe.HoldEncoder(400);
+    CHECK(Overlay(int(m.overlay)) == Overlay::Browser && !app.pick_.open, "held: the sounds");
+    probe.Press(Button::NavPush, false);
+    CHECK(Overlay(int(m.overlay)) == Overlay::Browser, "and they stay");
+    probe.Press(Button::ViewSeq);
+
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    track = SeqTrackPattern{};
+    track.steps[1].active = true;
+    track.steps[1].note = 40;
+    track.steps[1].gate = kGateUnits * 2;
+    app.PublishPattern();
+    app.SelectStep(0, 0);
+    app.EndDrum();
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 1 && app.drum_.on && app.drum_.notes[0] == 40 && app.drum_.track == 0);
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(app.drum_.off - std::chrono::steady_clock::now());
+    CHECK(left.count() > 100 && left.count() < 1000, "for as long as it sounds in the pattern: %d ms", int(left.count()));
+    CHECK(app.drum_.count == 1);
+    StepNote fifth;
+    fifth.note = 47;
+    fifth.gate = kGateUnits / 4;
+    CHECK(AddNote(track.steps[1], fifth));
+    app.SelectStep(0, 0);
+    app.EndDrum();
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(app.drum_.count == 2 && app.drum_.notes[0] == 40 && app.drum_.notes[1] == 47, "the whole chord");
+    CHECK(app.drum_.off - std::chrono::steady_clock::now() > std::chrono::milliseconds(100), "as long as the longest note");
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 2 && !app.drum_.on, "an empty step");
+    m.notice.store(uint8_t(Notice::None));
+    probe.Turn(4, 0.1f);
+    CHECK(Notice(int(m.notice)) == Notice::NoNote, "NOTE LENGTH does nothing one could hear");
+    app.SelectStep(0, 1);
+    m.notice.store(uint8_t(Notice::None));
+    probe.Turn(4, -0.1f);
+    CHECK(Notice(int(m.notice)) == Notice::None && track.steps[1].gate != kGateUnits * 2);
+    app.SelectStep(0, 2);
+    app.pattern_.playing = true;
+    app.PublishPattern();
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.selectedStep[0] == 1 && !app.drum_.on, "the pattern plays it already");
+
+    // Four pages: the arrows turn them, and say where one is.
+    app.pattern_.playing = false;
+    track.length = 60;
+    app.PublishPattern();
+    for (int i = 0; i < 3; ++i) probe.Press(Button::PageNext);
+    CHECK(m.seqPage == 3 && Notice(int(m.notice)) == Notice::Steps && m.octave == octave);
+}
+
+// The 4D encoder and the pads stop at LENGTH.
+void AppProbe::TestAfterEnd() {
+    const std::string folder =
+        (std::filesystem::temp_directory_path() / ("monad_end_" + std::to_string(std::random_device()()))).u8string();
+    AppProbe probe({View::Seq, Overlay::None, PadMode::Step, 0}, folder);
+    App& app = *probe.app;
+    App::Model& m = app.model_;
+    SeqTrackPattern& track = app.pattern_.tracks[0];
+    track = SeqTrackPattern{};
+    track.length = 8;
+    app.PublishPattern();
+    app.SelectStep(0, 0);
+    for (int i = 0; i < 7; ++i) probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 7);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 0, "round again");
+    probe.Send(InputEvent::Type::NavTurn, 0, -1.0f);
+    CHECK(m.selectedStep[0] == 7);
+    probe.Turn(0, 1.0f);
+    CHECK(m.selectedStep[0] == 7, "the knob");
+    CHECK(Notice(int(m.notice)) != Notice::AfterEnd);
+    const int revision = int(app.pattern_.revision);
+    probe.Hit(8);
+    probe.Release(8);
+    probe.Send(InputEvent::Type::StepToggle, 12, 1.0f);
+    CHECK(!track.steps[8].active && !track.steps[12].active && m.selectedStep[0] == 7 && int(app.pattern_.revision) == revision);
+    CHECK(Notice(int(m.notice)) == Notice::AfterEnd);
+    probe.Hit(6);
+    probe.Release(6);
+    CHECK(track.steps[6].active && m.selectedStep[0] == 6);
+    track.length = 1;
+    app.PublishPattern();
+    app.ServicePage();
+    CHECK(m.selectedStep[0] == 0);
+    probe.Turn(0, 0.5f);
+    probe.Send(InputEvent::Type::NavTurn, 0, 1.0f);
+    CHECK(m.selectedStep[0] == 0, "a pattern of one step");
+}
+
 // The page of the engines: held with the 4D encoder, or opened with ENGINE and PLUG-IN.
 void AppProbe::TestEnginePopup() {
     const std::string folder =
@@ -6313,9 +6709,10 @@ void AppProbe::TestEnginePopup() {
     const int step = m.selectedStep[0];
     const bool active = app.pattern_.tracks[0].steps[step].active;
     probe.HoldEncoder(400);
-    CHECK(page() == Overlay::Engines);
+    CHECK(page() == Overlay::Browser, "the way to the sounds, see TestSeqEncoder");
     letGo();
-    CHECK(page() == Overlay::None && app.pattern_.tracks[0].steps[step].active == active && same());
+    CHECK(page() == Overlay::Browser && app.pattern_.tracks[0].steps[step].active == active && same());
+    probe.Press(Button::ViewSeq);
     probe.Press(Button::NavPush);
     CHECK(app.pattern_.tracks[0].steps[step].active != active);
     // Another button during the push calls it off.
@@ -6356,8 +6753,7 @@ static void TestUndoFiles() {
     });
     app->Start();
     const auto waitFor = [&](const char* what, auto done) {
-        for (int i = 0; i < 6000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        CHECK(done(), "timed out: %s", what);
+        CHECK(InTime(done, 6000), "timed out: %s", what);
     };
     const auto hear = [&](const char* what, float sign) {
         for (int i = 0; i < 200; ++i) {
@@ -7668,8 +8064,7 @@ static void TestLearnSessions() {
         AppProbe::KeepUnsavedFast(*app);
         app->Start();
         const auto waitFor = [&](const char* what, auto done) {
-            for (int i = 0; i < 4000 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            CHECK(done(), "session %d, timed out: %s, page %d, muted %d", number, what, mk3.overlay.load(), mk3.muted.load());
+            CHECK(InTime(done, 4000), "session %d, timed out: %s, page %d, muted %d", number, what, mk3.overlay.load(), mk3.muted.load());
         };
         use(mk3, waitFor);
         const fs::path asItWas = folder.u8string() + "_cut";
@@ -7979,6 +8374,7 @@ int main(int argc, char** argv) {
         {"missing files", TestMissingFiles}, {"project samples", TestProjectSamples}, {"bundle", TestBundle}, {"scene chain", TestSceneChain},
         {"traps", AppProbe::TestTraps}, {"new steps", AppProbe::TestNewSteps}, {"view keys", AppProbe::TestViewKeys}, {"tap and hold", AppProbe::TestTapAndHold}, {"drum knob", AppProbe::TestDrumKnob}, {"engine popup", AppProbe::TestEnginePopup}, {"undo files", TestUndoFiles}, {"listening", AppProbe::TestListening},
         {"settings encoder", AppProbe::TestSettingsEncoder}, {"use log", TestUseLog},
+        {"clear all", AppProbe::TestClearAll}, {"after the end", AppProbe::TestAfterEnd}, {"SEQ encoder", AppProbe::TestSeqEncoder}, {"list knobs", AppProbe::TestListKnobs}, {"pad that sounds", AppProbe::TestPadThatSounds}, {"strip effects", AppProbe::TestStripEffects},
         {"lessons", [] { AppProbe::TestLessons(0); }}, {"lessons in a mess", [] { AppProbe::TestLessons(1); }},
         {"lessons shown", [] { AppProbe::TestLessons(2); }}, {"lesson about AUTO", AppProbe::TestAutoLesson}, {"lessons and starts", TestLearnSessions},
         {"note length", TestNoteLength}, {"pages", TestPages}, {"record and double", TestRecordAndDouble}, {"recording", AppProbe::TestRecording},

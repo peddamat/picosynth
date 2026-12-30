@@ -96,7 +96,7 @@ void App::ApplySound(int track, const TrackSound& s) {
     PublishMacros();
 }
 
-// What the track would be with this sound. Without LOAD KNOBS, the knobs that still mean the same stay.
+// What the track would be with this sound. With KNOBS on KEEP MINE, the knobs that still mean the same stay.
 App::TrackSound App::WithSound(const TrackSound& base, const Sound& sound) const {
     TrackSound t = base;
     t.engine = sound.engine;
@@ -300,7 +300,7 @@ void App::SaveSound() {
     saveDraft_.about = "Saved here.";
     const std::string suggestion = now.name[0] ? std::string(now.name) : std::string("MY SOUND");
     char of[64];
-    std::snprintf(of, sizeof of, "the sound of track %d", track + 1);
+    std::snprintf(of, sizeof of, "the sound of track %c", TrackLetter(track));
     StartName(sampler_.naming, suggestion.c_str(), of);
     sampler_.naming.saving = true;
     replaceAsked_[0] = 0;
@@ -604,8 +604,12 @@ void App::TurnToSounds(int direction) {
 bool App::HighlightedOnTrack() const {
     Sound sound;
     const int track = model_.track.load(std::memory_order_relaxed);
-    return !SoundAt(sampler_.browser.tab, SelectedEntry(), sound) ||
-           (sound.engine == EngineId(model_.engine[track].load(std::memory_order_relaxed)) && sound.name == soundName_[track]);
+    if (!SoundAt(sampler_.browser.tab, SelectedEntry(), sound)) return true;
+    if (sound.engine != EngineId(model_.engine[track].load(std::memory_order_relaxed)) || sound.name != soundName_[track])
+        return false;
+    // Voices of a bank often share a name.
+    const TrackSource& source = sources_[track];
+    return sound.category != "bank" || (source.hasPatch && !(source.patch != sound.patch));
 }
 
 void App::UseSound() {

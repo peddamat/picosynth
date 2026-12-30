@@ -60,7 +60,7 @@ void DrawSteps(Framebuffer& fb, const UiState& s, int) {
     Caption(fb, kLeft, 70, "THIS PAGE");
     fb.RoundFill({kLeft, 80, kWidth, 72}, kRadius, Shade(accent, 22));
     char name[40], detail[40];
-    std::snprintf(name, sizeof name, "Track %d, pattern %d", s.track + 1, (s.bank.activePat[s.track] & 3) + 1);
+    std::snprintf(name, sizeof name, "Track %c, pattern %d", TrackLetter(s.track), (s.bank.activePat[s.track] & 3) + 1);
     const int notes = copy::NotesIn(pattern), locks = copy::LocksIn(pattern);
     std::snprintf(detail, sizeof detail, "%d note%s, %d lock%s", notes, notes == 1 ? "" : "s", locks,
                   locks == 1 ? "" : "s");

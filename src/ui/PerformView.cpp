@@ -27,7 +27,7 @@ Title TitleOf(const UiState& s, int) {
         std::snprintf(t.detail, sizeof t.detail, "lower pads: drums. Upper: the rest");
         return t;
     }
-    std::snprintf(t.detail, sizeof t.detail, "SOLO, DELAY and CLOUDS use track %d", s.track + 1);
+    std::snprintf(t.detail, sizeof t.detail, "SOLO, DELAY and CLOUDS use track %c", TrackLetter(s.track));
     return t;
 }
 

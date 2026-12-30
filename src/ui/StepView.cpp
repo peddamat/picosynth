@@ -244,7 +244,7 @@ void DrawLock(Framebuffer& fb, const UiState& s, int row) {
     const LockText t = LockOf(s, row);
     if (!t.name[0]) {
         const bool next = row == LockCount(StepOf(s));
-        fb.Text(kFontBody, r.x + 9, base, next ? "Free. Turn a knob in SOUND or MIX / FX to lock it" : "Free", kDim);
+        fb.Text(kFontBody, r.x + 9, base, next ? "Free. In SOUND or MIX / FX, hold its pad and turn a knob" : "Free", kDim);
         return;
     }
     fb.Text(kFontBodyBold, r.x + 9, base, t.name, kText);

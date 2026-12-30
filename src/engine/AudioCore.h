@@ -38,6 +38,7 @@ struct AudioSnapshot {
     bool seqPlaying = false;
     int8_t trackShift[kNumTracks] = {};  // from there to the step that a track plays, see StepTrick
     uint8_t activeVoices = 0;      // bit per track
+    uint8_t oneVoice = 0;          // bit per track: only its last note sounds
     uint8_t scopeTrack = 0;
     float scope[kScopePoints] = {};
     // Peak meters, 1 = full scale. They fall slowly, so the UI misses nothing between two frames.
@@ -178,6 +179,7 @@ private:
         int swapFadeTotal = 0;
         int8_t retirePending = -1;   // defensive retry if retired_ ring were ever full
         bool hasDeferredNote = false;
+        bool hearsStep = false;  // see AudioEvent::Type::HearStep
         uint8_t deferredNote = 0;
         float deferredVel = 0.0f;
         uint8_t held[Sequencer::kSounding] = {};  // held notes, newest last
