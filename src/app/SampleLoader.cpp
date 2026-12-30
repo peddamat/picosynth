@@ -656,14 +656,17 @@ void SampleLoader::SaveProject(const Request& request) {
     if (good && !aside_.load(std::memory_order_relaxed)) {
         RememberProject(name);
         projectKept_ = CheckOf(*text);
+        std::printf("DIAG L1 written\n");
         RemoveRecovery();  // after the save, so that one of the two is always there
     }
+    std::printf("DIAG L2 good %d\n", int(good)), std::fflush(stdout);
 
     ListProjects();
     const LoadError failed = noCard_ ? LoadError::NoCard : LoadError::WriteFailed;
     ProjectResult result{true, good ? LoadError::None : failed, {}, nullptr, false};
     std::snprintf(result.name, sizeof result.name, "%s", name.c_str());
-    Deliver(projectsDone_, result);
+    std::printf("DIAG L3 listed, revision %u\n", projectRevision_), std::fflush(stdout);
+    std::printf("DIAG L4 delivered %d\n", int(Deliver(projectsDone_, result))), std::fflush(stdout);
 }
 
 void SampleLoader::SaveTake(const Request& request) {

@@ -1767,6 +1767,7 @@ void App::SaveProject(bool asNew) {
     const bool newFile = asNew || projectFromNewer_ || IsBundleName(projectName_) || (learn_.kept && !learn_.ownFile);
     projectBusy_ = loader_.RequestSaveProject(newFile ? "" : projectName_, savingProject_);
     if (projectBusy_) sampler_.project.status = ProjectState::Status::Saving;
+    std::printf("DIAG A0 save asked, busy %d\n", int(projectBusy_));
     PublishSampler();
 }
 
@@ -1917,6 +1918,7 @@ void App::ServiceProjects() {
     while (loader_.PopProject(result)) {
         const std::unique_ptr<ProjectData> project(result.project);
         const bool plays = listen_.next;
+        std::printf("DIAG A1 result saved %d error %d change %d quiet %d\n", int(result.saved), int(result.error), int(result.change), int(quietSave_));
         projectBusy_ = listen_.next = false;
         state.stays = false;
         changed = true;
@@ -2000,6 +2002,12 @@ void App::ServiceProjects() {
         changed = true;
     }
     if (changed) PublishSampler();
+    static Clock::time_point next{};
+    if (Clock::now() >= next) {
+        next = Clock::now() + std::chrono::milliseconds(500);
+        std::printf("DIAG A2 status %d busy %d count %d revision %u asked %d learn %d\n", int(state.status), int(projectBusy_), list.count,
+                    list.revision, int(model_.asked.load()), int(learn_.kept != nullptr));
+    }
 }
 
 template <size_t Size>
@@ -3887,6 +3895,12 @@ void App::UiLoop() {
         // Without a controller every transfer would fail, and every frame would be drawn in full.
         if (connection != 0) ui_.Render(s, mk3_);
         mk3_.ShowPanel(PanelFor(s));
+        static Clock::time_point nextU{};
+        if (Clock::now() >= nextU) {
+            nextU = Clock::now() + std::chrono::milliseconds(500);
+            std::printf("DIAG U status %d count %d overlay %d holding %d\n", int(s.sampler->project.status), s.sampler->project.count,
+                        int(s.overlay), int(s.holding));
+        }
 
         next = std::max(next + kFrameTime, Clock::now());
         std::this_thread::sleep_until(next);
