@@ -20,15 +20,18 @@ struct Light {
 constexpr int kStripLights = 25;
 
 struct PanelLights {
-    Light buttons[int(Button::Last) + 1];  // by function: all buttons with the same one look the same
+    Light buttons[int(Button::Last) + 1];  // by function
     Light pads[16];                        // 0 is bottom left
     Light strip[kStripLights];
+    // CHANNEL, ARRANGER and MIXER, by view. They do what the keys SOUND, SEQ and MIX / FX do, and look like them. Only a
+    // lesson, which names the key, lights that one alone. SAMPLER has no such button.
+    Light left[4];
 
     Light& operator[](Button b) { return buttons[int(b)]; }
     const Light& operator[](Button b) const { return buttons[int(b)]; }
     bool operator!=(const PanelLights& o) const { return std::memcmp(this, &o, sizeof o) != 0; }
 };
-static_assert(sizeof(PanelLights) == sizeof(Light) * (int(Button::Last) + 1 + 16 + kStripLights),
+static_assert(sizeof(PanelLights) == sizeof(Light) * (int(Button::Last) + 1 + 16 + kStripLights + 4),
               "padding would break the comparison");
 
 PanelLights LightsFor(const PanelState& state);

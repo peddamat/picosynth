@@ -333,6 +333,7 @@ PanelLights LightsFor(const PanelState& s) {
     if (s.holding == Overlay::Copy) LightCopyTargets(s, l);
     for (int pad = 0; pad < 16; ++pad) l.pads[pad] = Pad(s, held, pad);
     LightStrip(s, held, l);
+    for (int v = 0; v < 4; ++v) l.left[v] = l[Button(int(Button::ViewSound) + v)];
     if (s.learning) {
         // The way to the keys of the lesson, also while something is held.
         l[Button::Select] = {Light::kWhite, s.learnKeys ? Light::Bright : Light::Dim};

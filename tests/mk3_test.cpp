@@ -729,6 +729,31 @@ void TestPadLights() {
     }
 }
 
+// A lesson names the key above the screen. The button at the left that does the same keeps its own light.
+void TestLessonLights() {
+    using namespace monad;
+    constexpr int kKeyByte[4] = {13, 14, 15, 16}, kLeftByte[4] = {1, 3, 0, 4};
+    for (int view = 0; view < 4; ++view)
+        for (int asked = 0; asked < 4; ++asked) {
+            PanelState s;
+            s.view = view;
+            const Reports before(s);
+            for (int v = 0; v < 4; ++v)
+                if (kLeftByte[v]) CHECK(before.buttons[kLeftByte[v]] == before.buttons[kKeyByte[v]] && before.buttons[kKeyByte[v]] == (v == view ? 127 : 16));
+            s.learning = true;
+            s.learnTarget.kind = LearnTarget::Kind::Press;
+            s.learnTarget.button = Button(int(Button::ViewSound) + asked);
+            for (const bool blink : {true, false}) {
+                s.learnBlink = blink;
+                const Reports r(s);
+                for (int v = 0; v < 4; ++v) {
+                    CHECK(r.buttons[kKeyByte[v]] == (v == asked ? (blink ? 127 : 0) : before.buttons[kKeyByte[v]]));
+                    if (kLeftByte[v]) CHECK(r.buttons[kLeftByte[v]] == before.buttons[kLeftByte[v]], "view %d, asked %d", v, asked);
+                }
+            }
+        }
+}
+
 void TestStripLights() {
     using namespace monad;
     PanelState s;
@@ -963,6 +988,7 @@ int main() {
     TestReleaseAll();
     TestScreenEncoder();
     TestPadLights();
+    TestLessonLights();
     TestStripLights();
     TestButtonLights();
     TestWatch();

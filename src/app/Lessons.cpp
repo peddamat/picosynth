@@ -301,6 +301,11 @@ std::vector<LearnStep> ShapeTheSound() {
     };
 }
 
+// CUTOFF moves so far within the bar that nobody can miss it. Down is what counts: on this bass, everything from 0.8 up
+// sounds the same, and from the middle up the change is small.
+bool Sweeps(const LearnFacts& f, const LearnFacts&) { return f.bassMoves >= 8 && f.bassLow <= 0.3f && f.bassHigh >= 0.6f; }
+LearnTarget SweepOn(const LearnFacts& f, const LearnFacts&) { return Turn(5, f.bassLow > 0.3f ? -1 : 1); }
+
 std::vector<LearnStep> MakeItMove() {
     const LearnWhen holdsRoll = [](const F& f, const F&) { return f.stepDown == 14; };
     return {
@@ -308,10 +313,19 @@ std::vector<LearnStep> MakeItMove() {
         LearnStep{"Press B, the bass", "Movements belong to one track.", Track(kB), On<kB>},
         LearnStep{"Press AUTO", "It writes down how you turn the knobs.", Press(Button::Auto), [](const F& f, const F&) { return f.automation; }}
             .Needs({kPlaying, kOnB}),
-        LearnStep{"Turn CUTOFF slowly up and down", "Knob 5, for a whole bar.", Turn(5, 0), [](const F& f, const F&) { return f.bassMoves >= 8; }}
+        LearnStep{"Turn CUTOFF far down and up again", "Knob 5, all of it within one bar, and then let go.\nEach bar writes over the one before.",
+                  Turn(5, -1), Sweeps}
+            .Aim(SweepOn)
             .Got("That movement is in the pattern")
             .Needs({kPlaying, kOnB, kInSound, {[](const F& f, const F&) { return f.automation; }, Press(Button::Auto), "Press AUTO"}}),
-        LearnStep{"Press AUTO again", "From now on the knobs are only knobs.", Press(Button::Auto), [](const F& f, const F&) { return !f.automation; }},
+        // A hand that rests on the knob has written the same value into every step.
+        LearnStep{"Press AUTO again", "From now on the knobs are only knobs.", Press(Button::Auto),
+                  [](const F& f, const F& b) { return !f.automation && Sweeps(f, b); }}
+            .Needs({{[](const F& f, const F& b) { return f.automation || Sweeps(f, b); }, Press(Button::Auto), "Press AUTO, the filter stands still"},
+                    {[](const F& f, const F& b) { return kPlaying.ok(f, b) || Sweeps(f, b); }, kPlaying.target, kPlaying.say},
+                    {[](const F& f, const F& b) { return kOnB.ok(f, b) || Sweeps(f, b); }, kOnB.target, kOnB.say},
+                    {[](const F& f, const F& b) { return kInSound.ok(f, b) || Sweeps(f, b); }, kInSound.target, kInSound.say},
+                    {Sweeps, Turn(5, -1), "Turn CUTOFF down and up, then let go", -1, SweepOn}}),
         LearnStep{"Listen", "The filter moves without you. The dot at CUTOFF says so.", Listen(), Heard<24>}.Needs({kPlaying}),
         LearnStep{"Press A, the drums", "The other kind of movement: one single step.", Track(kA), On<kA>},
         LearnStep{"Press STEP", "The pads are the steps of the beat.", Press(Button::StepMode),

@@ -1235,6 +1235,7 @@ std::string WebMk3::BuildPanelJsonLocked() const {
     lights("],\"lights\":{\"buttons\":\"", lights_.buttons, int(Button::Last) + 1);
     lights("\",\"pads\":\"", lights_.pads, 16);
     lights("\",\"strip\":\"", lights_.strip, kStripLights);
+    lights("\",\"left\":\"", lights_.left, 4);
     out += "\"},\"keys\":[";
     for (int i = 0; i < kActionKeys; ++i) {
         out += i > 0 ? ",\"" : "\"";

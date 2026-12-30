@@ -39,6 +39,7 @@ struct LearnFacts {
     int sceneBars = 4;  // of the one that plays
     // Of the tracks that the lessons use: A plays the beat, B the bass, C the chords.
     int bassMoves = 0;      // steps of the bass that move CUTOFF
+    float bassLow = 1.0f, bassHigh = 0.0f;  // the lowest and the highest CUTOFF of these
     int bassNote11 = 0, rollRepeats = 0;  // the note of its step 11, and REPEATS of step 15 of the beat
     int wrote = -1;     // the step of the bass that got its note from a pad, with EVENTS on
     bool bassUndo = false;  // there is something to undo in the pattern of the bass

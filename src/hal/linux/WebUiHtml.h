@@ -357,10 +357,10 @@ body.learning .chassis{cursor:crosshair}
     <div class="upper">
       <div class="left-col">
         <div class="mode-grid">
-          <button class="hw-btn h40" data-btn="0"><span class="btn-t">CHANNEL</span><span class="btn-s">MIDI</span></button>
+          <button class="hw-btn h40" data-btn="0" data-left="0"><span class="btn-t">CHANNEL</span><span class="btn-s">MIDI</span></button>
           <button class="hw-btn h40" data-btn="5"><span class="btn-t">PLUG-IN</span><span class="btn-s">Instance</span></button>
-          <button class="hw-btn h40" data-btn="1"><span class="btn-t">ARRANGER</span></button>
-          <button class="hw-btn h40" data-btn="3"><span class="btn-t">MIXER</span></button>
+          <button class="hw-btn h40" data-btn="1" data-left="1"><span class="btn-t">ARRANGER</span></button>
+          <button class="hw-btn h40" data-btn="3" data-left="3"><span class="btn-t">MIXER</span></button>
           <button class="hw-btn h40" data-btn="48" id="b-browser"><span class="btn-t">BROWSER</span><span class="btn-s">+Plug-In</span></button>
           <button class="hw-btn h40" data-btn="59"><span class="btn-t">SAMPLING</span></button>
           <button class="hw-btn h28" id="b-pgprev" data-btn="52" title="Octave down, or the previous 16 steps of a longer pattern (left arrow key)"><span class="btn-t">&lt;</span></button>
@@ -520,7 +520,7 @@ const panel = {
   octave: 2, root: 'C', scale: 'MINOR', chord: '7TH',
   seqMask: 0, seqLen: 16, seqPage: 0, seqPages: 1, seqSel: 0, seqStep: 0, seqNote: 'C3',
   padLabels: Array.from({length: 16}, (_, i) => 'P' + (i + 1)),
-  lights: { buttons: '', pads: '', strip: '' },
+  lights: { buttons: '', pads: '', strip: '', left: '' },
   keys: ['SOUNDS', 'ENGINE', 'MORE KNOBS', 'UNDO'],
   encoders: [0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],
   paramNames: ['P1','P2','P3','P4','CUTOFF','RESO','DECAY','FX SEND'],
@@ -897,7 +897,8 @@ function renderPanel() {
   document.documentElement.style.setProperty('--active-accent', accent);
   document.documentElement.style.setProperty('--active-glow', accent + '88');
 
-  lightEls.forEach(([el, button]) => setLight(el, panel.lights.buttons, button));
+  lightEls.forEach(([el, button]) => el.dataset.left ? setLight(el, panel.lights.left, Number(el.dataset.left))
+                                                     : setLight(el, panel.lights.buttons, button));
   grpEls.forEach((b, i) => {
     setLight(b, panel.lights.buttons, 6 + i);
     b.classList.toggle('muted', ((panel.muted >> i) & 1) === 1);
