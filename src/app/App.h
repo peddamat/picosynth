@@ -431,6 +431,7 @@ private:
     void ChooseBank();
     void AuditionSoon(std::chrono::milliseconds rest);
     void ToggleSoundPage();
+    void CloseChoice(Overlay page);
     void SyncSoundPage();
     void EndAudition();
     void AuditionNow();
@@ -637,10 +638,12 @@ private:
         bool next = false;    // the project that is being read will play
         bool plays = false;   // the open project starts when its files are there
         bool down = false;    // the 4D encoder was pushed to open one, and nobody knows yet for how long
+        bool closes = false;  // FILE goes when that project is there, unless the push turns out to be for listening
         std::chrono::steady_clock::time_point due{}, since{};
     } listen_;
     enum class MissingCheck : uint8_t { None, Applied, Reading, Known };  // of the files of the last project
     MissingCheck missingState_ = MissingCheck::None;
+    struct { int track = -1; uint32_t serial = 0; } fileCloses_;  // the load that closes the page of the sounds
     int missingView_ = 0;  // what was shown when it arrived
     Overlay missingOver_ = Overlay::None;
     uint8_t skipped_ = 0;     // tracks

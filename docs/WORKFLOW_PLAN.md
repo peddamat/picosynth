@@ -162,7 +162,7 @@ the test of these workflows.
 | **L5. Tap and hold** | The table in section 2. `ButtonHold` for more buttons, which must report that they are let go (`Mk3Protocol.cpp`, `WebUiHtml.h`, `SdlMk3.cpp`) | L |
 | **L6. Own patterns** | A scene gets its own pattern at the first change. `ARRANGER` | M |
 | **L7. Bands** | The `NEW SONG` page. The bands as text in `presets/`. Needs the owner's ears | M |
-| **L8. Sounds by kind** | Tabs, engine filter, `FILES`, a push closes | M |
+| **L8. Sounds by kind** (done) | Tabs, engine filter, `FILES`, a push closes | M |
 | **L9. What is this?** | One text for each button, pad and knob. A test that none is missing | M |
 | **L10. LEARN** (done, before L5 to L9 because the owner asked for it) | Ten lessons, lesson card, lights, checks | L |
 

@@ -280,7 +280,7 @@ Pages that choose what the pads play.
 
 **To get there:** **BROWSER** or **PLUG-IN**, or the key `SOUNDS`.
 
-All sounds, in tabs by kind. What is marked is loaded for a try: play the pads before you take it. The last tabs hold your own sounds and files.
+All sounds, in tabs by kind. What is marked is loaded for a try: play the pads before you take it. Taking it closes the page. The last tabs hold your own sounds and files.
 
 ![Sounds](reference/11-sounds.png)
 
@@ -294,10 +294,10 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 
 | Key above the right screen | What it does |
 |---|---|
-| 1 `USE IT` | Keep the marked sound. It blinks while one is only tried |
+| 1 `USE IT` | Keep the marked sound, and close. It blinks while one is only tried |
 | 2 `SAVE MINE` | Save the sound of this track under a name |
 | 3 `UNDO` | Back to the sound from before |
-| 4 `DONE` | Close |
+| 4 `DONE` | Close. A sound that was only tried goes |
 
 | With **SHIFT** | What it does |
 |---|---|
@@ -306,7 +306,7 @@ All sounds, in tabs by kind. What is marked is loaded for a try: play the pads b
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: go through the list. Push: take the sound |
+| 4D encoder | Turn: go through the list. Push: take the sound, and close |
 | **SHIFT** + **BROWSER** | Hear the file again |
 | Pads | Play the sound |
 
@@ -832,7 +832,7 @@ Records the line input or what picosynth plays, onto a track.
 
 **To get there:** **FILE**. Pressed again it closes. **SHIFT** + **FILE** saves without opening it.
 
-Your songs and the demo songs. The right screen shows the tracks of the marked one.
+Your songs and the demo songs. The right screen shows the tracks of the marked one. The page closes when the song is open.
 
 ![Files](reference/32-files.png)
 
@@ -844,7 +844,7 @@ Your songs and the demo songs. The right screen shows the tracks of the marked o
 |---|---|
 | 1 `OPEN` | Open the marked song |
 | 2 `SAVE` | Save the open song |
-| 3 `NEW` | An empty song. Asks if unsaved |
+| 3 `NEW` | An empty song, and close. Asks if unsaved |
 | 4 `VERSIONS` | Earlier saves of this song |
 
 | With **SHIFT** | What it does |
@@ -856,7 +856,7 @@ Your songs and the demo songs. The right screen shows the tracks of the marked o
 
 | Also | What it does |
 |---|---|
-| 4D encoder | Turn: go through the list. Push: open. **SHIFT** + push: save as new |
+| 4D encoder | Turn: go through the list. Push: open, and close the page. Hold: open and play. The page stays, and turning plays the next one. **SHIFT** + push: save as new |
 
 ### Export
 
@@ -912,7 +912,7 @@ Every earlier save, and how it differs from the song that is open.
 
 | Key above the right screen | What it does |
 |---|---|
-| 1 `OPEN COPY` | Open it as a new song. Nothing is replaced |
+| 1 `OPEN COPY` | Open it as a new song, and close. Nothing is replaced |
 | 4 `BACK` | To Files |
 
 | Also | What it does |
